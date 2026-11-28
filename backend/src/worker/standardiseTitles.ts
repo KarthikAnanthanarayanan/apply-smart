@@ -27,17 +27,18 @@ export async function standardiseTitles(): Promise<string[]> {
 
   const titles = [...jobIdsByTitle.keys()];
   const mapping = await lookupStandardSynoynms(titles);
-  const misses = titles.filter((title) => !mapping.has(title)); // gets
+  const misses = titles.filter((title) => !mapping.has(title)); // jobs that aren't already linked/attributed to a standard_title
   console.log(
     `Linking ${titles.length} distinct titles: ${mapping.size} in title_synonyms, ${misses.length} for Gemini`,
   );
 
   if (misses.length > 0) {
     for (const [title, ids] of await classifyWithGemini(misses, errors)) {
-      mapping.set(title, ids);
+      mapping.set(title, ids); // put those custom_name : standard_title_ids back to the map
     }
   }
 
+  // Combines title -> standard_title_ids AND title -> job_IDs INTO job_id : standard_title_id (FLAT_MAP)
   const links = [...mapping].flatMap(([title, standardTitleIds]) =>
     (jobIdsByTitle.get(title) ?? []).flatMap((job_id) =>
       standardTitleIds.map((standard_title_id) => ({
