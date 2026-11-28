@@ -13,7 +13,7 @@ interface UnlinkedJob {
   title: string;
 }
 
-// Links all jobs for a given companyId (missed ones are picked up by 4am Gemini CRON).
+// Quickly links all jobs for a given companyId (missed ones are picked up by 4am Gemini CRON).
 export async function linkKnownTitles(
   companyId: string,
 ): Promise<string | null> {
@@ -27,6 +27,7 @@ export async function linkKnownTitles(
   }
 }
 
+// A gemini infused version of the above as this contains an AI powered attribution matching to existing standard titles.
 export async function standardiseTitles(): Promise<string[]> {
   const errors: string[] = [];
 

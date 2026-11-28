@@ -43,7 +43,7 @@ export async function startBoss(): Promise<PgBoss> {
   });
 
   await boss.createQueue(TAG_JOB_TITLES, {
-    policy: "stately", // at most one run active and one waiting.
+    policy: "exclusive",
     retryLimit: 1,
     retryDelay: 15 * 60,
   });
