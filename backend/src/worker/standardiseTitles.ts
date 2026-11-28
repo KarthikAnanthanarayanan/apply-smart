@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import { GoogleGenAI, Type } from "@google/genai";
+import { GoogleGenAI, ThinkingLevel, Type } from "@google/genai";
 import { supabase } from "../queries/client.js";
 
 const PAGE_SIZE = 1_000;
@@ -8,7 +8,7 @@ const LINK_BATCH_SIZE = 500;
 const GEMINI_BATCH_SIZE = 150; // titles classified per Gemini request.
 const GEMINI_REQUEST_INTERVAL_MS = 1_000;
 const MAX_STANDARD_TITLES = 5;
-const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash-lite";
+const DEFAULT_GEMINI_MODEL = "gemini-3.1-flash-lite";
 
 interface UnlinkedJob {
   id: string;
@@ -139,8 +139,9 @@ async function classifyWithGemini(
   const systemInstruction =
     `ESCO occupations:\n${labels.map((label, i) => `${i}: ${label.name}`).join("\n")}\n\n` +
     "You map job titles to the ESCO occupations above. For each numbered job title, return the numbers " +
-    `of the 1 to ${MAX_STANDARD_TITLES} closest occupations, best first. Ignore seniority, team names and ` +
-    "locations. Return an empty list when no occupation is a reasonable fit (e.g. talent pools).";
+    "of only the occupations a recruiter would treat as the same job, best first, usually 1 or 2 and " +
+    `never more than ${MAX_STANDARD_TITLES}. Ignore seniority, team names and locations. Return an empty ` +
+    "list when none is a strong fit (e.g. talent pools, general applications).";
 
   for (let start = 0; start < titles.length; start += GEMINI_BATCH_SIZE) {
     const batch = titles.slice(start, start + GEMINI_BATCH_SIZE);
@@ -163,7 +164,7 @@ async function classifyWithGemini(
       }
 
       const synonyms = [...batchMapping].flatMap(([title, ids]) =>
-        ids.map((standard_title_id) => ({ title, standard_title_id })),
+        ids.map((standard_title_id, i) => ({ title, standard_title_id, rank: i + 1 })),
       );
       const saveError = await saveRows("title_synonyms", synonyms, "title,standard_title_id");
       if (saveError) errors.push(`saving Gemini titles failed: ${saveError}`);
@@ -190,6 +191,10 @@ async function requestClassification(
     config: {
       systemInstruction,
       temperature: 0,
+      // Gemini 3 models think by default and bill thinking tokens as output; this lookup doesn't need it.
+      ...(model.startsWith("gemini-3") && {
+        thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
+      }),
       responseMimeType: "application/json",
       responseSchema: {
         type: Type.ARRAY,
@@ -218,7 +223,7 @@ async function requestClassification(
 
 async function saveRows(
   table: string,
-  rows: Record<string, string>[],
+  rows: Record<string, string | number>[],
   onConflict: string,
 ): Promise<string | null> {
   const failures: string[] = [];
