@@ -4,15 +4,14 @@ import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { supabase } from "../src/queries/client.js";
 
-// Public ESCO API, no key needed. offset is a page number, not a row offset.
+// Fetch all standard_titles from Public ESCO API.
 const ESCO_SEARCH_URL =
   "https://ec.europa.eu/esco/api/search?type=occupation&language=en";
 const PAGE_SIZE = 50;
 const REQUEST_DELAY_MS = 500;
 const REQUEST_TIMEOUT_MS = 60_000;
 const INSERT_BATCH_SIZE = 500;
-// Fetching takes ~15 minutes, so the result is cached here and a re-run only redoes the database writes.
-// Delete the file to refetch from ESCO.
+// Fetching will store it in this file on the disk and will rewrite to db at the end in batches.
 const CACHE_PATH = path.resolve(
   import.meta.dirname,
   "../data/esco/occupations.json",
@@ -40,6 +39,7 @@ interface EscoPage {
 
 type FetchResult = { ok: true; page: EscoPage } | { ok: false; reason: string };
 
+// called in saveOccupations to fetch data from API
 async function fetchPage(
   limit: number,
   offset: number,
@@ -86,9 +86,7 @@ function toOccupation(result: EscoResult): Occupation | null {
   };
 }
 
-// Some ESCO records (e.g. "civil engineer") make full=true return a 500, so a failing
-// page is retried one occupation at a time, and a still-failing occupation falls back
-// to its preferred label from the lightweight search.
+// fetch contents of a provided page.
 async function fetchPageRows(
   page: number,
 ): Promise<{ results: EscoResult[]; labelOnly: string[] }> {
@@ -178,16 +176,17 @@ function buildSynonyms(occupations: Occupation[]): {
   return { synonyms, duplicatesSkipped };
 }
 
-// Creates any missing standard_titles rows and returns every standard title's id by name.
-async function saveStandardTitles(names: string[]): Promise<Map<string, string>> {
+// Creates any missing standard_titles rows and returns every standard title's id by name for use later on.
+async function saveStandardTitles(
+  names: string[],
+): Promise<Map<string, string>> {
   for (let start = 0; start < names.length; start += INSERT_BATCH_SIZE) {
-    const { error } = await supabase
-      .from("standard_titles")
-      .upsert(
-        names.slice(start, start + INSERT_BATCH_SIZE).map((name) => ({ name })),
-        { onConflict: "name", ignoreDuplicates: true },
-      );
-    if (error) throw new Error(`Could not save standard titles: ${error.message}`);
+    const { error } = await supabase.from("standard_titles").upsert(
+      names.slice(start, start + INSERT_BATCH_SIZE).map((name) => ({ name })),
+      { onConflict: "name", ignoreDuplicates: true },
+    );
+    if (error)
+      throw new Error(`Could not save standard titles: ${error.message}`);
   }
 
   const ids = new Map<string, string>();
@@ -197,7 +196,8 @@ async function saveStandardTitles(names: string[]): Promise<Map<string, string>>
       .select("id, name")
       .order("name")
       .range(from, from + INSERT_BATCH_SIZE - 1);
-    if (error) throw new Error(`Could not load standard titles: ${error.message}`);
+    if (error)
+      throw new Error(`Could not load standard titles: ${error.message}`);
 
     for (const row of data) ids.set(row.name as string, row.id as string);
     if (data.length < INSERT_BATCH_SIZE) break;
@@ -205,8 +205,11 @@ async function saveStandardTitles(names: string[]): Promise<Map<string, string>>
   return ids;
 }
 
-// ignoreDuplicates makes this ON CONFLICT (title, standard_title_id) DO NOTHING, so existing rows are kept.
-async function insertSynonyms(synonyms: Synonym[], standardTitleIds: Map<string, string>) {
+// insert synoynyms into title_synonyms (title, standard_title) after standard_titles are saved in standard_titles.
+async function insertSynonyms(
+  synonyms: Synonym[],
+  standardTitleIds: Map<string, string>,
+) {
   let written = 0;
   let failedRows = 0;
 
@@ -241,6 +244,7 @@ interface FetchedOccupations {
   labelOnly: string[];
 }
 
+// If file exists, read it and return occupations and if it doesn't, fetch it from API.
 async function loadOrFetchOccupations(): Promise<FetchedOccupations> {
   if (existsSync(CACHE_PATH)) {
     const cached = JSON.parse(
@@ -255,7 +259,9 @@ async function loadOrFetchOccupations(): Promise<FetchedOccupations> {
   const fetched = await fetchOccupations();
   await mkdir(path.dirname(CACHE_PATH), { recursive: true });
   await writeFile(CACHE_PATH, JSON.stringify(fetched, null, 2));
-  console.log(`Saved ${fetched.occupations.length} occupations to ${CACHE_PATH}`);
+  console.log(
+    `Saved ${fetched.occupations.length} occupations to ${CACHE_PATH}`,
+  );
   return fetched;
 }
 
@@ -266,7 +272,10 @@ async function main(): Promise<void> {
   const standardTitleIds = await saveStandardTitles([
     ...new Set(occupations.map((occupation) => occupation.preferred)),
   ]);
-  const { written, failedRows } = await insertSynonyms(synonyms, standardTitleIds);
+  const { written, failedRows } = await insertSynonyms(
+    synonyms,
+    standardTitleIds,
+  );
 
   console.log(`Rows written: ${written}`);
   console.log(`Duplicates skipped: ${duplicatesSkipped}`);
