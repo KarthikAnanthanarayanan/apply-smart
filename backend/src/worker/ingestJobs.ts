@@ -6,6 +6,7 @@ import {
   type AtsJob,
   type JobBoard,
 } from "../services/ats/index.js";
+import { linkKnownTitles } from "./standardiseTitles.js";
 
 const PAGE_SIZE = 1_000; // how many companies are read from db at once.
 const REQUEST_INTERVAL_MS = 1_000; // 1s gap b/w requests so we don't get rate-limited.
@@ -83,6 +84,11 @@ export async function ingestCompany(company: Company): Promise<string[]> {
   const deleteError = await deleteClosedJobs(company, liveIds);
   if (deleteError)
     errors.push(`${label}: deleting closed jobs failed: ${deleteError}`);
+
+  // Quick linup for all the jobs that have custom_titles already atttributed to standard_titles in the db.
+  const linkError = await linkKnownTitles(company.id);
+  if (linkError)
+    console.error(`${label}: linking known titles failed: ${linkError}`);
 
   return errors;
 }
