@@ -49,10 +49,6 @@ export async function getJson(url: string): Promise<JsonResult> {
 
 // Just some helpers for error handling.
 
-export function badResponse(detail: string): FetchJobsResult {
-  return { ok: false, reason: `unexpected response shape: ${detail}` };
-}
-
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }

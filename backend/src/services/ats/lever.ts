@@ -1,5 +1,4 @@
 import {
-  badResponse,
   getJson,
   isoDateOrNull,
   isRecord,
@@ -17,7 +16,7 @@ export async function fetchJobs(
   if (!res.ok) return res;
 
   if (!Array.isArray(res.body))
-    return badResponse("expected an array of postings");
+    return { ok: false, reason: "unexpected response shape: expected an array of postings" };
 
   // Defensive checks for no job id or title.
   const jobs: AtsJob[] = res.body

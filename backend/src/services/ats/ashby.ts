@@ -1,5 +1,4 @@
 import {
-  badResponse,
   getJson,
   isoDateOrNull,
   isRecord,
@@ -17,7 +16,7 @@ export async function fetchJobs(
   if (!res.ok) return res;
 
   if (!isRecord(res.body) || !Array.isArray(res.body.jobs)) {
-    return badResponse("expected { jobs: [...] }");
+    return { ok: false, reason: "unexpected response shape: expected { jobs: [...] }" };
   }
 
   // When job has no name or id or is privately listed (internal hires etc.)

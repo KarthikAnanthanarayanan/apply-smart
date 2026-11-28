@@ -135,7 +135,7 @@ async function upsertJobs(rows: JobRow[]): Promise<string | null> {
       .upsert(rows, { onConflict: "duplicate_key" }); // When a job is reposted etc. just update it instead of adding a new entry/erroring.
     return error ? error.message : null;
   } catch (err) {
-    return errorMessage(err);
+    return err instanceof Error ? err.message : String(err);
   }
 }
 
@@ -166,7 +166,7 @@ async function deleteClosedJobs(
     }
     return null;
   } catch (err) {
-    return errorMessage(err);
+    return err instanceof Error ? err.message : String(err);
   }
 }
 
@@ -220,8 +220,4 @@ function readIngestLimit(): number | null {
     );
   }
   return limit;
-}
-
-function errorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
 }
