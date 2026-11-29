@@ -36,8 +36,9 @@ async function loadStandardTitles(): Promise<StandardTitle[]> {
   return titles;
 }
 
-// Saves Gemini's mappings to title_synonyms and returns custom_title -> [standard_title_id, ...].
-// A 429 or 503 is retried in client.ts; a batch that still fails is added to errors and sent again by the next run.
+// Saves Gemini's mappings to title_synonyms, and the titles it found nothing for to unmatched_titles.
+// Returns custom_title -> [standard_title_id, ...]. A 429 or 503 is retried in client.ts; a batch that still fails
+// is added to errors and sent again by the next run.
 export async function classifyWithGemini(
   titles: string[],
   errors: string[],
@@ -95,6 +96,14 @@ export async function classifyWithGemini(
       );
       if (saveError) errors.push(`saving Gemini titles failed: ${saveError}`);
       for (const [title, ids] of batchMapping) mapping.set(title, ids);
+
+      // Titles Gemini answered for but found no standard title for wait a week before they're sent again.
+      const lastTried = new Date().toISOString();
+      const unmatched = batch
+        .filter((title) => !batchMapping.has(title))
+        .map((title) => ({ title, last_tried: lastTried }));
+      const unmatchedError = await saveRows("unmatched_titles", unmatched, "title", true);
+      if (unmatchedError) errors.push(`saving unmatched titles failed: ${unmatchedError}`);
     } catch (err) {
       errors.push(
         `Gemini batch ${start / GEMINI_BATCH_SIZE + 1}: ${err instanceof Error ? err.message : String(err)}`,
