@@ -224,7 +224,9 @@ function splitParts(
 
   let hasPostcode = false;
   const result: string[] = [];
-  for (const part of parts) {
+  for (const [i, part] of parts.entries()) {
+    // A number before the place is a store or site code, not a postcode: "0257 - Spokane East, WA".
+    if (i === 0 && parts.length > 1 && /^\d+$/.test(part)) continue;
     const [, rest, code] = part.match(/^(.*?)\s*\b(\d{4,5})(?:-\d{4})?$/) ?? [
       undefined,
       part,

@@ -18,6 +18,7 @@ describe("placeJob keeps Australian locations", () => {
     ["Fremantle, WA", "Fremantle", "Western Australia"],
     ["Joondalup, WA", "Joondalup", "Western Australia"],
     ["Atwell, WA 6164", "Atwell", "Western Australia"],
+    ["Australia, New South Wales, Sydney, 2178", "Sydney", "New South Wales"],
     ["Dandenong South, VIC", "Dandenong", "Victoria"],
     ["Singapore OR Sydney", "Sydney", "New South Wales"],
     ["Hong Kong, Sydney", "Sydney", "New South Wales"],
@@ -94,6 +95,9 @@ describe("placeJob rejects places outside Australia", () => {
     "New York, NY; Pittsburgh, PA; Seattle, WA",
     "Bellevue, WA, United States; New York, New York, United States; Washington D.C.",
     "Remote or Seattle, WA",
+    // A store number before the place isn't an Australian postcode (Petco on Workday).
+    "0257 - Spokane East, WA",
+    "1263 - Interbay, WA",
     // US ZIP codes have 5 digits.
     "Saint Albans, VT 05478",
     "Auburn, WA 98002",
