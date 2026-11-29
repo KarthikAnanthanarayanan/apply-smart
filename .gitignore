@@ -6,3 +6,7 @@
 # Dependencies and build output
 node_modules/
 dist/
+
+# Local run output: worker logs, diagnostics, caches and seeding dry runs
+backend/logs/
+backend/data/
