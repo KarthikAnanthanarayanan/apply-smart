@@ -117,7 +117,6 @@ const SNAPSHOT_COUNT = 4;
 const CC_TIMEOUT_MS = 120_000; // cluster.idx is about 100MB
 const VERIFY_DELAY_MS = 1_000;
 const UPSERT_BATCH_SIZE = 50;
-const PROGRESS_EVERY = 25;
 
 type CcResult =
   | { ok: true; body: Buffer }
@@ -354,17 +353,11 @@ async function discoverCandidates(
     for (const source of SOURCES) {
       if (boards && !boards.has(source.jobBoard)) continue;
       const prefix = surtPrefix(source.query);
-      const sourceBlocks = blocksFor(blocks, prefix);
-      const before = candidates.length;
-
-      for (const block of sourceBlocks) {
+      for (const block of blocksFor(blocks, prefix)) {
         const urls = await readBlock(indexId, block, prefix);
         if (urls === null) failedBlocks.push({ indexId, source, block });
         else addCandidates(urls, source);
       }
-      console.log(
-        `${indexId} ${source.query}: ${sourceBlocks.length} blocks, +${candidates.length - before} candidates`,
-      );
     }
   }
 
@@ -376,9 +369,9 @@ async function discoverCandidates(
     recovered++;
     addCandidates(urls, source);
   }
-  if (failedBlocks.length > 0)
-    console.log(
-      `Retried ${failedBlocks.length} failed blocks: ${recovered} recovered, ${failedBlocks.length - recovered} lost`,
+  if (recovered < failedBlocks.length)
+    console.warn(
+      `${failedBlocks.length - recovered} of ${failedBlocks.length} failed blocks still failed on retry, their boards were skipped`,
     );
 
   return candidates;
@@ -389,9 +382,7 @@ async function discoverCandidates(
 // VERIFY_DELAY_MS apart.
 async function verifyCandidates(candidates: CompanyCandidate[]) {
   const kept: CompanyCandidate[] = [];
-  const verifiedByBoard = new Map<JobBoard, number>();
   let skipped = 0;
-  let done = 0;
 
   const byBoard = new Map<JobBoard, CompanyCandidate[]>();
   for (const candidate of candidates) {
@@ -414,25 +405,14 @@ async function verifyCandidates(candidates: CompanyCandidate[]) {
           candidate.job_board,
           candidate.company_board_id,
         );
-        if (result.ok) {
-          verifiedByBoard.set(
-            candidate.job_board,
-            (verifiedByBoard.get(candidate.job_board) ?? 0) + 1,
-          );
-          if (result.jobs.some((job) => job.country === "Australia"))
-            kept.push(candidate);
-        } else skipped++;
-
-        if (++done % PROGRESS_EVERY === 0 || done === candidates.length) {
-          console.log(
-            `Verified ${done}/${candidates.length} (${kept.length} kept)`,
-          );
-        }
+        if (!result.ok) skipped++;
+        else if (result.jobs.some((job) => job.country === "Australia"))
+          kept.push(candidate);
       }
     }),
   );
 
-  return { kept, skipped, verifiedByBoard };
+  return { kept, skipped };
 }
 
 // "job_board:company_board_id" of every saved company, so discovery doesn't verify them again.
@@ -510,14 +490,10 @@ async function main(): Promise<void> {
     ) as CompanyCandidate[];
   } else {
     const indexIds = await getRecentIndexIds();
-    console.log(`Common Crawl indexes ${indexIds.join(", ")}`);
     const saved = await loadSavedBoards();
     const discovered = await discoverCandidates(indexIds, boards);
     candidates = discovered.filter(
       (c) => !saved.has(`${c.job_board}:${c.company_board_id.toLowerCase()}`),
-    );
-    console.log(
-      `${discovered.length - candidates.length} already saved, ${candidates.length} to verify`,
     );
     const verified = await verifyCandidates(candidates);
     kept = verified.kept;
@@ -525,15 +501,8 @@ async function main(): Promise<void> {
 
     if (dryRunFile) {
       writeFileSync(dryRunFile, JSON.stringify(kept, null, 1));
-      for (const board of new Set(candidates.map((c) => c.job_board))) {
-        const count = (list: CompanyCandidate[]) =>
-          list.filter((c) => c.job_board === board).length;
-        console.log(
-          `${board}: ${count(candidates)} discovered, ${verified.verifiedByBoard.get(board) ?? 0} verified, ${count(kept)} with an Australian job`,
-        );
-      }
       console.log(
-        `Dry run: ${kept.length} boards with an Australian job written to ${dryRunFile}, nothing saved`,
+        `Dry run: ${candidates.length} discovered, ${skipped} skipped, ${kept.length} with an Australian job written to ${dryRunFile}, nothing saved`,
       );
       return;
     }

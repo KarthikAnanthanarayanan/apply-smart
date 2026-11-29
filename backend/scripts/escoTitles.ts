@@ -143,7 +143,6 @@ async function fetchOccupations(): Promise<{
       const occupation = toOccupation(result);
       if (occupation) occupations.push(occupation);
     }
-    console.log(`Fetched ${occupations.length}/${total} occupations`);
   }
 
   return { occupations, labelOnly };
@@ -250,18 +249,12 @@ async function loadOrFetchOccupations(): Promise<FetchedOccupations> {
     const cached = JSON.parse(
       await readFile(CACHE_PATH, "utf8"),
     ) as FetchedOccupations;
-    console.log(
-      `Read ${cached.occupations.length} occupations from ${CACHE_PATH} (delete it to refetch)`,
-    );
     return cached;
   }
 
   const fetched = await fetchOccupations();
   await mkdir(path.dirname(CACHE_PATH), { recursive: true });
   await writeFile(CACHE_PATH, JSON.stringify(fetched, null, 2));
-  console.log(
-    `Saved ${fetched.occupations.length} occupations to ${CACHE_PATH}`,
-  );
   return fetched;
 }
 
@@ -277,17 +270,15 @@ async function main(): Promise<void> {
     standardTitleIds,
   );
 
-  console.log(`Rows written: ${written}`);
-  console.log(`Duplicates skipped: ${duplicatesSkipped}`);
+  console.log(
+    `${occupations.length} occupations: ${written} rows written, ${duplicatesSkipped} duplicates skipped, ${failedRows} failed to save`,
+  );
   if (labelOnly.length > 0) {
-    console.log(
+    console.warn(
       `Preferred label only (ESCO errored on full record): ${labelOnly.join(", ")}`,
     );
   }
-  if (failedRows > 0) {
-    console.log(`Failed to save: ${failedRows}`);
-    process.exitCode = 1;
-  }
+  if (failedRows > 0) process.exitCode = 1;
 }
 
 main().catch((err: unknown) => {

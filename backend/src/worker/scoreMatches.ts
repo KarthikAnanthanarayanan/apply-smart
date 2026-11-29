@@ -32,7 +32,7 @@ export interface Candidate {
 }
 
 // Loads up to limit unscored candidates linked through synonyms of rank maxRank or closer.
-export type FetchCandidates = (
+type FetchCandidates = (
   maxRank: number,
   limit: number,
 ) => Promise<Candidate[]>;
@@ -50,7 +50,7 @@ export async function selectCandidates(
   return { jobs, maxRank: MAX_SYNONYM_RANK };
 }
 
-export const ScoreSchema = z.object({
+const ScoreSchema = z.object({
   job: z.number().int().min(0),
   score: z.number().int().min(0).max(100),
   matches: z.array(z.string()).max(3),
@@ -58,7 +58,7 @@ export const ScoreSchema = z.object({
 });
 export type Score = z.infer<typeof ScoreSchema>;
 
-export interface MatchRow {
+interface MatchRow {
   user_id: string;
   job_id: string;
   match_score: number;
@@ -120,10 +120,10 @@ export async function scoreMatches(userId: string): Promise<string[]> {
       `loading candidates failed: ${err instanceof Error ? err.message : String(err)}`,
     ];
   }
-  console.log(
-    `user ${userId}: scoring ${jobs.length} candidate jobs, widest rank used ${maxRank}`,
-  );
-  if (jobs.length === 0) return errors;
+  if (jobs.length === 0) {
+    console.log(`user ${userId}: no new candidate jobs`);
+    return errors;
+  }
 
   const instruction = buildScoringInstruction({
     resume,
@@ -133,6 +133,7 @@ export async function scoreMatches(userId: string): Promise<string[]> {
     state: profile.state,
   });
 
+  let saved = 0;
   for (let start = 0; start < jobs.length; start += SCORING_BATCH_SIZE) {
     const batch = jobs.slice(start, start + SCORING_BATCH_SIZE);
     const label = `user ${userId}: scoring batch ${start / SCORING_BATCH_SIZE + 1}`;
@@ -150,7 +151,8 @@ export async function scoreMatches(userId: string): Promise<string[]> {
           `${label}: dropped ${dropped} of ${answer.length} invalid scores`,
         );
 
-      // The user changed their roles, state or level while Gemini, so the run stops and the run that change queued takes over.
+      // The user changed their roles, state or level while Gemini was scoring, so the run stops and the run that change
+      // queued takes over.
       const current = await loadProfile(userId);
       if (!current || matchedFieldsChanged(profile, current)) {
         console.log(`${label}: profile changed during scoring, stopping`);
@@ -163,12 +165,16 @@ export async function scoreMatches(userId: string): Promise<string[]> {
         .upsert(rows, { onConflict: "user_id,job_id" });
       if (error)
         errors.push(`${label}: saving matches failed: ${error.message}`);
+      else saved += rows.length;
     } catch (err) {
       errors.push(
         `${label}: ${err instanceof Error ? err.message : String(err)}`,
       );
     }
   }
+  console.log(
+    `user ${userId}: scored ${saved}/${jobs.length} candidate jobs, widest synonym rank ${maxRank}`,
+  );
   return errors;
 }
 

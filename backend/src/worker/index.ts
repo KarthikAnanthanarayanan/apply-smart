@@ -18,7 +18,7 @@ import type { JobBoard } from "../services/ats/index.js";
 const NIGHTLY_2AM = "0 2 * * *"; // CRON time for 2am every night.
 // Tagging runs after the 2am sync has had time to finish, including its 15 minute retries.
 const NIGHTLY_4AM = "0 4 * * *";
-const INSERT_BATCH_SIZE = 500; // insert 500 companies at a time (small & safe).
+const INSERT_BATCH_SIZE = 500; // messages per pg-boss insert
 
 const boss = await startBoss();
 
@@ -30,7 +30,7 @@ await boss.schedule(
   { tz: "Australia/Sydney", singletonKey: DISPATCH_SINGLETON_KEY },
 );
 
-// Morning CRON for cleaning up any hiccups when linking jobs.
+// Nightly title tagging, after the 2am sync.
 await boss.schedule(
   TAG_JOB_TITLES,
   NIGHTLY_4AM,
@@ -50,8 +50,8 @@ await boss.work(DISPATCH_JOB_SYNCS, async () => {
   }
 
   // Queues each company in the required board queue in batches.
+  let queued = 0;
   for (const [board, boardCompanies] of byBoard) {
-    let queued = 0;
     for (
       let start = 0;
       start < boardCompanies.length;
@@ -69,13 +69,11 @@ await boss.work(DISPATCH_JOB_SYNCS, async () => {
       );
       queued += ids?.length ?? 0;
     }
-    console.log(
-      `Queued ${queued}/${boardCompanies.length} companies in ${SYNC_JOBS_QUEUES[board]}`,
-    );
   }
+  console.log(`Queued ${queued}/${companies.length} companies to sync`);
 });
 
-// Sets up one worker per queue to drain each (we can test incrementing workers per queue later on to improve concurrency -> latency).
+// One worker per board queue, so each board is fetched one company at a time.
 for (const queue of Object.values(SYNC_JOBS_QUEUES)) {
   await boss.work<Company>(queue, async ([job]) => {
     try {
