@@ -10,7 +10,7 @@ import {
   type AtsJob,
   type FetchJobsResult,
 } from "./http.js";
-import { firstAustralian, REMOTE_CITY } from "./normalise.js";
+import { joinAddress, placeJob, REMOTE_CITY } from "./normalise.js";
 
 const MAX_PAGES = 100; // 100 jobs a page, so 10,000 jobs; stops a feed whose next_url never ends.
 
@@ -49,21 +49,16 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
         ? posting.applicantLocationRequirements
         : [posting.applicantLocationRequirements]
     ).filter(isRecord);
-    // null = not in Australia.
-    const place = firstAustralian(
-      [
-        ...addresses.map((address) =>
-          [
-            address.addressLocality,
-            address.addressRegion,
-            address.addressCountry,
-          ]
-            .map(stringOrNull)
-            .filter(Boolean)
-            .join(", "),
-        ),
-        ...requirements.map((requirement) => stringOrNull(requirement.name)),
-      ],
+    // The job's addresses, then the countries applicants must be in ({ "@type": "Country", name }).
+    const place = placeJob(
+      {
+        locations: [
+          ...addresses.map((address) => ({
+            address: joinAddress(address.addressLocality, address.addressRegion, address.addressCountry),
+          })),
+          ...requirements.map((requirement) => ({ address: stringOrNull(requirement.name) })),
+        ],
+      },
       companyBoardId,
     );
 

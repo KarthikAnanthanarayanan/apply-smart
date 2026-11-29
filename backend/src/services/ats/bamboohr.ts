@@ -2,13 +2,12 @@ import {
   getJson,
   isRecord,
   NOT_JSON,
-  stringOrNull,
   unexpectedShape,
   validJob,
   type AtsJob,
   type FetchJobsResult,
 } from "./http.js";
-import { firstAustralian, REMOTE_CITY } from "./normalise.js";
+import { joinAddress, placeJob, REMOTE_CITY } from "./normalise.js";
 
 export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult> {
   const base = `https://${encodeURIComponent(companyBoardId)}.bamboohr.com/careers`;
@@ -30,12 +29,16 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
       if (!valid) return [];
       const ats = isRecord(job.atsLocation) ? job.atsLocation : {};
       const location = isRecord(job.location) ? job.location : {};
-      // The structured ATS location (with country) first, then the shorter display location. null = not in Australia.
-      const place = firstAustralian(
-        [
-          [ats.city, ats.state ?? ats.province, ats.country],
-          [location.city, location.state],
-        ].map((parts) => parts.map(stringOrNull).filter(Boolean).join(", ")),
+      // The structured ATS location (with country), and the shorter display location of the same place.
+      const place = placeJob(
+        {
+          locations: [
+            {
+              address: joinAddress(ats.city, ats.state ?? ats.province, ats.country),
+              text: joinAddress(location.city, location.state),
+            },
+          ],
+        },
         companyBoardId,
       );
 

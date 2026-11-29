@@ -8,7 +8,7 @@ import {
   type AtsJob,
   type FetchJobsResult,
 } from "./http.js";
-import { ELSEWHERE, parseLocation } from "./normalise.js";
+import { placeJob } from "./normalise.js";
 
 export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult> {
   const url = `https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(companyBoardId)}/jobs?content=true`;
@@ -25,28 +25,17 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
       const valid = validJob(job.id, job.title);
       if (!valid) return [];
       const offices = Array.isArray(job.offices) ? job.offices.filter(isRecord) : [];
-      // The job's own location first. Only when it doesn't say ("Remote", "Multiple") do its offices count,
-      // and then any Australian office does. null = not in Australia.
-      const own = parseLocation(
-        isRecord(job.location) ? stringOrNull(job.location.name) : null,
+      // An office's address first, then its name: { name: "Remote Australia" } has no address.
+      const place = placeJob(
+        {
+          locations: [{ text: isRecord(job.location) ? stringOrNull(job.location.name) : null }],
+          offices: offices.map((office) => ({
+            address: stringOrNull(office.location),
+            text: stringOrNull(office.name),
+          })),
+        },
         companyBoardId,
       );
-      const officePlaces = offices.map(
-        (office) =>
-          parseLocation(stringOrNull(office.location), companyBoardId) ??
-          parseLocation(stringOrNull(office.name), companyBoardId),
-      );
-      // A bare suburb name ("Heritage Park") loses to offices that are all outside Australia ("Irvine, California").
-      const overruled =
-        own !== null &&
-        own !== ELSEWHERE &&
-        own.bareSuburb === true &&
-        officePlaces.includes(ELSEWHERE) &&
-        !officePlaces.some((office) => office !== null && office !== ELSEWHERE);
-      const found = overruled
-        ? ELSEWHERE
-        : (own ?? officePlaces.find((office) => office !== null && office !== ELSEWHERE));
-      const place = found === ELSEWHERE || found === undefined ? null : found;
 
       return {
         boardJobId: valid.id,

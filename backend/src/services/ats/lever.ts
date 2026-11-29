@@ -8,7 +8,7 @@ import {
   type AtsJob,
   type FetchJobsResult,
 } from "./http.js";
-import { ELSEWHERE, parseLocation, REMOTE_CITY } from "./normalise.js";
+import { joinAddress, placeJob, REMOTE_CITY } from "./normalise.js";
 
 export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult> {
   const url = `https://api.lever.co/v0/postings/${encodeURIComponent(companyBoardId)}?mode=json`;
@@ -24,20 +24,21 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
       if (!valid) return [];
       const categories = isRecord(job.categories) ? job.categories : null;
       const allLocations = Array.isArray(categories?.allLocations)
-        ? categories.allLocations
+        ? categories.allLocations.map(stringOrNull)
         : [];
-      // job.country is a structured ISO code; the location text adds the city and state.
-      // null = not in Australia.
-      const found = parseLocation(
-        [
-          stringOrNull(categories?.location) ?? stringOrNull(allLocations[0]),
-          stringOrNull(job.country),
-        ]
-          .filter(Boolean)
-          .join(", "),
+      const location = stringOrNull(categories?.location) ?? allLocations[0] ?? null;
+      // job.country is the primary location's ISO code, so with the location text it's a structured address.
+      // allLocations lists every location, the primary one included.
+      const country = stringOrNull(job.country);
+      const place = placeJob(
+        {
+          locations: [
+            { address: country && joinAddress(location, country), text: location },
+            ...allLocations.map((text) => ({ text })),
+          ],
+        },
         companyBoardId,
       );
-      const place = found === ELSEWHERE ? null : found;
 
       return {
         boardJobId: valid.id,

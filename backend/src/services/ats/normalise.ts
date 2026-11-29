@@ -123,16 +123,52 @@ export function parseLocation(text: string | null, companyName?: string): Parsed
   return results.includes(ELSEWHERE) ? ELSEWHERE : null;
 }
 
-// The first Australian place among a job's location fields (primary, secondary, structured addresses).
-export function firstAustralian(
-  texts: (string | null)[],
-  companyName?: string,
-): AustralianLocation | null {
-  for (const text of texts) {
-    const place = parseLocation(text, companyName);
+// The first item that parse places in Australia.
+export function firstAustralian<T>(items: T[], parse: (item: T) => Parsed): AustralianLocation | null {
+  for (const item of items) {
+    const place = parse(item);
     if (place !== null && place !== ELSEWHERE) return place;
   }
   return null;
+}
+
+// One place a job is listed at: its structured address ("Sydney, New South Wales, Australia") and/or its free text.
+export interface LocationCandidate {
+  address?: string | null;
+  text?: string | null;
+}
+
+// Where a job is, from the location candidates its fetcher extracted, most reliable first: locations are the job's
+// primary then secondary locations, offices are the organisation's offices the job is attached to.
+//   - Each candidate's structured address decides when it names a place; its vaguer free text only counts when the
+//     address doesn't say, so a foreign address isn't overridden by text like "Sydney".
+//   - The first Australian location wins.
+//   - Offices count only when no location names a place ("Remote", "Multiple"), and then any Australian office does.
+//   - A bare suburb ("Heritage Park") loses to offices that are all outside Australia ("Irvine, California").
+// Returns null when the job isn't in Australia.
+export function placeJob(
+  { locations, offices = [] }: { locations: LocationCandidate[]; offices?: LocationCandidate[] },
+  companyName?: string,
+): AustralianLocation | null {
+  const placeOf = (candidate: LocationCandidate) =>
+    parseLocation(candidate.address ?? null, companyName) ??
+    parseLocation(candidate.text ?? null, companyName);
+  const own = firstAustralian(locations, placeOf);
+  const office = firstAustralian(offices, placeOf);
+  if (own) {
+    const overruled = own.bareSuburb && !office && offices.some((o) => placeOf(o) === ELSEWHERE);
+    return overruled ? null : own;
+  }
+  if (locations.some((location) => placeOf(location) !== null)) return null;
+  return office;
+}
+
+// "Sydney", "New South Wales", "Australia" -> "Sydney, New South Wales, Australia", skipping missing parts.
+export function joinAddress(...parts: unknown[]): string | null {
+  const text = parts
+    .filter((part): part is string => typeof part === "string" && part.trim() !== "")
+    .join(", ");
+  return text || null;
 }
 
 // One location, its parts separated by commas, brackets, a spaced dash or ":": "Sydney, NSW", "AU: Melbourne",

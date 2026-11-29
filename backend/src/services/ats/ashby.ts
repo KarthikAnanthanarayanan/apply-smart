@@ -8,7 +8,7 @@ import {
   type AtsJob,
   type FetchJobsResult,
 } from "./http.js";
-import { ELSEWHERE, parseLocation, REMOTE_CITY } from "./normalise.js";
+import { joinAddress, placeJob, REMOTE_CITY, type LocationCandidate } from "./normalise.js";
 
 export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult> {
   const url = `https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(companyBoardId)}`;
@@ -25,14 +25,11 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
       // isListed is false for privately listed jobs (internal hires etc.).
       const valid = validJob(job.id, job.title, job.isListed === false);
       if (!valid) return [];
-      // The primary location, then the secondary ones: the job is Australian if any of them is.
+      // The primary location, then the secondary ones.
       const secondary = Array.isArray(job.secondaryLocations)
         ? job.secondaryLocations.filter(isRecord)
         : [];
-      const place =
-        [job, ...secondary]
-          .map((entry) => placeOf(entry, companyBoardId))
-          .find((found) => found !== null && found !== ELSEWHERE) ?? null;
+      const place = placeJob({ locations: [job, ...secondary].map(candidateOf) }, companyBoardId);
 
       return {
         boardJobId: valid.id,
@@ -54,22 +51,14 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
   return { ok: true, jobs };
 }
 
-// Structured address first, then the free-text location: { location, address: { postalAddress } }.
-function placeOf(entry: Record<string, unknown>, companyBoardId: string) {
+// { location, address: { postalAddress } }: the structured address and the free-text location.
+function candidateOf(entry: Record<string, unknown>): LocationCandidate {
   const address =
     isRecord(entry.address) && isRecord(entry.address.postalAddress)
       ? entry.address.postalAddress
-      : null;
-  return (
-    parseLocation(
-      [
-        stringOrNull(address?.addressLocality),
-        stringOrNull(address?.addressRegion),
-        stringOrNull(address?.addressCountry),
-      ]
-        .filter(Boolean)
-        .join(", "),
-      companyBoardId,
-    ) ?? parseLocation(stringOrNull(entry.location), companyBoardId)
-  );
+      : {};
+  return {
+    address: joinAddress(address.addressLocality, address.addressRegion, address.addressCountry),
+    text: stringOrNull(entry.location),
+  };
 }

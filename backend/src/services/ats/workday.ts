@@ -10,7 +10,7 @@ import {
   type AtsJob,
   type FetchJobsResult,
 } from "./http.js";
-import { parseLocation, ELSEWHERE } from "./normalise.js";
+import { ELSEWHERE, parseLocation, placeJob } from "./normalise.js";
 
 const PAGE_SIZE = 20; // Workday rejects a larger limit with 400.
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -41,7 +41,8 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
   if (!first.ok) return first;
 
   // total stops at 2,000 and many postings only say "3 Locations", so when the site has an Australian location
-  // facet, fetch just the jobs under it. A site with location facets but no Australian one has no Australian jobs.
+  // facet, fetch just the jobs under it. A site with location facets but no Australian one has no Australian jobs,
+  // so its other pages aren't fetched: only the first page's jobs are returned (all outside Australia).
   const australia = australianFacets(first.facets);
   const hasLocationFacets = first.facets.some((facet) =>
     /location|country/i.test(String(facet.facetParameter)),
@@ -51,9 +52,7 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
     const filtered = await fetchAll(url, australia);
     if (!filtered.ok) return filtered;
     postings = filtered.postings;
-  } else if (hasLocationFacets) {
-    postings = [];
-  } else {
+  } else if (!hasLocationFacets) {
     const rest = await fetchAll(url, {}, first);
     if (!rest.ok) return rest;
     postings = rest.postings;
@@ -63,17 +62,16 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
     const valid = validJob(posting.externalPath, posting.title);
     if (!valid) return [];
     // locationsText is one place ("Sydney, Australia") or a count ("3 Locations"). Under the Australian facet
-    // every job has a location in Australia, even when the text doesn't say which. null = not in Australia.
-    const found = parseLocation(
-      stringOrNull(posting.locationsText),
+    // every job has a location in Australia, even when the text doesn't say which.
+    const place = placeJob(
+      {
+        locations: [
+          { text: stringOrNull(posting.locationsText) },
+          ...(australia ? [{ address: "Australia" }] : []),
+        ],
+      },
       board.host,
     );
-    const place =
-      found !== null && found !== ELSEWHERE
-        ? found
-        : australia
-          ? { city: null, state: null, country: "Australia" as const }
-          : null;
 
     return {
       boardJobId: valid.id,

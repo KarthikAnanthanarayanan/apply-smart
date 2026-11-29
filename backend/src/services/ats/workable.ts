@@ -8,7 +8,7 @@ import {
   type AtsJob,
   type FetchJobsResult,
 } from "./http.js";
-import { firstAustralian, REMOTE_CITY } from "./normalise.js";
+import { joinAddress, placeJob, REMOTE_CITY } from "./normalise.js";
 
 export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult> {
   const url = `https://apply.workable.com/api/v1/widget/accounts/${encodeURIComponent(companyBoardId)}?details=true`;
@@ -38,14 +38,13 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
       ).filter((location) => location.hidden !== true),
       copy,
     ]);
-    // Every listed location of every copy, with the copy's own city/state/country. null = not in Australia.
-    const place = firstAustralian(
-      locations.map((location) =>
-        [location.city, location.region ?? location.state, location.country]
-          .map(stringOrNull)
-          .filter(Boolean)
-          .join(", "),
-      ),
+    // Every listed location of every copy, with the copy's own city/state/country.
+    const place = placeJob(
+      {
+        locations: locations.map((location) => ({
+          address: joinAddress(location.city, location.region ?? location.state, location.country),
+        })),
+      },
       companyBoardId,
     );
 
