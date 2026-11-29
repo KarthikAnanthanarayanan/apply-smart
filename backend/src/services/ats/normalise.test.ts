@@ -1,0 +1,116 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { placeJob } from "./normalise.js";
+
+const place = (text: string, company?: string) => placeJob({ locations: [{ text }] }, company);
+const isAustralian = (text: string, company?: string) => place(text, company).country === "Australia";
+
+describe("placeJob keeps Australian locations", () => {
+  for (const [text, city, state] of [
+    ["Sydney, NSW", "Sydney", "New South Wales"],
+    ["Sydney, New South Wales, Australia", "Sydney", "New South Wales"],
+    ["Melbourne", "Melbourne", "Victoria"],
+    ["Gold Coast", "Gold Coast", "Queensland"],
+    ["Darwin, NT", "Darwin", "Northern Territory"],
+    ["Waterloo, Sydney", "Sydney", "New South Wales"],
+    ["Ultimo", "Ultimo", "New South Wales"],
+    ["Perth, WA", "Perth", "Western Australia"],
+    ["Fremantle, WA", "Fremantle", "Western Australia"],
+    ["Joondalup, WA", "Joondalup", "Western Australia"],
+    ["Atwell, WA 6164", "Atwell", "Western Australia"],
+    ["Dandenong South, VIC", "Dandenong", "Victoria"],
+    ["Singapore OR Sydney", "Sydney", "New South Wales"],
+    ["Hong Kong, Sydney", "Sydney", "New South Wales"],
+    ["AU: Melbourne: (260 Burwood Rd)", "Melbourne", "Victoria"],
+    ["Australia- Sydney", "Sydney", "New South Wales"],
+    ["Sydney Office", "Sydney", "New South Wales"],
+    ["Melbourne, AUS", "Melbourne", "Victoria"],
+  ] as const) {
+    it(text, () => assert.deepEqual(place(text), { city, state, country: "Australia" }));
+  }
+
+  for (const text of [
+    "Remote - Australia",
+    "Australia (Remote)",
+    "AU",
+    "Sydney or Melbourne",
+    "Australia; Santa Clara, California, United States",
+    "Australia, Singapore, Malaysia, Hong Kong, Korea, Japan",
+    "APAC - Australia; Singapore",
+    "Fully remote, home-based in Melbourne or Southern Australia (AEST/AEDT)",
+  ]) {
+    it(text, () => assert.equal(isAustralian(text), true));
+  }
+
+  it("a suburb that shares the company's name still counts with a state", () => {
+    assert.equal(isAustralian("Atwell, WA 6164", "atwellgroup"), true);
+  });
+});
+
+describe("placeJob rejects places outside Australia", () => {
+  for (const text of [
+    // Look-alikes of Australian places.
+    "Melbourne, FL",
+    "Perth, Scotland",
+    "Remote - US",
+    "Victoria, TX",
+    "Victoria, BC",
+    "Brisbane, CA ; Remote",
+    "Palm Beach, FL",
+    "Granville, Ohio",
+    "Sunbury, OH",
+    "Maryland",
+    "Clayton",
+    "City, State",
+    "Victoria, Victoria, Hong Kong",
+    "Melbourne, Florida, United States",
+    "Newcastle, England",
+    "Newcastle",
+    "Austin (AUS)",
+    "West Palm Beach",
+    // "City, WA" is Washington unless the Australian city is the bigger one.
+    "Bellevue, WA",
+    "Redmond, WA",
+    "Kirkland, WA",
+    "Seattle, WA",
+    "Seattla, Wa",
+    "Mt Vernon, WA",
+    "Chattaroy, WA",
+    "Auburn, WA",
+    // WA alongside clearly US places.
+    "New York, NY / Sunnyvale, CA / Bellevue, WA",
+    "New York, NY; Pittsburgh, PA; Seattle, WA",
+    "Bellevue, WA, United States; New York, New York, United States; Washington D.C.",
+    "Remote or Seattle, WA",
+    // US ZIP codes have 5 digits.
+    "Saint Albans, VT 05478",
+    "Auburn, WA 98002",
+    "Perth Amboy, NJ 08862",
+  ]) {
+    it(text, () => assert.equal(isAustralian(text), false));
+  }
+
+  it("a location that is just the company's name (Atwell, a Perth suburb, for atwellgroup)", () => {
+    assert.equal(isAustralian("Atwell", "atwellgroup"), false);
+  });
+});
+
+describe("placeJob leaves ambiguous locations rejected", () => {
+  for (const text of ["APAC", "Asia Pacific", "Remote", "WA", "Remote, WA", "Latin America"]) {
+    it(text, () => assert.equal(isAustralian(text), false));
+  }
+});
+
+describe("placeJob with offices", () => {
+  it("uses an office only when the job's own location doesn't say", () => {
+    const melbourne = { address: "Melbourne, Victoria, Australia" };
+    assert.equal(placeJob({ locations: [{ text: "Multiple" }], offices: [{ text: "Kitchener, ON, Canada" }, melbourne] }).city, "Melbourne");
+    assert.equal(placeJob({ locations: [{ text: "United States" }], offices: [melbourne] }).country, null);
+  });
+
+  it("lets offices outside Australia overrule a bare suburb name", () => {
+    // Heritage Park is an apartment community in Irvine, California, and a small Queensland suburb.
+    const job = { locations: [{ text: "Heritage Park" }], offices: [{ text: "Irvine, California, United States" }] };
+    assert.equal(placeJob(job).country, null);
+  });
+});
