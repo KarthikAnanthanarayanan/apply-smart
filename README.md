@@ -28,8 +28,9 @@ occupation, and keeps the list fresh every night.
   `title_synonyms`, with Gemini classifying roles it doesn't know yet, and one scoring run is queued for the user.
   When the roles, state or level change, matches the user hasn't saved, applied to or dismissed are deleted.
 - **Scoring** runs on the `score-matches` queue, for one user when they confirm and for every user after the 4am
-  title tagging. Up to 50 jobs linked to the user's standard titles, in their state or remote and not scored for
-  them yet, are sent to Gemini in one request with the resume profile and trimmed descriptions. Each job gets a
+  title tagging. Up to 50 jobs in the user's state or remote and not scored for them yet are picked through their
+  roles' closest standard titles (synonym rank 1), widening a rank at a time up to 5 only while fewer than 50 are
+  found; the closest rank comes first, then the user's state, then remote, then newest. They are sent to Gemini in one request with the resume profile and trimmed descriptions. Each job gets a
   score from 0 to 100, what lines up and what to check, saved to `job_matches`, which Realtime pushes to the feed.
   A score that fails validation is dropped on its own, and its job is scored on the next run.
 

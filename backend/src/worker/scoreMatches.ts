@@ -1,14 +1,21 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
 import { supabase } from "../queries/client.js";
-import { buildScoringInstruction, buildScoringRequest } from "../prompts/jobScoring.js";
-import { mapRolesToStandardTitles, matchedFieldsChanged } from "../resumes/confirmProfile.js";
+import {
+  buildScoringInstruction,
+  buildScoringRequest,
+} from "../prompts/jobScoring.js";
+import {
+  mapRolesToStandardTitles,
+  matchedFieldsChanged,
+} from "../resumes/confirmProfile.js";
 import { loadLatestResumeProfile } from "../resumes/uploadResume.js";
 import { generateStructured } from "../services/gemini/structured.js";
 import { jobDescription } from "../services/resume/jobDescription.js";
 import { LEVELS } from "../services/resume/profile.js";
 
 const CANDIDATE_LIMIT = 50; // jobs scored per run
+const MAX_SYNONYM_RANK = 5; // the most standard titles a title is classified into
 const SCORING_BATCH_SIZE = 50; // jobs per Gemini request
 const GEMINI_REQUEST_INTERVAL_MS = 1_000;
 const PAGE_SIZE = 1_000;
@@ -21,6 +28,27 @@ export interface Candidate {
   state: string | null;
   remote: boolean;
   raw_data: unknown;
+  best_rank: number; // closest synonym rank linking the job to one of the user's roles
+}
+
+// Loads up to limit unscored candidates linked through synonyms of rank maxRank or closer.
+export type FetchCandidates = (
+  maxRank: number,
+  limit: number,
+) => Promise<Candidate[]>;
+
+// Starts with each role's closest standard titles (rank 1) and widens one rank at a time, up to
+// MAX_SYNONYM_RANK, only while fewer than limit unscored jobs are found. maxRank is the widest rank searched.
+export async function selectCandidates(
+  fetchCandidates: FetchCandidates,
+  limit = CANDIDATE_LIMIT,
+): Promise<{ jobs: Candidate[]; maxRank: number }> {
+  let jobs: Candidate[] = [];
+  for (let maxRank = 1; maxRank <= MAX_SYNONYM_RANK; maxRank++) {
+    jobs = await fetchCandidates(maxRank, limit);
+    if (jobs.length >= limit) return { jobs, maxRank };
+  }
+  return { jobs, maxRank: MAX_SYNONYM_RANK };
 }
 
 export const ScoreSchema = z.object({
@@ -49,8 +77,6 @@ const ProfileSchema = z.object({
 type Profile = z.infer<typeof ProfileSchema>;
 
 // Scores the user's next candidate jobs and saves them to job_matches, which Realtime pushes to their feed.
-// Candidates are only jobs with no job_matches row for the user, so no job is scored twice for them; jobs Gemini
-// skips or answers badly get no row and are picked up by the next run. Returns every error hit.
 export async function scoreMatches(userId: string): Promise<string[]> {
   const errors: string[] = [];
 
@@ -65,23 +91,39 @@ export async function scoreMatches(userId: string): Promise<string[]> {
     return errors;
   }
 
-  // Confirming the profile already saved any new roles to title_synonyms, so this is normally a lookup only.
+  // Confirming so this is normally a lookup only (gemini would have ran when saving profile).
   const mapping = await mapRolesToStandardTitles(profile.wanted_roles, errors);
-  const standardTitleIds = [...new Set([...mapping.values()].flat())];
-  if (standardTitleIds.length === 0) {
-    console.log(`user ${userId}: no wanted role has a standard title, nothing to score`);
+  if (mapping.size === 0) {
+    console.log(
+      `user ${userId}: no wanted role has a standard title, nothing to score`,
+    );
     return errors;
   }
 
-  const { data: candidates, error: candidateError } = await supabase.rpc("match_candidates", {
-    p_user_id: userId,
-    p_standard_title_ids: standardTitleIds,
-    p_state: profile.state,
-    p_limit: CANDIDATE_LIMIT,
-  });
-  if (candidateError) return [...errors, `loading candidates failed: ${candidateError.message}`];
-  const jobs = candidates as Candidate[];
-  console.log(`user ${userId}: scoring ${jobs.length} candidate jobs`);
+  const titles = [...mapping.keys()];
+  let jobs: Candidate[];
+  let maxRank: number;
+  try {
+    ({ jobs, maxRank } = await selectCandidates(async (rank, limit) => {
+      const { data, error } = await supabase.rpc("match_candidates", {
+        p_user_id: userId,
+        p_titles: titles,
+        p_state: profile.state,
+        p_max_rank: rank,
+        p_limit: limit,
+      });
+      if (error) throw new Error(error.message);
+      return data as Candidate[];
+    }));
+  } catch (err) {
+    return [
+      ...errors,
+      `loading candidates failed: ${err instanceof Error ? err.message : String(err)}`,
+    ];
+  }
+  console.log(
+    `user ${userId}: scoring ${jobs.length} candidate jobs, widest rank used ${maxRank}`,
+  );
   if (jobs.length === 0) return errors;
 
   const instruction = buildScoringInstruction({
@@ -104,7 +146,10 @@ export async function scoreMatches(userId: string): Promise<string[]> {
         z.array(ScoreSchema),
       );
       const { scores, dropped } = validScores(answer);
-      if (dropped > 0) console.warn(`${label}: dropped ${dropped} of ${answer.length} invalid scores`);
+      if (dropped > 0)
+        console.warn(
+          `${label}: dropped ${dropped} of ${answer.length} invalid scores`,
+        );
 
       // The user changed their roles, state or level while Gemini was scoring, which cleared their matches:
       // these scores are for the old profile, so the run stops and the run that change queued takes over.
@@ -115,10 +160,15 @@ export async function scoreMatches(userId: string): Promise<string[]> {
       }
 
       const rows = toMatchRows(userId, batch, scores, new Date().toISOString());
-      const { error } = await supabase.from("job_matches").upsert(rows, { onConflict: "user_id,job_id" });
-      if (error) errors.push(`${label}: saving matches failed: ${error.message}`);
+      const { error } = await supabase
+        .from("job_matches")
+        .upsert(rows, { onConflict: "user_id,job_id" });
+      if (error)
+        errors.push(`${label}: saving matches failed: ${error.message}`);
     } catch (err) {
-      errors.push(`${label}: ${err instanceof Error ? err.message : String(err)}`);
+      errors.push(
+        `${label}: ${err instanceof Error ? err.message : String(err)}`,
+      );
     }
   }
   return errors;
@@ -137,7 +187,8 @@ export async function loadScorableUserIds(): Promise<string[]> {
       .not("resumes.gemini_profile", "is", null)
       .order("id")
       .range(from, from + PAGE_SIZE - 1);
-    if (error) throw new Error(`Could not load profiles to score: ${error.message}`);
+    if (error)
+      throw new Error(`Could not load profiles to score: ${error.message}`);
     ids.push(...data.map((row) => row.id as string));
     if (data.length < PAGE_SIZE) break;
   }
@@ -160,13 +211,18 @@ function toScoringJob(job: Candidate) {
   return {
     title: job.title,
     company: job.company_name,
-    location: job.remote ? `Remote${place ? `, ${place}` : ""}` : place || "Australia",
+    location: job.remote
+      ? `Remote${place ? `, ${place}` : ""}`
+      : place || "Australia",
     description: jobDescription(job.raw_data),
   };
 }
 
 // Each item of Gemini's answer checked on its own: valid scores are kept and only invalid items are dropped.
-export function validScores(answer: unknown[]): { scores: Score[]; dropped: number } {
+export function validScores(answer: unknown[]): {
+  scores: Score[];
+  dropped: number;
+} {
   const scores: Score[] = [];
   for (const item of answer) {
     const parsed = ScoreSchema.safeParse(item);
@@ -191,7 +247,9 @@ export function toMatchRows(
       user_id: userId,
       job_id: job.id,
       match_score: score.score,
-      gemini_reasons: score.matches.map((reason) => reason.trim()).filter(Boolean),
+      gemini_reasons: score.matches
+        .map((reason) => reason.trim())
+        .filter(Boolean),
       gemini_checks: score.checks.map((check) => check.trim()).filter(Boolean),
       scored_at: scoredAt,
     });
