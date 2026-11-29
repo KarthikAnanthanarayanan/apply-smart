@@ -32,8 +32,10 @@ interface JobRow {
   remote: boolean;
   apply_url: string | null;
   raw_data: Record<string, unknown>;
-  last_updated: string | null; // null until ingestCompany fills it: the board gave no date
+  last_updated: string;
 }
+
+type StoredJobs = Map<string, { duplicateKey: string; lastUpdated: string }>;
 
 // Each board's queue runs one company at a time in one worker process,
 // so requests to each board start at least REQUEST_INTERVAL_MS apart.
@@ -57,9 +59,18 @@ export async function ingestCompany(company: Company): Promise<string[]> {
   const fetched = await fetchJobs(company.job_board, company.company_board_id);
   if (!fetched.ok) return [`${label}: fetch failed: ${fetched.reason}`];
 
+  // A job the board gives no date for keeps the date it was first stored with, so it ages out like any other.
+  // If the stored jobs can't be loaded, such a job is dated now.
+  let stored: StoredJobs = new Map();
+  try {
+    stored = await loadStoredJobs(company.id);
+  } catch (err) {
+    errors.push(`${label}: ${err instanceof Error ? err.message : String(err)}`);
+  }
+  const storedDates = new Map([...stored].map(([id, job]) => [id, job.lastUpdated]));
   // Ages are measured from when the fetch started: Workday's "Posted 20 Days Ago" is dated from the fetch, so a
   // later clock would push a 20-day-old job just past the cutoff.
-  const filtered = filterJobs(company.id, fetched.jobs, Date.parse(ingestedAt));
+  const filtered = filterJobs(company.id, fetched.jobs, Date.parse(ingestedAt), storedDates);
   // A job another board of the same organisation already saved has the same key: the first board keeps it,
   // so it isn't listed twice, and this board's copy counts as a duplicate (and any earlier copy of it goes).
   const claimedError = await keepFirstBoardsCopy(company.id, filtered);
@@ -72,11 +83,9 @@ export async function ingestCompany(company: Company): Promise<string[]> {
     `${label}: fetched ${fetched.jobs.length}, not Australian ${count("DROPPED_LOCATION")}, too old ${count("DROPPED_AGE")}, duplicates ${count("DROPPED_DUPLICATE")}, kept ${count("KEPT")}`,
   );
 
-  const storedError = await matchStoredJobs(company.id, rows);
+  const storedError = await rekeyStoredJobs(company.id, rows, stored);
   if (storedError)
     errors.push(`${label}: matching stored jobs failed: ${storedError}`);
-  // A job new to us (or whose stored date couldn't be loaded) that the board gives no date for is dated now.
-  for (const row of rows) row.last_updated ??= ingestedAt;
 
   for (let start = 0; start < rows.length; start += SAVE_BATCH_SIZE) {
     const saveError = await saveBatch(
@@ -115,19 +124,22 @@ export type JobOutcome =
 
 // Only Australian jobs updated in the last MAX_JOB_AGE_DAYS are kept (country is null when it's not Australian),
 // once per duplicate_key. outcomes[i] is the outcome of jobs[i].
+// A job's date is the board's, else the date it was first stored with (storedDates, by board_job_id), else now.
 export function filterJobs(
   companyId: string,
   jobs: AtsJob[],
   now = Date.now(),
+  storedDates: Map<string, string> = new Map(),
 ): { rows: JobRow[]; outcomes: JobOutcome[]; claimedIds: Set<string> } {
   const cutoff = now - MAX_JOB_AGE_DAYS * 24 * 60 * 60 * 1000;
   const seenKeys = new Set<string>();
   const rows: JobRow[] = [];
   const outcomes = jobs.map((job): JobOutcome => {
     if (job.country === null) return "DROPPED_LOCATION";
-    if (job.updatedAt !== null && Date.parse(job.updatedAt) < cutoff)
-      return "DROPPED_AGE";
-    const row = toJobRow(companyId, job);
+    const lastUpdated =
+      job.updatedAt ?? storedDates.get(job.boardJobId) ?? new Date(now).toISOString();
+    if (Date.parse(lastUpdated) < cutoff) return "DROPPED_AGE";
+    const row = toJobRow(companyId, job, lastUpdated);
     if (seenKeys.has(row.duplicate_key)) return "DROPPED_DUPLICATE";
     seenKeys.add(row.duplicate_key);
     rows.push(row);
@@ -172,7 +184,7 @@ async function keepFirstBoardsCopy(
   }
 }
 
-function toJobRow(companyId: string, job: AtsJob): JobRow {
+function toJobRow(companyId: string, job: AtsJob, lastUpdated: string): JobRow {
   return {
     company_id: companyId,
     board_job_id: job.boardJobId,
@@ -191,7 +203,7 @@ function toJobRow(companyId: string, job: AtsJob): JobRow {
     remote: job.remote,
     apply_url: job.applyUrl,
     raw_data: job.raw,
-    last_updated: job.updatedAt,
+    last_updated: lastUpdated,
   };
 }
 
@@ -215,22 +227,19 @@ export function duplicateKey(
     .digest("hex");
 }
 
-// A job the board gives no date for keeps the date it was stored with, not this run's.
 // A stored posting whose key changed (its city moved) would otherwise be inserted as a new row and hit the
 // (company_id, board_job_id) constraint, so it takes its new key first.
 // Returns the error messages joined, or null on success. Never throws.
-async function matchStoredJobs(
+async function rekeyStoredJobs(
   companyId: string,
   rows: JobRow[],
+  storedJobs: StoredJobs,
 ): Promise<string | null> {
   try {
-    const storedJobs = await loadStoredJobs(companyId);
     const failures: string[] = [];
     for (const row of rows) {
       const stored = storedJobs.get(row.board_job_id);
-      if (stored === undefined) continue;
-      row.last_updated ??= stored.lastUpdated;
-      if (stored.duplicateKey === row.duplicate_key) continue;
+      if (stored === undefined || stored.duplicateKey === row.duplicate_key) continue;
       const { error } = await supabase
         .from("jobs")
         .update({ duplicate_key: row.duplicate_key })
@@ -302,10 +311,8 @@ async function deleteClosedJobs(
 }
 
 // board_job_id -> duplicate_key and last_updated of the company's stored jobs.
-async function loadStoredJobs(
-  companyId: string,
-): Promise<Map<string, { duplicateKey: string; lastUpdated: string }>> {
-  const jobs = new Map<string, { duplicateKey: string; lastUpdated: string }>();
+async function loadStoredJobs(companyId: string): Promise<StoredJobs> {
+  const jobs: StoredJobs = new Map();
   for (let from = 0; ; from += PAGE_SIZE) {
     const { data, error } = await supabase
       .from("jobs")

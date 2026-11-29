@@ -91,6 +91,53 @@ describe("filterJobs", () => {
     assert.deepEqual(outcomes, ["KEPT", "KEPT"]);
   });
 
+  it("treats one Workday requisition on several of a tenant's sites as the same job", () => {
+    // KION: Trade Assistant JR-0099033 is listed on both its "KION_SCS" and "KIONGroup" sites.
+    const { outcomes } = filterJobs(
+      "company",
+      [
+        job({ boardJobId: "1", locationText: "Belrose, NSW, Australia", sharedId: "workday:kiongroup:JR-0099033" }),
+        job({ boardJobId: "2", locationText: "Belrose, NSW, Australia", sharedId: "workday:kiongroup:JR-0099033" }),
+      ],
+      NOW,
+    );
+    assert.deepEqual(outcomes, ["KEPT", "DROPPED_DUPLICATE"]);
+  });
+
+  it("ages a job the board gives no date for from when it was first stored", () => {
+    // BambooHR's list has no dates: a job first stored 21 days ago is as stale as one the board dates 21 days ago.
+    const day = 24 * 60 * 60 * 1000;
+    const { outcomes, rows } = filterJobs(
+      "company",
+      [
+        job({ boardJobId: "old", city: "Sydney" }),
+        job({ boardJobId: "recent", city: "Perth" }),
+        job({ boardJobId: "new", city: "Hobart" }),
+      ],
+      NOW,
+      new Map([
+        ["old", new Date(NOW - 21 * day).toISOString()],
+        ["recent", new Date(NOW - 5 * day).toISOString()],
+      ]),
+    );
+    assert.deepEqual(outcomes, ["DROPPED_AGE", "KEPT", "KEPT"]);
+    assert.deepEqual(
+      rows.map((row) => row.last_updated),
+      [new Date(NOW - 5 * day).toISOString(), new Date(NOW).toISOString()],
+    );
+  });
+
+  it("dates a job by the board before the stored date", () => {
+    const day = 24 * 60 * 60 * 1000;
+    const { outcomes } = filterJobs(
+      "company",
+      [job({ boardJobId: "1", city: "Sydney", updatedAt: new Date(NOW - day).toISOString() })],
+      NOW,
+      new Map([["1", new Date(NOW - 30 * day).toISOString()]]),
+    );
+    assert.deepEqual(outcomes, ["KEPT"]);
+  });
+
   it("keeps a job exactly 20 days old and drops one older", () => {
     const day = 24 * 60 * 60 * 1000;
     const { outcomes } = filterJobs(
