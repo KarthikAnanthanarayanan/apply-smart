@@ -3,18 +3,19 @@ import { GoogleGenAI, ThinkingLevel, Type } from "@google/genai";
 import { supabase } from "../../queries/client.js";
 import { saveRows } from "../../queries/saveRows.js";
 import { buildClassificationInstruction } from "../../prompts/titleClassification.js";
-import {
-  toSynonymRows,
-  toTitleMapping,
-  type StandardTitle,
-  type TitleMapping,
-} from "./titleClassification.js";
-
-export type { TitleMapping } from "./titleClassification.js";
 
 const PAGE_SIZE = 1_000;
 const GEMINI_BATCH_SIZE = 150; // titles classified per Gemini request.
 const GEMINI_REQUEST_INTERVAL_MS = 1_000;
+const MAX_STANDARD_TITLES = 5;
+
+interface StandardTitle {
+  id: string;
+  name: string;
+}
+
+// raw title -> ids of its standard titles (after gemini attribution)
+export type TitleMapping = Map<string, string[]>;
 
 // Sorted by name so the label list, and with it the prompt prefix Gemini caches, is identical across requests.
 async function loadStandardTitles(): Promise<StandardTitle[]> {
@@ -52,7 +53,10 @@ export async function classifyWithGemini(
 
   const labels = await loadStandardTitles();
   // The numbered label list goes first and is identical on every request, to use cache cost-saving.
-  const systemInstruction = buildClassificationInstruction(labels);
+  const systemInstruction = buildClassificationInstruction(
+    labels,
+    MAX_STANDARD_TITLES,
+  );
 
   for (let start = 0; start < titles.length; start += GEMINI_BATCH_SIZE) {
     const batch = titles.slice(start, start + GEMINI_BATCH_SIZE);
@@ -65,9 +69,29 @@ export async function classifyWithGemini(
         systemInstruction,
         batch,
       );
+      const batchMapping: TitleMapping = new Map();
+      for (const [titleIndex, labelIndexes] of answers) {
+        const title = batch[titleIndex];
+        if (title === undefined || batchMapping.has(title)) continue;
+        // Gets the ids of standard_titles from the ones queried from the db.
+        const ids = [
+          ...new Set(
+            labelIndexes
+              .filter((i) => i >= 0 && i < labels.length) // See if the index satisfies the boundary condition.
+              .map((i) => labels[i].id),
+          ),
+        ].slice(0, MAX_STANDARD_TITLES); // more defensive checks to avoid more than 5 titles.
+        if (ids.length > 0) batchMapping.set(title, ids);
+      }
+
       // custom_title : [standard_title1_id, standard_title2_id...]
-      const batchMapping = toTitleMapping(batch, answers, labels);
-      const synonyms = toSynonymRows(batchMapping);
+      const synonyms = [...batchMapping].flatMap(([title, ids]) =>
+        ids.map((standard_title_id, i) => ({
+          title,
+          standard_title_id,
+          rank: i + 1,
+        })),
+      );
 
       // Saved to title_synoyms with rank
       const saveError = await saveRows(

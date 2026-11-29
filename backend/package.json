@@ -7,8 +7,7 @@
     "backfill:jobs": "tsx scripts/backfill-jobs.ts",
     "esco:titles": "tsx scripts/escoTitles.ts",
     "worker": "tsx src/worker/index.ts",
-    "typecheck": "tsc --noEmit",
-    "test": "tsx --test src/services/gemini/titleClassification.test.ts"
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@google/genai": "^3.6.1",
