@@ -90,4 +90,17 @@ describe("filterJobs", () => {
     );
     assert.deepEqual(outcomes, ["KEPT", "KEPT"]);
   });
+
+  it("keeps a job exactly 20 days old and drops one older", () => {
+    const day = 24 * 60 * 60 * 1000;
+    const { outcomes } = filterJobs(
+      "company",
+      [
+        job({ boardJobId: "1", city: "Laverton", updatedAt: new Date(NOW - 20 * day).toISOString() }),
+        job({ boardJobId: "2", city: "Laverton", title: "Other", updatedAt: new Date(NOW - 21 * day).toISOString() }),
+      ],
+      NOW,
+    );
+    assert.deepEqual(outcomes, ["KEPT", "DROPPED_AGE"]);
+  });
 });

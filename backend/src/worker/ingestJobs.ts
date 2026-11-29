@@ -57,7 +57,9 @@ export async function ingestCompany(company: Company): Promise<string[]> {
   const fetched = await fetchJobs(company.job_board, company.company_board_id);
   if (!fetched.ok) return [`${label}: fetch failed: ${fetched.reason}`];
 
-  const filtered = filterJobs(company.id, fetched.jobs);
+  // Ages are measured from when the fetch started: Workday's "Posted 20 Days Ago" is dated from the fetch, so a
+  // later clock would push a 20-day-old job just past the cutoff.
+  const filtered = filterJobs(company.id, fetched.jobs, Date.parse(ingestedAt));
   // A job another board of the same organisation already saved has the same key: the first board keeps it,
   // so it isn't listed twice, and this board's copy counts as a duplicate (and any earlier copy of it goes).
   const claimedError = await keepFirstBoardsCopy(company.id, filtered);
