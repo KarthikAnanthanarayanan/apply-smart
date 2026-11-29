@@ -1,7 +1,6 @@
-import { GoogleGenAI, ThinkingLevel } from "@google/genai";
+import { ThinkingLevel } from "@google/genai";
 import { z } from "zod";
-
-let client: GoogleGenAI | undefined;
+import { generateContent } from "./client.js";
 
 // Asks Gemini for JSON matching responseSchema and validates the answer with schema.
 export async function generateStructured<T extends z.ZodType>(
@@ -10,14 +9,7 @@ export async function generateStructured<T extends z.ZodType>(
   contents: string,
   responseSchema: z.ZodType = schema,
 ): Promise<z.infer<T>> {
-  const { GEMINI_API_KEY, GEMINI_MODEL } = process.env;
-  if (!GEMINI_API_KEY || !GEMINI_MODEL) {
-    throw new Error("GEMINI_API_KEY and GEMINI_MODEL must be set");
-  }
-  client ??= new GoogleGenAI({ apiKey: GEMINI_API_KEY });
-
-  const response = await client.models.generateContent({
-    model: GEMINI_MODEL,
+  const response = await generateContent({
     contents,
     config: {
       systemInstruction,

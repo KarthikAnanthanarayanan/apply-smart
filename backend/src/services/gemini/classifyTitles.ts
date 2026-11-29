@@ -1,8 +1,9 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import { GoogleGenAI, ThinkingLevel, Type } from "@google/genai";
+import { ThinkingLevel, Type } from "@google/genai";
 import { supabase } from "../../queries/client.js";
 import { saveRows } from "../../queries/saveRows.js";
 import { buildClassificationInstruction } from "../../prompts/titleClassification.js";
+import { generateContent } from "./client.js";
 
 const PAGE_SIZE = 1_000;
 const GEMINI_BATCH_SIZE = 150; // titles classified per Gemini request.
@@ -35,8 +36,8 @@ async function loadStandardTitles(): Promise<StandardTitle[]> {
   return titles;
 }
 
-// Saves Gemini's mappings to title_synonyms so it returns: custom_title -> ["standard_title_1", "standard_title_2"...]
-// A failed batch is added to errors and retried on the next run and there is 1 retry 15 mins apart.
+// Saves Gemini's mappings to title_synonyms and returns custom_title -> [standard_title_id, ...].
+// A 429 or 503 is retried in client.ts; a batch that still fails is added to errors and sent again by the next run.
 export async function classifyWithGemini(
   titles: string[],
   errors: string[],
@@ -49,7 +50,6 @@ export async function classifyWithGemini(
     );
     return mapping;
   }
-  const ai = new GoogleGenAI({ apiKey: GEMINI_API_KEY });
 
   const labels = await loadStandardTitles();
   const idsByName = new Map(labels.map((label) => [label.name.toLowerCase(), label.id]));
@@ -64,12 +64,7 @@ export async function classifyWithGemini(
     if (start > 0) await sleep(GEMINI_REQUEST_INTERVAL_MS);
 
     try {
-      const answers = await requestClassification(
-        ai,
-        GEMINI_MODEL,
-        systemInstruction,
-        batch,
-      );
+      const answers = await requestClassification(systemInstruction, batch);
       const batchMapping: TitleMapping = new Map();
       for (const [titleIndex, labelNames] of answers) {
         const title = batch[titleIndex];
@@ -111,13 +106,10 @@ export async function classifyWithGemini(
 
 // Returns { job_title_index_in_batch: ["standard title name 1", "standard title name 2"...] ...}
 async function requestClassification(
-  ai: GoogleGenAI,
-  model: string,
   systemInstruction: string,
   titles: string[],
 ): Promise<Map<number, string[]>> {
-  const response = await ai.models.generateContent({
-    model,
+  const response = await generateContent({
     contents: `Job titles:\n${titles.map((title, i) => `${i}: ${title}`).join("\n")}`,
     config: {
       systemInstruction,
