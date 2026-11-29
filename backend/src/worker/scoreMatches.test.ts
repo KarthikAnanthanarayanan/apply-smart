@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { ScoresSchema, toMatchRows } from "./scoreMatches.js";
+import { toMatchRows, validScores } from "./scoreMatches.js";
 
 const AT = "2026-11-30T00:00:00.000Z";
 
@@ -36,8 +36,16 @@ describe("toMatchRows", () => {
   });
 });
 
-describe("ScoresSchema", () => {
-  it("rejects scores outside 0 to 100", () => {
-    assert.equal(ScoresSchema.safeParse([{ job: 0, score: 101, matches: [], checks: [] }]).success, false);
+describe("validScores", () => {
+  it("keeps valid items and drops only the invalid ones", () => {
+    const { scores, dropped } = validScores([
+      { job: 0, score: 75, matches: ["Node.js"], checks: [] },
+      { job: 1, score: 101, matches: [], checks: [] },
+      { job: 2, score: 50, matches: ["a", "b", "c", "d"], checks: [] },
+      "not an object",
+      { job: 3, score: 10, matches: [], checks: ["Needs a clearance"] },
+    ]);
+    assert.deepEqual(scores.map((score) => score.job), [0, 3]);
+    assert.equal(dropped, 3);
   });
 });

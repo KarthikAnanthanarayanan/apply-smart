@@ -3,11 +3,14 @@ import { z } from "zod";
 
 let client: GoogleGenAI | undefined;
 
-// Asks Gemini for JSON matching the schema and validates the answer with it, so callers get typed data or a throw.
+// Asks Gemini for JSON matching responseSchema and validates the answer with schema, so callers get typed data or a
+// throw. They differ when the caller checks parts of the answer itself: Gemini is asked for a list of scores, but
+// the list is validated loosely so one bad item can be dropped rather than failing the whole answer.
 export async function generateStructured<T extends z.ZodType>(
   schema: T,
   systemInstruction: string,
   contents: string,
+  responseSchema: z.ZodType = schema,
 ): Promise<z.infer<T>> {
   const { GEMINI_API_KEY, GEMINI_MODEL } = process.env;
   if (!GEMINI_API_KEY || !GEMINI_MODEL) {
@@ -23,7 +26,7 @@ export async function generateStructured<T extends z.ZodType>(
       temperature: 0,
       thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
       responseMimeType: "application/json",
-      responseJsonSchema: z.toJSONSchema(schema, { target: "draft-2020-12" }),
+      responseJsonSchema: z.toJSONSchema(responseSchema, { target: "draft-2020-12" }),
     },
   });
 

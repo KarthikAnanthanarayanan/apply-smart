@@ -1,11 +1,14 @@
 import { ingestCompany, loadCompanies, type Company } from "./ingestJobs.js";
 import { standardiseTitles } from "./standardiseTitles.js";
-import { scoreMatches } from "./scoreMatches.js";
+import { loadScorableUserIds, scoreMatches } from "./scoreMatches.js";
+import { scoringKey } from "../resumes/confirmProfile.js";
 import {
   SYNC_JOBS_QUEUES,
   TAG_JOB_TITLES,
   TAG_SINGLETON_KEY,
   SCORE_MATCHES,
+  DISPATCH_MATCH_SCORING,
+  DISPATCH_SCORING_SINGLETON_KEY,
   DISPATCH_JOB_SYNCS,
   DISPATCH_SINGLETON_KEY,
   startBoss,
@@ -91,7 +94,30 @@ await boss.work(TAG_JOB_TITLES, async () => {
   } catch (err) {
     console.error(err);
     throw err;
+  } finally {
+    // Scoring runs even when some titles failed: every job tagged so far can be matched, and the rest are
+    // picked up after the retry, which queues scoring again.
+    await boss.send(DISPATCH_MATCH_SCORING, {}, { singletonKey: DISPATCH_SCORING_SINGLETON_KEY });
   }
+});
+
+// Queues one scoring run per user. Each user's key allows one run active and one waiting, so a user already
+// queued, or queued again by the tagging retry, never gets a duplicate run.
+await boss.work(DISPATCH_MATCH_SCORING, async () => {
+  const userIds = await loadScorableUserIds();
+  let queued = 0;
+  for (let start = 0; start < userIds.length; start += INSERT_BATCH_SIZE) {
+    const ids = await boss.insert(
+      SCORE_MATCHES,
+      userIds.slice(start, start + INSERT_BATCH_SIZE).map((userId) => ({
+        data: { userId },
+        singletonKey: scoringKey(userId),
+      })),
+      { returnId: true },
+    );
+    queued += ids?.length ?? 0;
+  }
+  console.log(`Queued ${queued}/${userIds.length} users in ${SCORE_MATCHES}`);
 });
 
 await boss.work<{ userId: string }>(SCORE_MATCHES, async ([job]) => {
@@ -105,7 +131,7 @@ await boss.work<{ userId: string }>(SCORE_MATCHES, async ([job]) => {
 });
 
 console.log(
-  `Worker started, "${DISPATCH_JOB_SYNCS}" scheduled at 2am and "${TAG_JOB_TITLES}" at 4am Australia/Sydney`,
+  `Worker started, "${DISPATCH_JOB_SYNCS}" scheduled at 2am and "${TAG_JOB_TITLES}" at 4am Australia/Sydney, with "${DISPATCH_MATCH_SCORING}" after it`,
 );
 
 // Graceful shutdown to stop the workers, db conns, timers.

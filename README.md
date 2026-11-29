@@ -18,17 +18,20 @@ occupation, and keeps the list fresh every night.
 
 ### Matching users to jobs
 
-- **Upload** (`uploadResume`): the resume (PDF or .docx, up to 10 MB) is hashed, and a file the user already
-  uploaded returns the profile saved the first time. Otherwise it is stored in the private `resumes` bucket, its text
-  is extracted with pdf-parse or mammoth, and Gemini reads it into a Zod-validated profile saved to
-  `resumes.gemini_profile`.
-- **Confirm** (`confirmProfile`): the user's confirmed roles, city, state and level are saved to `profiles`. Each role
-  is linked to standard titles through `title_synonyms`, with Gemini classifying roles it doesn't know yet, and one
-  scoring run is queued for the user.
-- **Scoring** runs on the `score-matches` queue: up to 50 jobs linked to the user's standard titles, in their state or
-  remote and not scored yet, are sent to Gemini in one request with the resume profile and trimmed descriptions.
-  Each job gets a score from 0 to 100, what lines up and what to check, saved to `job_matches`, which Realtime pushes
-  to the feed.
+- **Upload** (`uploadResume`): PDF or .docx, up to 10 MB; anything else gets "Please upload a PDF or Word (.docx)
+  file." The file is hashed, and uploading the current resume again returns its saved profile. Otherwise it is
+  stored in the private `resumes` bucket, its text is extracted with pdf-parse or mammoth, and Gemini reads it into a
+  Zod-validated profile saved to `resumes.gemini_profile`. Each user keeps one resume: the previous one is deleted
+  only once the new one is parsed and saved.
+- **Confirm** (`confirmProfile`): the user's confirmed roles, city, state and level are saved to `profiles` (a state
+  code or name in any case is stored as the full name). Each role is linked to standard titles through
+  `title_synonyms`, with Gemini classifying roles it doesn't know yet, and one scoring run is queued for the user.
+  When the roles, state or level change, matches the user hasn't saved, applied to or dismissed are deleted.
+- **Scoring** runs on the `score-matches` queue, for one user when they confirm and for every user after the 4am
+  title tagging. Up to 50 jobs linked to the user's standard titles, in their state or remote and not scored for
+  them yet, are sent to Gemini in one request with the resume profile and trimmed descriptions. Each job gets a
+  score from 0 to 100, what lines up and what to check, saved to `job_matches`, which Realtime pushes to the feed.
+  A score that fails validation is dropped on its own, and its job is scored on the next run.
 
 ### Job boards
 

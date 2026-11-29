@@ -1,7 +1,7 @@
 import type { PgBoss } from "pg-boss";
 import { supabase } from "../queries/client.js";
 import { classifyWithGemini } from "../services/gemini/classifyTitles.js";
-import { ConfirmedProfileSchema } from "../services/resume/profile.js";
+import { ConfirmedProfileSchema, type ConfirmedProfile } from "../services/resume/profile.js";
 import { lookupStandardSynonyms } from "../worker/standardiseTitles.js";
 import { SCORE_MATCHES } from "../worker/queues.js";
 
@@ -9,17 +9,36 @@ export type ConfirmResult =
   | { ok: true; unmappedRoles: string[]; errors: string[] }
   | { ok: false; reason: string };
 
+type MatchedFields = Pick<ConfirmedProfile, "wanted_roles" | "state" | "level">;
+
 // Saves what the user confirmed, links their roles to standard titles and queues one scoring run for them.
-// Roles that no standard title fits are returned so the confirm page can ask for another wording.
+// When the roles, state or level change, matches the user hasn't acted on are deleted so they're scored again
+// against the new profile. Roles no standard title fits are returned so the confirm page can ask for another wording.
 export async function confirmProfile(boss: PgBoss, userId: string, input: unknown): Promise<ConfirmResult> {
   const parsed = ConfirmedProfileSchema.safeParse(input);
   if (!parsed.success) return { ok: false, reason: parsed.error.issues.map((i) => i.message).join("; ") };
   const confirmed = parsed.data;
 
+  const { data: previous, error: loadError } = await supabase
+    .from("profiles")
+    .select("wanted_roles, state, level")
+    .eq("id", userId)
+    .maybeSingle();
+  if (loadError) throw new Error(`Could not load profile: ${loadError.message}`);
+
   const { error } = await supabase
     .from("profiles")
     .upsert({ id: userId, ...confirmed }, { onConflict: "id" });
   if (error) throw new Error(`Could not save profile: ${error.message}`);
+
+  if (previous && matchedFieldsChanged(previous as MatchedFields, confirmed)) {
+    const { error: deleteError } = await supabase
+      .from("job_matches")
+      .delete()
+      .eq("user_id", userId)
+      .is("status", null);
+    if (deleteError) throw new Error(`Could not clear old matches: ${deleteError.message}`);
+  }
 
   const errors: string[] = [];
   const mapping = await mapRolesToStandardTitles(confirmed.wanted_roles, errors);
@@ -27,6 +46,16 @@ export async function confirmProfile(boss: PgBoss, userId: string, input: unknow
 
   if (mapping.size > 0) await queueMatchScoring(boss, userId);
   return { ok: true, unmappedRoles, errors };
+}
+
+// Roles are compared as a set of normalised titles, so reordering or recasing them isn't a change.
+export function matchedFieldsChanged(previous: MatchedFields, next: MatchedFields): boolean {
+  const roles = (r: string[] | null) => [...new Set((r ?? []).map(normaliseTitle))].sort().join("\n");
+  return (
+    roles(previous.wanted_roles) !== roles(next.wanted_roles) ||
+    previous.state !== next.state ||
+    previous.level !== next.level
+  );
 }
 
 // role -> standard title ids. Roles title_synonyms doesn't know yet go to Gemini, which saves its answers there,
@@ -45,7 +74,11 @@ export async function mapRolesToStandardTitles(
 }
 
 export async function queueMatchScoring(boss: PgBoss, userId: string): Promise<void> {
-  await boss.send(SCORE_MATCHES, { userId }, { singletonKey: `user:${userId}` });
+  await boss.send(SCORE_MATCHES, { userId }, { singletonKey: scoringKey(userId) });
+}
+
+export function scoringKey(userId: string): string {
+  return `user:${userId}`;
 }
 
 // title_synonyms.title is stored lower-cased and trimmed.

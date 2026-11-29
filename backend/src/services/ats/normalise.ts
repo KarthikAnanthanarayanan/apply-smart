@@ -51,6 +51,11 @@ export function placeJob(
 }
 
 // ("Sydney", null, "Australia") -> "Sydney, Australia". null when there are no parts.
+// The full name of an Australian state or territory from its name or code, in any case: "nsw" -> "New South Wales".
+export function australianStateName(value: string): string | null {
+  return statesByName.get(toKey(value))?.name ?? null;
+}
+
 export function joinAddress(...parts: unknown[]): string | null {
   const text = parts
     .filter(

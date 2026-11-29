@@ -17,6 +17,9 @@ export const TAG_SINGLETON_KEY = "tag-job-titles";
 // One message per user: scores that user's next candidate jobs against their resume. Keyed by user id, so a user
 // has at most one run active and one waiting.
 export const SCORE_MATCHES = "score-matches";
+// Queued when title tagging finishes: fans out one score-matches message per user, so newly tagged jobs get scored.
+export const DISPATCH_MATCH_SCORING = "dispatch-match-scoring";
+export const DISPATCH_SCORING_SINGLETON_KEY = "dispatch-match-scoring";
 
 // Board-specific Queues: one per job board, each fetches and saves its companies' jobs.
 export const SYNC_JOBS_QUEUES: Record<JobBoard, string> = {
@@ -51,6 +54,12 @@ export async function startBoss(): Promise<PgBoss> {
   });
 
   await boss.createQueue(TAG_JOB_TITLES, {
+    policy: "exclusive",
+    retryLimit: 1,
+    retryDelay: 15 * 60,
+  });
+
+  await boss.createQueue(DISPATCH_MATCH_SCORING, {
     policy: "exclusive",
     retryLimit: 1,
     retryDelay: 15 * 60,

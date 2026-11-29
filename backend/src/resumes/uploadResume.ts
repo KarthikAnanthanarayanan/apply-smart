@@ -10,23 +10,29 @@ const MAX_FILE_BYTES = 10 * 1024 * 1024; // the bucket's file_size_limit
 const MIN_TEXT_CHARS = 200; // less than this is a scanned or image-only resume
 const MAX_TEXT_CHARS = 30_000; // about 10 pages, keeps one Gemini request small
 
+export const UNSUPPORTED_FILE = "Please upload a PDF or Word (.docx) file.";
+
 export type UploadResult =
   | { ok: true; resumeId: string; profile: ResumeProfile; alreadyUploaded: boolean }
   | { ok: false; reason: string };
 
-// Stores the user's resume and returns Gemini's suggested profile for the confirm page.
-// The same file uploaded again by the same user returns the profile saved the first time.
+// Stores the user's resume and returns Gemini's suggested profile for the confirm page. Each user keeps one resume:
+// once a new one is parsed and saved, the earlier ones are deleted. Uploading the current file again returns the
+// profile saved for it, without asking Gemini again.
 export async function uploadResume(userId: string, bytes: Uint8Array): Promise<UploadResult> {
   if (bytes.byteLength === 0) return { ok: false, reason: "The file is empty." };
   if (bytes.byteLength > MAX_FILE_BYTES) return { ok: false, reason: "The file is larger than 10 MB." };
   const format = detectFormat(bytes);
-  if (!format) return { ok: false, reason: "Upload a PDF or Word (.docx) file." };
+  if (!format) return { ok: false, reason: UNSUPPORTED_FILE };
 
   const fileHash = createHash("sha256").update(bytes).digest("hex");
   const existing = await findResume(userId, fileHash);
   if (existing?.gemini_profile) {
     const saved = ResumeProfileSchema.safeParse(existing.gemini_profile);
-    if (saved.success) return { ok: true, resumeId: existing.id, profile: saved.data, alreadyUploaded: true };
+    if (saved.success) {
+      await deleteOtherResumes(userId, existing.id);
+      return { ok: true, resumeId: existing.id, profile: saved.data, alreadyUploaded: true };
+    }
   }
 
   let text: string;
@@ -61,16 +67,23 @@ export async function uploadResume(userId: string, bytes: Uint8Array): Promise<U
     RESUME_PARSING_INSTRUCTION,
     `Resume:\n${text.slice(0, MAX_TEXT_CHARS)}`,
   );
-  const { error: saveError } = await supabase
+  const { data: saved, error: saveError } = await supabase
     .from("resumes")
     .update({ gemini_profile: profile })
-    .eq("id", resumeId);
+    .eq("id", resumeId)
+    .select("id");
   if (saveError) throw new Error(`Could not save parsed resume: ${saveError.message}`);
+  // Another upload by the same user finished first and deleted this one; deleting "the others" now would delete
+  // the resume that upload saved.
+  if (saved.length === 0) throw new Error("This resume was replaced by another upload while it was being read");
 
+  // Only now that the new resume is parsed and saved, so a failed upload leaves the previous resume in place.
+  await deleteOtherResumes(userId, resumeId);
   return { ok: true, resumeId, profile, alreadyUploaded: false };
 }
 
-// The user's latest parsed resume, which scoring compares jobs against.
+// The user's parsed resume, which scoring compares jobs against. An upload whose parse failed has no profile and
+// is skipped, so the previous resume is used until the new one is parsed.
 export async function loadLatestResumeProfile(userId: string): Promise<ResumeProfile | null> {
   const { data, error } = await supabase
     .from("resumes")
@@ -84,6 +97,28 @@ export async function loadLatestResumeProfile(userId: string): Promise<ResumePro
   if (!data) return null;
   const parsed = ResumeProfileSchema.safeParse(data.gemini_profile);
   return parsed.success ? parsed.data : null;
+}
+
+// Deletes the user's resumes other than keepId, rows first and then their files, so no row is left pointing at a
+// deleted file. The new resume is already saved, so a failure here is logged rather than failing the upload, and
+// the leftovers go on the next upload.
+async function deleteOtherResumes(userId: string, keepId: string): Promise<void> {
+  const { data, error } = await supabase
+    .from("resumes")
+    .delete()
+    .eq("user_id", userId)
+    .neq("id", keepId)
+    .select("file_path");
+  if (error) {
+    console.error(`user ${userId}: deleting previous resumes failed: ${error.message}`);
+    return;
+  }
+  const paths = data.map((row) => row.file_path as string);
+  if (paths.length === 0) return;
+  const { error: storageError } = await supabase.storage.from(BUCKET).remove(paths);
+  if (storageError) {
+    console.error(`user ${userId}: deleting previous resume files failed: ${storageError.message}`);
+  }
 }
 
 async function findResume(

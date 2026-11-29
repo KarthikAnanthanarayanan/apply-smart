@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { australianStateName } from "../ats/normalise.js";
 
 export const LEVELS = ["entry", "junior", "mid", "senior", "lead", "executive"] as const;
 
@@ -36,7 +37,18 @@ export const ConfirmedProfileSchema = z.object({
     .max(5)
     .transform((roles) => [...new Set(roles)]),
   city: z.string().trim().min(1).nullable(),
-  state: z.string().trim().min(1),
+  state: z
+    .string()
+    .trim()
+    .transform((value, ctx) => {
+      const name = australianStateName(value);
+      if (name) return name;
+      ctx.addIssue({
+        code: "custom",
+        message: `"${value}" isn't an Australian state or territory. Use a name or code, such as "New South Wales" or "NSW".`,
+      });
+      return z.NEVER;
+    }),
   level: z.enum(LEVELS),
 });
 
