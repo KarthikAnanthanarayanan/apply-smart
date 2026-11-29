@@ -25,6 +25,11 @@ describe("placeJob keeps Australian locations", () => {
     ["Australia- Sydney", "Sydney", "New South Wales"],
     ["Sydney Office", "Sydney", "New South Wales"],
     ["Melbourne, AUS", "Melbourne", "Victoria"],
+    // Workday writes some locations without commas.
+    ["Richmond VIC Australia", "Richmond", "Victoria"],
+    ["Burleigh Heads QLD Australia", "Burleigh Heads", "Queensland"],
+    ["Geelong Victoria", "Geelong", "Victoria"],
+    ["AU Queensland Remote", null, "Queensland"],
   ] as const) {
     it(text, () => assert.deepEqual(place(text), { city, state, country: "Australia" }));
   }
@@ -38,6 +43,13 @@ describe("placeJob keeps Australian locations", () => {
     "Australia, Singapore, Malaysia, Hong Kong, Korea, Japan",
     "APAC - Australia; Singapore",
     "Fully remote, home-based in Melbourne or Southern Australia (AEST/AEDT)",
+    // Region code first, as Workday sites often write it.
+    "NSW - Sydney",
+    "VIC - Melbourne",
+    "SA - Adelaide",
+    "WA - Perth",
+    "NT - Darwin",
+    "AU - Sydney",
   ]) {
     it(text, () => assert.equal(isAustralian(text), true));
   }
@@ -86,6 +98,19 @@ describe("placeJob rejects places outside Australia", () => {
     "Saint Albans, VT 05478",
     "Auburn, WA 98002",
     "Perth Amboy, NJ 08862",
+    // A foreign region code before the place (Workday sites).
+    "FL - Melbourne",
+    "NC - Rockingham",
+    "TX - Victoria",
+    "FL - Maitland",
+    "CA - Brisbane",
+    "BC - Victoria",
+    "UK - London Victoria - 7th Floor",
+    // A Canadian postcode, and a store number hiding the state.
+    "Victoria, BC V9B 5E3",
+    "Melbourne, FL #0126",
+    // A Canadian care home named after its city.
+    "Victoria, BC - Sunrise of Victoria",
   ]) {
     it(text, () => assert.equal(isAustralian(text), false));
   }
@@ -113,4 +138,5 @@ describe("placeJob with offices", () => {
     const job = { locations: [{ text: "Heritage Park" }], offices: [{ text: "Irvine, California, United States" }] };
     assert.equal(placeJob(job).country, null);
   });
+
 });

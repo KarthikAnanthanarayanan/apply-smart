@@ -133,6 +133,15 @@ function parseOneLocation(
   const regionCount = regions.filter((region) => region !== null).length;
   const lastRegion = regions.at(-1);
   if (regionCount === 1 && lastRegion && lastRegion !== "AU") return ELSEWHERE;
+  // So is a region code before the place: "FL - Melbourne", "BC - Victoria", "UK - London Victoria".
+  const firstRegion = regions[0];
+  if (
+    regionCount === 1 &&
+    firstRegion &&
+    firstRegion !== "AU" &&
+    /^[A-Z]{2,3}$/.test(parts[0]!)
+  )
+    return ELSEWHERE;
 
   let state: State | undefined;
   let ambiguousState: State | undefined; // WA or SA, confirmed below
@@ -194,13 +203,15 @@ function parseOneLocation(
   };
 }
 
-// Splits a location into its parts, dropping office codes, work arrangements and postcodes:
-// "Sydney NSW 2000 (SYD-01) - Hybrid" -> ["Sydney", "NSW"]. A 5-digit (US) ZIP code makes it ELSEWHERE.
+// Splits a location into its parts, dropping office codes, store numbers, work arrangements and postcodes:
+// "Sydney NSW 2000 (SYD-01) - Hybrid" -> ["Sydney", "NSW"]. A US ZIP or Canadian postcode makes it ELSEWHERE.
 function splitParts(
   text: string,
 ): { parts: string[]; hasPostcode: boolean } | typeof ELSEWHERE {
+  if (/\b[A-Z]\d[A-Z]\s?\d[A-Z]\d\b/.test(text)) return ELSEWHERE; // "Victoria, BC V9B 5E3"
   const parts = text
     .replace(/\(\s*[A-Z]{3}(?:-\d+)?\s*\)/g, "") // "Austin (AUS)" is an airport, not Australia
+    .replace(/#\s*\d+/g, "") // "Melbourne, FL #0126" is a store number
     .split(/[,():]|\s+[-–]\s*|\s*[-–]\s+/)
     .map((part) =>
       part
@@ -221,12 +232,21 @@ function splitParts(
     if (code?.length === 5) return ELSEWHERE;
     if (code) hasPostcode = true;
     if (!rest) continue;
-    // "Sydney NSW" -> ["Sydney", "NSW"]
-    const [, place, lastWord] = rest.match(/^(.+)\s+(\S+)$/) ?? [];
+    // "Richmond VIC Australia" -> ["Richmond VIC", "Australia"], then "Sydney NSW" -> ["Sydney", "NSW"]
+    const [, beforeCountry] = rest.match(/^(.+)\s+australia$/i) ?? [];
+    const local = beforeCountry ?? rest;
+    // A full state name only after a known city or "AU": "Geelong Victoria", "AU Queensland", not "Sunrise of
+    // Victoria" (a care home's name).
+    const [, place, lastWord] = local.match(/^(.+)\s+(\S+)$/) ?? [];
+    const splitsState =
+      place !== undefined &&
+      statesByName.has(toKey(lastWord!)) &&
+      (lastWord!.length <= 3 ||
+        australianCities.has(toKey(place)) ||
+        regionOf(place) === "AU");
     result.push(
-      ...(place && statesByName.has(toKey(lastWord!))
-        ? [place, lastWord!]
-        : [rest]),
+      ...(splitsState ? [place, lastWord!] : [local]),
+      ...(beforeCountry ? ["Australia"] : []),
     );
   }
   return { parts: result, hasPostcode };
