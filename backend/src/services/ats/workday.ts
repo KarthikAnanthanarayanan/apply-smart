@@ -63,6 +63,7 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
           },
           host,
         ),
+        locationText: stringOrNull(posting.locationsText),
         remote: /remote/i.test(stringOrNull(posting.remoteType) ?? ""),
         applyUrl: `${origin}/${site}${valid.id}`,
         // Workday gives only the posting date, as text relative to now.

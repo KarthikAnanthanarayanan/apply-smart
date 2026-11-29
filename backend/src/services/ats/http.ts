@@ -21,6 +21,9 @@ export interface AtsJob {
   updatedAt: string | null;
   // The same job on any of one organisation's boards (Greenhouse's internal_job_id), when the board says.
   sharedId?: string | null;
+  // The board's own text for where the job is, which tells postings apart when no city could be read from it
+  // ("Roden Cutler Lodge, Gordon" and "Elizabeth Lodge, Rushcutters Bay").
+  locationText?: string | null;
 }
 
 export type FetchJobsResult =

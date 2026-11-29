@@ -180,6 +180,7 @@ function toJobRow(companyId: string, job: AtsJob): JobRow {
       job.city,
       job.state,
       job.sharedId,
+      job.locationText,
     ),
     title: job.title,
     city: job.city,
@@ -193,18 +194,21 @@ function toJobRow(companyId: string, job: AtsJob): JobRow {
 }
 
 // to dedup per job per board: the board's shared job id if it has one, otherwise the title within the company,
-// plus the place. Without a city the state tells postings apart ("Queensland" vs "Australia").
+// plus the place: the board's own location text when it gives one, which tells sites in one city apart
+// ("St Leonards, Sydney" vs "Campbelltown, Sydney"), else the city with its state ("Hamilton, Victoria" vs
+// "Hamilton, New South Wales"), else the state ("Queensland" vs "Australia").
 export function duplicateKey(
   title: string,
   companyId: string,
   city: string | null,
   state: string | null,
   sharedId?: string | null,
+  locationText?: string | null,
 ): string {
   return createHash("sha256")
     .update(
       (sharedId ?? title.toLowerCase() + companyId) +
-        (city ?? state ?? "").toLowerCase(),
+        (locationText ?? (city ? `${city}, ${state}` : state) ?? "").toLowerCase(),
     )
     .digest("hex");
 }

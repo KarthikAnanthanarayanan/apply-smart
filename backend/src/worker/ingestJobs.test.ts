@@ -1,0 +1,93 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import type { AtsJob } from "../services/ats/index.js";
+import { filterJobs } from "./ingestJobs.js";
+
+const NOW = Date.parse("2026-11-29T00:00:00Z");
+
+function job(overrides: Partial<AtsJob>): AtsJob {
+  return {
+    boardJobId: "1",
+    title: "Registered Nurse",
+    city: null,
+    state: null,
+    country: "Australia",
+    remote: false,
+    applyUrl: null,
+    raw: {},
+    updatedAt: null,
+    ...overrides,
+  };
+}
+
+describe("filterJobs", () => {
+  it("gives each job one outcome", () => {
+    const { outcomes } = filterJobs(
+      "company",
+      [
+        job({ boardJobId: "1", city: "Sydney" }),
+        job({ boardJobId: "2", country: null }),
+        job({ boardJobId: "3", city: "Perth", updatedAt: "2026-10-01T00:00:00Z" }),
+        job({ boardJobId: "4", city: "Sydney" }),
+      ],
+      NOW,
+    );
+    assert.deepEqual(outcomes, ["KEPT", "DROPPED_LOCATION", "DROPPED_AGE", "DROPPED_DUPLICATE"]);
+  });
+
+  it("keeps postings in different states apart when neither has a city", () => {
+    // Databricks: "Queensland, Australia" and "Australia" are separate Solutions Architect postings.
+    const { outcomes } = filterJobs("company", [job({ boardJobId: "1", state: "Queensland" }), job({ boardJobId: "2" })], NOW);
+    assert.deepEqual(outcomes, ["KEPT", "KEPT"]);
+  });
+
+  it("keeps postings at different sites apart when no city could be read", () => {
+    // Anglicare on Workday: the same title at two aged-care homes, neither a known city.
+    const { outcomes } = filterJobs(
+      "company",
+      [
+        job({ boardJobId: "1", locationText: "Roden Cutler Lodge, Gordon" }),
+        job({ boardJobId: "2", locationText: "Elizabeth Lodge, Rushcutters Bay" }),
+        job({ boardJobId: "3", locationText: "Elizabeth Lodge, Rushcutters Bay" }),
+      ],
+      NOW,
+    );
+    assert.deepEqual(outcomes, ["KEPT", "KEPT", "DROPPED_DUPLICATE"]);
+  });
+
+  it("treats one Greenhouse job posted under different titles as the same job", () => {
+    // Ogilvy: "PR Corporate Account Manager" and "Corporate Account Manager" are internal job 4456653005.
+    const { outcomes } = filterJobs(
+      "company",
+      [
+        job({ boardJobId: "1", title: "PR Corporate Account Manager", city: "Perth", sharedId: "greenhouse:4456653005" }),
+        job({ boardJobId: "2", title: "Corporate Account Manager", city: "Perth", sharedId: "greenhouse:4456653005" }),
+      ],
+      NOW,
+    );
+    assert.deepEqual(outcomes, ["KEPT", "DROPPED_DUPLICATE"]);
+  });
+
+  it("keeps same-named cities in different states apart", () => {
+    // Genuine Parts: "Hamilton, Victoria" and "Hamilton, New South Wales".
+    const { outcomes } = filterJobs(
+      "company",
+      [job({ boardJobId: "1", city: "Hamilton", state: "Victoria" }), job({ boardJobId: "2", city: "Hamilton", state: "New South Wales" })],
+      NOW,
+    );
+    assert.deepEqual(outcomes, ["KEPT", "KEPT"]);
+  });
+
+  it("keeps sites in one city apart when the board names them", () => {
+    // GenesisCare on Workday: "St Leonards, Sydney" and "Campbelltown, Sydney" both read as Sydney.
+    const { outcomes } = filterJobs(
+      "company",
+      [
+        job({ boardJobId: "1", city: "Sydney", state: "New South Wales", locationText: "St Leonards, Sydney" }),
+        job({ boardJobId: "2", city: "Sydney", state: "New South Wales", locationText: "Campbelltown, Sydney" }),
+      ],
+      NOW,
+    );
+    assert.deepEqual(outcomes, ["KEPT", "KEPT"]);
+  });
+});
