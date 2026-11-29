@@ -232,6 +232,8 @@ function splitParts(
   for (const [i, part] of parts.entries()) {
     // A number before the place is a store or site code, not a postcode: "0257 - Spokane East, WA".
     if (i === 0 && parts.length > 1 && /^\d+$/.test(part)) continue;
+    // A 5-digit postcode before the place is European: "08500 Vic" is Vic in Catalonia, not Victoria.
+    if (/^\d{5}\s+\S/.test(part) && !/\baustralia\b/i.test(text)) return ELSEWHERE;
     const [, rest, code] = part.match(/^(.*?)\s*\b(\d{4,5})(?:-\d{4})?$/) ?? [
       undefined,
       part,

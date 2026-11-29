@@ -5,6 +5,12 @@ import { placeJob } from "./normalise.js";
 const place = (text: string, company?: string) => placeJob({ locations: [{ text }] }, company);
 const isAustralian = (text: string, company?: string) => place(text, company).country === "Australia";
 
+describe("placeJob with a 5-digit number before the place", () => {
+  it("keeps it when the text says Australia (a Leidos site code)", () => {
+    assert.equal(isAustralian("10755 Symonston Australia"), true);
+  });
+});
+
 describe("placeJob keeps Australian locations", () => {
   for (const [text, city, state] of [
     ["Sydney, NSW", "Sydney", "New South Wales"],
@@ -98,6 +104,8 @@ describe("placeJob rejects places outside Australia", () => {
     // A store number before the place isn't an Australian postcode (Petco on Workday).
     "0257 - Spokane East, WA",
     "1263 - Interbay, WA",
+    // A European postcode before the place (Sprinter in Catalonia).
+    "P.C. Garrofa Park. Ctra. de la Guixa 41, 08500 Vic",
     // US ZIP codes have 5 digits.
     "Saint Albans, VT 05478",
     "Auburn, WA 98002",
