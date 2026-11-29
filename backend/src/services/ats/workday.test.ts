@@ -1,0 +1,52 @@
+import assert from "node:assert/strict";
+import { afterEach, describe, it } from "node:test";
+import { fetchJobs } from "./workday.js";
+
+const realFetch = globalThis.fetch;
+afterEach(() => {
+  globalThis.fetch = realFetch;
+});
+
+const json = (body: unknown) =>
+  new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
+
+// Serves the first page (with facets) and a filtered page, recording the facets each request applied.
+function serve(stateFacets: string[], filtered: { locationsText: string }[]): Record<string, string[]>[] {
+  const applied: Record<string, string[]>[] = [];
+  const facets = [
+    {
+      facetParameter: "locationRegionStateProvince",
+      values: stateFacets.map((descriptor, i) => ({ descriptor, id: `s${i}` })),
+    },
+  ];
+  globalThis.fetch = (async (_: string, init?: RequestInit) => {
+    const body = JSON.parse(String(init!.body));
+    applied.push(body.appliedFacets);
+    const postings = Object.keys(body.appliedFacets).length === 0 ? [{ locationsText: "2 Locations" }] : filtered;
+    return json({
+      total: postings.length,
+      facets,
+      jobPostings: postings.map((p, i) => ({ title: `Job ${i}`, externalPath: `/job/${i}`, postedOn: "Posted Today", ...p })),
+    });
+  }) as typeof fetch;
+  return applied;
+}
+
+describe("workday Australian facet", () => {
+  it("ignores a lone state name: Victoria may be Victoria, Texas", async () => {
+    const applied = serve(["Victoria", "Texas"], []);
+    const res = await fetchJobs("tamus.wd1/External");
+    assert.ok(res.ok);
+    assert.deepEqual(applied, [{}]); // no filtered request
+    assert.ok(res.jobs.every((job) => job.country === null));
+  });
+
+  it("uses state names when the site lists several Australian states", async () => {
+    // Torrens University: only state names and campus names ("Campus Brisbane").
+    const applied = serve(["South Australia", "New South Wales", "Victoria"], [{ locationsText: "Campus Brisbane" }]);
+    const res = await fetchJobs("strayer.wd1/ANZ_TUA_External1");
+    assert.ok(res.ok);
+    assert.deepEqual(applied[1], { locationRegionStateProvince: ["s0", "s1", "s2"] });
+    assert.equal(res.jobs[0]!.country, "Australia");
+  });
+});

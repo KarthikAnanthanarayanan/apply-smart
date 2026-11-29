@@ -105,6 +105,9 @@ async function fetchAll(
   return { ok: true, postings };
 }
 
+const AUSTRALIAN_STATE_NAME =
+  /^(victoria|queensland|tasmania|new south wales|western australia|south australia|northern territory|australian capital territory|vic|qld|tas|nsw|wa|sa|nt|act)$/i;
+
 // The facet to filter by for Australian jobs: a country value "Australia", otherwise the site values that are in
 // Australia ("Australia, Sydney", "Melbourne, VIC"). Facets nest: { facetParameter, values: [{ id, descriptor } | facet] }.
 function australianFacets(facets: Record<string, unknown>[]): Facets | null {
@@ -121,11 +124,22 @@ function australianFacets(facets: Record<string, unknown>[]): Facets | null {
   const country = values.find((value) => value.descriptor.trim().toLowerCase() === "australia");
   if (country) return { [country.parameter]: [country.id] };
 
-  const sites = values.filter(
+  const australian = values.filter(
     (value) =>
       /location|country/i.test(value.parameter) &&
       placeJob({ locations: [{ text: value.descriptor }] }).country !== null,
   );
+  // A site named just a state ("Victoria") counts only next to one that's clearly Australian, or next to other
+  // Australian states: on its own it is as likely Victoria, Texas or British Columbia.
+  const stateNames = new Set(
+    australian
+      .map((value) => value.descriptor.trim().toLowerCase())
+      .filter((name) => AUSTRALIAN_STATE_NAME.test(name)),
+  );
+  const clearlyAustralian =
+    stateNames.size >= 2 ||
+    australian.some((value) => !AUSTRALIAN_STATE_NAME.test(value.descriptor.trim()));
+  const sites = clearlyAustralian ? australian : [];
   if (sites.length === 0) return null;
   const parameter = sites[0]!.parameter;
   return { [parameter]: sites.filter((site) => site.parameter === parameter).map((site) => site.id) };
