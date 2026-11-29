@@ -19,7 +19,8 @@ export interface AtsJob {
   // When the board says the job was last updated, else when it was posted, else null (see jobDate).
   // Only ingestion fills a missing date.
   updatedAt: string | null;
-  // The same job on any of one organisation's boards (Greenhouse's internal_job_id), when the board says.
+  // The same job on any of one organisation's boards (Greenhouse's internal_job_id, Workday's requisition id),
+  // when the board says.
   sharedId?: string | null;
   // The board's own text for where the job is, which tells postings apart when no city could be read from it
   // ("Roden Cutler Lodge, Gordon" and "Elizabeth Lodge, Rushcutters Bay").

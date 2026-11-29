@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { fetchJobs } from "./workday.js";
+import { fetchJobs, requisitionId } from "./workday.js";
 
 const realFetch = globalThis.fetch;
 afterEach(() => {
@@ -31,6 +31,22 @@ function serve(stateFacets: string[], filtered: { locationsText: string }[]): Re
   }) as typeof fetch;
   return applied;
 }
+
+describe("workday requisitionId", () => {
+  it("gives copies of one requisition the same id", () => {
+    assert.equal(requisitionId("kiongroup", "/job/Belrose/Trade-Assistant_JR-0099033"), "workday:kiongroup:JR-0099033");
+    assert.equal(requisitionId("kiongroup", "/job/Belrose/Trade-Assistant_JR-0099033-1"), "workday:kiongroup:JR-0099033");
+    assert.equal(requisitionId("anglicare", "/job/Minto/Carer_JR8747"), "workday:anglicare:JR8747");
+  });
+
+  it("keeps a requisition id that is only a prefix and a number", () => {
+    assert.equal(requisitionId("acme", "/job/Sydney/Engineer_R-12"), "workday:acme:R-12");
+  });
+
+  it("gives no id when the path doesn't end in one", () => {
+    assert.equal(requisitionId("acme", "/job/Sydney/Engineer"), null);
+  });
+});
 
 describe("workday Australian facet", () => {
   it("ignores a lone state name: Victoria may be Victoria, Texas", async () => {
