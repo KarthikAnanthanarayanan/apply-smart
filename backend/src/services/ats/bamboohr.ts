@@ -10,10 +10,7 @@ import {
 } from "./http.js";
 import { firstAustralian, REMOTE_CITY } from "./normalise.js";
 
-export async function fetchJobs(
-  companyBoardId: string,
-  ingestedAt: string,
-): Promise<FetchJobsResult> {
+export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult> {
   const base = `https://${encodeURIComponent(companyBoardId)}.bamboohr.com/careers`;
   const res = await getJson(`${base}/list`);
   // A tenant that doesn't exist redirects to bamboohr.com's home page, an HTML page with status 200.
@@ -52,7 +49,7 @@ export async function fetchJobs(
         applyUrl: `${base}/${encodeURIComponent(valid.id)}`,
         raw: job,
         // BambooHR's list gives no dates.
-        updatedAt: ingestedAt,
+        updatedAt: null,
       };
     });
 

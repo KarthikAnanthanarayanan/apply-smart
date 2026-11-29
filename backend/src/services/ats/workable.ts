@@ -1,6 +1,6 @@
 import {
   getJson,
-  isoDateOrNull,
+  jobDate,
   isRecord,
   stringOrNull,
   unexpectedShape,
@@ -10,10 +10,7 @@ import {
 } from "./http.js";
 import { firstAustralian, REMOTE_CITY } from "./normalise.js";
 
-export async function fetchJobs(
-  companyBoardId: string,
-  ingestedAt: string,
-): Promise<FetchJobsResult> {
+export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult> {
   const url = `https://apply.workable.com/api/v1/widget/accounts/${encodeURIComponent(companyBoardId)}?details=true`;
   const res = await getJson(url);
   if (!res.ok) return res;
@@ -64,10 +61,7 @@ export async function fetchJobs(
       applyUrl: stringOrNull(job.url),
       raw: job,
       // Workable gives posting dates only, no update date.
-      updatedAt:
-        isoDateOrNull(job.published_on) ??
-        isoDateOrNull(job.created_at) ??
-        ingestedAt,
+      updatedAt: jobDate(null, job.published_on, job.created_at),
     };
   });
 

@@ -413,7 +413,6 @@ async function verifyCandidates(candidates: CompanyCandidate[]) {
         const result = await fetchJobs(
           candidate.job_board,
           candidate.company_board_id,
-          new Date().toISOString(),
         );
         if (result.ok) {
           verifiedByBoard.set(

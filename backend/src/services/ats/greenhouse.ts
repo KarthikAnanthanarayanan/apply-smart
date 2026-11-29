@@ -1,6 +1,6 @@
 import {
   getJson,
-  isoDateOrNull,
+  jobDate,
   isRecord,
   stringOrNull,
   unexpectedShape,
@@ -10,10 +10,7 @@ import {
 } from "./http.js";
 import { ELSEWHERE, parseLocation } from "./normalise.js";
 
-export async function fetchJobs(
-  companyBoardId: string,
-  ingestedAt: string,
-): Promise<FetchJobsResult> {
+export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult> {
   const url = `https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(companyBoardId)}/jobs?content=true`;
   const res = await getJson(url);
   if (!res.ok) return res;
@@ -65,10 +62,7 @@ export async function fetchJobs(
         applyUrl: stringOrNull(job.absolute_url),
         raw: job,
         // first_published is the original posting date; updated_at moves when the job is edited or reposted.
-        updatedAt:
-          isoDateOrNull(job.updated_at) ??
-          isoDateOrNull(job.first_published) ??
-          ingestedAt,
+        updatedAt: jobDate(job.updated_at, job.first_published),
       };
     });
 

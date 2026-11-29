@@ -15,8 +15,9 @@ export interface AtsJob {
   country: string | null; // "Australia", or null when the job is outside Australia
   applyUrl: string | null;
   raw: Record<string, unknown>;
-  // When the board says the job was posted or last updated, otherwise when this run ingested it (ingestedAt).
-  updatedAt: string;
+  // When the board says the job was last updated, else when it was posted, else null (see jobDate).
+  // Only ingestion fills a missing date.
+  updatedAt: string | null;
   // The same job on any of one organisation's boards (Greenhouse's internal_job_id), when the board says.
   sharedId?: string | null;
 }
@@ -99,6 +100,15 @@ export function validJob(
 
 export function unexpectedShape(expected: string): { ok: false; reason: string } {
   return { ok: false, reason: `unexpected response shape: expected ${expected}` };
+}
+
+// The board's last-updated date, else its posting date(s) in the order given, else null.
+export function jobDate(updated: unknown, ...posted: unknown[]): string | null {
+  for (const value of [updated, ...posted]) {
+    const date = isoDateOrNull(value);
+    if (date) return date;
+  }
+  return null;
 }
 
 export function isoDateOrNull(value: unknown): string | null {

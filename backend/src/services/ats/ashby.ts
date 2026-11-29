@@ -1,6 +1,6 @@
 import {
   getJson,
-  isoDateOrNull,
+  jobDate,
   isRecord,
   stringOrNull,
   unexpectedShape,
@@ -10,10 +10,7 @@ import {
 } from "./http.js";
 import { ELSEWHERE, parseLocation, REMOTE_CITY } from "./normalise.js";
 
-export async function fetchJobs(
-  companyBoardId: string,
-  ingestedAt: string,
-): Promise<FetchJobsResult> {
+export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult> {
   const url = `https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(companyBoardId)}`;
   const res = await getJson(url);
   if (!res.ok) return res;
@@ -50,7 +47,7 @@ export async function fetchJobs(
         applyUrl: stringOrNull(job.jobUrl),
         raw: job,
         // Ashby only gives publishedAt, the original posting date.
-        updatedAt: isoDateOrNull(job.publishedAt) ?? ingestedAt,
+        updatedAt: jobDate(null, job.publishedAt),
       };
     });
 

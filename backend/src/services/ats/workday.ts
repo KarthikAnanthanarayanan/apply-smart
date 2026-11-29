@@ -2,6 +2,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import {
   isRecord,
   PAGE_INTERVAL_MS,
+  jobDate,
   postJson,
   stringOrNull,
   unexpectedShape,
@@ -26,10 +27,7 @@ export function parseBoardId(
 
 type Facets = Record<string, string[]>;
 
-export async function fetchJobs(
-  companyBoardId: string,
-  ingestedAt: string,
-): Promise<FetchJobsResult> {
+export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult> {
   const board = parseBoardId(companyBoardId);
   if (!board)
     return {
@@ -85,11 +83,8 @@ export async function fetchJobs(
       country: place?.country ?? null,
       applyUrl: `${origin}/${board.site}${valid.id}`,
       raw: posting,
-      updatedAt:
-        postedOnToDate(
-          stringOrNull(posting.postedOn),
-          Date.parse(ingestedAt),
-        ) ?? ingestedAt,
+      // Workday gives only the posting date, as text relative to now.
+      updatedAt: jobDate(null, postedOnToDate(stringOrNull(posting.postedOn), Date.now())),
     };
   });
 

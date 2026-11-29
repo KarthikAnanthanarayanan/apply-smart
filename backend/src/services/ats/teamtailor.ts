@@ -2,7 +2,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import {
   getJson,
   PAGE_INTERVAL_MS,
-  isoDateOrNull,
+  jobDate,
   isRecord,
   stringOrNull,
   unexpectedShape,
@@ -14,10 +14,7 @@ import { firstAustralian, REMOTE_CITY } from "./normalise.js";
 
 const MAX_PAGES = 100; // 100 jobs a page, so 10,000 jobs; stops a feed whose next_url never ends.
 
-export async function fetchJobs(
-  companyBoardId: string,
-  ingestedAt: string,
-): Promise<FetchJobsResult> {
+export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult> {
   // A JSON Feed of 100 jobs a page; next_url is there until the last page.
   const items: Record<string, unknown>[] = [];
   let next: string | null =
@@ -82,10 +79,7 @@ export async function fetchJobs(
       applyUrl: stringOrNull(item.url),
       raw: item,
       // date_modified when the job changed, otherwise date_published, the posting date.
-      updatedAt:
-        isoDateOrNull(item.date_modified) ??
-        isoDateOrNull(item.date_published) ??
-        ingestedAt,
+      updatedAt: jobDate(item.date_modified, item.date_published),
     };
   });
 

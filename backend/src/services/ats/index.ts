@@ -12,23 +12,22 @@ export type { AtsJob, JobBoard } from './http.js';
 export function fetchJobs(
   jobBoard: JobBoard,
   companyBoardId: string,
-  ingestedAt: string,
 ): Promise<FetchJobsResult> {
   switch (jobBoard) {
     case 'greenhouse':
-      return fetchGreenhouseJobs(companyBoardId, ingestedAt);
+      return fetchGreenhouseJobs(companyBoardId);
     case 'lever':
-      return fetchLeverJobs(companyBoardId, ingestedAt);
+      return fetchLeverJobs(companyBoardId);
     case 'ashby':
-      return fetchAshbyJobs(companyBoardId, ingestedAt);
+      return fetchAshbyJobs(companyBoardId);
     case 'workday':
-      return fetchWorkdayJobs(companyBoardId, ingestedAt);
+      return fetchWorkdayJobs(companyBoardId);
     case 'workable':
-      return fetchWorkableJobs(companyBoardId, ingestedAt);
+      return fetchWorkableJobs(companyBoardId);
     case 'teamtailor':
-      return fetchTeamtailorJobs(companyBoardId, ingestedAt);
+      return fetchTeamtailorJobs(companyBoardId);
     case 'bamboohr':
-      return fetchBambooHrJobs(companyBoardId, ingestedAt);
+      return fetchBambooHrJobs(companyBoardId);
     default: {
       const unknownBoard: never = jobBoard;
       return Promise.resolve({ ok: false, reason: `unsupported job board: ${String(unknownBoard)}` });

@@ -1,6 +1,6 @@
 import {
   getJson,
-  isoDateOrNull,
+  jobDate,
   isRecord,
   stringOrNull,
   unexpectedShape,
@@ -10,10 +10,7 @@ import {
 } from "./http.js";
 import { ELSEWHERE, parseLocation, REMOTE_CITY } from "./normalise.js";
 
-export async function fetchJobs(
-  companyBoardId: string,
-  ingestedAt: string,
-): Promise<FetchJobsResult> {
+export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult> {
   const url = `https://api.lever.co/v0/postings/${encodeURIComponent(companyBoardId)}?mode=json`;
   const res = await getJson(url);
   if (!res.ok) return res;
@@ -54,7 +51,7 @@ export async function fetchJobs(
         applyUrl: stringOrNull(job.hostedUrl),
         raw: job,
         // Lever gives only createdAt, the posting date.
-        updatedAt: isoDateOrNull(job.createdAt) ?? ingestedAt,
+        updatedAt: jobDate(null, job.createdAt),
       };
     });
 

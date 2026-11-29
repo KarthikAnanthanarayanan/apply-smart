@@ -31,7 +31,7 @@ interface JobRow {
   country: string | null;
   apply_url: string | null;
   raw_data: Record<string, unknown>;
-  last_updated: string;
+  last_updated: string | null; // null until ingestCompany fills it: the board gave no date
 }
 
 // Each board's queue runs one company at a time in one worker process,
@@ -52,12 +52,8 @@ export async function ingestCompany(company: Company): Promise<string[]> {
   const errors: string[] = [];
 
   await waitForBoardSlot(company.job_board);
-  const ingestedAt = new Date().toISOString(); // the date of jobs the board gives no date for
-  const fetched = await fetchJobs(
-    company.job_board,
-    company.company_board_id,
-    ingestedAt,
-  );
+  const ingestedAt = new Date().toISOString();
+  const fetched = await fetchJobs(company.job_board, company.company_board_id);
   if (!fetched.ok) return [`${label}: fetch failed: ${fetched.reason}`];
 
   const filtered = filterJobs(company.id, fetched.jobs);
@@ -73,9 +69,11 @@ export async function ingestCompany(company: Company): Promise<string[]> {
     `${label}: fetched ${fetched.jobs.length}, not Australian ${count("DROPPED_LOCATION")}, too old ${count("DROPPED_AGE")}, duplicates ${count("DROPPED_DUPLICATE")}, kept ${count("KEPT")}`,
   );
 
-  const storedError = await matchStoredJobs(company.id, rows, ingestedAt);
+  const storedError = await matchStoredJobs(company.id, rows);
   if (storedError)
     errors.push(`${label}: matching stored jobs failed: ${storedError}`);
+  // A job new to us (or whose stored date couldn't be loaded) that the board gives no date for is dated now.
+  for (const row of rows) row.last_updated ??= ingestedAt;
 
   for (let start = 0; start < rows.length; start += SAVE_BATCH_SIZE) {
     const saveError = await saveBatch(
@@ -209,14 +207,13 @@ export function duplicateKey(
     .digest("hex");
 }
 
-// A job the board gives no date for keeps the date it was first ingested, not this run's.
+// A job the board gives no date for keeps the date it was stored with, not this run's.
 // A stored posting whose key changed (its city moved) would otherwise be inserted as a new row and hit the
 // (company_id, board_job_id) constraint, so it takes its new key first.
 // Returns the error messages joined, or null on success. Never throws.
 async function matchStoredJobs(
   companyId: string,
   rows: JobRow[],
-  ingestedAt: string,
 ): Promise<string | null> {
   try {
     const storedJobs = await loadStoredJobs(companyId);
@@ -224,7 +221,7 @@ async function matchStoredJobs(
     for (const row of rows) {
       const stored = storedJobs.get(row.board_job_id);
       if (stored === undefined) continue;
-      if (row.last_updated === ingestedAt) row.last_updated = stored.lastUpdated;
+      row.last_updated ??= stored.lastUpdated;
       if (stored.duplicateKey === row.duplicate_key) continue;
       const { error } = await supabase
         .from("jobs")
