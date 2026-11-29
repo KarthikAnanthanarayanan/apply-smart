@@ -2,19 +2,19 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { GoogleGenAI, ThinkingLevel, Type } from "@google/genai";
 import { supabase } from "../../queries/client.js";
 import { saveRows } from "../../queries/saveRows.js";
+import { buildClassificationInstruction } from "../../prompts/titleClassification.js";
+import {
+  toSynonymRows,
+  toTitleMapping,
+  type StandardTitle,
+  type TitleMapping,
+} from "./titleClassification.js";
+
+export type { TitleMapping } from "./titleClassification.js";
 
 const PAGE_SIZE = 1_000;
 const GEMINI_BATCH_SIZE = 150; // titles classified per Gemini request.
 const GEMINI_REQUEST_INTERVAL_MS = 1_000;
-const MAX_STANDARD_TITLES = 5;
-
-interface StandardTitle {
-  id: string;
-  name: string;
-}
-
-// raw title -> ids of its standard titles (after gemini attribution)
-export type TitleMapping = Map<string, string[]>;
 
 // Sorted by name so the label list, and with it the prompt prefix Gemini caches, is identical across requests.
 async function loadStandardTitles(): Promise<StandardTitle[]> {
@@ -51,14 +51,8 @@ export async function classifyWithGemini(
   const ai = new GoogleGenAI({ apiKey: GEMINI_API_KEY });
 
   const labels = await loadStandardTitles();
-  // The numbered label list goes first and is identical on every request, so Gemini's implicit
-  // prompt caching bills it at the cached rate after the first batch.
-  const systemInstruction =
-    `ESCO occupations:\n${labels.map((label, i) => `${i}: ${label.name}`).join("\n")}\n\n` +
-    "You map job titles to the ESCO occupations above. For each numbered job title, return the numbers " +
-    "of only the occupations a recruiter would treat as the same job, best first, usually 1 or 2 and " +
-    `never more than ${MAX_STANDARD_TITLES}. Ignore seniority, team names and locations. Return an empty ` +
-    "list when none is a strong fit (e.g. talent pools, general applications).";
+  // The numbered label list goes first and is identical on every request, to use cache cost-saving.
+  const systemInstruction = buildClassificationInstruction(labels);
 
   for (let start = 0; start < titles.length; start += GEMINI_BATCH_SIZE) {
     const batch = titles.slice(start, start + GEMINI_BATCH_SIZE);
@@ -71,27 +65,11 @@ export async function classifyWithGemini(
         systemInstruction,
         batch,
       );
-      const batchMapping: TitleMapping = new Map();
-      for (const [titleIndex, labelIndexes] of answers) {
-        const title = batch[titleIndex];
-        if (title === undefined || batchMapping.has(title)) continue;
-        const ids = [
-          ...new Set(
-            labelIndexes
-              .filter((i) => i >= 0 && i < labels.length)
-              .map((i) => labels[i].id),
-          ),
-        ].slice(0, MAX_STANDARD_TITLES);
-        if (ids.length > 0) batchMapping.set(title, ids);
-      }
+      // custom_title : [standard_title1_id, standard_title2_id...]
+      const batchMapping = toTitleMapping(batch, answers, labels);
+      const synonyms = toSynonymRows(batchMapping);
 
-      const synonyms = [...batchMapping].flatMap(([title, ids]) =>
-        ids.map((standard_title_id, i) => ({
-          title,
-          standard_title_id,
-          rank: i + 1,
-        })),
-      );
+      // Saved to title_synoyms with rank
       const saveError = await saveRows(
         "title_synonyms",
         synonyms,
@@ -108,8 +86,7 @@ export async function classifyWithGemini(
   return mapping;
 }
 
-// Returns job title index -> label indexes, as Gemini answered them. The response schema fixes the shape,
-// but the indexes themselves are checked by the caller.
+// Returns { "job_title_index_in_batch": ["standard_title_index_1", "standard_title_index_2"...] ...}
 async function requestClassification(
   ai: GoogleGenAI,
   model: string,
@@ -122,8 +99,7 @@ async function requestClassification(
     config: {
       systemInstruction,
       temperature: 0,
-      // Gemini 3 models think by default and bill thinking tokens as output; this lookup doesn't need it.
-      thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
+      thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL }, // reduce token usage
       responseMimeType: "application/json",
       responseSchema: {
         type: Type.ARRAY,
@@ -139,6 +115,9 @@ async function requestClassification(
     },
   });
 
-  const parsed = JSON.parse(response.text ?? "") as { t: number; l: number[] }[];
+  const parsed = JSON.parse(response.text ?? "") as {
+    t: number;
+    l: number[];
+  }[];
   return new Map(parsed.map(({ t, l }) => [t, l]));
 }
