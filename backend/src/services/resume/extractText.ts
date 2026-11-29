@@ -2,13 +2,12 @@ import mammoth from "mammoth";
 import { PDFParse } from "pdf-parse";
 
 export const PDF_MIME = "application/pdf";
-export const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+export const DOCX_MIME =
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
 export type ResumeFormat = { mime: string; extension: "pdf" | "docx" };
 
 // Decided from the file's own bytes, not its name: a PDF starts with "%PDF-", and a .docx is a zip ("PK\x03\x04")
-// holding word/document.xml. Spreadsheets and slide decks are zips too, but hold xl/ and ppt/ instead, and zip
-// entry names are stored uncompressed, so they can be searched for.
 export function detectFormat(bytes: Uint8Array): ResumeFormat | null {
   const file = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const head = file.subarray(0, 5).toString("latin1");
@@ -19,8 +18,14 @@ export function detectFormat(bytes: Uint8Array): ResumeFormat | null {
   return null;
 }
 
-export async function extractText(bytes: Uint8Array, format: ResumeFormat): Promise<string> {
-  const text = format.extension === "pdf" ? await extractPdf(bytes) : await extractDocx(bytes);
+export async function extractText(
+  bytes: Uint8Array,
+  format: ResumeFormat,
+): Promise<string> {
+  const text =
+    format.extension === "pdf"
+      ? await extractPdf(bytes)
+      : await extractDocx(bytes);
   return normaliseWhitespace(text);
 }
 

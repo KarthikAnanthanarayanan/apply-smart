@@ -1,7 +1,10 @@
 import type { PgBoss } from "pg-boss";
 import { supabase } from "../queries/client.js";
 import { classifyWithGemini } from "../services/gemini/classifyTitles.js";
-import { ConfirmedProfileSchema, type ConfirmedProfile } from "../services/resume/profile.js";
+import {
+  ConfirmedProfileSchema,
+  type ConfirmedProfile,
+} from "../services/resume/profile.js";
 import { lookupStandardSynonyms } from "../worker/standardiseTitles.js";
 import { SCORE_MATCHES } from "../worker/queues.js";
 
@@ -12,11 +15,17 @@ export type ConfirmResult =
 type MatchedFields = Pick<ConfirmedProfile, "wanted_roles" | "state" | "level">;
 
 // Saves what the user confirmed, links their roles to standard titles and queues one scoring run for them.
-// When the roles, state or level change, matches the user hasn't acted on are deleted so they're scored again
-// against the new profile. Roles no standard title fits are returned so the confirm page can ask for another wording.
-export async function confirmProfile(boss: PgBoss, userId: string, input: unknown): Promise<ConfirmResult> {
+export async function confirmProfile(
+  boss: PgBoss,
+  userId: string,
+  input: unknown,
+): Promise<ConfirmResult> {
   const parsed = ConfirmedProfileSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, reason: parsed.error.issues.map((i) => i.message).join("; ") };
+  if (!parsed.success)
+    return {
+      ok: false,
+      reason: parsed.error.issues.map((i) => i.message).join("; "),
+    };
   const confirmed = parsed.data;
 
   const { data: previous, error: loadError } = await supabase
@@ -24,7 +33,8 @@ export async function confirmProfile(boss: PgBoss, userId: string, input: unknow
     .select("wanted_roles, state, level")
     .eq("id", userId)
     .maybeSingle();
-  if (loadError) throw new Error(`Could not load profile: ${loadError.message}`);
+  if (loadError)
+    throw new Error(`Could not load profile: ${loadError.message}`);
 
   const { error } = await supabase
     .from("profiles")
@@ -37,20 +47,30 @@ export async function confirmProfile(boss: PgBoss, userId: string, input: unknow
       .delete()
       .eq("user_id", userId)
       .is("status", null);
-    if (deleteError) throw new Error(`Could not clear old matches: ${deleteError.message}`);
+    if (deleteError)
+      throw new Error(`Could not clear old matches: ${deleteError.message}`);
   }
 
   const errors: string[] = [];
-  const mapping = await mapRolesToStandardTitles(confirmed.wanted_roles, errors);
-  const unmappedRoles = confirmed.wanted_roles.filter((role) => !mapping.has(normaliseTitle(role)));
+  const mapping = await mapRolesToStandardTitles(
+    confirmed.wanted_roles,
+    errors,
+  );
+  const unmappedRoles = confirmed.wanted_roles.filter(
+    (role) => !mapping.has(normaliseTitle(role)),
+  );
 
   if (mapping.size > 0) await queueMatchScoring(boss, userId);
   return { ok: true, unmappedRoles, errors };
 }
 
 // Roles are compared as a set of normalised titles, so reordering or recasing them isn't a change.
-export function matchedFieldsChanged(previous: MatchedFields, next: MatchedFields): boolean {
-  const roles = (r: string[] | null) => [...new Set((r ?? []).map(normaliseTitle))].sort().join("\n");
+export function matchedFieldsChanged(
+  previous: MatchedFields,
+  next: MatchedFields,
+): boolean {
+  const roles = (r: string[] | null) =>
+    [...new Set((r ?? []).map(normaliseTitle))].sort().join("\n");
   return (
     roles(previous.wanted_roles) !== roles(next.wanted_roles) ||
     previous.state !== next.state ||
@@ -68,13 +88,21 @@ export async function mapRolesToStandardTitles(
   const mapping = await lookupStandardSynonyms(titles);
   const misses = titles.filter((title) => !mapping.has(title));
   if (misses.length > 0) {
-    for (const [title, ids] of await classifyWithGemini(misses, errors)) mapping.set(title, ids);
+    for (const [title, ids] of await classifyWithGemini(misses, errors))
+      mapping.set(title, ids);
   }
   return mapping;
 }
 
-export async function queueMatchScoring(boss: PgBoss, userId: string): Promise<void> {
-  await boss.send(SCORE_MATCHES, { userId }, { singletonKey: scoringKey(userId) });
+export async function queueMatchScoring(
+  boss: PgBoss,
+  userId: string,
+): Promise<void> {
+  await boss.send(
+    SCORE_MATCHES,
+    { userId },
+    { singletonKey: scoringKey(userId) },
+  );
 }
 
 export function scoringKey(userId: string): string {

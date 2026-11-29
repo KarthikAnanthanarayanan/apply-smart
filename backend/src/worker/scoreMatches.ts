@@ -37,8 +37,7 @@ export type FetchCandidates = (
   limit: number,
 ) => Promise<Candidate[]>;
 
-// Starts with each role's closest standard titles (rank 1) and widens one rank at a time, up to
-// MAX_SYNONYM_RANK, only while fewer than limit unscored jobs are found. maxRank is the widest rank searched.
+// Starts with each role's closest standard titles (rank 1) and widens one rank at a time, up to MAX_SYNONYM_RANK.
 export async function selectCandidates(
   fetchCandidates: FetchCandidates,
   limit = CANDIDATE_LIMIT,
@@ -151,8 +150,7 @@ export async function scoreMatches(userId: string): Promise<string[]> {
           `${label}: dropped ${dropped} of ${answer.length} invalid scores`,
         );
 
-      // The user changed their roles, state or level while Gemini was scoring, which cleared their matches:
-      // these scores are for the old profile, so the run stops and the run that change queued takes over.
+      // The user changed their roles, state or level while Gemini, so the run stops and the run that change queued takes over.
       const current = await loadProfile(userId);
       if (!current || matchedFieldsChanged(profile, current)) {
         console.log(`${label}: profile changed during scoring, stopping`);
@@ -231,8 +229,6 @@ export function validScores(answer: unknown[]): {
   return { scores, dropped: answer.length - scores.length };
 }
 
-// Gemini's scores as job_matches rows. Answers for job numbers outside the batch, and repeats, are dropped;
-// jobs Gemini skipped get no row and are scored on a later run.
 export function toMatchRows(
   userId: string,
   batch: Pick<Candidate, "id">[],
