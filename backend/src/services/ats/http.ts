@@ -122,7 +122,7 @@ export function jobDate(updated: unknown, ...posted: unknown[]): string | null {
   return null;
 }
 
-export function isoDateOrNull(value: unknown): string | null {
+function isoDateOrNull(value: unknown): string | null {
   if (typeof value !== "number" && stringOrNull(value) === null) return null;
   const date = new Date(value as string | number);
   return Number.isNaN(date.getTime()) ? null : date.toISOString();

@@ -5,7 +5,7 @@ import type { JobBoard } from "../services/ats/index.js";
 
 dotenv.config({ path: path.resolve(import.meta.dirname, "../../.env") });
 
-// Initial Queue: one message at 2am -> worker then reads db and fans out 3600 for all companies.
+// Initial Queue: one message at 2am -> worker then reads db and fans out one message per company.
 export const DISPATCH_JOB_SYNCS = "dispatch-job-syncs";
 // Shared by the nightly and backfill messages so two dispatches never run at once, for deduping runs using a base key.
 export const DISPATCH_SINGLETON_KEY = "dispatch-job-syncs";

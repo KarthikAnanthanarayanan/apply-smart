@@ -3,14 +3,14 @@ import allCities from "all-the-cities";
 import countries from "i18n-iso-countries";
 
 // Where a job is. Apply Smart only covers Australia, so country is "Australia", or null for anywhere else or unknown.
-export interface Place {
+interface Place {
   city: string | null;
   state: string | null; // full name: "New South Wales"
   country: "Australia" | null;
 }
 
 // One place a job is listed at: its structured address ("Sydney, New South Wales, Australia") and/or its free text.
-export interface LocationCandidate {
+interface LocationCandidate {
   address?: string | null;
   text?: string | null;
 }

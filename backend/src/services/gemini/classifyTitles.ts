@@ -92,7 +92,7 @@ export async function classifyWithGemini(
         })),
       );
 
-      // Saved to title_synoyms with rank
+      // Saved to title_synonyms with rank
       const saveError = await saveRows(
         "title_synonyms",
         synonyms,

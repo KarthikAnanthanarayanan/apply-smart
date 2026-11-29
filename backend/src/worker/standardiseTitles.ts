@@ -13,21 +13,21 @@ interface UnlinkedJob {
   title: string;
 }
 
-// Quickly links all jobs for a given companyId (missed ones are picked up by 4am Gemini CRON).
+// Quickly links a company's jobs to the standard titles their titles already have (the rest wait for the 4am Gemini run).
 export async function linkKnownTitles(
   companyId: string,
 ): Promise<string | null> {
   try {
     const jobIdsByTitle = groupByTitle(await loadUnlinkedJobs(companyId)); // custom_title : ["jobId1"...]
     if (jobIdsByTitle.size === 0) return null;
-    const mapping = await lookupStandardSynoynms([...jobIdsByTitle.keys()]); // custom_title : ["standardTitleId1", ...]
-    return await saveLinks(mapping, jobIdsByTitle); // complex flatmapping, jobId1 : "standard_titleId1", jobId2 : "standard_titleId2" AND SAVED in job_standard_titles
+    const mapping = await lookupStandardSynonyms([...jobIdsByTitle.keys()]); // custom_title : ["standardTitleId1", ...]
+    return await saveLinks(mapping, jobIdsByTitle); // saves one job_standard_titles row per (job, standard title)
   } catch (err) {
     return err instanceof Error ? err.message : String(err);
   }
 }
 
-// A gemini infused version of the above as this contains an AI powered attribution matching to existing standard titles.
+// Links every unlinked job: titles with known synonyms directly, the rest after Gemini classifies them.
 export async function standardiseTitles(): Promise<string[]> {
   const errors: string[] = [];
 
@@ -35,7 +35,7 @@ export async function standardiseTitles(): Promise<string[]> {
   if (jobIdsByTitle.size === 0) return errors;
 
   const titles = [...jobIdsByTitle.keys()];
-  const mapping = await lookupStandardSynoynms(titles);
+  const mapping = await lookupStandardSynonyms(titles);
   const misses = titles.filter((title) => !mapping.has(title)); // jobs that aren't already linked/attributed to a standard_title
   console.log(
     `Linking ${titles.length} distinct titles: ${mapping.size} in title_synonyms, ${misses.length} for Gemini`,
@@ -107,7 +107,7 @@ async function loadUnlinkedJobs(companyId?: string): Promise<UnlinkedJob[]> {
 }
 
 // takes in custom title and looks up standard title in table, custom_title : {standard_title_id1...}
-async function lookupStandardSynoynms(titles: string[]): Promise<TitleMapping> {
+async function lookupStandardSynonyms(titles: string[]): Promise<TitleMapping> {
   const mapping: TitleMapping = new Map();
   for (let start = 0; start < titles.length; start += LOOKUP_BATCH_SIZE) {
     const { data, error } = await supabase

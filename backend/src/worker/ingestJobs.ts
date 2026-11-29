@@ -41,7 +41,7 @@ type StoredJobs = Map<string, { duplicateKey: string; lastUpdated: string }>;
 // so requests to each board start at least REQUEST_INTERVAL_MS apart.
 const lastRequestAt = new Map<JobBoard, number>();
 
-// Wait 1ms per job-board request to avoid being rate-limited.
+// Waits until REQUEST_INTERVAL_MS after the board's last request, so the board doesn't rate-limit us.
 async function waitForBoardSlot(board: JobBoard): Promise<void> {
   const wait =
     (lastRequestAt.get(board) ?? 0) + REQUEST_INTERVAL_MS - Date.now();
@@ -108,7 +108,7 @@ export async function ingestCompany(company: Company): Promise<string[]> {
   if (deleteError)
     errors.push(`${label}: deleting closed jobs failed: ${deleteError}`);
 
-  // Quick linup for all the jobs that have custom_titles already atttributed to standard_titles in the db.
+  // Links the company's jobs whose titles already have standard titles; the rest wait for the 4am Gemini run.
   const linkError = await linkKnownTitles(company.id);
   if (linkError)
     console.error(`${label}: linking known titles failed: ${linkError}`);
@@ -116,7 +116,7 @@ export async function ingestCompany(company: Company): Promise<string[]> {
   return errors;
 }
 
-export type JobOutcome =
+type JobOutcome =
   | "KEPT"
   | "DROPPED_LOCATION"
   | "DROPPED_AGE"
@@ -211,7 +211,7 @@ function toJobRow(companyId: string, job: AtsJob, lastUpdated: string): JobRow {
 // plus the place: the board's own location text when it gives one, which tells sites in one city apart
 // ("St Leonards, Sydney" vs "Campbelltown, Sydney"), else the city with its state ("Hamilton, Victoria" vs
 // "Hamilton, New South Wales"), else the state ("Queensland" vs "Australia").
-export function duplicateKey(
+function duplicateKey(
   title: string,
   companyId: string,
   city: string | null,
@@ -354,7 +354,7 @@ export async function loadCompanies(): Promise<Company[]> {
   return companies;
 }
 
-// reads number of jobs that can come in from one request (env variable)
+// INGEST_LIMIT caps how many companies a dispatch loads, for trying ingestion on a few.
 function readIngestLimit(): number | null {
   const raw = process.env.INGEST_LIMIT?.trim();
   if (!raw) return null;
