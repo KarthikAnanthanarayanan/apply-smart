@@ -8,7 +8,8 @@
     "esco:titles": "tsx scripts/escoTitles.ts",
     "worker": "tsx src/worker/index.ts",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test 'src/**/*.test.ts'"
+    "test": "tsx --test 'src/**/*.test.ts'",
+    "fetch:descriptions": "tsx scripts/fetch-descriptions.ts"
   },
   "dependencies": {
     "@google/genai": "^3.6.1",

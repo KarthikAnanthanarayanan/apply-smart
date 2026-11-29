@@ -1,3 +1,5 @@
+import { setTimeout as sleep } from "node:timers/promises";
+
 export type JobBoard =
   | "greenhouse"
   | "lever"
@@ -31,6 +33,11 @@ export type FetchJobsResult =
   | { ok: true; jobs: AtsJob[] }
   | { ok: false; reason: string };
 
+// A job's description HTML from its detail page, for boards whose listing has none. null when the page has none.
+export type FetchDescriptionResult =
+  | { ok: true; description: string | null }
+  | { ok: false; reason: string; status?: number };
+
 const TIMEOUT_MS = 15_000;
 // Boards that page wait this long between pages, so one company's host still gets at most a request a second.
 export const PAGE_INTERVAL_MS = 1_000;
@@ -39,11 +46,23 @@ export const NOT_JSON = "response wasn't JSON";
 
 type JsonResult =
   | { ok: true; body: unknown }
-  | { ok: false; reason: string };
+  | { ok: false; reason: string; status?: number };
 
 // Calls public job board and handle's error accordingly.
 export function getJson(url: string): Promise<JsonResult> {
   return requestJson(url, { headers: { Accept: "application/json" } });
+}
+
+const RETRY_STATUSES = new Set([429, 503]);
+const FIRST_RETRY_MS = 2_000;
+
+// getJson, retrying a 429 or 503 after 2s, 4s, 8s... up to retries times.
+export async function getJsonRetrying(url: string, retries = 5): Promise<JsonResult> {
+  for (let attempt = 0; ; attempt++) {
+    const res = await getJson(url);
+    if (res.ok || !RETRY_STATUSES.has(res.status ?? 0) || attempt >= retries) return res;
+    await sleep(FIRST_RETRY_MS * 2 ** attempt);
+  }
 }
 
 export function postJson(url: string, body: unknown): Promise<JsonResult> {
@@ -65,9 +84,9 @@ async function requestJson(url: string, init: RequestInit): Promise<JsonResult> 
     return { ok: false, reason: `network error: ${errorMessage(err)}` };
   }
 
-  if (res.status === 404) return { ok: false, reason: "board not found (404)" };
+  if (res.status === 404) return { ok: false, reason: "board not found (404)", status: 404 };
   if (!res.ok)
-    return { ok: false, reason: `HTTP ${res.status} ${res.statusText}` };
+    return { ok: false, reason: `HTTP ${res.status} ${res.statusText}`, status: res.status };
   // "application/json", and Teamtailor's "application/feed+json".
   if (!/json/i.test(res.headers.get("content-type") ?? "")) {
     await res.body?.cancel();

@@ -150,4 +150,26 @@ describe("filterJobs", () => {
     );
     assert.deepEqual(outcomes, ["KEPT", "DROPPED_AGE"]);
   });
+
+  it("keeps the stored description of a job whose listing has none", () => {
+    // Workday and BambooHR descriptions are fetched from each job's own page, so the nightly listing mustn't wipe them.
+    const { rows } = filterJobs(
+      "company",
+      [
+        job({ boardJobId: "1", city: "Sydney", raw: { title: "Nurse" } }),
+        job({ boardJobId: "2", city: "Perth", raw: { title: "Nurse", description: "<p>fresh</p>" } }),
+        job({ boardJobId: "3", city: "Hobart", raw: { title: "Nurse" } }),
+      ],
+      NOW,
+      new Map(),
+      new Map([
+        ["1", "<p>stored</p>"],
+        ["2", "<p>stale</p>"],
+      ]),
+    );
+    assert.deepEqual(
+      rows.map((row) => row.raw_data),
+      [{ title: "Nurse", description: "<p>stored</p>" }, { title: "Nurse", description: "<p>fresh</p>" }, { title: "Nurse" }],
+    );
+  });
 });

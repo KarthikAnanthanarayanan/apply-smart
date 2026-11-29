@@ -3,6 +3,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { supabase } from "../queries/client.js";
 import {
   fetchJobs,
+  hasSeparateDescriptions,
   type AtsJob,
   type JobBoard,
 } from "../services/ats/index.js";
@@ -35,7 +36,7 @@ interface JobRow {
   last_updated: string;
 }
 
-type StoredJobs = Map<string, { duplicateKey: string; lastUpdated: string }>;
+type StoredJobs = Map<string, { duplicateKey: string; lastUpdated: string; description?: string | null }>;
 
 // Each board's queue runs one company at a time in one worker process,
 // so requests to each board start at least REQUEST_INTERVAL_MS apart.
@@ -63,14 +64,17 @@ export async function ingestCompany(company: Company): Promise<string[]> {
   // If the stored jobs can't be loaded, such a job is dated now.
   let stored: StoredJobs = new Map();
   try {
-    stored = await loadStoredJobs(company.id);
+    stored = await loadStoredJobs(company.id, hasSeparateDescriptions(company.job_board));
   } catch (err) {
     errors.push(`${label}: ${err instanceof Error ? err.message : String(err)}`);
   }
   const storedDates = new Map([...stored].map(([id, job]) => [id, job.lastUpdated]));
+  const storedDescriptions = new Map(
+    [...stored].flatMap(([id, job]) => (job.description ? [[id, job.description] as const] : [])),
+  );
   // Ages are measured from when the fetch started: Workday's "Posted 20 Days Ago" is dated from the fetch, so a
   // later clock would push a 20-day-old job just past the cutoff.
-  const filtered = filterJobs(company.id, fetched.jobs, Date.parse(ingestedAt), storedDates);
+  const filtered = filterJobs(company.id, fetched.jobs, Date.parse(ingestedAt), storedDates, storedDescriptions);
   // A job another board of the same organisation already saved has the same key: the first board keeps it,
   // so it isn't listed twice, and this board's copy counts as a duplicate (and any earlier copy of it goes).
   const claimedError = await keepFirstBoardsCopy(company.id, filtered);
@@ -118,11 +122,13 @@ type JobOutcome =
 // Only Australian jobs updated in the last MAX_JOB_AGE_DAYS are kept (country is null when it's not Australian),
 // once per duplicate_key. outcomes[i] is the outcome of jobs[i].
 // A job's date is the board's, else the date it was first stored with (storedDates, by board_job_id), else now.
+// A job whose listing has no description keeps the one stored for it (storedDescriptions, by board_job_id).
 export function filterJobs(
   companyId: string,
   jobs: AtsJob[],
   now = Date.now(),
   storedDates: Map<string, string> = new Map(),
+  storedDescriptions: Map<string, string> = new Map(),
 ): { rows: JobRow[]; outcomes: JobOutcome[] } {
   const cutoff = now - MAX_JOB_AGE_DAYS * 24 * 60 * 60 * 1000;
   const seenKeys = new Set<string>();
@@ -132,7 +138,7 @@ export function filterJobs(
     const lastUpdated =
       job.updatedAt ?? storedDates.get(job.boardJobId) ?? new Date(now).toISOString();
     if (Date.parse(lastUpdated) < cutoff) return "DROPPED_AGE";
-    const row = toJobRow(companyId, job, lastUpdated);
+    const row = toJobRow(companyId, job, lastUpdated, storedDescriptions.get(job.boardJobId));
     if (seenKeys.has(row.duplicate_key)) return "DROPPED_DUPLICATE";
     seenKeys.add(row.duplicate_key);
     rows.push(row);
@@ -176,7 +182,7 @@ async function keepFirstBoardsCopy(
   }
 }
 
-function toJobRow(companyId: string, job: AtsJob, lastUpdated: string): JobRow {
+function toJobRow(companyId: string, job: AtsJob, lastUpdated: string, storedDescription?: string): JobRow {
   return {
     company_id: companyId,
     board_job_id: job.boardJobId,
@@ -194,7 +200,7 @@ function toJobRow(companyId: string, job: AtsJob, lastUpdated: string): JobRow {
     country: job.country,
     remote: job.remote,
     apply_url: job.applyUrl,
-    raw_data: job.raw,
+    raw_data: storedDescription && job.raw.description === undefined ? { ...job.raw, description: storedDescription } : job.raw,
     last_updated: lastUpdated,
   };
 }
@@ -302,22 +308,24 @@ async function deleteClosedJobs(
   }
 }
 
-// board_job_id -> duplicate_key and last_updated of the company's stored jobs.
-async function loadStoredJobs(companyId: string): Promise<StoredJobs> {
+// board_job_id -> duplicate_key, last_updated and, withDescriptions, raw_data.description of the company's stored jobs.
+async function loadStoredJobs(companyId: string, withDescriptions = false): Promise<StoredJobs> {
   const jobs: StoredJobs = new Map();
+  const columns = `board_job_id, duplicate_key, last_updated${withDescriptions ? ", description:raw_data->>description" : ""}`;
   for (let from = 0; ; from += PAGE_SIZE) {
     const { data, error } = await supabase
       .from("jobs")
-      .select("board_job_id, duplicate_key, last_updated")
+      .select(columns)
       .eq("company_id", companyId)
       .order("board_job_id")
       .range(from, from + PAGE_SIZE - 1);
     if (error) throw new Error(`Could not load stored jobs: ${error.message}`);
 
-    for (const row of data)
-      jobs.set(row.board_job_id as string, {
-        duplicateKey: row.duplicate_key as string,
-        lastUpdated: row.last_updated as string,
+    for (const row of data as unknown as Record<string, string | null>[])
+      jobs.set(row.board_job_id!, {
+        duplicateKey: row.duplicate_key!,
+        lastUpdated: row.last_updated!,
+        description: row.description,
       });
     if (data.length < PAGE_SIZE) break;
   }

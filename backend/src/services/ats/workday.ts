@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import {
+  getJsonRetrying,
   isRecord,
   jobDate,
   PAGE_INTERVAL_MS,
@@ -9,6 +10,7 @@ import {
   unexpectedShape,
   validJob,
   type AtsJob,
+  type FetchDescriptionResult,
   type FetchJobsResult,
 } from "./http.js";
 import { placeJob } from "./normalise.js";
@@ -23,11 +25,9 @@ type Failure = { ok: false; reason: string };
 // company_board_id is "{host}.{data centre}/{site}": "nvidia.wd5/NVIDIAExternalCareerSite" for
 // https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite. The tenant in the API path is the host.
 export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult> {
-  const [, host, dataCentre, site] = companyBoardId.match(/^([a-z0-9-]+)\.(wd\d+)\/([^/]+)$/i) ?? [];
-  if (!host || !dataCentre || !site) {
-    return { ok: false, reason: `invalid board id "${companyBoardId}", expected "host.wd5/site"` };
-  }
-  const origin = `https://${host}.${dataCentre}.myworkdayjobs.com`;
+  const board = parseBoardId(companyBoardId);
+  if (!board.ok) return board;
+  const { host, site, origin } = board;
   const url = `${origin}/wday/cxs/${host}/${site}/jobs`;
 
   const first = await fetchPage(url, {}, 0);
@@ -71,6 +71,26 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
     ];
   });
   return { ok: true, jobs };
+}
+
+// The listing has no descriptions; each job's detail is at the same path as its posting under /wday/cxs.
+export async function fetchDescription(companyBoardId: string, externalPath: string): Promise<FetchDescriptionResult> {
+  const board = parseBoardId(companyBoardId);
+  if (!board.ok) return board;
+  const res = await getJsonRetrying(`${board.origin}/wday/cxs/${board.host}/${board.site}${externalPath}`);
+  if (!res.ok) return res.status === 404 ? { ok: false, reason: "job not found (404)", status: 404 } : res;
+  if (!isRecord(res.body) || !isRecord(res.body.jobPostingInfo)) return unexpectedShape("{ jobPostingInfo: {...} }");
+  return { ok: true, description: stringOrNull(res.body.jobPostingInfo.jobDescription) };
+}
+
+function parseBoardId(
+  companyBoardId: string,
+): { ok: true; host: string; site: string; origin: string } | Failure {
+  const [, host, dataCentre, site] = companyBoardId.match(/^([a-z0-9-]+)\.(wd\d+)\/([^/]+)$/i) ?? [];
+  if (!host || !dataCentre || !site) {
+    return { ok: false, reason: `invalid board id "${companyBoardId}", expected "host.wd5/site"` };
+  }
+  return { ok: true, host, site, origin: `https://${host}.${dataCentre}.myworkdayjobs.com` };
 }
 
 // One requisition posted on several of a tenant's sites ("KIONGroup", "KION_SCS") ends its path with the same id,

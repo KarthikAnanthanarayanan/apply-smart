@@ -2,13 +2,13 @@ import { isRecord, stringOrNull } from "../ats/http.js";
 
 const MAX_DESCRIPTION_CHARS = 1_500;
 
-// A job's description as plain text from its stored board data, cut to maxChars. Empty when the board's listing
-// has none (Workday, BambooHR).
+// A job's description as plain text from its stored board data, cut to maxChars. Empty when there is none
+// (a Workday or BambooHR job whose description hasn't been fetched yet).
 export function jobDescription(raw: unknown, maxChars = MAX_DESCRIPTION_CHARS): string {
   if (!isRecord(raw)) return "";
   const plain = stringOrNull(raw.descriptionPlain); // Lever, Ashby
   // Greenhouse's content is HTML escaped once more ("&lt;p&gt;"), so entities are decoded before tags are removed.
-  const html = stringOrNull(raw.content) ?? stringOrNull(raw.description) ?? stringOrNull(raw.content_html);
+  const html = stringOrNull(raw.content) ?? stringOrNull(raw.description) ?? stringOrNull(raw.content_html); // description: also Workday, BambooHR
   const text = plain ?? (html ? htmlToText(decodeEntities(html)) : "");
   return truncate([text, ...leverLists(raw.lists)].filter(Boolean).join("\n"), maxChars);
 }

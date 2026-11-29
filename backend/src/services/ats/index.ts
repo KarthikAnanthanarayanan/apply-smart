@@ -1,11 +1,11 @@
 import { fetchJobs as fetchAshbyJobs } from './ashby.js';
 import { fetchJobs as fetchGreenhouseJobs } from './greenhouse.js';
 import { fetchJobs as fetchLeverJobs } from './lever.js';
-import { fetchJobs as fetchWorkdayJobs } from './workday.js';
+import { fetchDescription as fetchWorkdayDescription, fetchJobs as fetchWorkdayJobs } from './workday.js';
 import { fetchJobs as fetchWorkableJobs } from './workable.js';
 import { fetchJobs as fetchTeamtailorJobs } from './teamtailor.js';
-import { fetchJobs as fetchBambooHrJobs } from './bamboohr.js';
-import type { FetchJobsResult, JobBoard } from './http.js';
+import { fetchDescription as fetchBambooHrDescription, fetchJobs as fetchBambooHrJobs } from './bamboohr.js';
+import type { FetchDescriptionResult, FetchJobsResult, JobBoard } from './http.js';
 
 export type { AtsJob, JobBoard } from './http.js';
 
@@ -33,4 +33,22 @@ export function fetchJobs(
       return Promise.resolve({ ok: false, reason: `unsupported job board: ${String(unknownBoard)}` });
     }
   }
+}
+
+// Boards whose listing has no descriptions, so each job's is fetched from its own page and kept in raw_data.description.
+export const DESCRIPTION_BOARDS = ['workday', 'bamboohr'] as const;
+export type DescriptionBoard = (typeof DESCRIPTION_BOARDS)[number];
+
+export function hasSeparateDescriptions(jobBoard: JobBoard): jobBoard is DescriptionBoard {
+  return (DESCRIPTION_BOARDS as readonly JobBoard[]).includes(jobBoard);
+}
+
+export function fetchDescription(
+  jobBoard: DescriptionBoard,
+  companyBoardId: string,
+  boardJobId: string,
+): Promise<FetchDescriptionResult> {
+  return jobBoard === 'workday'
+    ? fetchWorkdayDescription(companyBoardId, boardJobId)
+    : fetchBambooHrDescription(companyBoardId, boardJobId);
 }

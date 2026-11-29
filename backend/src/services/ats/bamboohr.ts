@@ -1,17 +1,22 @@
 import {
   getJson,
+  getJsonRetrying,
   isRecord,
   NOT_JSON,
   records,
+  stringOrNull,
   unexpectedShape,
   validJob,
   type AtsJob,
+  type FetchDescriptionResult,
   type FetchJobsResult,
 } from "./http.js";
 import { joinAddress, placeJob } from "./normalise.js";
 
+const careersUrl = (companyBoardId: string) => `https://${encodeURIComponent(companyBoardId)}.bamboohr.com/careers`;
+
 export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult> {
-  const base = `https://${encodeURIComponent(companyBoardId)}.bamboohr.com/careers`;
+  const base = careersUrl(companyBoardId);
   const res = await getJson(`${base}/list`);
   // A tenant that doesn't exist redirects to bamboohr.com's home page, an HTML page with status 200.
   if (!res.ok) return res.reason === NOT_JSON ? { ok: false, reason: "board not found (not JSON)" } : res;
@@ -47,4 +52,13 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
     ];
   });
   return { ok: true, jobs };
+}
+
+// The list has no descriptions; each job's is in its detail.
+export async function fetchDescription(companyBoardId: string, id: string): Promise<FetchDescriptionResult> {
+  const res = await getJsonRetrying(`${careersUrl(companyBoardId)}/${encodeURIComponent(id)}/detail`);
+  if (!res.ok) return res.status === 404 ? { ok: false, reason: "job not found (404)", status: 404 } : res;
+  const opening = isRecord(res.body) && isRecord(res.body.result) ? res.body.result.jobOpening : null;
+  if (!isRecord(opening)) return unexpectedShape("{ result: { jobOpening: {...} } }");
+  return { ok: true, description: stringOrNull(opening.description) };
 }
