@@ -26,9 +26,10 @@ Greenhouse, Lever, Ashby, Workday, Workable, Teamtailor and BambooHR. Each has a
 - **In Australia.** Locations are parsed from the board's structured address and free text: look-alikes such as
   "Melbourne, FL", "Perth, Scotland" or "Bellevue, WA" are rejected, multi-location jobs are kept when one of their
   locations is Australian, and ambiguous text ("Remote", "APAC") is rejected.
-- **Recent.** Jobs whose board date (last updated, else posted) is more than 20 days old are dropped.
+- **Recent.** Jobs whose board date (last updated, else posted) is more than 20 days old are dropped. A board that
+  gives no date (BambooHR) is dated from when the job was first saved.
 - **Once.** Re-posts of the same job are collapsed: the same title at the same place within a company, or the same
-  Greenhouse job posted on several of an organisation's boards.
+  Greenhouse job or Workday requisition posted on several of an organisation's boards.
 
 ## Setup
 
