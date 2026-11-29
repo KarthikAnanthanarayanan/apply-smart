@@ -1,64 +1,48 @@
 import {
   getJson,
-  jobDate,
   isRecord,
+  jobDate,
+  records,
   stringOrNull,
   unexpectedShape,
   validJob,
   type AtsJob,
   type FetchJobsResult,
 } from "./http.js";
-import { joinAddress, placeJob, REMOTE_CITY, type LocationCandidate } from "./normalise.js";
+import { joinAddress, placeJob } from "./normalise.js";
 
 export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult> {
-  const url = `https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(companyBoardId)}`;
-  const res = await getJson(url);
+  const res = await getJson(
+    `https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(companyBoardId)}`,
+  );
   if (!res.ok) return res;
+  if (!isRecord(res.body) || !Array.isArray(res.body.jobs)) return unexpectedShape("{ jobs: [...] }");
 
-  if (!isRecord(res.body) || !Array.isArray(res.body.jobs)) {
-    return unexpectedShape("{ jobs: [...] }");
-  }
-
-  const jobs: AtsJob[] = res.body.jobs
-    .filter(isRecord)
-    .flatMap((job) => {
-      // isListed is false for privately listed jobs (internal hires etc.).
-      const valid = validJob(job.id, job.title, job.isListed === false);
-      if (!valid) return [];
-      // The primary location, then the secondary ones.
-      const secondary = Array.isArray(job.secondaryLocations)
-        ? job.secondaryLocations.filter(isRecord)
-        : [];
-      const place = placeJob({ locations: [job, ...secondary].map(candidateOf) }, companyBoardId);
-
+  const jobs = records(res.body.jobs).flatMap((job): AtsJob[] => {
+    // isListed is false for privately listed jobs (internal hires etc.).
+    const valid = validJob(job.id, job.title, job.isListed === false);
+    if (!valid) return [];
+    // The primary location, then the secondary ones: each { location, address: { postalAddress } }.
+    const locations = [job, ...records(job.secondaryLocations)].map((entry) => {
+      const address = isRecord(entry.address) && isRecord(entry.address.postalAddress) ? entry.address.postalAddress : {};
       return {
-        boardJobId: valid.id,
-        title: valid.title,
-        // isRemote is also true for hybrid jobs, so use workplaceType.
-        city:
-          place && job.workplaceType === "Remote"
-            ? REMOTE_CITY
-            : (place?.city ?? null),
-        state: place?.state ?? null,
-        country: place?.country ?? null,
-        applyUrl: stringOrNull(job.jobUrl),
-        raw: job,
-        // Ashby only gives publishedAt, the original posting date.
-        updatedAt: jobDate(null, job.publishedAt),
+        address: joinAddress(address.addressLocality, address.addressRegion, address.addressCountry),
+        text: stringOrNull(entry.location),
       };
     });
-
+    return [
+      {
+        boardJobId: valid.id,
+        title: valid.title,
+        ...placeJob({ locations }, companyBoardId),
+        // isRemote is also true for hybrid jobs, so use workplaceType.
+        remote: job.workplaceType === "Remote",
+        applyUrl: stringOrNull(job.jobUrl),
+        // Ashby gives only publishedAt, the posting date.
+        updatedAt: jobDate(null, job.publishedAt),
+        raw: job,
+      },
+    ];
+  });
   return { ok: true, jobs };
-}
-
-// { location, address: { postalAddress } }: the structured address and the free-text location.
-function candidateOf(entry: Record<string, unknown>): LocationCandidate {
-  const address =
-    isRecord(entry.address) && isRecord(entry.address.postalAddress)
-      ? entry.address.postalAddress
-      : {};
-  return {
-    address: joinAddress(address.addressLocality, address.addressRegion, address.addressCountry),
-    text: stringOrNull(entry.location),
-  };
 }

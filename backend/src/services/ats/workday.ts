@@ -1,125 +1,88 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import {
   isRecord,
-  PAGE_INTERVAL_MS,
   jobDate,
+  PAGE_INTERVAL_MS,
   postJson,
+  records,
   stringOrNull,
   unexpectedShape,
   validJob,
   type AtsJob,
   type FetchJobsResult,
 } from "./http.js";
-import { ELSEWHERE, parseLocation, placeJob } from "./normalise.js";
+import { placeJob } from "./normalise.js";
 
 const PAGE_SIZE = 20; // Workday rejects a larger limit with 400.
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+type Facets = Record<string, string[]>;
+type Page = { ok: true; postings: Record<string, unknown>[]; total: number; facets: Record<string, unknown>[] };
+type Failure = { ok: false; reason: string };
+
 // company_board_id is "{host}.{data centre}/{site}": "nvidia.wd5/NVIDIAExternalCareerSite" for
 // https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite. The tenant in the API path is the host.
-export function parseBoardId(
-  companyBoardId: string,
-): { host: string; dataCentre: string; site: string } | null {
-  const [, host, dataCentre, site] =
-    companyBoardId.match(/^([a-z0-9-]+)\.(wd\d+)\/([^/]+)$/i) ?? [];
-  return host && dataCentre && site ? { host, dataCentre, site } : null;
-}
-
-type Facets = Record<string, string[]>;
-
 export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult> {
-  const board = parseBoardId(companyBoardId);
-  if (!board)
-    return {
-      ok: false,
-      reason: `invalid board id "${companyBoardId}", expected "host.wd5/site"`,
-    };
-  const origin = `https://${board.host}.${board.dataCentre}.myworkdayjobs.com`;
-  const url = `${origin}/wday/cxs/${board.host}/${board.site}/jobs`;
+  const [, host, dataCentre, site] = companyBoardId.match(/^([a-z0-9-]+)\.(wd\d+)\/([^/]+)$/i) ?? [];
+  if (!host || !dataCentre || !site) {
+    return { ok: false, reason: `invalid board id "${companyBoardId}", expected "host.wd5/site"` };
+  }
+  const origin = `https://${host}.${dataCentre}.myworkdayjobs.com`;
+  const url = `${origin}/wday/cxs/${host}/${site}/jobs`;
 
   const first = await fetchPage(url, {}, 0);
   if (!first.ok) return first;
 
   // total stops at 2,000 and many postings only say "3 Locations", so when the site has an Australian location
   // facet, fetch just the jobs under it. A site with location facets but no Australian one has no Australian jobs,
-  // so its other pages aren't fetched: only the first page's jobs are returned (all outside Australia).
+  // so only its first page is returned.
   const australia = australianFacets(first.facets);
-  const hasLocationFacets = first.facets.some((facet) =>
-    /location|country/i.test(String(facet.facetParameter)),
-  );
+  const hasLocationFacets = first.facets.some((facet) => /location|country/i.test(String(facet.facetParameter)));
   let postings = first.postings;
-  if (australia) {
-    const filtered = await fetchAll(url, australia);
-    if (!filtered.ok) return filtered;
-    postings = filtered.postings;
-  } else if (!hasLocationFacets) {
-    const rest = await fetchAll(url, {}, first);
-    if (!rest.ok) return rest;
-    postings = rest.postings;
+  if (australia || !hasLocationFacets) {
+    const all = await fetchAll(url, australia ?? {}, australia ? undefined : first);
+    if (!all.ok) return all;
+    postings = all.postings;
   }
 
-  const jobs: AtsJob[] = postings.flatMap((posting) => {
+  const jobs = postings.flatMap((posting): AtsJob[] => {
     const valid = validJob(posting.externalPath, posting.title);
     if (!valid) return [];
-    // locationsText is one place ("Sydney, Australia") or a count ("3 Locations"). Under the Australian facet
-    // every job has a location in Australia, even when the text doesn't say which.
-    const place = placeJob(
+    return [
       {
-        locations: [
-          { text: stringOrNull(posting.locationsText) },
-          ...(australia ? [{ address: "Australia" }] : []),
-        ],
+        boardJobId: valid.id,
+        title: valid.title,
+        // locationsText is one place ("Sydney, Australia") or a count ("3 Locations"). Under the Australian facet
+        // every job has a location in Australia, even when the text doesn't say which.
+        ...placeJob(
+          {
+            locations: [
+              { text: stringOrNull(posting.locationsText) },
+              ...(australia ? [{ address: "Australia" }] : []),
+            ],
+          },
+          host,
+        ),
+        remote: /remote/i.test(stringOrNull(posting.remoteType) ?? ""),
+        applyUrl: `${origin}/${site}${valid.id}`,
+        // Workday gives only the posting date, as text relative to now.
+        updatedAt: jobDate(null, postedOnToDate(stringOrNull(posting.postedOn), Date.now())),
+        raw: posting,
       },
-      board.host,
-    );
-
-    return {
-      boardJobId: valid.id,
-      title: valid.title,
-      city: place?.city ?? null,
-      state: place?.state ?? null,
-      country: place?.country ?? null,
-      applyUrl: `${origin}/${board.site}${valid.id}`,
-      raw: posting,
-      // Workday gives only the posting date, as text relative to now.
-      updatedAt: jobDate(null, postedOnToDate(stringOrNull(posting.postedOn), Date.now())),
-    };
+    ];
   });
-
   return { ok: true, jobs };
 }
 
-type Page =
-  | {
-      ok: true;
-      postings: Record<string, unknown>[];
-      total: number;
-      facets: Record<string, unknown>[];
-    }
-  | { ok: false; reason: string };
-
-async function fetchPage(
-  url: string,
-  appliedFacets: Facets,
-  offset: number,
-): Promise<Page> {
-  const res = await postJson(url, {
-    limit: PAGE_SIZE,
-    offset,
-    searchText: "",
-    appliedFacets,
-  });
+async function fetchPage(url: string, appliedFacets: Facets, offset: number): Promise<Page | Failure> {
+  const res = await postJson(url, { limit: PAGE_SIZE, offset, searchText: "", appliedFacets });
   if (!res.ok) return res;
-  if (!isRecord(res.body) || !Array.isArray(res.body.jobPostings)) {
-    return unexpectedShape("{ jobPostings: [...] }");
-  }
+  if (!isRecord(res.body) || !Array.isArray(res.body.jobPostings)) return unexpectedShape("{ jobPostings: [...] }");
   return {
     ok: true,
-    postings: res.body.jobPostings.filter(isRecord),
+    postings: records(res.body.jobPostings),
     total: typeof res.body.total === "number" ? res.body.total : 0,
-    facets: Array.isArray(res.body.facets)
-      ? res.body.facets.filter(isRecord)
-      : [],
+    facets: records(res.body.facets),
   };
 }
 
@@ -127,11 +90,8 @@ async function fetchPage(
 async function fetchAll(
   url: string,
   appliedFacets: Facets,
-  first?: Page & { ok: true },
-): Promise<
-  | { ok: true; postings: Record<string, unknown>[] }
-  | { ok: false; reason: string }
-> {
+  first?: Page,
+): Promise<{ ok: true; postings: Record<string, unknown>[] } | Failure> {
   const start = first ?? (await fetchPage(url, appliedFacets, 0));
   if (!start.ok) return start;
   const postings = [...start.postings];
@@ -150,44 +110,30 @@ async function fetchAll(
 function australianFacets(facets: Record<string, unknown>[]): Facets | null {
   const values: { parameter: string; id: string; descriptor: string }[] = [];
   const walk = (parameter: string, list: unknown) => {
-    if (!Array.isArray(list)) return;
-    for (const value of list.filter(isRecord)) {
-      if (Array.isArray(value.values))
-        walk(String(value.facetParameter ?? parameter), value.values);
-      else if (
-        typeof value.id === "string" &&
-        typeof value.descriptor === "string"
-      )
+    for (const value of records(list)) {
+      if (Array.isArray(value.values)) walk(String(value.facetParameter ?? parameter), value.values);
+      else if (typeof value.id === "string" && typeof value.descriptor === "string")
         values.push({ parameter, id: value.id, descriptor: value.descriptor });
     }
   };
   for (const facet of facets) walk(String(facet.facetParameter), facet.values);
 
-  const country = values.find(
-    (value) => value.descriptor.trim().toLowerCase() === "australia",
-  );
+  const country = values.find((value) => value.descriptor.trim().toLowerCase() === "australia");
   if (country) return { [country.parameter]: [country.id] };
 
-  const sites = values.filter((value) => {
-    if (!/location|country/i.test(value.parameter)) return false;
-    const place = parseLocation(value.descriptor);
-    return place !== null && place !== ELSEWHERE;
-  });
+  const sites = values.filter(
+    (value) =>
+      /location|country/i.test(value.parameter) &&
+      placeJob({ locations: [{ text: value.descriptor }] }).country !== null,
+  );
   if (sites.length === 0) return null;
   const parameter = sites[0]!.parameter;
-  return {
-    [parameter]: sites
-      .filter((site) => site.parameter === parameter)
-      .map((site) => site.id),
-  };
+  return { [parameter]: sites.filter((site) => site.parameter === parameter).map((site) => site.id) };
 }
 
 // "Posted Today" -> now, "Posted Yesterday" -> 1 day ago, "Posted 3 Days Ago" -> 3 days ago,
 // "Posted 30+ Days Ago" -> 31 days ago (it's at least that old, so past the 20-day cutoff). Unknown text -> null.
-export function postedOnToDate(
-  text: string | null,
-  now: number,
-): string | null {
+function postedOnToDate(text: string | null, now: number): string | null {
   if (!text) return null;
   let days: number | null = null;
   if (/\btoday\b/i.test(text)) days = 0;

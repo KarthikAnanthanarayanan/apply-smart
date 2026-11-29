@@ -13,6 +13,7 @@ export interface AtsJob {
   city: string | null;
   state: string | null;
   country: string | null; // "Australia", or null when the job is outside Australia
+  remote: boolean; // from the board's own remote/workplace field
   applyUrl: string | null;
   raw: Record<string, unknown>;
   // When the board says the job was last updated, else when it was posted, else null (see jobDate).
@@ -80,6 +81,12 @@ async function requestJson(url: string, init: RequestInit): Promise<JsonResult> 
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+// The records in a list, or a single record as a list: [{...}, "x"] -> [{...}], {...} -> [{...}].
+export function records(value: unknown): Record<string, unknown>[] {
+  if (Array.isArray(value)) return value.filter(isRecord);
+  return isRecord(value) ? [value] : [];
 }
 
 export function stringOrNull(value: unknown): string | null {

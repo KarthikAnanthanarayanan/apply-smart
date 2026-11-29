@@ -29,6 +29,7 @@ interface JobRow {
   city: string | null;
   state: string | null;
   country: string | null;
+  remote: boolean;
   apply_url: string | null;
   raw_data: Record<string, unknown>;
   last_updated: string | null; // null until ingestCompany fills it: the board gave no date
@@ -184,6 +185,7 @@ function toJobRow(companyId: string, job: AtsJob): JobRow {
     city: job.city,
     state: job.state,
     country: job.country,
+    remote: job.remote,
     apply_url: job.applyUrl,
     raw_data: job.raw,
     last_updated: job.updatedAt,
