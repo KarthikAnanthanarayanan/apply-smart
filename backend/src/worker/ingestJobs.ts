@@ -271,7 +271,7 @@ async function upsertJobs(rows: JobRow[]): Promise<string | null> {
   }
 }
 
-// Deletes the company's stored jobs whose board_job_id the board no longer lists OR older than 20 days.
+// Deletes the company's stored jobs that aren't among the rows just saved: closed, too old, not Australian or duplicates.
 async function deleteClosedJobs(
   company: Company,
   liveIds: Set<string>,

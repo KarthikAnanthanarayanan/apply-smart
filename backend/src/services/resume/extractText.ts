@@ -1,11 +1,11 @@
 import mammoth from "mammoth";
 import { PDFParse } from "pdf-parse";
 
-export const PDF_MIME = "application/pdf";
-export const DOCX_MIME =
+const PDF_MIME = "application/pdf";
+const DOCX_MIME =
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
-export type ResumeFormat = { mime: string; extension: "pdf" | "docx" };
+type ResumeFormat = { mime: string; extension: "pdf" | "docx" };
 
 // Decided from the file's own bytes, not its name: a PDF starts with "%PDF-", and a .docx is a zip ("PK\x03\x04")
 export function detectFormat(bytes: Uint8Array): ResumeFormat | null {
@@ -42,7 +42,7 @@ async function extractDocx(bytes: Uint8Array): Promise<string> {
   return (await mammoth.extractRawText({ buffer: Buffer.from(bytes) })).value;
 }
 
-export function normaliseWhitespace(text: string): string {
+function normaliseWhitespace(text: string): string {
   return text
     .replace(/\r\n?/g, "\n")
     .replace(/[ \t\f\v ]+/g, " ")

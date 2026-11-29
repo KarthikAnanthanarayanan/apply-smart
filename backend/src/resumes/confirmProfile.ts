@@ -94,7 +94,7 @@ export async function mapRolesToStandardTitles(
   return mapping;
 }
 
-export async function queueMatchScoring(
+async function queueMatchScoring(
   boss: PgBoss,
   userId: string,
 ): Promise<void> {
@@ -110,6 +110,6 @@ export function scoringKey(userId: string): string {
 }
 
 // title_synonyms.title is stored lower-cased and trimmed.
-export function normaliseTitle(title: string): string {
+function normaliseTitle(title: string): string {
   return title.trim().toLowerCase();
 }

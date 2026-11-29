@@ -13,7 +13,7 @@ const MAX_FILE_BYTES = 10 * 1024 * 1024; // the bucket's file_size_limit
 const MIN_TEXT_CHARS = 200; // less than this is a scanned or image-only resume
 const MAX_TEXT_CHARS = 30_000; // about 10 pages, keeps one Gemini request small
 
-export const UNSUPPORTED_FILE = "Please upload a PDF or Word (.docx) file.";
+const UNSUPPORTED_FILE = "Please upload a PDF or Word (.docx) file.";
 
 export type UploadResult =
   | {

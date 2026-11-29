@@ -1,6 +1,6 @@
 import { isRecord, stringOrNull } from "../ats/http.js";
 
-export const MAX_DESCRIPTION_CHARS = 1_500;
+const MAX_DESCRIPTION_CHARS = 1_500;
 
 // A job's description as plain text from its stored board data, cut to maxChars. Empty when the board's listing
 // has none (Workday, BambooHR).
