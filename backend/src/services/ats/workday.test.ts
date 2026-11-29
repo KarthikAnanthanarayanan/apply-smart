@@ -41,6 +41,26 @@ describe("workday Australian facet", () => {
     assert.ok(res.jobs.every((job) => job.country === null));
   });
 
+  it("ignores site names when the country facet has no Australia", async () => {
+    // Petco: "0257 - Spokane East, WA" is a store in Washington.
+    const applied: Record<string, string[]>[] = [];
+    globalThis.fetch = (async (_: string, init?: RequestInit) => {
+      applied.push(JSON.parse(String(init!.body)).appliedFacets);
+      return json({
+        total: 1,
+        facets: [
+          { facetParameter: "locationCountry", values: [{ descriptor: "United States of America", id: "us" }] },
+          { facetParameter: "locations", values: [{ descriptor: "0257 - Spokane East, WA", id: "s0" }] },
+        ],
+        jobPostings: [{ title: "Groomer", externalPath: "/job/x_R1", postedOn: "Posted Today", locationsText: "2 Locations" }],
+      });
+    }) as typeof fetch;
+    const res = await fetchJobs("petco.wd504/External");
+    assert.ok(res.ok);
+    assert.deepEqual(applied, [{}]);
+    assert.ok(res.jobs.every((job) => job.country === null));
+  });
+
   it("uses state names when the site lists several Australian states", async () => {
     // Torrens University: only state names and campus names ("Campus Brisbane").
     const applied = serve(["South Australia", "New South Wales", "Victoria"], [{ locationsText: "Campus Brisbane" }]);

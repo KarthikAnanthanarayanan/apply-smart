@@ -124,6 +124,9 @@ function australianFacets(facets: Record<string, unknown>[]): Facets | null {
 
   const country = values.find((value) => value.descriptor.trim().toLowerCase() === "australia");
   if (country) return { [country.parameter]: [country.id] };
+  // A site that lists its countries and not Australia has no Australian jobs, whatever its site names look like
+  // ("0257 - Spokane East, WA" is a Petco store in Washington).
+  if (values.some((value) => /country/i.test(value.parameter))) return null;
 
   const australian = values.filter(
     (value) =>
