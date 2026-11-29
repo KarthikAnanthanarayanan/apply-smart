@@ -1,9 +1,11 @@
 import { ingestCompany, loadCompanies, type Company } from "./ingestJobs.js";
 import { standardiseTitles } from "./standardiseTitles.js";
+import { scoreMatches } from "./scoreMatches.js";
 import {
   SYNC_JOBS_QUEUES,
   TAG_JOB_TITLES,
   TAG_SINGLETON_KEY,
+  SCORE_MATCHES,
   DISPATCH_JOB_SYNCS,
   DISPATCH_SINGLETON_KEY,
   startBoss,
@@ -85,6 +87,16 @@ for (const queue of Object.values(SYNC_JOBS_QUEUES)) {
 await boss.work(TAG_JOB_TITLES, async () => {
   try {
     const errors = await standardiseTitles();
+    if (errors.length > 0) throw new Error(errors.join("\n"));
+  } catch (err) {
+    console.error(err);
+    throw err;
+  }
+});
+
+await boss.work<{ userId: string }>(SCORE_MATCHES, async ([job]) => {
+  try {
+    const errors = await scoreMatches(job!.data.userId);
     if (errors.length > 0) throw new Error(errors.join("\n"));
   } catch (err) {
     console.error(err);

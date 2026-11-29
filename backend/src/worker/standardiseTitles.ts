@@ -107,7 +107,7 @@ async function loadUnlinkedJobs(companyId?: string): Promise<UnlinkedJob[]> {
 }
 
 // takes in custom title and looks up standard title in table, custom_title : {standard_title_id1...}
-async function lookupStandardSynonyms(titles: string[]): Promise<TitleMapping> {
+export async function lookupStandardSynonyms(titles: string[]): Promise<TitleMapping> {
   const mapping: TitleMapping = new Map();
   for (let start = 0; start < titles.length; start += LOOKUP_BATCH_SIZE) {
     const { data, error } = await supabase

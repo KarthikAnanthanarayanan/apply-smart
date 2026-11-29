@@ -1,0 +1,62 @@
+import { isRecord, stringOrNull } from "../ats/http.js";
+
+export const MAX_DESCRIPTION_CHARS = 1_500;
+
+// A job's description as plain text from its stored board data, cut to maxChars. Empty when the board's listing
+// has none (Workday, BambooHR).
+export function jobDescription(raw: unknown, maxChars = MAX_DESCRIPTION_CHARS): string {
+  if (!isRecord(raw)) return "";
+  const plain = stringOrNull(raw.descriptionPlain); // Lever, Ashby
+  // Greenhouse's content is HTML escaped once more ("&lt;p&gt;"), so entities are decoded before tags are removed.
+  const html = stringOrNull(raw.content) ?? stringOrNull(raw.description) ?? stringOrNull(raw.content_html);
+  const text = plain ?? (html ? htmlToText(decodeEntities(html)) : "");
+  return truncate([text, ...leverLists(raw.lists)].filter(Boolean).join("\n"), maxChars);
+}
+
+// Lever keeps requirements and responsibilities in lists: [{ text: "Requirements", content: "<li>…</li>" }].
+function leverLists(lists: unknown): string[] {
+  if (!Array.isArray(lists)) return [];
+  return lists.filter(isRecord).map((list) => {
+    const heading = stringOrNull(list.text) ?? "";
+    const content = stringOrNull(list.content);
+    return [heading, content ? htmlToText(content) : ""].filter(Boolean).join("\n");
+  });
+}
+
+export function htmlToText(html: string): string {
+  const text = html
+    .replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<li[^>]*>/gi, "\n- ")
+    .replace(/<(br|\/p|\/div|\/h\d|\/li|\/ul|\/ol)[^>]*>/gi, "\n")
+    .replace(/<[^>]+>/g, " ");
+  return decodeEntities(text)
+    .replace(/[ \t ]+/g, " ")
+    .replace(/ *\n[ \n]*/g, "\n")
+    .trim();
+}
+
+const NAMED_ENTITIES: Record<string, string> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  nbsp: " ",
+};
+
+function decodeEntities(text: string): string {
+  return text.replace(/&(#x[\da-f]+|#\d+|[a-z]+);/gi, (entity, code: string) => {
+    if (code[0] === "#") {
+      const point = code[1]?.toLowerCase() === "x" ? parseInt(code.slice(2), 16) : parseInt(code.slice(1), 10);
+      return Number.isFinite(point) && point <= 0x10ffff ? String.fromCodePoint(point) : entity;
+    }
+    return NAMED_ENTITIES[code.toLowerCase()] ?? entity;
+  });
+}
+
+function truncate(text: string, maxChars: number): string {
+  if (text.length <= maxChars) return text;
+  const cut = text.slice(0, maxChars);
+  const lastSpace = cut.lastIndexOf(" ");
+  return `${lastSpace > maxChars * 0.8 ? cut.slice(0, lastSpace) : cut}…`;
+}

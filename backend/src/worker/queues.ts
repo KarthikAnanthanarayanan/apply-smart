@@ -14,6 +14,10 @@ export const DISPATCH_SINGLETON_KEY = "dispatch-job-syncs";
 export const TAG_JOB_TITLES = "tag-job-titles";
 export const TAG_SINGLETON_KEY = "tag-job-titles";
 
+// One message per user: scores that user's next candidate jobs against their resume. Keyed by user id, so a user
+// has at most one run active and one waiting.
+export const SCORE_MATCHES = "score-matches";
+
 // Board-specific Queues: one per job board, each fetches and saves its companies' jobs.
 export const SYNC_JOBS_QUEUES: Record<JobBoard, string> = {
   greenhouse: "sync-greenhouse-jobs",
@@ -50,6 +54,12 @@ export async function startBoss(): Promise<PgBoss> {
     policy: "exclusive",
     retryLimit: 1,
     retryDelay: 15 * 60,
+  });
+
+  await boss.createQueue(SCORE_MATCHES, {
+    policy: "stately",
+    retryLimit: 1,
+    retryDelay: 60,
   });
 
   // Job board specific queues are created for fetching jobs.

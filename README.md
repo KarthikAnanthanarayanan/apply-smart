@@ -16,6 +16,20 @@ occupation, and keeps the list fresh every night.
   [ESCO](https://esco.ec.europa.eu/) occupations, and the answers are stored as synonyms so each title is asked
   about once.
 
+### Matching users to jobs
+
+- **Upload** (`uploadResume`): the resume (PDF or .docx, up to 10 MB) is hashed, and a file the user already
+  uploaded returns the profile saved the first time. Otherwise it is stored in the private `resumes` bucket, its text
+  is extracted with pdf-parse or mammoth, and Gemini reads it into a Zod-validated profile saved to
+  `resumes.gemini_profile`.
+- **Confirm** (`confirmProfile`): the user's confirmed roles, city, state and level are saved to `profiles`. Each role
+  is linked to standard titles through `title_synonyms`, with Gemini classifying roles it doesn't know yet, and one
+  scoring run is queued for the user.
+- **Scoring** runs on the `score-matches` queue: up to 50 jobs linked to the user's standard titles, in their state or
+  remote and not scored yet, are sent to Gemini in one request with the resume profile and trimmed descriptions.
+  Each job gets a score from 0 to 100, what lines up and what to check, saved to `job_matches`, which Realtime pushes
+  to the feed.
+
 ### Job boards
 
 Greenhouse, Lever, Ashby, Workday, Workable, Teamtailor and BambooHR. Each has a fetcher in
