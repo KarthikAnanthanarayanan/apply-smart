@@ -123,6 +123,11 @@ describe("placeJob rejects places outside Australia", () => {
     "Melbourne, FL #0126",
     // A Canadian care home named after its city.
     "Victoria, BC - Sunrise of Victoria",
+    // A store number after WA isn't a Western Australian postcode (Lowe's on Workday).
+    "Lakewood, WA 1081",
+    "Mount Vernon, WA 0035",
+    // A Scottish county after the place (Pulse on Greenhouse).
+    "Perth, Perthshire",
   ]) {
     it(text, () => assert.equal(isAustralian(text), false));
   }
@@ -151,4 +156,10 @@ describe("placeJob with offices", () => {
     assert.equal(placeJob(job).country, null);
   });
 
+  it("doesn't use an Australian office for a place named mostly elsewhere when another office is abroad", () => {
+    // Pulse: York with offices in Manchester and Sydney is the NHS job in York, England.
+    const offices = [{ text: "57 Spring Gardens, Manchester, M2 2BY" }, { text: "189 Kent Street, Sydney, NSW 2000" }];
+    assert.equal(placeJob({ locations: [{ text: "York" }], offices }).country, null);
+    assert.equal(placeJob({ locations: [{ text: "York" }], offices: offices.slice(1) }).city, "Sydney");
+  });
 });

@@ -35,17 +35,14 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
 
   // total stops at 2,000 and many postings only say "3 Locations", so when the site has an Australian location
   // facet, fetch just the jobs under it. A site with location facets but no Australian one has no Australian jobs,
-  // so only its first page is returned.
+  // whatever its postings say ("Aldgate" is a Pret in London, not Aldgate SA).
   const australia = australianFacets(first.facets);
   const hasLocationFacets = first.facets.some((facet) => /location|country/i.test(String(facet.facetParameter)));
-  let postings = first.postings;
-  if (australia || !hasLocationFacets) {
-    const all = await fetchAll(url, australia ?? {}, australia ? undefined : first);
-    if (!all.ok) return all;
-    postings = all.postings;
-  }
+  if (!australia && hasLocationFacets) return { ok: true, jobs: [] };
+  const all = await fetchAll(url, australia ?? {}, australia ? undefined : first);
+  if (!all.ok) return all;
 
-  const jobs = postings.flatMap((posting): AtsJob[] => {
+  const jobs = all.postings.flatMap((posting): AtsJob[] => {
     const valid = validJob(posting.externalPath, posting.title);
     if (!valid) return [];
     return [

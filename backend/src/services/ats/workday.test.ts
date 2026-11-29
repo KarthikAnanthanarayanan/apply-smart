@@ -77,6 +77,19 @@ describe("workday Australian facet", () => {
     assert.ok(res.jobs.every((job) => job.country === null));
   });
 
+  it("saves nothing from a site whose location facets have no Australia", async () => {
+    // Pret: "Aldgate" is a shop in London, and a small town in South Australia.
+    globalThis.fetch = (async () =>
+      json({
+        total: 1,
+        facets: [{ facetParameter: "locationMainGroup", values: [{ facetParameter: "locationCountry", values: [{ descriptor: "United Kingdom", id: "uk" }] }] }],
+        jobPostings: [{ title: "Team Member", externalPath: "/job/Aldgate/Team-Member_JR1398", postedOn: "Posted Today", locationsText: "Aldgate" }],
+      })) as typeof fetch;
+    const res = await fetchJobs("pret.wd3/PretCareers");
+    assert.ok(res.ok);
+    assert.deepEqual(res.jobs, []);
+  });
+
   it("uses state names when the site lists several Australian states", async () => {
     // Torrens University: only state names and campus names ("Campus Brisbane").
     const applied = serve(["South Australia", "New South Wales", "Victoria"], [{ locationsText: "Campus Brisbane" }]);

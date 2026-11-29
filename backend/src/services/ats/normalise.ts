@@ -21,6 +21,8 @@ interface LocationCandidate {
 //     doesn't, so a foreign address isn't overridden by vaguer text like "Melbourne".
 //   - The first Australian location wins.
 //   - Offices count only when no location names a place ("Remote", "Multiple"), and then any Australian office does.
+//     A location that's an Australian name for a bigger place elsewhere ("York") takes offices only when none is
+//     outside Australia.
 //   - A bare suburb ("Heritage Park") loses to offices that are all outside Australia ("Irvine, California").
 export function placeJob(
   {
@@ -35,27 +37,28 @@ export function placeJob(
 
   const own = firstAustralian(locations, parse);
   const office = firstAustralian(offices, parse);
+  const foreignOffice = offices.some((o) => parse(o) === ELSEWHERE);
   let place: AustralianPlace | null;
   if (own) {
-    const overruled =
-      own.bareSuburb && !office && offices.some((o) => parse(o) === ELSEWHERE);
-    place = overruled ? null : own;
+    place = own.bareSuburb && !office && foreignOffice ? null : own;
   } else {
-    place = locations.some((location) => parse(location) !== null)
-      ? null
-      : office;
+    const parsed = locations.map(parse);
+    if (parsed.some((p) => p !== null && p !== NAMESAKE)) place = null;
+    // "York" with offices in Manchester and Sydney is York in England.
+    else if (parsed.includes(NAMESAKE)) place = foreignOffice ? null : office;
+    else place = office;
   }
   return place
     ? { city: place.city, state: place.state, country: "Australia" }
     : { city: null, state: null, country: null };
 }
 
-// ("Sydney", null, "Australia") -> "Sydney, Australia". null when there are no parts.
 // The full name of an Australian state or territory from its name or code, in any case: "nsw" -> "New South Wales".
 export function australianStateName(value: string): string | null {
   return statesByName.get(toKey(value))?.name ?? null;
 }
 
+// ("Sydney", null, "Australia") -> "Sydney, Australia". null when there are no parts.
 export function joinAddress(...parts: unknown[]): string | null {
   const text = parts
     .filter(
@@ -76,8 +79,10 @@ interface AustralianPlace {
 
 // The text names somewhere outside Australia, so no other field should be tried.
 const ELSEWHERE = "elsewhere";
+// The text is only an Australian place name that a bigger place outside Australia also has: "York".
+const NAMESAKE = "namesake";
 
-type Parsed = AustralianPlace | typeof ELSEWHERE | null;
+type Parsed = AustralianPlace | typeof ELSEWHERE | typeof NAMESAKE | null;
 
 function firstAustralian<T>(
   items: T[],
@@ -85,7 +90,7 @@ function firstAustralian<T>(
 ): AustralianPlace | null {
   for (const item of items) {
     const place = parse(item);
-    if (place !== null && place !== ELSEWHERE) return place;
+    if (place !== null && place !== ELSEWHERE && place !== NAMESAKE) return place;
   }
   return null;
 }
@@ -115,10 +120,11 @@ function parseLocation(text: string | null, companyName?: string): Parsed {
     );
   }
   const australian = results.find(
-    (result) => result !== null && result !== ELSEWHERE,
+    (result) => result !== null && result !== ELSEWHERE && result !== NAMESAKE,
   );
   if (australian) return australian;
-  return results.includes(ELSEWHERE) ? ELSEWHERE : null;
+  if (results.includes(ELSEWHERE)) return ELSEWHERE;
+  return results.includes(NAMESAKE) ? NAMESAKE : null;
 }
 
 // One location: "Sydney, NSW", "AU: Melbourne", "Australia- Sydney", "Sydney Office".
@@ -129,7 +135,7 @@ function parseOneLocation(
 ): Parsed {
   const split = splitParts(text);
   if (split === ELSEWHERE) return ELSEWHERE;
-  const { parts, hasPostcode } = split;
+  const { parts, postcode } = split;
 
   // Countries, US states and Canadian provinces: "UK", "TX", "Ohio", "BC". One at the end is an address every
   // earlier part belongs to ("Perth, Scotland"). Otherwise the parts are a list ("Hong Kong, Sydney"), and a place
@@ -173,8 +179,9 @@ function parseOneLocation(
     else if (/\baustralia\b/i.test(part)) namesAustralia = true; // "home-based in Southern Australia"
   });
 
-  // WA / SA is the Australian state when the text also says Australia, has a 4-digit postcode, or names a city in
-  // that state at least as big as any namesake ("Perth, WA"). Otherwise it's Washington or Saudi Arabia.
+  // WA / SA is the Australian state when the text also says Australia, has one of that state's postcodes, or names a
+  // city in that state at least as big as any namesake ("Perth, WA"). Otherwise it's Washington or Saudi Arabia:
+  // "Lakewood, WA 1081" ends in a store number.
   if (ambiguousState && trustAmbiguousState && !namesElsewhere) {
     const inState = cityKeys.some((key) => {
       const city = australianCities
@@ -185,7 +192,9 @@ function parseOneLocation(
         city.population >= (biggestElsewhere.get(key) ?? 0)
       );
     });
-    if (!namesAustralia && !hasPostcode && !inState) return ELSEWHERE;
+    const statePostcode =
+      postcode !== null && POSTCODES[ambiguousState.name]!.test(postcode);
+    if (!namesAustralia && !statePostcode && !inState) return ELSEWHERE;
     state ??= ambiguousState;
     namesAustralia = true;
   } else if (ambiguousState) {
@@ -193,7 +202,10 @@ function parseOneLocation(
   }
 
   const city = pickCity(cityKeys, state, namesAustralia, parts.length === 1);
-  if (!namesAustralia && !city) return namesElsewhere ? ELSEWHERE : null;
+  if (!namesAustralia && !city) {
+    if (namesElsewhere) return ELSEWHERE;
+    return cityKeys.some(biggerElsewhere) ? NAMESAKE : null;
+  }
 
   const bareSuburb = !namesAustralia && !city!.major;
   // A small place that's just the company's name isn't where the job is: "Atwell" for atwellgroup.
@@ -212,7 +224,7 @@ function parseOneLocation(
 // "Sydney NSW 2000 (SYD-01) - Hybrid" -> ["Sydney", "NSW"]. A US ZIP or Canadian postcode makes it ELSEWHERE.
 function splitParts(
   text: string,
-): { parts: string[]; hasPostcode: boolean } | typeof ELSEWHERE {
+): { parts: string[]; postcode: string | null } | typeof ELSEWHERE {
   if (/\b[A-Z]\d[A-Z]\s?\d[A-Z]\d\b/.test(text)) return ELSEWHERE; // "Victoria, BC V9B 5E3"
   const parts = text
     .replace(/\(\s*[A-Z]{3}(?:-\d+)?\s*\)/g, "") // "Austin (AUS)" is an airport, not Australia
@@ -227,7 +239,7 @@ function splitParts(
     )
     .filter((part) => part !== "");
 
-  let hasPostcode = false;
+  let postcode: string | null = null;
   const result: string[] = [];
   for (const [i, part] of parts.entries()) {
     // A number before the place is a store or site code, not a postcode: "0257 - Spokane East, WA".
@@ -239,7 +251,7 @@ function splitParts(
       part,
     ];
     if (code?.length === 5) return ELSEWHERE;
-    if (code) hasPostcode = true;
+    if (code) postcode ??= code;
     if (!rest) continue;
     // "Richmond VIC Australia" -> ["Richmond VIC", "Australia"], then "Sydney NSW" -> ["Sydney", "NSW"]
     const [, beforeCountry] = rest.match(/^(.+)\s+australia$/i) ?? [];
@@ -258,7 +270,7 @@ function splitParts(
       ...(beforeCountry ? ["Australia"] : []),
     );
   }
-  return { parts: result, hasPostcode };
+  return { parts: result, postcode };
 }
 
 // The city among the named ones: in the named state if there is one, otherwise the biggest. With no state or
@@ -293,6 +305,7 @@ function regionOf(part: string): string | null {
   // A state code before a country code: "Adelaide, SA" is South Australia unless the text says otherwise.
   if (AMBIGUOUS_STATE_CODES.has(key)) return null;
   if (UK_NATIONS.has(key)) return "GB";
+  if (/^[a-z]+shire$/.test(key)) return "GB"; // "Perth, Perthshire"; no Australian place ends in -shire
   const code =
     countries.getAlpha2Code(part, "en") ??
     (part.length === 3 ? countries.toAlpha2(part) : undefined) ??
@@ -312,6 +325,10 @@ function isCompanyName(place: string, company: string): boolean {
     key !== "" &&
     (company === key || company.replace(COMPANY_ID_SUFFIX, "") === key)
   );
+}
+
+function biggerElsewhere(key: string): boolean {
+  return (biggestElsewhere.get(key) ?? 0) > australianCities.get(key)![0]!.population;
 }
 
 // Suburbs missing from the city data are often a known place plus a direction: "dandenong south" -> "dandenong".
@@ -356,6 +373,13 @@ const WORK_WORDS_AFTER = new RegExp(`[\\s\\-–]*\\b(${WORK_WORDS})$`, "i");
 
 // Australian state codes that also name somewhere else: WA (Washington) and SA (Saudi Arabia).
 const AMBIGUOUS_STATE_CODES = new Set(["wa", "sa", "nt"]);
+
+// Postcodes of the states whose codes are ambiguous; 0872 is shared by remote parts of all three.
+const POSTCODES: Record<string, RegExp> = {
+  "Western Australia": /^(6\d{3}|0872)$/,
+  "South Australia": /^(5\d{3}|0872)$/,
+  "Northern Territory": /^(0[89]\d{2})$/,
+};
 
 // The UK's nations aren't ISO countries, so "Perth, Scotland" would otherwise read as Perth WA.
 const UK_NATIONS = new Set([
