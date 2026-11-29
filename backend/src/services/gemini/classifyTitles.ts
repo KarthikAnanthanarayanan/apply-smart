@@ -7,7 +7,6 @@ const PAGE_SIZE = 1_000;
 const GEMINI_BATCH_SIZE = 150; // titles classified per Gemini request.
 const GEMINI_REQUEST_INTERVAL_MS = 1_000;
 const MAX_STANDARD_TITLES = 5;
-const DEFAULT_GEMINI_MODEL = "gemini-3.1-flash-lite";
 
 interface StandardTitle {
   id: string;
@@ -35,21 +34,21 @@ async function loadStandardTitles(): Promise<StandardTitle[]> {
   return titles;
 }
 
-// Saves Gemini's mappings to title_synonyms. A failed batch is added to errors and retried on the next run.
+// Saves Gemini's mappings to title_synonyms so it returns: custom_title -> ["standard_title_1", "standard_title_2"...]
+// A failed batch is added to errors and retried on the next run and there is 1 retry 15 mins apart.
 export async function classifyWithGemini(
   titles: string[],
   errors: string[],
 ): Promise<TitleMapping> {
-  const mapping: TitleMapping = new Map();
+  const mapping: TitleMapping = new Map(); // custom_title -> ["standard_title_1", "standard_title_2"...]
   const { GEMINI_API_KEY, GEMINI_MODEL } = process.env;
-  if (!GEMINI_API_KEY) {
+  if (!GEMINI_API_KEY || !GEMINI_MODEL) {
     errors.push(
-      `GEMINI_API_KEY is not set, ${titles.length} titles left unlinked`,
+      `GEMINI_API_KEY and GEMINI_MODEL must be set, ${titles.length} titles left unlinked`,
     );
     return mapping;
   }
   const ai = new GoogleGenAI({ apiKey: GEMINI_API_KEY });
-  const model = GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
 
   const labels = await loadStandardTitles();
   // The numbered label list goes first and is identical on every request, so Gemini's implicit
@@ -68,7 +67,7 @@ export async function classifyWithGemini(
     try {
       const answers = await requestClassification(
         ai,
-        model,
+        GEMINI_MODEL,
         systemInstruction,
         batch,
       );
@@ -79,8 +78,8 @@ export async function classifyWithGemini(
         const ids = [
           ...new Set(
             labelIndexes
-              .filter((i) => Number.isInteger(i) && i >= 0 && i < labels.length)
-              .map((i) => labels[i]!.id),
+              .filter((i) => i >= 0 && i < labels.length)
+              .map((i) => labels[i].id),
           ),
         ].slice(0, MAX_STANDARD_TITLES);
         if (ids.length > 0) batchMapping.set(title, ids);
@@ -109,7 +108,8 @@ export async function classifyWithGemini(
   return mapping;
 }
 
-// Returns job title index -> label indexes, as Gemini answered them (unvalidated).
+// Returns job title index -> label indexes, as Gemini answered them. The response schema fixes the shape,
+// but the indexes themselves are checked by the caller.
 async function requestClassification(
   ai: GoogleGenAI,
   model: string,
@@ -123,9 +123,7 @@ async function requestClassification(
       systemInstruction,
       temperature: 0,
       // Gemini 3 models think by default and bill thinking tokens as output; this lookup doesn't need it.
-      ...(model.startsWith("gemini-3") && {
-        thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
-      }),
+      thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
       responseMimeType: "application/json",
       responseSchema: {
         type: Type.ARRAY,
@@ -141,16 +139,6 @@ async function requestClassification(
     },
   });
 
-  const parsed: unknown = JSON.parse(response.text ?? "");
-  if (!Array.isArray(parsed)) throw new Error("response is not a JSON array");
-
-  const answers = new Map<number, number[]>();
-  for (const item of parsed as { t?: unknown; l?: unknown }[]) {
-    if (typeof item.t !== "number" || !Array.isArray(item.l)) continue;
-    answers.set(
-      item.t,
-      item.l.filter((i): i is number => typeof i === "number"),
-    );
-  }
-  return answers;
+  const parsed = JSON.parse(response.text ?? "") as { t: number; l: number[] }[];
+  return new Map(parsed.map(({ t, l }) => [t, l]));
 }

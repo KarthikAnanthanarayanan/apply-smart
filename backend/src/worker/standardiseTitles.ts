@@ -18,10 +18,10 @@ export async function linkKnownTitles(
   companyId: string,
 ): Promise<string | null> {
   try {
-    const jobIdsByTitle = groupByTitle(await loadUnlinkedJobs(companyId)); // custom_name : ["jobId1"...]
+    const jobIdsByTitle = groupByTitle(await loadUnlinkedJobs(companyId)); // custom_title : ["jobId1"...]
     if (jobIdsByTitle.size === 0) return null;
     const mapping = await lookupStandardSynoynms([...jobIdsByTitle.keys()]); // custom_title : ["standardTitleId1", ...]
-    return await saveLinks(mapping, jobIdsByTitle); // complex flatmapping, jobId1 : "standard_titleId1", jobId2 : "standard_titleId2"
+    return await saveLinks(mapping, jobIdsByTitle); // complex flatmapping, jobId1 : "standard_titleId1", jobId2 : "standard_titleId2" AND SAVED in job_standard_titles
   } catch (err) {
     return err instanceof Error ? err.message : String(err);
   }
