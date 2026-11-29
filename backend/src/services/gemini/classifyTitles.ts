@@ -52,6 +52,7 @@ export async function classifyWithGemini(
   const ai = new GoogleGenAI({ apiKey: GEMINI_API_KEY });
 
   const labels = await loadStandardTitles();
+  const idsByName = new Map(labels.map((label) => [label.name.toLowerCase(), label.id]));
   // The numbered label list goes first and is identical on every request, to use cache cost-saving.
   const systemInstruction = buildClassificationInstruction(
     labels,
@@ -70,17 +71,15 @@ export async function classifyWithGemini(
         batch,
       );
       const batchMapping: TitleMapping = new Map();
-      for (const [titleIndex, labelIndexes] of answers) {
+      for (const [titleIndex, labelNames] of answers) {
         const title = batch[titleIndex];
         if (title === undefined || batchMapping.has(title)) continue;
-        // Gets the ids of standard_titles from the ones queried from the db.
+        // Names Gemini made up instead of copying from the list are dropped.
         const ids = [
           ...new Set(
-            labelIndexes
-              .filter((i) => i >= 0 && i < labels.length) // See if the index satisfies the boundary condition.
-              .map((i) => labels[i].id),
+            labelNames.flatMap((name) => idsByName.get(name.trim().toLowerCase()) ?? []),
           ),
-        ].slice(0, MAX_STANDARD_TITLES); // more defensive checks to avoid more than 5 titles.
+        ].slice(0, MAX_STANDARD_TITLES);
         if (ids.length > 0) batchMapping.set(title, ids);
       }
 
@@ -110,13 +109,13 @@ export async function classifyWithGemini(
   return mapping;
 }
 
-// Returns { "job_title_index_in_batch": ["standard_title_index_1", "standard_title_index_2"...] ...}
+// Returns { job_title_index_in_batch: ["standard title name 1", "standard title name 2"...] ...}
 async function requestClassification(
   ai: GoogleGenAI,
   model: string,
   systemInstruction: string,
   titles: string[],
-): Promise<Map<number, number[]>> {
+): Promise<Map<number, string[]>> {
   const response = await ai.models.generateContent({
     model,
     contents: `Job titles:\n${titles.map((title, i) => `${i}: ${title}`).join("\n")}`,
@@ -131,7 +130,7 @@ async function requestClassification(
           type: Type.OBJECT,
           properties: {
             t: { type: Type.INTEGER },
-            l: { type: Type.ARRAY, items: { type: Type.INTEGER } },
+            l: { type: Type.ARRAY, items: { type: Type.STRING } },
           },
           required: ["t", "l"],
         },
@@ -141,7 +140,7 @@ async function requestClassification(
 
   const parsed = JSON.parse(response.text ?? "") as {
     t: number;
-    l: number[];
+    l: string[];
   }[];
   return new Map(parsed.map(({ t, l }) => [t, l]));
 }

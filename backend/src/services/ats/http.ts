@@ -1,4 +1,11 @@
-export type JobBoard = "greenhouse" | "lever" | "ashby";
+export type JobBoard =
+  | "greenhouse"
+  | "lever"
+  | "ashby"
+  | "workday"
+  | "workable"
+  | "teamtailor"
+  | "bamboohr";
 
 export interface AtsJob {
   boardJobId: string;
@@ -8,7 +15,10 @@ export interface AtsJob {
   country: string | null; // "Australia", or null when the job is outside Australia
   applyUrl: string | null;
   raw: Record<string, unknown>;
-  updatedAt: string | null;
+  // When the board says the job was posted or last updated, otherwise when this run ingested it (ingestedAt).
+  updatedAt: string;
+  // The same job on any of one organisation's boards (Greenhouse's internal_job_id), when the board says.
+  sharedId?: string | null;
 }
 
 export type FetchJobsResult =
@@ -16,19 +26,32 @@ export type FetchJobsResult =
   | { ok: false; reason: string };
 
 const TIMEOUT_MS = 15_000;
+// Boards that page wait this long between pages, so one company's host still gets at most a request a second.
+export const PAGE_INTERVAL_MS = 1_000;
+
+export const NOT_JSON = "response wasn't JSON";
 
 type JsonResult =
   | { ok: true; body: unknown }
   | { ok: false; reason: string };
 
 // Calls public job board and handle's error accordingly.
-export async function getJson(url: string): Promise<JsonResult> {
+export function getJson(url: string): Promise<JsonResult> {
+  return requestJson(url, { headers: { Accept: "application/json" } });
+}
+
+export function postJson(url: string, body: unknown): Promise<JsonResult> {
+  return requestJson(url, {
+    method: "POST",
+    headers: { Accept: "application/json", "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+async function requestJson(url: string, init: RequestInit): Promise<JsonResult> {
   let res: Response;
   try {
-    res = await fetch(url, {
-      headers: { Accept: "application/json" },
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
+    res = await fetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
   } catch (err) {
     if (err instanceof Error && err.name === "TimeoutError") {
       return { ok: false, reason: `timed out after ${TIMEOUT_MS / 1000}s` };
@@ -39,6 +62,11 @@ export async function getJson(url: string): Promise<JsonResult> {
   if (res.status === 404) return { ok: false, reason: "board not found (404)" };
   if (!res.ok)
     return { ok: false, reason: `HTTP ${res.status} ${res.statusText}` };
+  // "application/json", and Teamtailor's "application/feed+json".
+  if (!/json/i.test(res.headers.get("content-type") ?? "")) {
+    await res.body?.cancel();
+    return { ok: false, reason: NOT_JSON };
+  }
 
   try {
     return { ok: true, body: await res.json() };
@@ -55,6 +83,22 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
 
 export function stringOrNull(value: unknown): string | null {
   return typeof value === "string" && value.trim() !== "" ? value : null;
+}
+
+// A job record's id and title, or null when the record is invalid: no id, no title, or unlisted/hidden on the board.
+// Every fetcher skips invalid records with this check and no other.
+export function validJob(
+  id: unknown,
+  title: unknown,
+  hidden = false,
+): { id: string; title: string } | null {
+  const validId = typeof id === "number" && Number.isFinite(id) ? String(id) : stringOrNull(id);
+  const validTitle = stringOrNull(title)?.trim();
+  return validId && validTitle && !hidden ? { id: validId, title: validTitle } : null;
+}
+
+export function unexpectedShape(expected: string): { ok: false; reason: string } {
+  return { ok: false, reason: `unexpected response shape: expected ${expected}` };
 }
 
 export function isoDateOrNull(value: unknown): string | null {

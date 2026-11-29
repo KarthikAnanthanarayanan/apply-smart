@@ -52,26 +52,30 @@ export async function ingestCompany(company: Company): Promise<string[]> {
   const errors: string[] = [];
 
   await waitForBoardSlot(company.job_board);
-  const fetched = await fetchJobs(company.job_board, company.company_board_id);
+  const ingestedAt = new Date().toISOString(); // the date of jobs the board gives no date for
+  const fetched = await fetchJobs(
+    company.job_board,
+    company.company_board_id,
+    ingestedAt,
+  );
   if (!fetched.ok) return [`${label}: fetch failed: ${fetched.reason}`];
 
-  // Only Australian jobs updated in the last MAX_JOB_AGE_DAYS are kept, since location is null when its not Australian.
-  // Anything else is left out of liveIds, so deleteClosedJobs also removes it from the table.
-  const cutoff = Date.now() - MAX_JOB_AGE_DAYS * 24 * 60 * 60 * 1000;
-  const keptJobs = fetched.jobs.filter(
-    (job) =>
-      job.country !== null &&
-      (job.updatedAt === null || Date.parse(job.updatedAt) >= cutoff),
+  const filtered = filterJobs(company.id, fetched.jobs);
+  // A job another board of the same organisation already saved has the same key: the first board keeps it,
+  // so it isn't listed twice, and this board's copy counts as a duplicate (and any earlier copy of it goes).
+  const claimedError = await keepFirstBoardsCopy(company.id, filtered);
+  if (claimedError)
+    errors.push(`${label}: checking other boards failed: ${claimedError}`);
+  const { rows, outcomes, claimedIds } = filtered;
+  const count = (outcome: JobOutcome) =>
+    outcomes.filter((o) => o === outcome).length;
+  console.log(
+    `${label}: fetched ${fetched.jobs.length}, not Australian ${count("DROPPED_LOCATION")}, too old ${count("DROPPED_AGE")}, duplicates ${count("DROPPED_DUPLICATE")}, kept ${count("KEPT")}`,
   );
 
-  const seenKeys = new Set<string>();
-  const rows: JobRow[] = [];
-  for (const job of keptJobs) {
-    const row = toJobRow(company.id, job);
-    if (seenKeys.has(row.duplicate_key)) continue;
-    seenKeys.add(row.duplicate_key);
-    rows.push(row);
-  }
+  const storedError = await matchStoredJobs(company.id, rows, ingestedAt);
+  if (storedError)
+    errors.push(`${label}: matching stored jobs failed: ${storedError}`);
 
   for (let start = 0; start < rows.length; start += SAVE_BATCH_SIZE) {
     const saveError = await saveBatch(
@@ -80,7 +84,16 @@ export async function ingestCompany(company: Company): Promise<string[]> {
     if (saveError) errors.push(`${label}: saving jobs failed: ${saveError}`);
   }
 
-  const liveIds = new Set(keptJobs.map((job) => job.boardJobId));
+  // Duplicates stay live: the row they collapsed into is still on the board. Jobs another board keeps don't.
+  const liveIds = new Set(
+    fetched.jobs
+      .filter(
+        (_, i) =>
+          outcomes[i] !== "DROPPED_LOCATION" && outcomes[i] !== "DROPPED_AGE",
+      )
+      .map((job) => job.boardJobId)
+      .filter((id) => !claimedIds.has(id)),
+  );
   const deleteError = await deleteClosedJobs(company, liveIds);
   if (deleteError)
     errors.push(`${label}: deleting closed jobs failed: ${deleteError}`);
@@ -93,30 +106,137 @@ export async function ingestCompany(company: Company): Promise<string[]> {
   return errors;
 }
 
+export type JobOutcome =
+  | "KEPT"
+  | "DROPPED_LOCATION"
+  | "DROPPED_AGE"
+  | "DROPPED_DUPLICATE";
+
+// Only Australian jobs updated in the last MAX_JOB_AGE_DAYS are kept (country is null when it's not Australian),
+// once per duplicate_key. outcomes[i] is the outcome of jobs[i].
+export function filterJobs(
+  companyId: string,
+  jobs: AtsJob[],
+  now = Date.now(),
+): { rows: JobRow[]; outcomes: JobOutcome[]; claimedIds: Set<string> } {
+  const cutoff = now - MAX_JOB_AGE_DAYS * 24 * 60 * 60 * 1000;
+  const seenKeys = new Set<string>();
+  const rows: JobRow[] = [];
+  const outcomes = jobs.map((job): JobOutcome => {
+    if (job.country === null) return "DROPPED_LOCATION";
+    if (job.updatedAt !== null && Date.parse(job.updatedAt) < cutoff)
+      return "DROPPED_AGE";
+    const row = toJobRow(companyId, job);
+    if (seenKeys.has(row.duplicate_key)) return "DROPPED_DUPLICATE";
+    seenKeys.add(row.duplicate_key);
+    rows.push(row);
+    return "KEPT";
+  });
+  return { rows, outcomes, claimedIds: new Set() };
+}
+
+// Drops the rows whose key another company already holds, marking them DROPPED_DUPLICATE. Never throws.
+async function keepFirstBoardsCopy(
+  companyId: string,
+  filtered: ReturnType<typeof filterJobs>,
+): Promise<string | null> {
+  try {
+    const claimed = new Set<string>();
+    const keys = filtered.rows.map((row) => row.duplicate_key);
+    for (let start = 0; start < keys.length; start += DELETE_BATCH_SIZE) {
+      const { data, error } = await supabase
+        .from("jobs")
+        .select("duplicate_key")
+        .in("duplicate_key", keys.slice(start, start + DELETE_BATCH_SIZE))
+        .neq("company_id", companyId);
+      if (error) throw new Error(error.message);
+      for (const row of data) claimed.add(row.duplicate_key as string);
+    }
+    if (claimed.size === 0) return null;
+
+    let kept = 0;
+    filtered.outcomes = filtered.outcomes.map((outcome) => {
+      if (outcome !== "KEPT") return outcome;
+      const row = filtered.rows[kept++]!;
+      if (!claimed.has(row.duplicate_key)) return outcome;
+      filtered.claimedIds.add(row.board_job_id);
+      return "DROPPED_DUPLICATE";
+    });
+    filtered.rows = filtered.rows.filter(
+      (row) => !claimed.has(row.duplicate_key),
+    );
+    return null;
+  } catch (err) {
+    return err instanceof Error ? err.message : String(err);
+  }
+}
+
 function toJobRow(companyId: string, job: AtsJob): JobRow {
   return {
     company_id: companyId,
     board_job_id: job.boardJobId,
-    duplicate_key: duplicateKey(job.title, companyId, job.city),
+    duplicate_key: duplicateKey(
+      job.title,
+      companyId,
+      job.city,
+      job.state,
+      job.sharedId,
+    ),
     title: job.title,
     city: job.city,
     state: job.state,
     country: job.country,
     apply_url: job.applyUrl,
     raw_data: job.raw,
-    last_updated: job.updatedAt ?? new Date().toISOString(),
+    last_updated: job.updatedAt,
   };
 }
 
-// to dedup per job per board.
-function duplicateKey(
+// to dedup per job per board: the board's shared job id if it has one, otherwise the title within the company,
+// plus the place. Without a city the state tells postings apart ("Queensland" vs "Australia").
+export function duplicateKey(
   title: string,
   companyId: string,
   city: string | null,
+  state: string | null,
+  sharedId?: string | null,
 ): string {
   return createHash("sha256")
-    .update(title.toLowerCase() + companyId + (city ?? "").toLowerCase())
+    .update(
+      (sharedId ?? title.toLowerCase() + companyId) +
+        (city ?? state ?? "").toLowerCase(),
+    )
     .digest("hex");
+}
+
+// A job the board gives no date for keeps the date it was first ingested, not this run's.
+// A stored posting whose key changed (its city moved) would otherwise be inserted as a new row and hit the
+// (company_id, board_job_id) constraint, so it takes its new key first.
+// Returns the error messages joined, or null on success. Never throws.
+async function matchStoredJobs(
+  companyId: string,
+  rows: JobRow[],
+  ingestedAt: string,
+): Promise<string | null> {
+  try {
+    const storedJobs = await loadStoredJobs(companyId);
+    const failures: string[] = [];
+    for (const row of rows) {
+      const stored = storedJobs.get(row.board_job_id);
+      if (stored === undefined) continue;
+      if (row.last_updated === ingestedAt) row.last_updated = stored.lastUpdated;
+      if (stored.duplicateKey === row.duplicate_key) continue;
+      const { error } = await supabase
+        .from("jobs")
+        .update({ duplicate_key: row.duplicate_key })
+        .eq("company_id", companyId)
+        .eq("board_job_id", row.board_job_id);
+      if (error) failures.push(`job ${row.board_job_id}: ${error.message}`);
+    }
+    return failures.length > 0 ? failures.join("; ") : null;
+  } catch (err) {
+    return err instanceof Error ? err.message : String(err);
+  }
 }
 
 async function saveBatch(batch: JobRow[]): Promise<string | null> {
@@ -160,7 +280,7 @@ async function deleteClosedJobs(
       return null;
     }
 
-    const storedIds = await loadBoardJobIds(company.id);
+    const storedIds = [...(await loadStoredJobs(company.id)).keys()];
     const closedIds = storedIds.filter((id) => !liveIds.has(id));
     for (let start = 0; start < closedIds.length; start += DELETE_BATCH_SIZE) {
       const { error } = await supabase
@@ -176,21 +296,28 @@ async function deleteClosedJobs(
   }
 }
 
-async function loadBoardJobIds(companyId: string): Promise<string[]> {
-  const ids: string[] = [];
+// board_job_id -> duplicate_key and last_updated of the company's stored jobs.
+async function loadStoredJobs(
+  companyId: string,
+): Promise<Map<string, { duplicateKey: string; lastUpdated: string }>> {
+  const jobs = new Map<string, { duplicateKey: string; lastUpdated: string }>();
   for (let from = 0; ; from += PAGE_SIZE) {
     const { data, error } = await supabase
       .from("jobs")
-      .select("board_job_id")
+      .select("board_job_id, duplicate_key, last_updated")
       .eq("company_id", companyId)
       .order("board_job_id")
       .range(from, from + PAGE_SIZE - 1);
     if (error) throw new Error(`Could not load stored jobs: ${error.message}`);
 
-    ids.push(...data.map((row) => row.board_job_id as string));
+    for (const row of data)
+      jobs.set(row.board_job_id as string, {
+        duplicateKey: row.duplicate_key as string,
+        lastUpdated: row.last_updated as string,
+      });
     if (data.length < PAGE_SIZE) break;
   }
-  return ids;
+  return jobs;
 }
 
 export async function loadCompanies(): Promise<Company[]> {

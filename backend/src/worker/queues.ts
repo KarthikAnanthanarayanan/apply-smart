@@ -14,11 +14,15 @@ export const DISPATCH_SINGLETON_KEY = "dispatch-job-syncs";
 export const TAG_JOB_TITLES = "tag-job-titles";
 export const TAG_SINGLETON_KEY = "tag-job-titles";
 
-// Board-specific Queues: 3 in total for each job board which actuall fetches and saves jobs.
+// Board-specific Queues: one per job board, each fetches and saves its companies' jobs.
 export const SYNC_JOBS_QUEUES: Record<JobBoard, string> = {
   greenhouse: "sync-greenhouse-jobs",
   lever: "sync-lever-jobs",
   ashby: "sync-ashby-jobs",
+  workday: "sync-workday-jobs",
+  workable: "sync-workable-jobs",
+  teamtailor: "sync-teamtailor-jobs",
+  bamboohr: "sync-bamboohr-jobs",
 };
 
 // Starts the framework for creating and shutting down these queues.

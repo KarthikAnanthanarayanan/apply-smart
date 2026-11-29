@@ -60,6 +60,7 @@ await boss.work(DISPATCH_JOB_SYNCS, async () => {
             data: company,
             singletonKey: `company:${company.id}`, // per-company/board singleton key so same one isn't repeated concurrently.
           })),
+        { returnId: true }, // without it insert resolves to null and the count below reads 0.
       );
       queued += ids?.length ?? 0;
     }
