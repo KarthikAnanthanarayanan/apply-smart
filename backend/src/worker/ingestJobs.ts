@@ -76,7 +76,7 @@ export async function ingestCompany(company: Company): Promise<string[]> {
   const claimedError = await keepFirstBoardsCopy(company.id, filtered);
   if (claimedError)
     errors.push(`${label}: checking other boards failed: ${claimedError}`);
-  const { rows, outcomes, claimedIds } = filtered;
+  const { rows, outcomes } = filtered;
   const count = (outcome: JobOutcome) =>
     outcomes.filter((o) => o === outcome).length;
   console.log(
@@ -94,16 +94,9 @@ export async function ingestCompany(company: Company): Promise<string[]> {
     if (saveError) errors.push(`${label}: saving jobs failed: ${saveError}`);
   }
 
-  // Duplicates stay live: the row they collapsed into is still on the board. Jobs another board keeps don't.
-  const liveIds = new Set(
-    fetched.jobs
-      .filter(
-        (_, i) =>
-          outcomes[i] !== "DROPPED_LOCATION" && outcomes[i] !== "DROPPED_AGE",
-      )
-      .map((job) => job.boardJobId)
-      .filter((id) => !claimedIds.has(id)),
-  );
+  // Only the rows just saved are live. A duplicate's own stored row goes: the row it collapsed into stands for it,
+  // and keeping it would leave the same job listed twice once its key changes.
+  const liveIds = new Set(rows.map((row) => row.board_job_id));
   const deleteError = await deleteClosedJobs(company, liveIds);
   if (deleteError)
     errors.push(`${label}: deleting closed jobs failed: ${deleteError}`);
@@ -130,7 +123,7 @@ export function filterJobs(
   jobs: AtsJob[],
   now = Date.now(),
   storedDates: Map<string, string> = new Map(),
-): { rows: JobRow[]; outcomes: JobOutcome[]; claimedIds: Set<string> } {
+): { rows: JobRow[]; outcomes: JobOutcome[] } {
   const cutoff = now - MAX_JOB_AGE_DAYS * 24 * 60 * 60 * 1000;
   const seenKeys = new Set<string>();
   const rows: JobRow[] = [];
@@ -145,7 +138,7 @@ export function filterJobs(
     rows.push(row);
     return "KEPT";
   });
-  return { rows, outcomes, claimedIds: new Set() };
+  return { rows, outcomes };
 }
 
 // Drops the rows whose key another company already holds, marking them DROPPED_DUPLICATE. Never throws.
@@ -172,7 +165,6 @@ async function keepFirstBoardsCopy(
       if (outcome !== "KEPT") return outcome;
       const row = filtered.rows[kept++]!;
       if (!claimed.has(row.duplicate_key)) return outcome;
-      filtered.claimedIds.add(row.board_job_id);
       return "DROPPED_DUPLICATE";
     });
     filtered.rows = filtered.rows.filter(
