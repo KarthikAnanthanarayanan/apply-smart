@@ -34,60 +34,60 @@ export async function fetchJobs(
   }
 
   const jobs: AtsJob[] = items.flatMap((item) => {
-      const valid = validJob(item.id, item.title);
-      if (!valid) return [];
-      // The schema.org JobPosting embedded in each item has the structured locations.
-      const posting = isRecord(item._jobposting) ? item._jobposting : {};
-      const addresses = (
-        Array.isArray(posting.jobLocation)
-          ? posting.jobLocation
-          : [posting.jobLocation]
-      )
-        .filter(isRecord)
-        .map((location) =>
-          isRecord(location.address) ? location.address : {},
-        );
-      const requirements = (
-        Array.isArray(posting.applicantLocationRequirements)
-          ? posting.applicantLocationRequirements
-          : [posting.applicantLocationRequirements]
-      ).filter(isRecord);
-      // null = not in Australia.
-      const place = firstAustralian(
-        [
-          ...addresses.map((address) =>
-            [
-              address.addressLocality,
-              address.addressRegion,
-              address.addressCountry,
-            ]
-              .map(stringOrNull)
-              .filter(Boolean)
-              .join(", "),
-          ),
-          ...requirements.map((requirement) => stringOrNull(requirement.name)),
-        ],
-        companyBoardId,
+    const valid = validJob(item.id, item.title);
+    if (!valid) return [];
+    // The schema.org JobPosting embedded in each item has the structured locations.
+    const posting = isRecord(item._jobposting) ? item._jobposting : {};
+    const addresses = (
+      Array.isArray(posting.jobLocation)
+        ? posting.jobLocation
+        : [posting.jobLocation]
+    )
+      .filter(isRecord)
+      .map((location) =>
+        isRecord(location.address) ? location.address : {},
       );
+    const requirements = (
+      Array.isArray(posting.applicantLocationRequirements)
+        ? posting.applicantLocationRequirements
+        : [posting.applicantLocationRequirements]
+    ).filter(isRecord);
+    // null = not in Australia.
+    const place = firstAustralian(
+      [
+        ...addresses.map((address) =>
+          [
+            address.addressLocality,
+            address.addressRegion,
+            address.addressCountry,
+          ]
+            .map(stringOrNull)
+            .filter(Boolean)
+            .join(", "),
+        ),
+        ...requirements.map((requirement) => stringOrNull(requirement.name)),
+      ],
+      companyBoardId,
+    );
 
-      return {
-        boardJobId: valid.id,
-        title: valid.title,
-        city:
-          place && posting.jobLocationType === "TELECOMMUTE"
-            ? REMOTE_CITY
-            : (place?.city ?? null),
-        state: place?.state ?? null,
-        country: place?.country ?? null,
-        applyUrl: stringOrNull(item.url),
-        raw: item,
-        // date_modified when the job changed, otherwise date_published, the posting date.
-        updatedAt:
-          isoDateOrNull(item.date_modified) ??
-          isoDateOrNull(item.date_published) ??
-          ingestedAt,
-      };
-    });
+    return {
+      boardJobId: valid.id,
+      title: valid.title,
+      city:
+        place && posting.jobLocationType === "TELECOMMUTE"
+          ? REMOTE_CITY
+          : (place?.city ?? null),
+      state: place?.state ?? null,
+      country: place?.country ?? null,
+      applyUrl: stringOrNull(item.url),
+      raw: item,
+      // date_modified when the job changed, otherwise date_published, the posting date.
+      updatedAt:
+        isoDateOrNull(item.date_modified) ??
+        isoDateOrNull(item.date_published) ??
+        ingestedAt,
+    };
+  });
 
   return { ok: true, jobs };
 }

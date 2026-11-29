@@ -62,36 +62,36 @@ export async function fetchJobs(
   }
 
   const jobs: AtsJob[] = postings.flatMap((posting) => {
-      const valid = validJob(posting.externalPath, posting.title);
-      if (!valid) return [];
-      // locationsText is one place ("Sydney, Australia") or a count ("3 Locations"). Under the Australian facet
-      // every job has a location in Australia, even when the text doesn't say which. null = not in Australia.
-      const found = parseLocation(
-        stringOrNull(posting.locationsText),
-        board.host,
-      );
-      const place =
-        found !== null && found !== ELSEWHERE
-          ? found
-          : australia
-            ? { city: null, state: null, country: "Australia" as const }
-            : null;
+    const valid = validJob(posting.externalPath, posting.title);
+    if (!valid) return [];
+    // locationsText is one place ("Sydney, Australia") or a count ("3 Locations"). Under the Australian facet
+    // every job has a location in Australia, even when the text doesn't say which. null = not in Australia.
+    const found = parseLocation(
+      stringOrNull(posting.locationsText),
+      board.host,
+    );
+    const place =
+      found !== null && found !== ELSEWHERE
+        ? found
+        : australia
+          ? { city: null, state: null, country: "Australia" as const }
+          : null;
 
-      return {
-        boardJobId: valid.id,
-        title: valid.title,
-        city: place?.city ?? null,
-        state: place?.state ?? null,
-        country: place?.country ?? null,
-        applyUrl: `${origin}/${board.site}${valid.id}`,
-        raw: posting,
-        updatedAt:
-          postedOnToDate(
-            stringOrNull(posting.postedOn),
-            Date.parse(ingestedAt),
-          ) ?? ingestedAt,
-      };
-    });
+    return {
+      boardJobId: valid.id,
+      title: valid.title,
+      city: place?.city ?? null,
+      state: place?.state ?? null,
+      country: place?.country ?? null,
+      applyUrl: `${origin}/${board.site}${valid.id}`,
+      raw: posting,
+      updatedAt:
+        postedOnToDate(
+          stringOrNull(posting.postedOn),
+          Date.parse(ingestedAt),
+        ) ?? ingestedAt,
+    };
+  });
 
   return { ok: true, jobs };
 }
