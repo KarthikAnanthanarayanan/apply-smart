@@ -3,7 +3,8 @@ import dotenv from "dotenv";
 import { PgBoss, type ConstructorOptions, type Queue } from "pg-boss";
 import type { JobBoard } from "../jobs/boards/index.js";
 import type { ParseResumeData } from "../resumes/resumes.js";
-import { deleteQueuedJobsForUser } from "../../../database/queries/pgboss.js";
+import { countUnfinishedJobs, deleteQueuedJobsForUser } from "../../../database/queries/pgboss.js";
+import { errorMessage } from "../shared/errors.js";
 
 export type { PgBoss };
 
@@ -198,4 +199,24 @@ export function scoringKey(userId: string): string {
 // Jobs already running find the user's rows gone and do nothing.
 export async function deleteQueuedUserJobs(boss: PgBoss, userId: string): Promise<void> {
   await deleteQueuedJobsForUser(boss.getDb(), [PARSE_RESUME, SCORE_MATCHES], userId);
+}
+
+// Settles a sync job that has run its last attempt, then queues tagging once no sync job is left unfinished. The job
+// settles before counting so this works across workers: when the last two syncs finish together, whichever settles
+// second sees the other settled. (Left to pg-boss, both would still be active when counted, and neither would queue it.)
+export async function queueTaggingIfSyncsDone(
+  boss: PgBoss,
+  job: { name: string; id: string; retryCount: number },
+  error: unknown,
+  syncQueues: string[] = Object.values(SYNC_JOBS_QUEUES),
+  tagQueue = TAG_JOB_TITLES,
+): Promise<boolean> {
+  // The attempt, so a worker whose claim lapsed can't settle a newer attempt of the job.
+  const attempt = { id: job.id, retryCount: job.retryCount };
+  if (error === null) await boss.complete(job.name, attempt);
+  else await boss.fail(job.name, attempt, { message: errorMessage(error) });
+  if ((await countUnfinishedJobs(boss.getDb(), syncQueues)) > 0) return false;
+  const id = await boss.send(tagQueue, {}, { singletonKey: TAG_SINGLETON_KEY });
+  console.log(id ? `Queued ${tagQueue}` : `${tagQueue} is already queued or running`);
+  return id !== null;
 }

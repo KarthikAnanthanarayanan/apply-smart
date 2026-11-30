@@ -17,12 +17,11 @@ export async function deleteQueuedJobsForUser(
 export async function countUnfinishedJobs(
   db: BossDb,
   queues: string[],
-  excludedIds: string[],
 ): Promise<number> {
   const { rows } = await db.executeSql(
     `select count(*)::int as count from pgboss.job
-     where name = any($1) and state in ('created', 'retry', 'active') and not (id = any($2::uuid[]))`,
-    [queues, excludedIds],
+     where name = any($1) and state in ('created', 'retry', 'active')`,
+    [queues],
   );
   return (rows[0] as { count: number }).count;
 }

@@ -1,5 +1,4 @@
 import type { JobWithMetadata } from "pg-boss";
-import { countUnfinishedJobs } from "../../../database/queries/pgboss.js";
 import { loadScorableUserIds } from "../../../database/queries/profiles.js";
 import {
   ingestCompany,
@@ -33,6 +32,7 @@ import {
   DISCOVER_COMPANIES,
   DISCOVER_SINGLETON_KEY,
   queueResumeParse,
+  queueTaggingIfSyncsDone,
   scoringKey,
   startBoss,
 } from "./queues.js";
@@ -42,7 +42,6 @@ const NIGHTLY_2AM = "0 2 * * *";
 const SATURDAY_10AM = "0 10 * * 6";
 const INSERT_BATCH_SIZE = 500; // messages per pg-boss insert
 const PARSE_CONCURRENCY = 3; // resumes parsed at once, each a different user's
-const FINISHED_SYNC_MEMORY_MS = 10 * 60 * 1000;
 
 const boss = await startBoss();
 
@@ -116,7 +115,9 @@ for (const [board, queue] of Object.entries(SYNC_JOBS_QUEUES) as [
           const errors = await ingestCompany(job!.data, lastAttempt);
           if (errors.length > 0) throw new Error(errors.join("\n"));
         },
-        () => queueTaggingIfSyncsDone(job!.id),
+        async (error) => {
+          await queueTaggingIfSyncsDone(boss, job!, error);
+        },
       );
     },
   );
@@ -238,22 +239,24 @@ function isLastAttempt(job: JobWithMetadata<unknown>): boolean {
   return job.retryCount >= job.retryLimit;
 }
 
+// Runs a nightly step, then queues the one after it, unless the step failed and will be retried. queueFollowing gets
+// the step's error, or null when it succeeded.
 async function runStep(
   job: JobWithMetadata<unknown>,
   step: () => Promise<void>,
-  queueFollowing: () => Promise<void>,
+  queueFollowing: (error: unknown) => Promise<void>,
 ): Promise<void> {
-  let failed = false;
+  let error: unknown = null;
   try {
     await step();
   } catch (err) {
-    failed = true;
+    error = err;
     console.error(err);
     throw err;
   } finally {
-    if (!failed || isLastAttempt(job)) {
+    if (error === null || isLastAttempt(job)) {
       try {
-        await queueFollowing();
+        await queueFollowing(error);
       } catch (err) {
         console.error(`${job.name}: could not queue the next step:`, err);
       }
@@ -264,22 +267,6 @@ async function runStep(
 async function queueNext(queue: string, singletonKey: string): Promise<void> {
   const id = await boss.send(queue, {}, { singletonKey });
   console.log(id ? `Queued ${queue}` : `${queue} is already queued or running`);
-}
-
-const finishedSyncs = new Set<string>();
-
-async function queueTaggingIfSyncsDone(jobId: string): Promise<void> {
-  finishedSyncs.add(jobId);
-  setTimeout(
-    () => finishedSyncs.delete(jobId),
-    FINISHED_SYNC_MEMORY_MS,
-  ).unref();
-  const remaining = await countUnfinishedJobs(
-    boss.getDb(),
-    Object.values(SYNC_JOBS_QUEUES),
-    [...finishedSyncs],
-  );
-  if (remaining === 0) await queueNext(TAG_JOB_TITLES, TAG_SINGLETON_KEY);
 }
 
 let stopping = false;
