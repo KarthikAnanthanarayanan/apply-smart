@@ -6,6 +6,7 @@ import {
 } from "@google/genai";
 import { retryAfterHeaderMs } from "../retryAfter.js";
 import { isOnDemand, withGeminiSlot } from "./priority.js";
+import { DAY_MS } from "../../time.js";
 
 const MAX_ATTEMPTS = 4;
 const BASE_DELAY_MS = 2_000; // expo backoff doubled after each failed attempt: 2s, 4s, 8s
@@ -23,7 +24,6 @@ const RATE_WINDOW_MS = 60_000;
 const DEFAULT_BACKGROUND_EMBED_TEXTS_PER_DAY = 800;
 const ON_DEMAND_SHARE = 0.2; // of each per-minute limit, kept for requests a user is waiting on
 const QUOTA_TIME_ZONE = "America/Los_Angeles"; // Gemini's daily quotas reset at midnight Pacific time
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 let client: GoogleGenAI | undefined;
 

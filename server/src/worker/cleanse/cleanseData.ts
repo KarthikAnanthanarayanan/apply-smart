@@ -7,6 +7,7 @@ import {
 import type { JobBoard } from "../../services/ats/index.js";
 import { MAX_JOB_AGE_DAYS } from "../ingest/ingestJobs.js";
 import { SYNC_JOBS_QUEUES } from "../queues.js";
+import { daysBefore } from "../../time.js";
 
 const NO_AU_JOBS_DAYS = 30; // a company listing no Australian job for this long is deleted
 const MAX_FAILED_NIGHTS = 7; // a company whose fetch failed this many nights in a row is deleted
@@ -53,7 +54,7 @@ interface CleanseResult {
 export async function cleanseData(): Promise<CleanseResult> {
   // delete companies with last job 30 days agao
   const cutoff = new Date(
-    Date.now() - NO_AU_JOBS_DAYS * 24 * 60 * 60 * 1000,
+    daysBefore(Date.now(), NO_AU_JOBS_DAYS),
   ).toISOString();
   const noAustralianJobs = await deleteCompanies(
     supabase.from("companies").delete().lt("last_au_job_at", cutoff),
@@ -113,7 +114,7 @@ async function deleteCompanies(
 
 // Jobs last updated before this are deleted.
 export function expiryCutoff(now: number): string {
-  return new Date(now - (MAX_JOB_AGE_DAYS + EXPIRY_GRACE_DAYS) * 24 * 60 * 60 * 1000).toISOString();
+  return new Date(daysBefore(now, MAX_JOB_AGE_DAYS + EXPIRY_GRACE_DAYS)).toISOString();
 }
 
 async function deleteExpiredJobs(): Promise<number> {
@@ -128,7 +129,7 @@ async function deleteExpiredJobs(): Promise<number> {
 
 async function deleteStaleUnmatchedTitles(): Promise<number> {
   const cutoff = new Date(
-    Date.now() - UNMATCHED_TITLE_DAYS * 24 * 60 * 60 * 1000,
+    daysBefore(Date.now(), UNMATCHED_TITLE_DAYS),
   ).toISOString();
   const { count: deleted, error } = await supabase
     .from("unmatched_titles")

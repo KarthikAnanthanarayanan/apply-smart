@@ -14,9 +14,9 @@ import {
   type FetchJobsResult,
 } from "../shared/http.js";
 import { placeJob } from "../shared/normalise.js";
+import { DAY_MS } from "../../../time.js";
 
 const PAGE_SIZE = 20; // Workday rejects a larger limit with 400.
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 type Facets = Record<string, string[]>;
 type Page = { ok: true; postings: Record<string, unknown>[]; total: number; facets: Record<string, unknown>[] };

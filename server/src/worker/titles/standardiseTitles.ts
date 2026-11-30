@@ -5,6 +5,7 @@ import { countUnembeddedStandardTitles } from "../../embeddings/embeddings.js";
 import { classifyWithGemini } from "../../services/gemini/classifyTitles.js";
 import { linkBySimilarity } from "./similarity.js";
 import { errorMessage } from "../../errors.js";
+import { daysBefore } from "../../time.js";
 
 const PAGE_SIZE = 1_000;
 const LOOKUP_BATCH_SIZE = 100; // titles per .in() filter, keeps the request URL short.
@@ -133,7 +134,7 @@ async function loadUnlinkedJobs(companyId?: string): Promise<UnlinkedJob[]> {
 // The titles Gemini found no standard title for within the last UNMATCHED_RETRY_DAYS.
 async function loadRecentlyUnmatched(titles: string[]): Promise<Set<string>> {
   const since = new Date(
-    Date.now() - UNMATCHED_RETRY_DAYS * 24 * 60 * 60 * 1000,
+    daysBefore(Date.now(), UNMATCHED_RETRY_DAYS),
   ).toISOString();
   const recent = new Set<string>();
   for (let start = 0; start < titles.length; start += LOOKUP_BATCH_SIZE) {

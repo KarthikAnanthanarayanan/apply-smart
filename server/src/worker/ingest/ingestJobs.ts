@@ -12,6 +12,7 @@ import {
 import { PAGE_INTERVAL_MS } from "../../services/ats/shared/http.js";
 import { linkKnownTitles } from "../titles/standardiseTitles.js";
 import { errorMessage } from "../../errors.js";
+import { daysBefore } from "../../time.js";
 
 const PAGE_SIZE = 1_000; // how many companies are read from db at once.
 const REQUEST_INTERVAL_MS = 1_000; // 1s gap b/w requests so we don't get rate-limited.
@@ -237,7 +238,7 @@ export function filterJobs(
   storedDates: Map<string, string> = new Map(),
   storedDescriptions: Map<string, string> = new Map(),
 ): JobRow[] {
-  const cutoff = now - MAX_JOB_AGE_DAYS * 24 * 60 * 60 * 1000;
+  const cutoff = daysBefore(now, MAX_JOB_AGE_DAYS);
   const seenKeys = new Set<string>();
   const rows: JobRow[] = [];
   for (const job of jobs) {
