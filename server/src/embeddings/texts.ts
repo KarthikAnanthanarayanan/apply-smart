@@ -11,7 +11,7 @@ export function queryText(query: string): string {
   return `task: search result | query: ${query}`;
 }
 
-export function documentText(title: string, text: string): string {
+function documentText(title: string, text: string): string {
   return `title: ${title} | text: ${text}`;
 }
 

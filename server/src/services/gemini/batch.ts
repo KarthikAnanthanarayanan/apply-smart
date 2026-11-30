@@ -18,7 +18,7 @@ const FINISHED = new Set<JobState | undefined>([
   JobState.JOB_STATE_EXPIRED,
 ]);
 
-export interface BatchOptions {
+interface BatchOptions {
   displayName: string;
   timeoutMs?: number;
   pollMs?: number;

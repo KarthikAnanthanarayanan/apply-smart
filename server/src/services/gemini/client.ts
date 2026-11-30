@@ -14,7 +14,7 @@ const MAX_DELAY_MS = 5 * 60_000;
 const RETRYABLE_STATUSES = new Set([429, 503]);
 
 const DEFAULT_EMBEDDING_MODEL = "gemini-embedding-2";
-export const EMBEDDING_DIMENSIONS = 768; // the vector(768) columns; gemini-embedding-2 returns these unit length
+const EMBEDDING_DIMENSIONS = 768; // the vector(768) columns; gemini-embedding-2 returns these unit length
 export const MAX_EMBED_TEXTS = 100; // the most contents one embedContent request accepts
 const DEFAULT_EMBED_TEXTS_PER_MINUTE = 100; // the free tier's limit; each text counts as a request
 const EMBED_WINDOW_MS = 60_000;

@@ -28,7 +28,7 @@ export interface EmbedResult {
 }
 
 // Embeds items MAX_EMBED_TEXTS at a time and saves each batch. A failed batch is reported and the rest carry on.
-export async function embedInBatches<T>(
+async function embedInBatches<T>(
   items: T[],
   toText: (item: T) => string,
   save: (items: T[], vectors: number[][]) => Promise<void>,
