@@ -1,7 +1,7 @@
-import { supabase } from "../../../database/queries/client.js";
-import { getSetting, LAST_HEALTH_REPORT, setSetting } from "../../../database/queries/settings.js";
-import type { JobBoard } from "../services/ats/index.js";
-import { SYNC_JOBS_QUEUES } from "./queues.js";
+import { supabase } from "../../../../database/queries/client.js";
+import { getSetting, LAST_HEALTH_REPORT, setSetting } from "../../../../database/queries/settings.js";
+import type { JobBoard } from "../../services/ats/index.js";
+import { SYNC_JOBS_QUEUES } from "../queues.js";
 
 const NO_AU_JOBS_DAYS = 30; // a company listing no Australian job for this long is deleted
 const MAX_FAILED_NIGHTS = 7; // a company whose fetch failed this many nights in a row is deleted

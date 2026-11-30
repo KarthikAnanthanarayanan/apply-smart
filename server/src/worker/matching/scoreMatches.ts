@@ -1,18 +1,18 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
-import { supabase } from "../../../database/queries/client.js";
+import { supabase } from "../../../../database/queries/client.js";
 import {
   buildScoringInstruction,
   buildScoringRequest,
-} from "../prompts/jobScoring.js";
+} from "../../prompts/jobScoring.js";
 import {
   mapRolesToStandardTitles,
   matchedFieldsChanged,
-} from "../resumes/confirmProfile.js";
-import { loadLatestResumeProfile } from "../resumes/resumes.js";
-import { generateStructured } from "../services/gemini/structured.js";
-import { jobDescription } from "../services/resume/jobDescription.js";
-import { LEVELS } from "../services/resume/profile.js";
+} from "../../resumes/confirmProfile.js";
+import { loadLatestResumeProfile } from "../../resumes/resumes.js";
+import { generateStructured } from "../../services/gemini/structured.js";
+import { jobDescription } from "../../services/resume/jobDescription.js";
+import { LEVELS } from "../../services/resume/profile.js";
 
 const CANDIDATE_LIMIT = 50; // jobs scored per run
 const MAX_SYNONYM_RANK = 5; // the most standard titles a title is classified into

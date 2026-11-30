@@ -1,9 +1,9 @@
 import type { JobWithMetadata, PgBoss } from "pg-boss";
-import { ingestCompany, loadCompanies, type Company } from "./ingestJobs.js";
-import { standardiseTitles } from "./standardiseTitles.js";
-import { cleanseData } from "./cleanseData.js";
-import { discoverCompanies } from "./discoverCompanies.js";
-import { loadScorableUserIds, scoreMatches } from "./scoreMatches.js";
+import { ingestCompany, loadCompanies, type Company } from "./jobs/ingestJobs.js";
+import { standardiseTitles } from "./jobs/standardiseTitles.js";
+import { cleanseData } from "./jobs/cleanseData.js";
+import { discoverCompanies } from "./jobs/discoverCompanies.js";
+import { loadScorableUserIds, scoreMatches } from "./matching/scoreMatches.js";
 import { scoringKey } from "../resumes/confirmProfile.js";
 import { parseResume } from "../resumes/parseResume.js";
 import type { ParseResumeData } from "../resumes/resumes.js";

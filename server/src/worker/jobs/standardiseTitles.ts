@@ -1,7 +1,7 @@
-import { supabase } from "../../../database/queries/client.js";
-import { saveRows } from "../../../database/queries/saveRows.js";
-import { lookupStandardSynonyms, type TitleMapping } from "../../../database/queries/titleSynonyms.js";
-import { classifyWithGemini } from "../services/gemini/classifyTitles.js";
+import { supabase } from "../../../../database/queries/client.js";
+import { saveRows } from "../../../../database/queries/saveRows.js";
+import { lookupStandardSynonyms, type TitleMapping } from "../../../../database/queries/titleSynonyms.js";
+import { classifyWithGemini } from "../../services/gemini/classifyTitles.js";
 
 const PAGE_SIZE = 1_000;
 const LOOKUP_BATCH_SIZE = 100; // titles per .in() filter, keeps the request URL short.

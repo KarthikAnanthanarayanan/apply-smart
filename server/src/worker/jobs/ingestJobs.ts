@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { supabase } from "../../../database/queries/client.js";
+import { supabase } from "../../../../database/queries/client.js";
 import {
   fetchDescription,
   fetchJobs,
@@ -8,8 +8,8 @@ import {
   type AtsJob,
   type DescriptionBoard,
   type JobBoard,
-} from "../services/ats/index.js";
-import { PAGE_INTERVAL_MS } from "../services/ats/shared/http.js";
+} from "../../services/ats/index.js";
+import { PAGE_INTERVAL_MS } from "../../services/ats/shared/http.js";
 import { linkKnownTitles } from "./standardiseTitles.js";
 
 const PAGE_SIZE = 1_000; // how many companies are read from db at once.
