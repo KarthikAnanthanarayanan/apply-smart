@@ -1,66 +1,49 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 
-// Gemini requests in flight across the worker process. Background work (nightly tagging and scoring) may hold all
-// but RESERVED_FOR_ON_DEMAND of them, and a waiting on-demand request always goes before a waiting background one,
-// so a user waiting on a resume parse or their matches never queues behind the nightly run.
-const MAX_IN_FLIGHT = 3;
-const RESERVED_FOR_ON_DEMAND = 1;
+const MAX_IN_FLIGHT = 3; // 3 overall
+const RESERVED_FOR_ON_DEMAND = 1; // of which 1 is always open for on demand
 
+// A global boolean that is set during the queue stages to state whether it is ondemadn or nah
 const onDemandContext = new AsyncLocalStorage<true>();
 
-// Gemini requests made inside fn are served as on-demand work.
 export function runOnDemand<T>(fn: () => Promise<T>): Promise<T> {
-  return onDemandContext.run(true, fn);
+  return onDemandContext.run(true, fn); // All the adhoc plcaces call this to set an AI scan
 }
 
 export function isOnDemand(): boolean {
-  return onDemandContext.getStore() === true;
+  return onDemandContext.getStore() === true; // returns the global bool (non-ondemand callers dont set it and thus is false)
 }
 
-export interface GeminiGate {
-  run<T>(onDemand: boolean, request: () => Promise<T>): Promise<T>;
-}
+const BACKGROUND_LIMIT = MAX_IN_FLIGHT - RESERVED_FOR_ON_DEMAND;
+let inFlight = 0;
+const waitingOnDemand: (() => void)[] = [];
+const waitingBackground: (() => void)[] = [];
 
-export function createGeminiGate(maxInFlight: number, reservedForOnDemand: number): GeminiGate {
-  const backgroundLimit = maxInFlight - reservedForOnDemand;
-  let inFlight = 0;
-  const waitingOnDemand: (() => void)[] = [];
-  const waitingBackground: (() => void)[] = [];
-
-  // A freed slot goes to the oldest on-demand request, else to the oldest background one if under its limit.
-  // The slot is counted here, before the waiter wakes, so no other request can take it in between.
-  function release(): void {
-    inFlight--;
-    const next =
-      inFlight < maxInFlight && waitingOnDemand.length > 0
-        ? waitingOnDemand.shift()
-        : inFlight < backgroundLimit
-          ? waitingBackground.shift()
-          : undefined;
-    if (next) {
-      inFlight++;
-      next();
-    }
+// releasing one of the 3 slots for others to pick up
+function release(): void {
+  inFlight--;
+  const next =
+    inFlight < MAX_IN_FLIGHT && waitingOnDemand.length > 0
+      ? waitingOnDemand.shift()
+      : inFlight < BACKGROUND_LIMIT
+        ? waitingBackground.shift()
+        : undefined;
+  if (next) {
+    inFlight++;
+    next();
   }
-
-  return {
-    async run(onDemand, request) {
-      const limit = onDemand ? maxInFlight : backgroundLimit;
-      const waiting = onDemand ? waitingOnDemand : waitingBackground;
-      if (inFlight < limit && waiting.length === 0) inFlight++;
-      else await new Promise<void>((resolve) => waiting.push(resolve));
-      try {
-        return await request();
-      } finally {
-        release();
-      }
-    },
-  };
 }
 
-const gate = createGeminiGate(MAX_IN_FLIGHT, RESERVED_FOR_ON_DEMAND);
-
-// Runs one Gemini request when a slot is free for the caller's priority.
-export function withGeminiSlot<T>(request: () => Promise<T>): Promise<T> {
-  return gate.run(isOnDemand(), request);
+export async function withGeminiSlot<T>(request: () => Promise<T>): Promise<T> {
+  const onDemand = isOnDemand();
+  const limit = onDemand ? MAX_IN_FLIGHT : BACKGROUND_LIMIT;
+  const waiting = onDemand ? waitingOnDemand : waitingBackground;
+  if (inFlight < limit && waiting.length === 0) inFlight++;
+  // it's only woken (and continues past this await) when another request finishes and frees a spot (push <-> shift coordination)
+  else await new Promise<void>((resolve) => waiting.push(resolve));
+  try {
+    return await request();
+  } finally {
+    release();
+  }
 }

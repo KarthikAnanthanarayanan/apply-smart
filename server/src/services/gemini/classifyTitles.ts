@@ -2,7 +2,10 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { ThinkingLevel, Type } from "@google/genai";
 import { supabase } from "../../../../database/queries/client.js";
 import { saveRows } from "../../../../database/queries/saveRows.js";
-import { lookupStandardSynonyms, type TitleMapping } from "../../../../database/queries/titleSynonyms.js";
+import {
+  lookupStandardSynonyms,
+  type TitleMapping,
+} from "../../../../database/queries/titleSynonyms.js";
 import { buildClassificationInstruction } from "../../prompts/titleClassification.js";
 import { generateContent } from "./client.js";
 
@@ -16,7 +19,7 @@ interface StandardTitle {
   name: string;
 }
 
-// Sorted by name so the label list, and with it the prompt prefix Gemini caches, is identical across requests.
+// Loads all standard title from standard_titles lib
 async function loadStandardTitles(): Promise<StandardTitle[]> {
   const titles: StandardTitle[] = [];
   for (let from = 0; ; from += PAGE_SIZE) {
@@ -34,9 +37,7 @@ async function loadStandardTitles(): Promise<StandardTitle[]> {
   return titles;
 }
 
-// Saves Gemini's mappings to title_synonyms, and the titles it found nothing for to unmatched_titles.
-// Returns custom_title -> [standard_title_id, ...]. A 429 or 503 is retried in client.ts; a batch that still fails
-// is added to errors and sent again by the next run.
+// custom_title -> [standard_title_id, ...].
 export async function classifyWithGemini(
   titles: string[],
   errors: string[],
@@ -51,8 +52,10 @@ export async function classifyWithGemini(
   }
 
   const labels = await loadStandardTitles();
-  const idsByName = new Map(labels.map((label) => [normaliseName(label.name), label.id]));
-  // The numbered label list goes first and is identical on every request, to use cache cost-saving.
+  const idsByName = new Map(
+    labels.map((label) => [normaliseName(label.name), label.id]),
+  );
+  // The numbered label list goes first and is identical on every request, CACHE!
   const systemInstruction = buildClassificationInstruction(
     labels,
     MAX_STANDARD_TITLES,
@@ -64,8 +67,6 @@ export async function classifyWithGemini(
 
     try {
       const answers = await requestClassification(systemInstruction, batch);
-      // A name that isn't exactly a standard title ("Software Developer" for "Software Engineer") is looked up in
-      // title_synonyms and stands for the standard titles it maps to. Names found in neither are dropped.
       const offList = [...answers.values()]
         .flat()
         .map(normaliseName)
@@ -92,7 +93,7 @@ export async function classifyWithGemini(
         ids.map((standard_title_id, i) => ({
           title,
           standard_title_id,
-          rank: i + 1,
+          rank: i + 1, // gemini already returns in order order of msot to least match
         })),
       );
 
@@ -110,8 +111,14 @@ export async function classifyWithGemini(
       const unmatched = batch
         .filter((title) => !batchMapping.has(title))
         .map((title) => ({ title, last_tried: lastTried }));
-      const unmatchedError = await saveRows("unmatched_titles", unmatched, "title", true);
-      if (unmatchedError) errors.push(`saving unmatched titles failed: ${unmatchedError}`);
+      const unmatchedError = await saveRows(
+        "unmatched_titles",
+        unmatched,
+        "title",
+        true,
+      );
+      if (unmatchedError)
+        errors.push(`saving unmatched titles failed: ${unmatchedError}`);
     } catch (err) {
       errors.push(
         `Gemini batch ${start / GEMINI_BATCH_SIZE + 1}: ${err instanceof Error ? err.message : String(err)}`,
@@ -121,7 +128,7 @@ export async function classifyWithGemini(
   return mapping;
 }
 
-// Returns { job_title_index_in_batch: ["standard title name 1", "standard title name 2"...] ...}
+// { job_title_index_in_batch: ["standard title name 1", "standard title name 2"...] ...}
 async function requestClassification(
   systemInstruction: string,
   titles: string[],
@@ -131,7 +138,7 @@ async function requestClassification(
     config: {
       systemInstruction,
       temperature: 0,
-      thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL }, // reduce token usage
+      thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
       responseMimeType: "application/json",
       responseSchema: {
         type: Type.ARRAY,
