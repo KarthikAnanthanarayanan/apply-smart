@@ -208,6 +208,23 @@ describe("POST /api/v1/profile/confirm", () => {
     assert.deepEqual(await res.json(), { ok: true, unmappedRoles: ["Nurse"], errors: [] });
     assert.equal(calls[0]![0], "alice");
   });
+
+  it("doesn't pass on internal error details", async () => {
+    const res = await app({
+      confirmProfile: async () => ({
+        ok: true,
+        unmappedRoles: ["Nurse"],
+        errors: ['Gemini batch 1: Gemini returned HTTP 503: {"error":"internal"}', "saving Gemini titles failed: relation x"],
+      }),
+    }).request("/api/v1/profile/confirm", {
+      method: "POST",
+      headers: { ...auth("alice-token"), "content-type": "application/json" },
+      body: "{}",
+    });
+    const body = (await res.json()) as { errors: string[] };
+    assert.equal(body.errors.length, 1);
+    assert.doesNotMatch(body.errors[0]!, /Gemini|HTTP|relation/);
+  });
 });
 
 describe("GET /api/v1/matches", () => {

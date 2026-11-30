@@ -49,7 +49,7 @@ Body: `{ "wanted_roles": string[] (1 to 5), "city": string | null, "state": "New
 
 | Status | Body |
 | --- | --- |
-| 200 | `{ "ok": true, "unmappedRoles": string[], "errors": string[] }`. `unmappedRoles` are roles no standard title was found for; `errors` are non-fatal problems (for example a Gemini call that failed). |
+| 200 | `{ "ok": true, "unmappedRoles": string[], "errors": string[] }`. `unmappedRoles` are roles no standard title was found for; `errors` holds one general message when some roles couldn't be looked up just now (the details are only logged). |
 | 400 | `{ "error": "<validation message>" }` when the body isn't JSON or fails validation. |
 | 401 | Missing or invalid token. |
 
