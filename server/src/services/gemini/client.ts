@@ -16,6 +16,8 @@ const RETRYABLE_STATUSES = new Set([429, 503]);
 const DEFAULT_EMBEDDING_MODEL = "gemini-embedding-2";
 export const EMBEDDING_DIMENSIONS = 768; // the vector(768) columns; gemini-embedding-2 returns these unit length
 export const MAX_EMBED_TEXTS = 100; // the most contents one embedContent request accepts
+const DEFAULT_EMBED_TEXTS_PER_MINUTE = 100; // the free tier's limit; each text counts as a request
+const EMBED_WINDOW_MS = 60_000;
 
 let client: GoogleGenAI | undefined;
 
@@ -50,12 +52,18 @@ export async function embedContent(texts: string[]): Promise<number[][]> {
     throw new Error(`At most ${MAX_EMBED_TEXTS} texts per embedding request`);
   const model = process.env.GEMINI_EMBEDDING_MODEL || DEFAULT_EMBEDDING_MODEL;
   // Each text is its own Content: gemini-embedding-2 merges the parts of one Content into a single embedding.
-  const response = await withRetries((ai) =>
-    ai.models.embedContent({
-      model,
-      contents: texts.map((text) => ({ role: "user", parts: [{ text }] })),
-      config: { outputDimensionality: EMBEDDING_DIMENSIONS },
-    }),
+  const response = await withRetries(
+    (ai) =>
+      ai.models.embedContent({
+        model,
+        contents: texts.map((text) => ({ role: "user", parts: [{ text }] })),
+        config: { outputDimensionality: EMBEDDING_DIMENSIONS },
+      }),
+    {
+      pace: () => waitForEmbedBudget(texts.length),
+      // Rejected requests seem to count against the limit too, so after one the whole window is left to clear.
+      onBusy: () => sentTexts.push({ at: Date.now(), count: embedTextsPerMinute() }),
+    },
   );
   const vectors = (response.embeddings ?? []).map((e) => e.values ?? []);
   if (
@@ -94,7 +102,36 @@ function generationModel(): string {
   return GEMINI_MODEL;
 }
 
-async function withRetries<T>(call: (ai: GoogleGenAI) => Promise<T>): Promise<T> {
+// Texts sent for embedding in the last minute, oldest first. Embedding waits for room under the per-minute limit
+// instead of being rejected, because retrying rejected requests kept the limit full.
+const sentTexts: { at: number; count: number }[] = [];
+
+function embedTextsPerMinute(): number {
+  return (
+    Number(process.env.GEMINI_EMBED_TEXTS_PER_MINUTE) ||
+    DEFAULT_EMBED_TEXTS_PER_MINUTE
+  );
+}
+
+async function waitForEmbedBudget(count: number): Promise<void> {
+  const limit = embedTextsPerMinute();
+  for (;;) {
+    const now = Date.now();
+    while (sentTexts.length > 0 && sentTexts[0]!.at <= now - EMBED_WINDOW_MS)
+      sentTexts.shift();
+    const used = sentTexts.reduce((sum, sent) => sum + sent.count, 0);
+    if (used + count <= limit || sentTexts.length === 0) {
+      sentTexts.push({ at: now, count });
+      return;
+    }
+    await sleep(sentTexts[0]!.at + EMBED_WINDOW_MS - now + 100);
+  }
+}
+
+async function withRetries<T>(
+  call: (ai: GoogleGenAI) => Promise<T>,
+  hooks: { pace?: () => Promise<void>; onBusy?: () => void } = {},
+): Promise<T> {
   const { GEMINI_API_KEY } = process.env;
   if (!GEMINI_API_KEY) {
     throw new Error("GEMINI_API_KEY and GEMINI_MODEL must be set");
@@ -106,9 +143,11 @@ async function withRetries<T>(call: (ai: GoogleGenAI) => Promise<T>): Promise<T>
 
   for (let attempt = 1; ; attempt++) {
     try {
+      await hooks.pace?.();
       // The slot is held for the request only, not the backoff, so a waiting request doesn't block others.
       return await withGeminiSlot(() => call(client!));
     } catch (err) {
+      if (err instanceof GeminiBusyError) hooks.onBusy?.();
       if (
         !(err instanceof GeminiBusyError) ||
         err.daily ||
