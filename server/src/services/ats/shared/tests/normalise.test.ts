@@ -66,6 +66,26 @@ describe("placeJob keeps Australian locations", () => {
   });
 });
 
+describe("placeJob reads a place followed by area words", () => {
+  for (const [text, city, state] of [
+    ["Sydney CBD Area", "Sydney", "New South Wales"],
+    ["Melbourne CBD", "Melbourne", "Victoria"],
+    ["Brisbane CBD Area", "Brisbane", "Queensland"],
+    ["Parramatta Area", "Parramatta", "New South Wales"],
+    ["Perth Metro", "Perth", "Western Australia"],
+  ] as const) {
+    it(text, () => {
+      const { city: c, state: s } = place(text);
+      assert.deepEqual({ city: c, state: s }, { city, state });
+    });
+  }
+
+  it("still rejects a foreign place followed by area words", () => {
+    assert.equal(isAustralian("London Area"), false);
+    assert.equal(isAustralian("Seattle Metro"), false);
+  });
+});
+
 describe("placeJob rejects places outside Australia", () => {
   for (const text of [
     // Look-alikes of Australian places.

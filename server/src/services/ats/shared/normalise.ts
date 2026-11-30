@@ -211,6 +211,7 @@ function splitParts(
         .trim()
         .replace(WORK_WORDS_BEFORE, "")
         .replace(WORK_WORDS_AFTER, "")
+        .replace(AREA_WORDS_AFTER, "")
         .trim(),
     )
     .filter((part) => part !== "");
@@ -335,6 +336,8 @@ const MAJOR_CITY_POPULATION = 60_000;
 const WORK_WORDS = "remote|hybrid|on-?site|in-?office|office|hq|headquarters";
 const WORK_WORDS_BEFORE = new RegExp(`^(${WORK_WORDS})\\b[\\s\\-–]*`, "i");
 const WORK_WORDS_AFTER = new RegExp(`[\\s\\-–]*\\b(${WORK_WORDS})$`, "i");
+// "Sydney CBD Area", "Camperdown Campus", "Parramatta Region": the place is the words before.
+const AREA_WORDS_AFTER = /(\s+(cbd|area|campus|metro|region))+$/i;
 
 type AmbiguityKind = "region" | "other"; // region: also a US/Canadian/Saudi code; other: also a town or code
 
