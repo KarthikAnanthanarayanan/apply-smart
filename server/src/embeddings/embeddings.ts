@@ -15,9 +15,9 @@ const PAGE_SIZE = 500; // rows read per page while looking for ones to embed
 const LOOKUP_BATCH_SIZE = 100; // values per .in() filter, keeps the request URL short
 
 interface EmbedResult {
-  embedded: number;
+  embedded: number; // vector
   errors: string[];
-  quotaReached: boolean; // Gemini's daily quota ran out; the rest are embedded on a later run
+  quotaReached: boolean; // Gemini's daily quota ran out and the rest will be embedded later on
 }
 
 // Embeds items MAX_EMBED_TEXTS at a time and saves each batch. A failed batch is reported and the rest carry on.
@@ -102,7 +102,8 @@ export async function countUnembeddedStandardTitles(): Promise<number> {
     .from("standard_titles")
     .select("id", { count: "exact", head: true })
     .is("embedding", null);
-  if (error) throw new Error(`Could not count standard titles: ${error.message}`);
+  if (error)
+    throw new Error(`Could not count standard titles: ${error.message}`);
   return count ?? 0;
 }
 
