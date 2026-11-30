@@ -55,6 +55,8 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
           {
             locations: [
               { text: stringOrNull(posting.locationsText) },
+              // The posting's path names its primary location when the text only counts them: /job/Melbourne/...
+              { text: pathPlace(valid.id) },
               ...(australia ? [{ address: "Australia" }] : []),
             ],
           },
@@ -91,6 +93,12 @@ function parseBoardId(
     return { ok: false, reason: `invalid board id "${companyBoardId}", expected "host.wd5/site"` };
   }
   return { ok: true, host, site, origin: `https://${host}.${dataCentre}.myworkdayjobs.com` };
+}
+
+// "/job/Sydney-NSW-Australia/Nurse_JR1" -> "Sydney NSW Australia".
+export function pathPlace(externalPath: string): string | null {
+  const [, segment] = externalPath.match(/^\/job\/([^/]+)\//) ?? [];
+  return segment ? segment.replace(/-+/g, " ").trim() || null : null;
 }
 
 // One requisition posted on several of a tenant's sites ("KIONGroup", "KION_SCS") ends its path with the same id,
