@@ -92,9 +92,9 @@ export async function classifyWithGemini(
 
       // Titles Gemini answered for but found no standard title for wait a week before they're sent again.
       const lastTried = new Date().toISOString();
-      const unmatched = batch
-        .filter((title) => !batchMapping.has(title))
-        .map((title) => ({ title, last_tried: lastTried }));
+      const unmatched = unmatchedTitles(batch, answers, batchMapping).map(
+        (title) => ({ title, last_tried: lastTried }),
+      );
       const unmatchedError = await saveRows(
         "unmatched_titles",
         unmatched,
@@ -112,6 +112,16 @@ export async function classifyWithGemini(
     }
   }
   return mapping;
+}
+
+// The batch's titles Gemini answered for without a standard title. A title it left out of its answer (a cut-short or
+// partial list) wasn't judged, so it's tried again on the next run rather than skipped for a week.
+export function unmatchedTitles(
+  batch: string[],
+  answers: Map<number, string[]>,
+  mapping: TitleMapping,
+): string[] {
+  return batch.filter((title, i) => answers.has(i) && !mapping.has(title));
 }
 
 // { job_title_index_in_batch: ["standard title name 1", "standard title name 2"...] ...}
