@@ -2,6 +2,7 @@ import {
   getJson,
   getJsonRetrying,
   isRecord,
+  jobDate,
   NOT_JSON,
   records,
   stringOrNull,
@@ -46,7 +47,7 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
         remote: job.isRemote === true,
         applyUrl: `${base}/${encodeURIComponent(valid.id)}`,
         // BambooHR's list gives no dates.
-        updatedAt: null,
+        updatedAt: jobDate(null),
         raw: job,
       },
     ];
@@ -57,7 +58,11 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
 // The list has no descriptions; each job's is in its detail.
 export async function fetchDescription(companyBoardId: string, id: string): Promise<FetchDescriptionResult> {
   const res = await getJsonRetrying(`${careersUrl(companyBoardId)}/${encodeURIComponent(id)}/detail`);
-  if (!res.ok) return res.status === 404 ? { ok: false, reason: "job not found (404)", status: 404 } : res;
+  if (!res.ok) {
+    if (res.status === 404) return { ok: false, reason: "job not found (404)", status: 404 };
+    // A job that's gone redirects to an HTML page, as a missing tenant does.
+    return res.reason === NOT_JSON ? { ok: false, reason: "job not found (not JSON)" } : res;
+  }
   const opening = isRecord(res.body) && isRecord(res.body.result) ? res.body.result.jobOpening : null;
   if (!isRecord(opening)) return unexpectedShape("{ result: { jobOpening: {...} } }");
   return { ok: true, description: stringOrNull(opening.description) };
