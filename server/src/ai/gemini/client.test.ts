@@ -49,6 +49,25 @@ describe("generateContent", () => {
       headers: { "content-type": "application/json" },
     });
 
+  it("abandons a request Gemini never answers, freeing its slot for the next one", async () => {
+    process.env.GEMINI_REQUEST_TIMEOUT_MS = "50";
+    try {
+      globalThis.fetch = ((_input: unknown, init?: RequestInit) =>
+        new Promise((_resolve, reject) =>
+          init?.signal?.addEventListener("abort", () => reject(init.signal!.reason)),
+        )) as typeof fetch;
+      // More than every slot at once: each must give up rather than wait forever.
+      const results = await Promise.allSettled(
+        [1, 2, 3, 4].map(() => runOnDemand(() => generateContent({ contents: "hi" }))),
+      );
+      assert.deepEqual(results.map((r) => r.status), ["rejected", "rejected", "rejected", "rejected"]);
+      globalThis.fetch = (async () => ok()) as typeof fetch;
+      assert.equal((await runOnDemand(() => generateContent({ contents: "hi" }))).text, "[]");
+    } finally {
+      delete process.env.GEMINI_REQUEST_TIMEOUT_MS;
+    }
+  });
+
   it("retries a 503 and returns the answer", async () => {
     const statuses: number[] = [];
     globalThis.fetch = (async () => {

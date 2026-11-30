@@ -23,6 +23,8 @@ const RATE_WINDOW_MS = 60_000;
 // searches during the day.
 const DEFAULT_BACKGROUND_EMBED_TEXTS_PER_DAY = 800;
 const ON_DEMAND_SHARE = 0.2; // of each per-minute limit, kept for requests a user is waiting on
+// The SDK sets no client-side timeout, so a request Gemini never answers would hold its slot (see priority.ts) forever.
+const DEFAULT_REQUEST_TIMEOUT_MS = 120_000;
 const QUOTA_TIME_ZONE = "America/Los_Angeles"; // Gemini's daily quotas reset at midnight Pacific time
 
 let client: GoogleGenAI | undefined;
@@ -289,7 +291,11 @@ export function retryAfterMs(
 }
 
 const busyAwareFetch: typeof fetch = async (input, init) => {
-  const res = await fetch(input, init);
+  const timeoutMs = readPositiveInt("GEMINI_REQUEST_TIMEOUT_MS") ?? DEFAULT_REQUEST_TIMEOUT_MS;
+  // Also covers reading the body, which the SDK does after this returns.
+  const timeout = AbortSignal.timeout(timeoutMs);
+  const signal = init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
+  const res = await fetch(input, { ...init, signal });
   if (!RETRYABLE_STATUSES.has(res.status)) return res;
   const body = await res.text();
   throw new GeminiBusyError(
