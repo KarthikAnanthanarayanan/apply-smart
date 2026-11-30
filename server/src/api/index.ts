@@ -1,0 +1,45 @@
+import { serve } from "@hono/node-server";
+import { supabase } from "../../../database/queries/client.js";
+import { confirmProfile } from "../resumes/confirmProfile.js";
+import { loadResumeStatus } from "../resumes/resumes.js";
+import { runOnDemand } from "../services/gemini/priority.js";
+import { startBoss } from "../worker/queues.js";
+import { createApp } from "./app.js";
+
+const DEFAULT_PORT = 3001;
+
+// pg-boss is started only to send jobs (confirmProfile queues scoring); the worker process runs them.
+const boss = await startBoss();
+
+const app = createApp({
+  userIdFromToken: async (token) => {
+    const { data, error } = await supabase.auth.getUser(token);
+    return error || !data.user ? null : data.user.id;
+  },
+  loadResumeStatus,
+  // Role mapping may call Gemini while the user waits, so it takes the on-demand slot.
+  confirmProfile: (userId, body) =>
+    runOnDemand(() => confirmProfile(boss, userId, body)),
+});
+
+const port = Number(process.env.API_PORT ?? DEFAULT_PORT);
+const server = serve({ fetch: app.fetch, port }, () =>
+  console.log(`API listening on http://localhost:${port}`),
+);
+
+let stopping = false;
+async function shutdown(signal: NodeJS.Signals): Promise<void> {
+  if (stopping) return;
+  stopping = true;
+  console.log(`${signal} received, stopping the API`);
+  server.close();
+  try {
+    await boss.stop({ graceful: true });
+  } catch (err) {
+    console.error("pg-boss did not stop cleanly:", err);
+    process.exitCode = 1;
+  }
+}
+
+process.on("SIGINT", (signal) => void shutdown(signal));
+process.on("SIGTERM", (signal) => void shutdown(signal));
