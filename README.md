@@ -5,10 +5,33 @@
 `npm run api` (in `server/`) starts the HTTP API on `API_PORT` (default 3001). It is its own process: it starts
 pg-boss to queue work but runs no workers, so run `npm run worker` alongside it.
 
-Every request needs the user's Supabase access token as `Authorization: Bearer <token>`. The user is always the
-one the token belongs to; a user ID in the request is ignored. Errors are JSON: `{ "error": "<message>" }`.
+Every endpoint is under `/api/v1`, one route file per resource in `server/src/api/routes/` (resume, profile, matches,
+account), all mounted in `server/src/api/app.ts`. Every request needs the user's Supabase access token as
+`Authorization: Bearer <token>`; without a valid one the answer is 401 `{ "error": "Sign in to continue." }`. The user
+is always the one the token belongs to; a user ID in the request is ignored. Errors are JSON: `{ "error": "<message>" }`,
+and an unexpected failure is a 500 that never includes the underlying error.
 
-### `GET /resume`
+| Endpoint | What it does |
+| --- | --- |
+| `POST /api/v1/details` | Upload a resume |
+| `GET /api/v1/resume` | The latest upload's parsing status and profile |
+| `POST /api/v1/profile/confirm` | Save the confirmed profile and start scoring |
+| `GET /api/v1/matches` | The user's matches with their jobs, a page at a time |
+| `DELETE /api/v1/account` | Delete the user and everything about them |
+
+### `POST /api/v1/details`
+
+Uploads the user's resume as `multipart/form-data`, the file in the `file` field. The file must be a PDF or Word
+(.docx) file of at most 10 MB, judged by its contents, not its name. It is parsed in the background: poll
+`GET /api/v1/resume` until `parse_status` is `ready` (or `failed`).
+
+| Status | Body |
+| --- | --- |
+| 200 | `{ "resumeId": "<resume id>", "status": "parsing" \| "ready" }`. `ready` when this exact file was already parsed. |
+| 400 | `{ "error": "<message>" }` for a missing, empty, unsupported or oversized file. |
+| 401 | Missing or invalid token. |
+
+### `GET /api/v1/resume`
 
 The signed-in user's latest upload.
 
@@ -18,7 +41,7 @@ The signed-in user's latest upload.
 | 401 | Missing or invalid token. |
 | 404 | The user has no resume. |
 
-### `POST /profile/confirm`
+### `POST /api/v1/profile/confirm`
 
 Saves the profile the user confirmed and queues their first scoring run.
 
@@ -29,6 +52,36 @@ Body: `{ "wanted_roles": string[] (1 to 5), "city": string | null, "state": "New
 | 200 | `{ "ok": true, "unmappedRoles": string[], "errors": string[] }`. `unmappedRoles` are roles no standard title was found for; `errors` are non-fatal problems (for example a Gemini call that failed). |
 | 400 | `{ "error": "<validation message>" }` when the body isn't JSON or fails validation. |
 | 401 | Missing or invalid token. |
+
+### `GET /api/v1/matches`
+
+The user's matches joined with their jobs, best `matchScore` first, then the most recently scored (`list_matches`,
+migration 0017).
+
+Query: `status` (optional: `new` for matches with no status yet, `saved`, `applied` or `dismissed`), `limit` (1 to 100,
+default 50), `cursor` (the `nextCursor` of the page before).
+
+| Status | Body |
+| --- | --- |
+| 200 | `{ "matches": Match[], "nextCursor": string \| null }`. `nextCursor` is null on the last page. |
+| 400 | `{ "error": "<validation message>" }` for an invalid `status`, `limit` or `cursor`. |
+| 401 | Missing or invalid token. |
+
+`Match`: `{ "jobId", "title", "company", "city", "state", "remote", "applyUrl", "lastUpdated", "matchScore" (0 to 100),
+"reasons": string[], "checks": string[], "status": "saved" | "applied" | "dismissed" | null, "scoredAt" }`. `reasons`
+are why the job fits; `checks` are what the user should check before applying.
+
+### `DELETE /api/v1/account`
+
+Deletes everything about the user: their resume files in Storage first (so a failure never leaves files without their
+rows), then any queued parsing or scoring jobs, their matches, resumes and profile, and finally their Supabase auth
+user. Calling it again after a failure finishes the deletion.
+
+| Status | Body |
+| --- | --- |
+| 204 | Empty. |
+| 401 | Missing or invalid token. |
+| 500 | Something couldn't be deleted; call it again. |
 
 ## Embeddings and search
 

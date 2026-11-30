@@ -1,0 +1,51 @@
+import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import { z } from "zod";
+import { FILE_TOO_LARGE, MAX_FILE_BYTES } from "../../resumes/uploadResume.js";
+import type { ApiDeps, ApiEnv } from "../types.js";
+
+const MULTIPART_OVERHEAD_BYTES = 64 * 1024; // the form's boundaries and headers around the file
+
+const UploadSchema = z.object({
+  file: z.instanceof(File, { message: 'Upload the resume as multipart form data in the "file" field.' }),
+});
+
+export function resumeRoutes(deps: ApiDeps): Hono<ApiEnv> {
+  const routes = new Hono<ApiEnv>();
+
+  routes.get("/resume", async (c) => {
+    const resume = await deps.loadResumeStatus(c.get("userId"));
+    if (!resume) return c.json({ error: "No resume uploaded yet." }, 404);
+    return c.json({
+      id: resume.resumeId,
+      parse_status: resume.status,
+      ...(resume.status === "failed" ? { parse_error: resume.error } : {}),
+      ...(resume.status === "ready"
+        ? { gemini_profile: resume.profile }
+        : {}),
+    });
+  });
+
+  // Stops reading a body far past the size limit; uploadResume checks the file's own size and type.
+  const uploadLimit = bodyLimit({
+    maxSize: MAX_FILE_BYTES + MULTIPART_OVERHEAD_BYTES,
+    onError: (c) => c.json({ error: FILE_TOO_LARGE }, 400),
+  });
+
+  routes.post("/details", uploadLimit, async (c) => {
+    let form: unknown;
+    try {
+      form = await c.req.parseBody();
+    } catch {
+      form = {};
+    }
+    const parsed = UploadSchema.safeParse(form);
+    if (!parsed.success) return c.json({ error: parsed.error.issues.map((i) => i.message).join("; ") }, 400);
+    const bytes = new Uint8Array(await parsed.data.file.arrayBuffer());
+    const result = await deps.uploadResume(c.get("userId"), bytes);
+    if (!result.ok) return c.json({ error: result.reason }, 400);
+    return c.json({ resumeId: result.resumeId, status: result.status });
+  });
+
+  return routes;
+}

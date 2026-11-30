@@ -11,9 +11,10 @@ import {
   type ResumeRow,
 } from "./resumes.js";
 
-const MAX_FILE_BYTES = 10 * 1024 * 1024; // the bucket's file_size_limit
+export const MAX_FILE_BYTES = 10 * 1024 * 1024; // the bucket's file_size_limit
 
 export const UNSUPPORTED_FILE = "Please upload a PDF or Word (.docx) file.";
+export const FILE_TOO_LARGE = "The file is larger than 10 MB.";
 
 export type UploadResult =
   | { ok: true; resumeId: string; status: "parsing" | "ready" }
@@ -28,7 +29,7 @@ export async function uploadResume(
   if (bytes.byteLength === 0)
     return { ok: false, reason: "The file is empty." };
   if (bytes.byteLength > MAX_FILE_BYTES)
-    return { ok: false, reason: "The file is larger than 10 MB." };
+    return { ok: false, reason: FILE_TOO_LARGE };
   const format = detectFormat(bytes);
   if (!format) return { ok: false, reason: UNSUPPORTED_FILE };
 

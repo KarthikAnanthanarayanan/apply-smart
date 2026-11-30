@@ -1,10 +1,13 @@
 import { serve } from "@hono/node-server";
 import { supabase } from "../../../database/queries/client.js";
+import { databaseStore, deleteAccount } from "../account/deleteAccount.js";
+import { listMatches } from "../matches/listMatches.js";
 import { confirmProfile } from "../resumes/confirmProfile.js";
 import { loadResumeStatus } from "../resumes/resumes.js";
+import { uploadResume } from "../resumes/uploadResume.js";
 import { runOnDemand } from "../services/gemini/priority.js";
 import { startBoss } from "../worker/queues.js";
-import { createApp } from "./app.js";
+import { API_PREFIX, createApp } from "./app.js";
 
 const DEFAULT_PORT = 3001;
 
@@ -18,14 +21,17 @@ const app = createApp({
     return error || !data.user ? null : data.user.id;
   },
   loadResumeStatus,
+  uploadResume: (userId, bytes) => uploadResume(boss, userId, bytes),
   // Role mapping may call Gemini while the user waits, so it takes the on-demand slot.
   confirmProfile: (userId, body) =>
     runOnDemand(() => confirmProfile(boss, userId, body)),
+  listMatches: (userId, query) => listMatches(userId, query),
+  deleteAccount: (userId) => deleteAccount(userId, databaseStore(boss)),
 });
 
 const port = Number(process.env.API_PORT ?? DEFAULT_PORT);
 const server = serve({ fetch: app.fetch, port }, () =>
-  console.log(`API listening on http://localhost:${port}`),
+  console.log(`API listening on http://localhost:${port}${API_PREFIX}`),
 );
 
 let stopping = false;

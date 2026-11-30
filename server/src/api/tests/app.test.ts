@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { deleteAccount, type AccountStore } from "../../account/deleteAccount.js";
+import { listMatches, type LoadMatchRows } from "../../matches/listMatches.js";
 import type { ResumeStatus } from "../../resumes/resumes.js";
+import { uploadResume } from "../../resumes/uploadResume.js";
 import { createApp, type ApiDeps } from "../app.js";
 
 const TOKENS: Record<string, string> = { "alice-token": "alice", "bob-token": "bob" };
@@ -13,7 +16,10 @@ function app(overrides: Partial<ApiDeps> = {}) {
   return createApp({
     userIdFromToken: async (token) => TOKENS[token] ?? null,
     loadResumeStatus: async (userId) => RESUMES[userId] ?? null,
+    uploadResume: async () => ({ ok: true, resumeId: "r-new", status: "parsing" }),
     confirmProfile: async () => ({ ok: true, unmappedRoles: [], errors: [] }),
+    listMatches: async () => ({ ok: true, matches: [], nextCursor: null }),
+    deleteAccount: async () => {},
     ...overrides,
   });
 }
@@ -22,8 +28,11 @@ const auth = (token: string) => ({ authorization: `Bearer ${token}` });
 
 describe("API auth", () => {
   for (const [method, path] of [
-    ["GET", "/resume"],
-    ["POST", "/profile/confirm"],
+    ["GET", "/api/v1/resume"],
+    ["POST", "/api/v1/details"],
+    ["POST", "/api/v1/profile/confirm"],
+    ["GET", "/api/v1/matches"],
+    ["DELETE", "/api/v1/account"],
   ] as const) {
     it(`rejects ${method} ${path} without a token`, async () => {
       const res = await app().request(path, { method });
@@ -36,11 +45,17 @@ describe("API auth", () => {
       assert.equal(res.status, 401);
     });
   }
+
+  it("serves nothing outside /api/v1", async () => {
+    const res = await app().request("/resume", { headers: auth("alice-token") });
+    assert.equal(res.status, 404);
+    assert.deepEqual(await res.json(), { error: "Not found." });
+  });
 });
 
-describe("GET /resume", () => {
+describe("GET /api/v1/resume", () => {
   it("returns the signed-in user's resume", async () => {
-    const res = await app().request("/resume", { headers: auth("alice-token") });
+    const res = await app().request("/api/v1/resume", { headers: auth("alice-token") });
     assert.equal(res.status, 200);
     assert.deepEqual(await res.json(), { id: "r-alice", parse_status: "ready", gemini_profile: null });
   });
@@ -53,7 +68,7 @@ describe("GET /resume", () => {
         asked.push(userId);
         return RESUMES[userId] ?? null;
       },
-    }).request("/resume?userId=bob&user_id=bob", {
+    }).request("/api/v1/resume?userId=bob&user_id=bob", {
       headers: { ...auth("alice-token"), "x-user-id": "bob" },
     });
     assert.deepEqual(asked, ["alice"]);
@@ -61,12 +76,14 @@ describe("GET /resume", () => {
   });
 
   it("includes parse_error only when parsing failed", async () => {
-    const res = await app().request("/resume", { headers: auth("bob-token") });
+    const res = await app().request("/api/v1/resume", { headers: auth("bob-token") });
     assert.deepEqual(await res.json(), { id: "r-bob", parse_status: "failed", parse_error: "No text was found" });
   });
 
   it("returns 404 when the user has no resume", async () => {
-    const res = await app({ loadResumeStatus: async () => null }).request("/resume", { headers: auth("alice-token") });
+    const res = await app({ loadResumeStatus: async () => null }).request("/api/v1/resume", {
+      headers: auth("alice-token"),
+    });
     assert.equal(res.status, 404);
   });
 
@@ -75,19 +92,87 @@ describe("GET /resume", () => {
       loadResumeStatus: async () => {
         throw new Error("connection string postgres://secret");
       },
-    }).request("/resume", { headers: auth("alice-token") });
+    }).request("/api/v1/resume", { headers: auth("alice-token") });
     assert.equal(res.status, 500);
     assert.doesNotMatch(await res.text(), /secret|at /);
   });
 });
 
-describe("POST /profile/confirm", () => {
+describe("POST /api/v1/details", () => {
+  // The real uploadResume: an unusable file is rejected before it touches storage, the database or pg-boss.
+  const realUpload: Partial<ApiDeps> = {
+    uploadResume: (userId, bytes) => uploadResume(undefined as never, userId, bytes),
+  };
+  const upload = (deps: Partial<ApiDeps>, bytes: Uint8Array | string, name = "resume.pdf") => {
+    const form = new FormData();
+    form.set("file", new File([bytes as BlobPart], name));
+    return app(deps).request("/api/v1/details", { method: "POST", headers: auth("alice-token"), body: form });
+  };
+
+  it("rejects a file that isn't a PDF or .docx, whatever its name says", async () => {
+    const res = await upload(realUpload, "just some text", "resume.pdf");
+    assert.equal(res.status, 400);
+    assert.deepEqual(await res.json(), { error: "Please upload a PDF or Word (.docx) file." });
+  });
+
+  it("rejects an oversized file", async () => {
+    const big = new Uint8Array(10 * 1024 * 1024 + 1);
+    big.set(new TextEncoder().encode("%PDF-1.7"));
+    const res = await upload(realUpload, big);
+    assert.equal(res.status, 400);
+    assert.deepEqual(await res.json(), { error: "The file is larger than 10 MB." });
+  });
+
+  it("rejects a body far over the limit before reading it all", async () => {
+    let called = false;
+    const res = await upload(
+      {
+        uploadResume: async () => {
+          called = true;
+          return { ok: true, resumeId: "r", status: "parsing" };
+        },
+      },
+      new Uint8Array(11 * 1024 * 1024),
+    );
+    assert.equal(res.status, 400);
+    assert.deepEqual(await res.json(), { error: "The file is larger than 10 MB." });
+    assert.equal(called, false);
+  });
+
+  it("rejects a request without a file", async () => {
+    const res = await app().request("/api/v1/details", {
+      method: "POST",
+      headers: { ...auth("alice-token"), "content-type": "application/json" },
+      body: "{}",
+    });
+    assert.equal(res.status, 400);
+    assert.match(((await res.json()) as { error: string }).error, /"file" field/);
+  });
+
+  it("uploads for the token's user and returns the resume's status", async () => {
+    const calls: [string, number][] = [];
+    const res = await upload(
+      {
+        uploadResume: async (userId, bytes) => {
+          calls.push([userId, bytes.byteLength]);
+          return { ok: true, resumeId: "r-1", status: "ready" };
+        },
+      },
+      "%PDF-1.7 resume",
+    );
+    assert.equal(res.status, 200);
+    assert.deepEqual(await res.json(), { resumeId: "r-1", status: "ready" });
+    assert.deepEqual(calls, [["alice", 15]]);
+  });
+});
+
+describe("POST /api/v1/profile/confirm", () => {
   it("returns 400 with the validation message for invalid input", async () => {
     const { confirmProfile } = await import("../../resumes/confirmProfile.js");
     const res = await app({
       // The real validation runs first and returns before touching the database.
       confirmProfile: (userId, body) => confirmProfile(undefined as never, userId, body),
-    }).request("/profile/confirm", {
+    }).request("/api/v1/profile/confirm", {
       method: "POST",
       headers: { ...auth("alice-token"), "content-type": "application/json" },
       body: JSON.stringify({ wanted_roles: [], city: null, state: "Narnia", level: "boss" }),
@@ -98,7 +183,7 @@ describe("POST /profile/confirm", () => {
   });
 
   it("returns 400 for a body that isn't JSON", async () => {
-    const res = await app().request("/profile/confirm", {
+    const res = await app().request("/api/v1/profile/confirm", {
       method: "POST",
       headers: { ...auth("alice-token"), "content-type": "application/json" },
       body: "{not json",
@@ -114,7 +199,7 @@ describe("POST /profile/confirm", () => {
         calls.push([userId, input]);
         return { ok: true, unmappedRoles: ["Nurse"], errors: [] };
       },
-    }).request("/profile/confirm", {
+    }).request("/api/v1/profile/confirm", {
       method: "POST",
       headers: { ...auth("alice-token"), "content-type": "application/json" },
       body: JSON.stringify(body),
@@ -122,5 +207,150 @@ describe("POST /profile/confirm", () => {
     assert.equal(res.status, 200);
     assert.deepEqual(await res.json(), { ok: true, unmappedRoles: ["Nurse"], errors: [] });
     assert.equal(calls[0]![0], "alice");
+  });
+});
+
+describe("GET /api/v1/matches", () => {
+  // Both users' matches in one table, as in job_matches; the fake filters by user as list_matches does.
+  const row = (user: string, job: string, score: number) => ({
+    user,
+    job_id: `00000000-0000-4000-8000-00000000000${job}`,
+    title: `${user} job ${job}`,
+    company: "Acme",
+    city: "Sydney",
+    state: "New South Wales",
+    remote: false,
+    apply_url: null,
+    last_updated: "2026-11-29T00:00:00+00:00",
+    match_score: score,
+    reasons: [],
+    checks: [],
+    status: null,
+    scored_at: "2026-11-30T00:00:00+00:00",
+  });
+  const table = [row("alice", "1", 90), row("bob", "2", 99), row("alice", "3", 80), row("bob", "4", 70), row("alice", "5", 60)];
+  const asked: string[] = [];
+  const load: LoadMatchRows = async ({ userId, limit, after }) => {
+    asked.push(userId);
+    return table
+      .filter((r) => r.user === userId && (!after || r.match_score < after[0]))
+      .sort((a, b) => b.match_score - a.match_score)
+      .slice(0, limit);
+  };
+  const matchesApp = () => app({ listMatches: (userId, query) => listMatches(userId, query, load) });
+  type Page = { matches: { title: string }[]; nextCursor: string | null };
+
+  it("never returns another user's matches, however the request names them", async () => {
+    asked.length = 0;
+    const res = await matchesApp().request("/api/v1/matches?userId=bob&user_id=bob", {
+      headers: { ...auth("alice-token"), "x-user-id": "bob" },
+    });
+    assert.equal(res.status, 200);
+    const page = (await res.json()) as Page;
+    assert.deepEqual(page.matches.map((m) => m.title), ["alice job 1", "alice job 3", "alice job 5"]);
+    assert.deepEqual(asked, ["alice"]);
+  });
+
+  it("pages with the cursor, still only the user's own", async () => {
+    const first = (await (await matchesApp().request("/api/v1/matches?limit=2", { headers: auth("alice-token") })).json()) as Page;
+    assert.deepEqual(first.matches.map((m) => m.title), ["alice job 1", "alice job 3"]);
+    assert.ok(first.nextCursor);
+    const second = (await (
+      await matchesApp().request(`/api/v1/matches?limit=2&cursor=${first.nextCursor}`, { headers: auth("alice-token") })
+    ).json()) as Page;
+    assert.deepEqual(second.matches.map((m) => m.title), ["alice job 5"]);
+    assert.equal(second.nextCursor, null);
+  });
+
+  it("returns camelCase fields", async () => {
+    const page = (await (await matchesApp().request("/api/v1/matches?limit=1", { headers: auth("bob-token") })).json()) as {
+      matches: Record<string, unknown>[];
+    };
+    assert.deepEqual(Object.keys(page.matches[0]!).sort(), [
+      "applyUrl", "checks", "city", "company", "jobId", "lastUpdated", "matchScore", "reasons", "remote", "scoredAt",
+      "state", "status", "title",
+    ]);
+  });
+
+  for (const query of ["limit=0", "limit=101", "limit=ten", "status=archived", "cursor=nope"]) {
+    it(`returns 400 for ${query}`, async () => {
+      const res = await matchesApp().request(`/api/v1/matches?${query}`, { headers: auth("alice-token") });
+      assert.equal(res.status, 400);
+      assert.ok(((await res.json()) as { error: string }).error);
+    });
+  }
+});
+
+describe("DELETE /api/v1/account", () => {
+  // Two users' data, as Storage, pg-boss and the tables hold it.
+  function store() {
+    const data = {
+      files: ["alice/a.pdf", "alice/b.docx", "bob/c.pdf"],
+      jobs: [{ userId: "alice" }, { userId: "bob" }],
+      rows: [
+        { table: "resumes", userId: "alice" },
+        { table: "job_matches", userId: "alice" },
+        { table: "profiles", userId: "alice" },
+        { table: "resumes", userId: "bob" },
+        { table: "profiles", userId: "bob" },
+      ],
+      users: ["alice", "bob"],
+    };
+    const steps: string[] = [];
+    const fake: AccountStore = {
+      listFiles: async (userId) => data.files.filter((f) => f.startsWith(`${userId}/`)),
+      removeFiles: async (paths) => {
+        steps.push("files");
+        data.files = data.files.filter((f) => !paths.includes(f));
+      },
+      deleteQueuedJobs: async (userId) => {
+        steps.push("jobs");
+        data.jobs = data.jobs.filter((j) => j.userId !== userId);
+      },
+      deleteRows: async (userId) => {
+        steps.push("rows");
+        data.rows = data.rows.filter((r) => r.userId !== userId);
+      },
+      deleteAuthUser: async (userId) => {
+        steps.push("user");
+        data.users = data.users.filter((u) => u !== userId);
+      },
+    };
+    return { data, steps, fake };
+  }
+
+  it("removes the user's data and nobody else's", async () => {
+    const { data, steps, fake } = store();
+    const res = await app({ deleteAccount: (userId) => deleteAccount(userId, fake) }).request("/api/v1/account?userId=bob", {
+      method: "DELETE",
+      headers: auth("alice-token"),
+    });
+    assert.equal(res.status, 204);
+    assert.equal(await res.text(), "");
+    assert.deepEqual(steps, ["files", "jobs", "rows", "user"]);
+    assert.deepEqual(data, {
+      files: ["bob/c.pdf"],
+      jobs: [{ userId: "bob" }],
+      rows: [
+        { table: "resumes", userId: "bob" },
+        { table: "profiles", userId: "bob" },
+      ],
+      users: ["bob"],
+    });
+  });
+
+  it("deletes nothing else when the files can't be deleted", async () => {
+    const { data, fake } = store();
+    fake.removeFiles = async () => {
+      throw new Error("storage down");
+    };
+    const res = await app({ deleteAccount: (userId) => deleteAccount(userId, fake) }).request("/api/v1/account", {
+      method: "DELETE",
+      headers: auth("alice-token"),
+    });
+    assert.equal(res.status, 500);
+    assert.equal(data.rows.length, 5);
+    assert.deepEqual(data.users, ["alice", "bob"]);
+    assert.equal(data.files.length, 3);
   });
 });

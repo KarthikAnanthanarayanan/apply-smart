@@ -1,21 +1,20 @@
 import { Hono } from "hono";
-import type { ConfirmResult } from "../resumes/confirmProfile.js";
-import type { ResumeStatus } from "../resumes/resumes.js";
+import { accountRoutes } from "./routes/account.js";
+import { matchesRoutes } from "./routes/matches.js";
+import { profileRoutes } from "./routes/profile.js";
+import { resumeRoutes } from "./routes/resume.js";
+import type { ApiDeps, ApiEnv } from "./types.js";
 
-// Everything the routes need, passed in so tests can run the app without Supabase or pg-boss.
-export interface ApiDeps {
-  userIdFromToken: (token: string) => Promise<string | null>; // null when the token isn't valid
-  loadResumeStatus: (userId: string) => Promise<ResumeStatus | null>;
-  confirmProfile: (userId: string, body: unknown) => Promise<ConfirmResult>;
-}
+export type { ApiDeps } from "./types.js";
 
-type Env = { Variables: { userId: string } };
+export const API_PREFIX = "/api/v1";
 
-export function createApp(deps: ApiDeps): Hono<Env> {
-  const app = new Hono<Env>();
+export function createApp(deps: ApiDeps): Hono<ApiEnv> {
+  const app = new Hono<ApiEnv>();
+  const v1 = new Hono<ApiEnv>();
 
   // The user always comes from the verified token, never from the request.
-  app.use("*", async (c, next) => {
+  v1.use("*", async (c, next) => {
     const [scheme, token] = (c.req.header("authorization") ?? "").split(" ");
     const userId =
       scheme?.toLowerCase() === "bearer" && token
@@ -26,34 +25,9 @@ export function createApp(deps: ApiDeps): Hono<Env> {
     await next();
   });
 
-  app.get("/resume", async (c) => {
-    const resume = await deps.loadResumeStatus(c.get("userId"));
-    if (!resume) return c.json({ error: "No resume uploaded yet." }, 404);
-    return c.json({
-      id: resume.resumeId,
-      parse_status: resume.status,
-      ...(resume.status === "failed" ? { parse_error: resume.error } : {}),
-      ...(resume.status === "ready"
-        ? { gemini_profile: resume.profile }
-        : {}),
-    });
-  });
-
-  app.post("/profile/confirm", async (c) => {
-    let body: unknown;
-    try {
-      body = await c.req.json();
-    } catch {
-      return c.json({ error: "The request body must be JSON." }, 400);
-    }
-    const result = await deps.confirmProfile(c.get("userId"), body);
-    if (!result.ok) return c.json({ error: result.reason }, 400);
-    return c.json({
-      ok: true,
-      unmappedRoles: result.unmappedRoles,
-      errors: result.errors,
-    });
-  });
+  for (const routes of [resumeRoutes, profileRoutes, matchesRoutes, accountRoutes])
+    v1.route("/", routes(deps));
+  app.route(API_PREFIX, v1);
 
   app.notFound((c) => c.json({ error: "Not found." }, 404));
   app.onError((err, c) => {
