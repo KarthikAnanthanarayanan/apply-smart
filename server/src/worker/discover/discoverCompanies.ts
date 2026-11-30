@@ -448,7 +448,7 @@ async function upsertCompanies(companies: CompanyCandidate[]) {
   return { inserted, failedBatches, failedRows };
 }
 
-export interface DiscoveryResult {
+interface DiscoveryResult {
   indexId: string;
   skippedAsProcessed: boolean; // the newest snapshot was already searched
   discovered: number; // boards in the snapshot not already in companies

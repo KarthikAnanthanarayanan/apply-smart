@@ -35,7 +35,7 @@ class GeminiBusyError extends Error {
 }
 
 // Generation and embeddings have separate quotas, so running out of one leaves the other working.
-export type GeminiWork = "generation" | "embedding";
+type GeminiWork = "generation" | "embedding";
 
 // The day's quota for this kind of work is used up. Thrown without calling Gemini until the quota resets.
 export class GeminiDailyQuotaError extends Error {

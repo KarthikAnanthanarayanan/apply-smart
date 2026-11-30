@@ -8,7 +8,7 @@ import { PARSE_RESUME } from "../worker/queues.js";
 
 export const BUCKET = "resumes";
 
-export type ParseStatus = "parsing" | "ready" | "failed";
+type ParseStatus = "parsing" | "ready" | "failed";
 
 export interface ResumeRow {
   id: string;

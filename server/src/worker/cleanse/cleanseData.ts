@@ -26,7 +26,7 @@ interface Snapshot {
   perBoard: Record<string, number>;
 }
 
-export interface HealthReport extends Snapshot {
+interface HealthReport extends Snapshot {
   companiesPerBoard: Record<string, number>;
   addedSinceLast: number | null; // null on the first report
   removedSinceLast: number | null;
@@ -37,7 +37,7 @@ export interface HealthReport extends Snapshot {
   warnings: string[];
 }
 
-export interface CleanseResult {
+interface CleanseResult {
   noAustralianJobs: DeletedCompany[];
   failingFetches: DeletedCompany[];
   expiredJobs: number;

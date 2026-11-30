@@ -5,7 +5,7 @@ import { validationMessage } from "../errors.js";
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 100;
 
-export const MATCH_STATUSES = ["new", "saved", "applied", "dismissed"] as const; // new: no status yet
+const MATCH_STATUSES = ["new", "saved", "applied", "dismissed"] as const; // new: no status yet
 
 const MatchQuerySchema = z.object({
   status: z.enum(MATCH_STATUSES, { message: `status must be one of ${MATCH_STATUSES.join(", ")}.` }).optional(),
@@ -22,7 +22,7 @@ const MatchQuerySchema = z.object({
 const CursorSchema = z.tuple([z.number().int(), z.string().min(1), z.uuid()]);
 type Cursor = z.infer<typeof CursorSchema>;
 
-export interface Match {
+interface Match {
   jobId: string;
   title: string;
   company: string | null;
