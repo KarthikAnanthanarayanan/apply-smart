@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { generateContent, retryAfterMs, retryDelayMs } from "../client.js";
+import {
+  embedContent,
+  generateContent,
+  GeminiDailyQuotaError,
+  isDailyQuota,
+  nextQuotaReset,
+  retryAfterMs,
+  retryDelayMs,
+} from "../client.js";
 
 const realFetch = globalThis.fetch;
 afterEach(() => {
@@ -59,6 +67,98 @@ describe("generateContent", () => {
       });
     }) as typeof fetch;
     await assert.rejects(generateContent({ contents: "hi" }));
+    assert.equal(calls, 1);
+  });
+});
+
+// A 429 body as Gemini sends it, naming the quota that was hit.
+function quotaBody(quotaId: string): string {
+  return JSON.stringify({
+    error: {
+      code: 429,
+      status: "RESOURCE_EXHAUSTED",
+      details: [
+        { "@type": "type.googleapis.com/google.rpc.QuotaFailure", violations: [{ quotaId, quotaValue: "1000" }] },
+        { "@type": "type.googleapis.com/google.rpc.RetryInfo", retryDelay: "0s" },
+      ],
+    },
+  });
+}
+const tooMany = (quotaId: string) =>
+  new Response(quotaBody(quotaId), { status: 429, headers: { "content-type": "application/json" } });
+
+describe("isDailyQuota", () => {
+  it("tells a daily quota from a per-minute one by its quotaId", () => {
+    assert.equal(isDailyQuota(quotaBody("GenerateRequestsPerDayPerProjectPerModel-FreeTier")), true);
+    assert.equal(isDailyQuota(quotaBody("EmbedContentRequestsPerDayPerUserPerProjectPerModel-FreeTier")), true);
+    assert.equal(isDailyQuota(quotaBody("GenerateRequestsPerMinutePerProjectPerModel-FreeTier")), false);
+  });
+
+  it("ignores PerDay anywhere but a quotaId", () => {
+    assert.equal(isDailyQuota(JSON.stringify({ error: { message: "PerDay" } })), false);
+    assert.equal(isDailyQuota("PerDay, not JSON"), false);
+  });
+});
+
+describe("nextQuotaReset", () => {
+  it("is the next midnight in Pacific time", () => {
+    // 03:42 PST is 11:42 UTC; the next midnight PST is 08:00 UTC the day after.
+    assert.equal(
+      new Date(nextQuotaReset(Date.parse("2026-11-30T11:42:05.250Z"))).toISOString(),
+      "2026-12-01T08:00:00.000Z",
+    );
+    // 23:59 PDT is 06:59 UTC; midnight PDT is 07:00 UTC.
+    assert.equal(
+      new Date(nextQuotaReset(Date.parse("2026-07-01T06:59:00Z"))).toISOString(),
+      "2026-07-01T07:00:00.000Z",
+    );
+  });
+});
+
+// These run last: the client remembers a used-up quota for the rest of the day.
+describe("daily quota", () => {
+  const embedding = () =>
+    new Response(JSON.stringify({ embeddings: [{ values: new Array(768).fill(0) }] }), {
+      headers: { "content-type": "application/json" },
+    });
+  const answer = () =>
+    new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: "[]" }] } }] }), {
+      headers: { "content-type": "application/json" },
+    });
+
+  it("retries a per-minute 429", async () => {
+    const statuses: number[] = [];
+    globalThis.fetch = (async () => {
+      const res = statuses.length === 0 ? tooMany("GenerateRequestsPerMinutePerProjectPerModel-FreeTier") : answer();
+      statuses.push(res.status);
+      return res;
+    }) as typeof fetch;
+    await generateContent({ contents: "hi" });
+    assert.deepEqual(statuses, [429, 200]);
+  });
+
+  it("stops embedding for the day after a daily 429, without retrying, and leaves generation working", async () => {
+    let embedCalls = 0;
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      if (!String(input).includes("Embed")) return answer();
+      embedCalls++;
+      return tooMany("EmbedContentRequestsPerDayPerUserPerProjectPerModel-FreeTier");
+    }) as typeof fetch;
+    await assert.rejects(embedContent(["nurse"]), (err) => err instanceof GeminiDailyQuotaError && err.work === "embedding");
+    assert.equal(embedCalls, 1);
+    await assert.rejects(embedContent(["doctor"]), GeminiDailyQuotaError);
+    assert.equal(embedCalls, 1); // the second call never reached Gemini
+    assert.equal((await generateContent({ contents: "hi" })).text, "[]");
+  });
+
+  it("stops generation for the day after a daily 429", async () => {
+    let calls = 0;
+    globalThis.fetch = (async () => {
+      calls++;
+      return calls === 1 ? tooMany("GenerateRequestsPerDayPerProjectPerModel-FreeTier") : embedding();
+    }) as typeof fetch;
+    await assert.rejects(generateContent({ contents: "hi" }), (err) => err instanceof GeminiDailyQuotaError && err.work === "generation");
+    await assert.rejects(generateContent({ contents: "again" }), GeminiDailyQuotaError);
     assert.equal(calls, 1);
   });
 });

@@ -41,11 +41,9 @@ async function embedInBatches<T>(
       await save(batch, await embed(batch.map(toText)));
       result.embedded += batch.length;
     } catch (err) {
+      // Not an error: the client has logged it, and the rest are embedded on a later run.
       if (isDailyQuotaError(err)) {
         result.quotaReached = true;
-        result.errors.push(
-          `${label}: Gemini's daily embedding quota is used up, ${items.length - start} left for a later run`,
-        );
         break;
       }
       result.errors.push(

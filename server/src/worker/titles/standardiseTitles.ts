@@ -54,7 +54,7 @@ export async function standardiseTitles(): Promise<string[]> {
   const untried = misses.filter((title) => !triedBefore.has(title));
   // With some standard titles unembedded the closest one found could be the wrong one, so Gemini takes them all.
   const { linked, uncertain } =
-    standardEmbeddings.errors.length === 0
+    standardEmbeddings.errors.length === 0 && !standardEmbeddings.quotaReached
       ? await linkBySimilarity(untried, errors)
       : { linked: new Map<string, string[]>(), uncertain: untried };
   for (const [title, ids] of linked) mapping.set(title, ids);

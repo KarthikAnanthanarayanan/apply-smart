@@ -2,6 +2,7 @@ import type { PgBoss } from "pg-boss";
 import { supabase } from "../../../database/queries/client.js";
 import { RESUME_PARSING_INSTRUCTION } from "../prompts/resumeParsing.js";
 import { embedResume } from "../embeddings/embeddings.js";
+import { isDailyQuotaError } from "../services/gemini/client.js";
 import { generateStructured } from "../services/gemini/structured.js";
 import { detectFormat, extractText } from "../services/resume/extractText.js";
 import { ResumeProfileSchema } from "../services/resume/profile.js";
@@ -53,7 +54,9 @@ export async function parseResume(
       await markFailed(resume.id, err.message);
       return;
     }
-    if (lastAttempt) await markFailed(resume.id, GEMINI_FAILED);
+    // No retry gets past the daily quota, so the user is told now instead of after every retry fails.
+    if (lastAttempt || isDailyQuotaError(err)) await markFailed(resume.id, GEMINI_FAILED);
+    if (isDailyQuotaError(err)) return;
     throw err;
   }
 
@@ -80,7 +83,8 @@ export async function parseResume(
   try {
     await embedResume(resume.id, profile);
   } catch (err) {
-    console.error(`resume ${resume.id}: embedding failed: ${err instanceof Error ? err.message : String(err)}`);
+    if (!isDailyQuotaError(err))
+      console.error(`resume ${resume.id}: embedding failed: ${err instanceof Error ? err.message : String(err)}`);
   }
 }
 

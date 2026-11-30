@@ -1,5 +1,6 @@
 import { supabase } from "../../../database/queries/client.js";
 import { embedQuery } from "../embeddings/embeddings.js";
+import { isDailyQuotaError } from "../services/gemini/client.js";
 import { runOnDemand } from "../services/gemini/priority.js";
 
 export interface MatchSearchResult {
@@ -30,7 +31,8 @@ export async function searchMatches(
   try {
     embedding = await runOnDemand(() => embedQuery(query));
   } catch (err) {
-    console.warn(`embedding the search "${query}" failed, searching words only:`, err instanceof Error ? err.message : err);
+    if (!isDailyQuotaError(err))
+      console.warn(`embedding the search "${query}" failed, searching words only:`, err instanceof Error ? err.message : err);
   }
   const { data, error } = await supabase.rpc("search_matches", {
     p_user_id: userId,

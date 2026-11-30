@@ -16,6 +16,8 @@ const EMBEDDING_DIMENSIONS = 768; // the vector(768) columns; gemini-embedding-2
 export const MAX_EMBED_TEXTS = 100; // the most contents one embedContent request accepts
 const DEFAULT_EMBED_TEXTS_PER_MINUTE = 100; // the free tier's limit; each text counts as a request
 const EMBED_WINDOW_MS = 60_000;
+const QUOTA_TIME_ZONE = "America/Los_Angeles"; // Gemini's daily quotas reset at midnight Pacific time
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 let client: GoogleGenAI | undefined;
 
@@ -28,12 +30,76 @@ class GeminiBusyError extends Error {
     body: string,
   ) {
     super(`Gemini returned HTTP ${status}: ${body.slice(0, 300)}`);
-    this.daily = /PerDay/i.test(body);
+    this.daily = status === 429 && isDailyQuota(body);
   }
 }
 
-export function isDailyQuotaError(err: unknown): boolean {
-  return err instanceof GeminiBusyError && err.daily;
+// Generation and embeddings have separate quotas, so running out of one leaves the other working.
+export type GeminiWork = "generation" | "embedding";
+
+// The day's quota for this kind of work is used up. Thrown without calling Gemini until the quota resets.
+export class GeminiDailyQuotaError extends Error {
+  constructor(
+    readonly work: GeminiWork,
+    readonly resetsAt: number,
+  ) {
+    super(`Gemini's daily ${work} quota is used up until ${new Date(resetsAt).toISOString()}`);
+  }
+}
+
+export function isDailyQuotaError(err: unknown): err is GeminiDailyQuotaError {
+  return err instanceof GeminiDailyQuotaError;
+}
+
+const quotaResetsAt: Record<GeminiWork, number> = { generation: 0, embedding: 0 };
+
+// A 429's body names the quota that was hit in details[].violations[].quotaId: "GenerateRequestsPerDayPerProjectPerModel"
+// for a daily one, "...PerMinute..." for the per-minute ones that backing off clears.
+export function isDailyQuota(body: string): boolean {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(body);
+  } catch {
+    return false;
+  }
+  const details = (parsed as { error?: { details?: unknown } } | null)?.error?.details;
+  if (!Array.isArray(details)) return false;
+  return details.some(
+    (detail: { violations?: unknown }) =>
+      Array.isArray(detail?.violations) &&
+      detail.violations.some(
+        (violation: { quotaId?: unknown }) =>
+          typeof violation?.quotaId === "string" && violation.quotaId.includes("PerDay"),
+      ),
+  );
+}
+
+// The next midnight in Pacific time after now.
+export function nextQuotaReset(now: number): number {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", {
+      timeZone: QUOTA_TIME_ZONE,
+      hourCycle: "h23",
+      hour: "numeric",
+      minute: "numeric",
+      second: "numeric",
+    })
+      .formatToParts(new Date(now))
+      .map((part) => [part.type, Number(part.value)]),
+  );
+  const sinceMidnight = ((parts.hour! * 60 + parts.minute!) * 60 + parts.second!) * 1000 + (now % 1000);
+  return now - sinceMidnight + DAY_MS;
+}
+
+function useUpDailyQuota(work: GeminiWork): GeminiDailyQuotaError {
+  const now = Date.now();
+  if (quotaResetsAt[work] <= now) {
+    quotaResetsAt[work] = nextQuotaReset(now);
+    console.warn(
+      `Gemini's daily ${work} quota is used up: skipping ${work} until ${new Date(quotaResetsAt[work]).toISOString()}`,
+    );
+  }
+  return new GeminiDailyQuotaError(work, quotaResetsAt[work]);
 }
 
 // facilitates every gemini req: a 429 or 503 is retried with exponential backoff
@@ -42,7 +108,7 @@ export async function generateContent(
 ): Promise<GenerateContentResponse> {
   const { GEMINI_MODEL } = process.env;
   if (!GEMINI_MODEL) throw new Error("GEMINI_API_KEY and GEMINI_MODEL must be set");
-  return withRetries((ai) =>
+  return withRetries("generation", (ai) =>
     ai.models.generateContent({ ...params, model: GEMINI_MODEL }),
   );
 }
@@ -54,6 +120,7 @@ export async function embedContent(texts: string[]): Promise<number[][]> {
   const model = process.env.GEMINI_EMBEDDING_MODEL || DEFAULT_EMBEDDING_MODEL;
   // Each text is its own Content: gemini-embedding-2 merges the parts of one Content into a single embedding.
   const response = await withRetries(
+    "embedding",
     (ai) =>
       ai.models.embedContent({
         model,
@@ -104,7 +171,10 @@ async function waitForEmbedBudget(count: number): Promise<void> {
   }
 }
 
+// A per-minute 429 or a 503 is retried with backoff. A daily 429 isn't: it throws GeminiDailyQuotaError, and so does
+// every later call for the same work until the quota resets, without calling Gemini.
 async function withRetries<T>(
+  work: GeminiWork,
   call: (ai: GoogleGenAI) => Promise<T>,
   hooks: { pace?: () => Promise<void>; onBusy?: () => void } = {},
 ): Promise<T> {
@@ -118,17 +188,16 @@ async function withRetries<T>(
   });
 
   for (let attempt = 1; ; attempt++) {
+    if (quotaResetsAt[work] > Date.now())
+      throw new GeminiDailyQuotaError(work, quotaResetsAt[work]);
     try {
       await hooks.pace?.();
       // The slot is held for the request only, not the backoff, so a waiting request doesn't block others.
       return await withGeminiSlot(() => call(client!));
     } catch (err) {
       if (err instanceof GeminiBusyError) hooks.onBusy?.();
-      if (
-        !(err instanceof GeminiBusyError) ||
-        err.daily ||
-        attempt === MAX_ATTEMPTS
-      )
+      if (err instanceof GeminiBusyError && err.daily) throw useUpDailyQuota(work);
+      if (!(err instanceof GeminiBusyError) || attempt === MAX_ATTEMPTS)
         throw err;
       await sleep(retryDelayMs(attempt, err.retryAfterMs));
     }
