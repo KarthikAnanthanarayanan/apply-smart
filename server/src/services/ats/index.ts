@@ -1,13 +1,13 @@
-import { fetchJobs as fetchAshbyJobs } from './ashby.js';
-import { fetchJobs as fetchGreenhouseJobs } from './greenhouse.js';
-import { fetchJobs as fetchLeverJobs } from './lever.js';
-import { fetchDescription as fetchWorkdayDescription, fetchJobs as fetchWorkdayJobs } from './workday.js';
-import { fetchJobs as fetchWorkableJobs } from './workable.js';
-import { fetchJobs as fetchTeamtailorJobs } from './teamtailor.js';
-import { fetchDescription as fetchBambooHrDescription, fetchJobs as fetchBambooHrJobs } from './bamboohr.js';
-import type { FetchDescriptionResult, FetchJobsResult, JobBoard } from './http.js';
+import { fetchJobs as fetchAshbyJobs } from './boards/ashby.js';
+import { fetchJobs as fetchGreenhouseJobs } from './boards/greenhouse.js';
+import { fetchJobs as fetchLeverJobs } from './boards/lever.js';
+import { fetchDescription as fetchWorkdayDescription, fetchJobs as fetchWorkdayJobs } from './boards/workday.js';
+import { fetchJobs as fetchWorkableJobs } from './boards/workable.js';
+import { fetchJobs as fetchTeamtailorJobs } from './boards/teamtailor.js';
+import { fetchDescription as fetchBambooHrDescription, fetchJobs as fetchBambooHrJobs } from './boards/bamboohr.js';
+import type { FetchDescriptionResult, FetchJobsResult, JobBoard } from './shared/http.js';
 
-export type { AtsJob, JobBoard } from './http.js';
+export type { AtsJob, JobBoard } from './shared/http.js';
 
 export function fetchJobs(
   jobBoard: JobBoard,

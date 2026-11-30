@@ -8,8 +8,8 @@ import {
   validJob,
   type AtsJob,
   type FetchJobsResult,
-} from "./http.js";
-import { placeJob } from "./normalise.js";
+} from "../shared/http.js";
+import { placeJob } from "../shared/normalise.js";
 
 export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult> {
   const res = await getJson(

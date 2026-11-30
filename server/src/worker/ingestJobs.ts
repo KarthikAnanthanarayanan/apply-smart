@@ -9,7 +9,7 @@ import {
   type DescriptionBoard,
   type JobBoard,
 } from "../services/ats/index.js";
-import { PAGE_INTERVAL_MS } from "../services/ats/http.js";
+import { PAGE_INTERVAL_MS } from "../services/ats/shared/http.js";
 import { linkKnownTitles } from "./standardiseTitles.js";
 
 const PAGE_SIZE = 1_000; // how many companies are read from db at once.

@@ -12,8 +12,8 @@ import {
   type AtsJob,
   type FetchDescriptionResult,
   type FetchJobsResult,
-} from "./http.js";
-import { placeJob } from "./normalise.js";
+} from "../shared/http.js";
+import { placeJob } from "../shared/normalise.js";
 
 const PAGE_SIZE = 20; // Workday rejects a larger limit with 400.
 const DAY_MS = 24 * 60 * 60 * 1000;

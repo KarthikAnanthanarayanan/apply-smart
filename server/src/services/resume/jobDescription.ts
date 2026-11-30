@@ -1,4 +1,4 @@
-import { isRecord, stringOrNull } from "../ats/http.js";
+import { isRecord, stringOrNull } from "../ats/shared/http.js";
 
 const MAX_DESCRIPTION_CHARS = 1_500;
 

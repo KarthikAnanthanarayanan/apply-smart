@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { australianStateName } from "../ats/normalise.js";
+import { australianStateName } from "../ats/shared/normalise.js";
 
 export const LEVELS = ["entry", "junior", "mid", "senior", "lead", "executive"] as const;
 

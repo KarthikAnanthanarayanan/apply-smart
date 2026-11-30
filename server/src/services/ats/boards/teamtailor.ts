@@ -10,8 +10,8 @@ import {
   validJob,
   type AtsJob,
   type FetchJobsResult,
-} from "./http.js";
-import { joinAddress, placeJob } from "./normalise.js";
+} from "../shared/http.js";
+import { joinAddress, placeJob } from "../shared/normalise.js";
 
 const MAX_PAGES = 100; // 100 jobs a page, so 10,000 jobs; stops a feed whose next_url never ends.
 
