@@ -2,6 +2,11 @@ import { supabase } from "./client.js";
 
 const LOOKUP_BATCH_SIZE = 100; // max per lookup
 
+// title_synonyms.title is stored lower-cased and trimmed.
+export function normaliseTitle(title: string): string {
+  return title.trim().toLowerCase();
+}
+
 export type TitleMapping = Map<string, string[]>; // customTitle -> standardTitle ids
 
 // Populates above map for customTitles entered

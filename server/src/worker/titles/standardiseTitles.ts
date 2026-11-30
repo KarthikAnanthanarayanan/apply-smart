@@ -1,6 +1,6 @@
 import { supabase } from "../../../../database/queries/client.js";
 import { saveRows } from "../../../../database/queries/saveRows.js";
-import { lookupStandardSynonyms, type TitleMapping } from "../../../../database/queries/titleSynonyms.js";
+import { lookupStandardSynonyms, normaliseTitle, type TitleMapping } from "../../../../database/queries/titleSynonyms.js";
 import { countUnembeddedStandardTitles } from "../../embeddings/embeddings.js";
 import { classifyWithGemini } from "../../services/gemini/classifyTitles.js";
 import { linkBySimilarity } from "./similarity.js";
@@ -80,7 +80,7 @@ export async function standardiseTitles(): Promise<string[]> {
 function groupByTitle(jobs: UnlinkedJob[]): Map<string, string[]> {
   const jobIdsByTitle = new Map<string, string[]>();
   for (const job of jobs) {
-    const title = job.title.trim().toLowerCase();
+    const title = normaliseTitle(job.title);
     if (!title) continue;
     jobIdsByTitle.set(title, [...(jobIdsByTitle.get(title) ?? []), job.id]);
   }

@@ -5,7 +5,7 @@ import {
   ConfirmedProfileSchema,
   type ConfirmedProfile,
 } from "../services/resume/profile.js";
-import { lookupStandardSynonyms } from "../../../database/queries/titleSynonyms.js";
+import { lookupStandardSynonyms, normaliseTitle } from "../../../database/queries/titleSynonyms.js";
 import { ON_DEMAND_PRIORITY, SCORE_MATCHES } from "../worker/queues.js";
 
 export type ConfirmResult =
@@ -106,9 +106,4 @@ async function queueMatchScoring(boss: PgBoss, userId: string): Promise<void> {
 
 export function scoringKey(userId: string): string {
   return `user:${userId}`;
-}
-
-// title_synonyms.title is stored lower-cased and trimmed.
-function normaliseTitle(title: string): string {
-  return title.trim().toLowerCase();
 }

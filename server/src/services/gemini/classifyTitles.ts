@@ -4,6 +4,7 @@ import { supabase } from "../../../../database/queries/client.js";
 import { saveRows } from "../../../../database/queries/saveRows.js";
 import {
   lookupStandardSynonyms,
+  normaliseTitle,
   type TitleMapping,
 } from "../../../../database/queries/titleSynonyms.js";
 import { buildClassificationInstruction } from "../../prompts/titleClassification.js";
@@ -53,7 +54,7 @@ export async function classifyWithGemini(
 
   const labels = await loadStandardTitles();
   const idsByName = new Map(
-    labels.map((label) => [normaliseName(label.name), label.id]),
+    labels.map((label) => [normaliseTitle(label.name), label.id]),
   );
   // The numbered label list goes first and is identical on every request, CACHE!
   const systemInstruction = buildClassificationInstruction(
@@ -69,7 +70,7 @@ export async function classifyWithGemini(
       const answers = await requestClassification(systemInstruction, batch);
       const offList = [...answers.values()]
         .flat()
-        .map(normaliseName)
+        .map(normaliseTitle)
         .filter((name) => name !== "" && !idsByName.has(name));
       const synonymIds = await lookupStandardSynonyms([...new Set(offList)]);
       const batchMapping: TitleMapping = new Map();
@@ -79,7 +80,7 @@ export async function classifyWithGemini(
         const ids = [
           ...new Set(
             labelNames.flatMap((name) => {
-              const key = normaliseName(name);
+              const key = normaliseTitle(name);
               const exact = idsByName.get(key);
               return exact ? [exact] : (synonymIds.get(key) ?? []);
             }),
@@ -161,9 +162,4 @@ async function requestClassification(
     l: string[];
   }[];
   return new Map(parsed.map(({ t, l }) => [t, l]));
-}
-
-// Standard title names and title_synonyms titles are compared lower-cased and trimmed.
-function normaliseName(name: string): string {
-  return name.trim().toLowerCase();
 }
