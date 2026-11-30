@@ -253,3 +253,14 @@ describe("placeJob confirms an ambiguous state or territory before calling a job
     it(text, () => assert.equal(isAustralian(text), false));
   }
 });
+
+describe("placeJob on very long text", () => {
+  it("reads a huge location quickly, by its start", () => {
+    for (const text of ["Sydney NSW" + " ".repeat(100_000) + "x", "Sydney" + " ".repeat(100_000) + "NSW", "-".repeat(100_000)]) {
+      const started = performance.now();
+      placeJob({ locations: [{ text }], offices: [{ address: text }] });
+      assert.ok(performance.now() - started < 1_000, `took ${performance.now() - started}ms for ${text.slice(0, 12)}...`);
+    }
+    assert.equal(placeJob({ locations: [{ text: "Sydney NSW" + " ".repeat(100_000) + "x" }] }).state, "New South Wales");
+  });
+});

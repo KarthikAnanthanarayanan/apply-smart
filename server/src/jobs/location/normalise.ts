@@ -84,8 +84,13 @@ function firstAustralian<T>(
   return null;
 }
 
+// Longer than any real location. Some patterns below backtrack in time quadratic to the text, so a board's 100,000
+// character location ("Sydney", 100,000 spaces, "NSW") blocked the worker for minutes.
+const MAX_LOCATION_CHARS = 500;
+
 function parseLocation(text: string | null, companyName?: string): Parsed {
   if (!text) return null;
+  text = text.slice(0, MAX_LOCATION_CHARS);
   const company = toKey(companyName ?? "").replace(/[^a-z0-9]/g, "");
   const locations = text
     .split(/[/|;]|\s+or\s+/i) // "Singapore / Sydney" -> two locations
