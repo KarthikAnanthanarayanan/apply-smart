@@ -1,13 +1,21 @@
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import type { ApiDeps, ApiEnv } from "../types.js";
 
 // The problems themselves are Gemini and database errors, which stay in the server's log.
+const MAX_BODY_BYTES = 16 * 1024; // a confirmed profile is a few hundred bytes
+
 const ROLE_LOOKUP_FAILED = "Some roles couldn't be looked up just now. Confirm again later to try them again.";
 
 export function profileRoutes(deps: ApiDeps): Hono<ApiEnv> {
   const routes = new Hono<ApiEnv>();
 
-  routes.post("/profile/confirm", async (c) => {
+  const limit = bodyLimit({
+    maxSize: MAX_BODY_BYTES,
+    onError: (c) => c.json({ error: "The request body is too large." }, 400),
+  });
+
+  routes.post("/profile/confirm", limit, async (c) => {
     let body: unknown;
     try {
       body = await c.req.json();

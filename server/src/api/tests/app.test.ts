@@ -209,6 +209,16 @@ describe("POST /api/v1/profile/confirm", () => {
     assert.equal(calls[0]![0], "alice");
   });
 
+  it("rejects an oversized body", async () => {
+    const res = await app().request("/api/v1/profile/confirm", {
+      method: "POST",
+      headers: { ...auth("alice-token"), "content-type": "application/json" },
+      body: JSON.stringify({ wanted_roles: ["x".repeat(20_000)] }),
+    });
+    assert.equal(res.status, 400);
+    assert.deepEqual(await res.json(), { error: "The request body is too large." });
+  });
+
   it("doesn't pass on internal error details", async () => {
     const res = await app({
       confirmProfile: async () => ({
