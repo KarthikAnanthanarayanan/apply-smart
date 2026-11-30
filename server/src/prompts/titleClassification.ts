@@ -1,4 +1,7 @@
-const classificationRules = (maxStandardTitles: number) => `You classify job titles from Australian job postings into the ESCO occupations listed above. For each numbered job title, return the names of the occupations that describe the same job, copied exactly from the list.
+// Builds a half of the instruction for mapping unknown titles to standard ones
+const classificationRules = (
+  maxStandardTitles: number,
+) => `You classify job titles from Australian job postings into the ESCO occupations listed above. For each numbered job title, return the names of the occupations that describe the same job, copied exactly from the list.
 
 Follow these rules in order:
 1. Read the title the way a recruiter would. Expand common abbreviations (SWE: software engineer, SRE: site reliability engineer, QA: quality assurance, BDM: business development manager, PM: product or project manager, decided by the rest of the title).
@@ -18,10 +21,7 @@ Examples:
 - "Join our Talent Community": empty list
 - "General Application": empty list`;
 
-// The label list goes first and must stay byte-identical across requests, so Gemini's implicit
-// prompt caching bills it at the cached rate after the first request.
-// Gemini answers with names, not list numbers: across ~3000 labels it returned wrong numbers
-// ("account manager" -> 'actuarial assistant'), while a wrong name can be caught and dropped.
+// Builds another half by passing in labels (standardTitles)
 export function buildClassificationInstruction(
   labels: { name: string }[],
   maxStandardTitles: number,

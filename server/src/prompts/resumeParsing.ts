@@ -1,3 +1,4 @@
+// Static instruction so doesn't need a function.
 export const RESUME_PARSING_INSTRUCTION = `You read resumes for an Australian job matching service and return a structured profile of the candidate.
 
 Rules:

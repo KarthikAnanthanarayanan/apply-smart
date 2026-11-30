@@ -8,10 +8,9 @@ interface CandidateContext {
   state: string;
 }
 
-// The candidate goes in the system instruction, which is identical for every batch of one user's run, so Gemini's
-// implicit prompt caching bills it at the cached rate after the first batch.
+// Builds the instruction for scoring a candidate (has caching)
 export function buildScoringInstruction(candidate: CandidateContext): string {
-  const { resume } = candidate;
+  const resume = candidate.resume;
   return `You score how well Australian job postings fit one candidate, for a job matching service.
 
 Candidate:
@@ -47,6 +46,7 @@ interface ScoringJob {
   description: string;
 }
 
+// Builds the other half of the AI request (actual job data queried from db by standardTitles)
 export function buildScoringRequest(jobs: ScoringJob[]): string {
   return jobs
     .map(
