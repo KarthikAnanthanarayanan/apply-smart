@@ -1,10 +1,10 @@
 import type { PgBoss } from "pg-boss";
-import { supabase } from "../../../database/queries/client.js";
-import { RESUME_PARSING_INSTRUCTION } from "../prompts/resumeParsing.js";
-import { isDailyQuotaError } from "../services/gemini/client.js";
-import { generateStructured } from "../services/gemini/structured.js";
-import { detectFormat, extractText } from "../services/resume/extractText.js";
-import { ResumeProfileSchema } from "../services/resume/profile.js";
+import { supabase } from "../../../database/client.js";
+import { RESUME_PARSING_INSTRUCTION } from "../ai/prompts/resumeParsing.js";
+import { isDailyQuotaError } from "../ai/gemini/client.js";
+import { generateStructured } from "../ai/gemini/structured.js";
+import { detectFormat, extractText } from "./extractText.js";
+import { ResumeProfileSchema } from "./profile.js";
 import {
   BUCKET,
   deleteOlderResumes,
@@ -15,7 +15,7 @@ import {
   type ResumeRow,
 } from "./resumes.js";
 import { UNSUPPORTED_FILE } from "./uploadResume.js";
-import { errorMessage } from "../errors.js";
+import { errorMessage } from "../shared/errors.js";
 
 const MIN_TEXT_CHARS = 200; // less than this is a scanned or image-only resume
 const MAX_TEXT_CHARS = 30_000; // about 10 pages, keeps one Gemini request small

@@ -1,9 +1,9 @@
 import type { PgBoss } from "pg-boss";
-import { supabase } from "../../../database/queries/client.js";
+import { supabase } from "../../../database/client.js";
 import {
   ResumeProfileSchema,
   type ResumeProfile,
-} from "../services/resume/profile.js";
+} from "./profile.js";
 import { PARSE_RESUME } from "../worker/queues.js";
 
 export const BUCKET = "resumes";

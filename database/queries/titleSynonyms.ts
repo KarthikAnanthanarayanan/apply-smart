@@ -1,4 +1,4 @@
-import { supabase } from "./client.js";
+import { supabase } from "../client.js";
 
 const LOOKUP_BATCH_SIZE = 100; // max per lookup
 

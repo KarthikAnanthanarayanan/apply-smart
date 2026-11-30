@@ -1,6 +1,6 @@
 import { serve } from "@hono/node-server";
-import { databaseStore, deleteAccount } from "./logic/deleteAccount.js";
-import { listMatches } from "./logic/listMatches.js";
+import { databaseStore, deleteAccount } from "../account/deleteAccount.js";
+import { listMatches } from "../matching/listMatches.js";
 import { confirmProfile } from "../resumes/confirmProfile.js";
 import { loadResumeStatus } from "../resumes/resumes.js";
 import { uploadResume } from "../resumes/uploadResume.js";

@@ -1,4 +1,4 @@
-import { supabase } from "./client.js";
+import { supabase } from "../client.js";
 
 const LINK_BATCH_SIZE = 500;
 

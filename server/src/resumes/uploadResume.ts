@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { PgBoss } from "pg-boss";
-import { supabase } from "../../../database/queries/client.js";
-import { detectFormat } from "../services/resume/extractText.js";
+import { supabase } from "../../../database/client.js";
+import { detectFormat } from "./extractText.js";
 import {
   BUCKET,
   deleteOlderResumes,

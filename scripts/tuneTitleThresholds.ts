@@ -1,7 +1,7 @@
-import { supabase } from "../database/queries/client.js";
+import { supabase } from "../database/client.js";
 import { getSetting, SIMILARITY_LINKED_AT } from "../database/queries/settings.js";
-import { embedTitles } from "../server/src/embeddings/embeddings.js";
-import { decideLink, loadNearest } from "../server/src/worker/titles/similarity.js";
+import { embedTitles } from "../server/src/ai/embeddings/embeddings.js";
+import { decideLink, loadNearest } from "../server/src/titles/similarity.js";
 
 // Compares similarity picks with Gemini's answers in title_synonyms, to choose SIMILARITY_THRESHOLDS. It embeds the
 // sampled titles itself. Run it once every standard title is embedded, before the nightly tagging links any title by

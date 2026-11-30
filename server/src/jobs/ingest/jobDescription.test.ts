@@ -1,0 +1,61 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { htmlToText, jobDescription } from "./jobDescription.js";
+
+describe("jobDescription", () => {
+  it("prefers the plain text description", () => {
+    assert.equal(jobDescription({ descriptionPlain: "Build APIs.", descriptionHtml: "<p>ignored</p>" }), "Build APIs.");
+  });
+
+  it("decodes Greenhouse's escaped HTML before removing tags", () => {
+    assert.equal(
+      jobDescription({ content: "&lt;p&gt;Ship &amp;amp; scale&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Node.js&lt;/li&gt;&lt;/ul&gt;" }),
+      "Ship & scale\n- Node.js",
+    );
+  });
+
+  it("adds Lever's requirement lists", () => {
+    assert.equal(
+      jobDescription({
+        descriptionPlain: "About the role.",
+        lists: [{ text: "Requirements", content: "<li>5 years TypeScript</li><li>AWS</li>" }],
+      }),
+      "About the role.\nRequirements\n- 5 years TypeScript\n- AWS",
+    );
+  });
+
+  it("adds Lever's closing section after the lists", () => {
+    assert.equal(
+      jobDescription({
+        descriptionPlain: "About the role.",
+        lists: [{ text: "Requirements", content: "<li>AWS</li>" }],
+        additionalPlain: "Must hold Australian working rights.",
+      }),
+      "About the role.\nRequirements\n- AWS\nMust hold Australian working rights.",
+    );
+  });
+
+  it("is empty when the board's listing has no description", () => {
+    assert.equal(jobDescription({ title: "Engineer", externalPath: "/job/1" }), "");
+    assert.equal(jobDescription(null), "");
+  });
+
+  it("cuts long descriptions at a word", () => {
+    const text = jobDescription({ descriptionPlain: "word ".repeat(100) }, 52);
+    assert.ok(text.length <= 53);
+    assert.ok(text.endsWith("word…"));
+  });
+});
+
+describe("htmlToText", () => {
+  it("drops scripts and styles and keeps line breaks", () => {
+    assert.equal(htmlToText("<style>p{}</style><p>One</p><p>Two<br>Three&nbsp;&#8211; four</p>"), "One\nTwo\nThree – four");
+  });
+
+  it("decodes typographic entities, even when Greenhouse escaped them twice", () => {
+    assert.equal(
+      jobDescription({ content: "&lt;p&gt;$133,488 &amp;mdash; $183,546 AUD. Display&amp;rsquo;s &amp;ldquo;care&amp;rdquo;&amp;hellip;&lt;/p&gt;" }),
+      "$133,488 \u2014 $183,546 AUD. Display\u2019s \u201ccare\u201d\u2026",
+    );
+  });
+});

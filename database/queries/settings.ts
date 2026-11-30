@@ -1,4 +1,4 @@
-import { supabase } from "./client.js";
+import { supabase } from "../client.js";
 
 export const LAST_CC_INDEX = "last_common_crawl_index"; // newest snapshot
 export const LAST_HEALTH_REPORT = "last_health_report"; // a health report of what was cleaned: { "jobs": 5479, ...}

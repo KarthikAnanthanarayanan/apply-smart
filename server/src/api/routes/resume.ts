@@ -4,7 +4,7 @@ import { z } from "zod";
 import { rateLimit } from "../middleware/rateLimit.js";
 import { FILE_TOO_LARGE, MAX_FILE_BYTES } from "../../resumes/uploadResume.js";
 import type { ApiDeps, ApiEnv } from "../types.js";
-import { validationMessage } from "../../errors.js";
+import { validationMessage } from "../../shared/errors.js";
 
 const MULTIPART_OVERHEAD_BYTES = 64 * 1024; // the form's boundaries and headers around the file
 

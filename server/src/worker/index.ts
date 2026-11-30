@@ -3,16 +3,16 @@ import {
   ingestCompany,
   loadCompanies,
   type Company,
-} from "./ingest/ingestJobs.js";
-import { standardiseTitles } from "./titles/standardiseTitles.js";
-import { embedMissing } from "./embed/embedMissing.js";
-import { cleanseData } from "./cleanse/cleanseData.js";
-import { discoverCompanies } from "./discover/discoverCompanies.js";
-import { loadScorableUserIds, scoreMatches } from "./scoring/scoreMatches.js";
+} from "../jobs/ingest/ingestJobs.js";
+import { standardiseTitles } from "../titles/standardiseTitles.js";
+import { embedMissing } from "../ai/embeddings/embedMissing.js";
+import { cleanseData } from "../maintenance/cleanseData.js";
+import { discoverCompanies } from "../jobs/discovery/discoverCompanies.js";
+import { loadScorableUserIds, scoreMatches } from "../matching/scoreMatches.js";
 import { scoringKey } from "../resumes/confirmProfile.js";
 import { parseResume } from "../resumes/parseResume.js";
 import type { ParseResumeData } from "../resumes/resumes.js";
-import { runOnDemand } from "../services/gemini/priority.js";
+import { runOnDemand } from "../ai/gemini/priority.js";
 import {
   SYNC_JOBS_QUEUES,
   SYNC_CONCURRENCY,
@@ -33,7 +33,7 @@ import {
   DISCOVER_SINGLETON_KEY,
   startBoss,
 } from "./queues.js";
-import type { JobBoard } from "../services/ats/index.js";
+import type { JobBoard } from "../jobs/boards/index.js";
 
 const NIGHTLY_2AM = "0 2 * * *";
 const SATURDAY_10AM = "0 10 * * 6";

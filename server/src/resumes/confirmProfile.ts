@@ -1,13 +1,13 @@
 import type { PgBoss } from "pg-boss";
-import { supabase } from "../../../database/queries/client.js";
-import { classifyWithGemini } from "../services/gemini/classifyTitles.js";
+import { supabase } from "../../../database/client.js";
+import { classifyWithGemini } from "../titles/classifyTitles.js";
 import {
   ConfirmedProfileSchema,
   type ConfirmedProfile,
-} from "../services/resume/profile.js";
+} from "./profile.js";
 import { lookupStandardSynonyms, normaliseTitle } from "../../../database/queries/titleSynonyms.js";
 import { ON_DEMAND_PRIORITY, SCORE_MATCHES } from "../worker/queues.js";
-import { validationMessage } from "../errors.js";
+import { validationMessage } from "../shared/errors.js";
 
 export type ConfirmResult =
   | { ok: true; unmappedRoles: string[]; errors: string[] }

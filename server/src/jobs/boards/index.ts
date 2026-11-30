@@ -1,0 +1,54 @@
+import { fetchJobs as fetchAshbyJobs } from './ashby.js';
+import { fetchJobs as fetchGreenhouseJobs } from './greenhouse.js';
+import { fetchJobs as fetchLeverJobs } from './lever.js';
+import { fetchDescription as fetchWorkdayDescription, fetchJobs as fetchWorkdayJobs } from './workday.js';
+import { fetchJobs as fetchWorkableJobs } from './workable.js';
+import { fetchJobs as fetchTeamtailorJobs } from './teamtailor.js';
+import { fetchDescription as fetchBambooHrDescription, fetchJobs as fetchBambooHrJobs } from './bamboohr.js';
+import type { FetchDescriptionResult, FetchJobsResult, JobBoard } from './http.js';
+
+export type { AtsJob, JobBoard } from './http.js';
+
+export function fetchJobs(
+  jobBoard: JobBoard,
+  companyBoardId: string,
+): Promise<FetchJobsResult> {
+  switch (jobBoard) {
+    case 'greenhouse':
+      return fetchGreenhouseJobs(companyBoardId);
+    case 'lever':
+      return fetchLeverJobs(companyBoardId);
+    case 'ashby':
+      return fetchAshbyJobs(companyBoardId);
+    case 'workday':
+      return fetchWorkdayJobs(companyBoardId);
+    case 'workable':
+      return fetchWorkableJobs(companyBoardId);
+    case 'teamtailor':
+      return fetchTeamtailorJobs(companyBoardId);
+    case 'bamboohr':
+      return fetchBambooHrJobs(companyBoardId);
+    default: {
+      const unknownBoard: never = jobBoard;
+      return Promise.resolve({ ok: false, reason: `unsupported job board: ${String(unknownBoard)}` });
+    }
+  }
+}
+
+// Boards whose listing has no descriptions, so each job's is fetched from its own page and kept in raw_data.description.
+const DESCRIPTION_BOARDS = ['workday', 'bamboohr'] as const;
+export type DescriptionBoard = (typeof DESCRIPTION_BOARDS)[number];
+
+export function hasSeparateDescriptions(jobBoard: JobBoard): jobBoard is DescriptionBoard {
+  return (DESCRIPTION_BOARDS as readonly JobBoard[]).includes(jobBoard);
+}
+
+export function fetchDescription(
+  jobBoard: DescriptionBoard,
+  companyBoardId: string,
+  boardJobId: string,
+): Promise<FetchDescriptionResult> {
+  return jobBoard === 'workday'
+    ? fetchWorkdayDescription(companyBoardId, boardJobId)
+    : fetchBambooHrDescription(companyBoardId, boardJobId);
+}

@@ -1,7 +1,7 @@
 import path from "node:path";
 import dotenv from "dotenv";
 import { PgBoss, type ConstructorOptions, type Queue } from "pg-boss";
-import type { JobBoard } from "../services/ats/index.js";
+import type { JobBoard } from "../jobs/boards/index.js";
 
 export type { PgBoss };
 

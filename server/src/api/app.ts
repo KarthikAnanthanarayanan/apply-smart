@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { runOnDemand } from "../services/gemini/priority.js";
+import { runOnDemand } from "../ai/gemini/priority.js";
 import { accountRoutes } from "./routes/account.js";
 import { matchesRoutes } from "./routes/matches.js";
 import { profileRoutes } from "./routes/profile.js";
