@@ -40,6 +40,7 @@ export async function withGeminiSlot<T>(request: () => Promise<T>): Promise<T> {
   const waiting = onDemand ? waitingOnDemand : waitingBackground;
   if (inFlight < limit && waiting.length === 0) inFlight++;
   // it's only woken (and continues past this await) when another request finishes and frees a spot (push <-> shift coordination)
+  // right so the previous request takes the current ones out and the current one takes it out for the next one and only then can the next one's promise be reoslved and it can run
   else await new Promise<void>((resolve) => waiting.push(resolve));
   try {
     return await request();
