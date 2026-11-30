@@ -1,9 +1,11 @@
 import {
   forEachUnembedded,
-  loadEmbeddedTitles,
   saveStandardTitleEmbeddings,
-  saveTitleEmbeddings,
 } from "../../../../database/queries/standardTitles.js";
+import {
+  loadEmbeddedTitles,
+  saveTitleEmbeddings,
+} from "../../../../database/queries/titles.js";
 import {
   embedContent,
   isDailyQuotaError,
@@ -70,7 +72,7 @@ export async function embedStandardTitles(): Promise<EmbedResult> {
   );
 }
 
-// Adds a title_embeddings row for each normalised title that has none, so a title is embedded once ever.
+// Embeds each normalised title that has no embedding in titles yet, so a title is embedded once ever.
 export async function embedTitles(titles: string[]): Promise<EmbedResult> {
   const known = await loadEmbeddedTitles(titles);
   const missing = [...new Set(titles)].filter((t) => !known.has(t));

@@ -61,31 +61,6 @@ export async function saveStandardTitleEmbeddings(
   if (error) throw new Error(`saving embeddings failed: ${error.message}`);
 }
 
-// Which of titles already have a title_embeddings row.
-export async function loadEmbeddedTitles(titles: string[]): Promise<Set<string>> {
-  const known = new Set<string>();
-  for (let start = 0; start < titles.length; start += LOOKUP_BATCH_SIZE) {
-    const { data, error } = await supabase
-      .from("title_embeddings")
-      .select("title")
-      .in("title", titles.slice(start, start + LOOKUP_BATCH_SIZE));
-    if (error)
-      throw new Error(`Could not load title embeddings: ${error.message}`);
-    for (const row of data) known.add(row.title as string);
-  }
-  return known;
-}
-
-export async function saveTitleEmbeddings(
-  rows: { title: string; embedding: string }[],
-): Promise<void> {
-  const { error } = await supabase.from("title_embeddings").upsert(
-    rows,
-    { onConflict: "title", ignoreDuplicates: true },
-  );
-  if (error) throw new Error(`saving embeddings failed: ${error.message}`);
-}
-
 // Reads every row of table with no embedding, by id, so rows embedded meanwhile don't shift the pages.
 export async function forEachUnembedded(
   table: string,

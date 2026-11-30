@@ -3,11 +3,6 @@ import { supabase } from "../client.js";
 const PAGE_SIZE = 1_000;
 const ID_BATCH_SIZE = 100; // ids per request, keeping its URL short
 
-export interface UnlinkedJob {
-  id: string;
-  title: string;
-}
-
 export type StoredJobs = Map<
   string,
   {
@@ -17,32 +12,6 @@ export type StoredJobs = Map<
     contentHash: string | null;
   }
 >;
-
-// Gets all the jobs (or one company's jobs) that aren't linked to a standard title yet.
-export async function loadUnlinkedJobs(companyId?: string): Promise<UnlinkedJob[]> {
-  const jobs: UnlinkedJob[] = [];
-  for (let from = 0; ; from += PAGE_SIZE) {
-    let query = supabase
-      .from("jobs")
-      .select("id, title, job_standard_titles(job_id)")
-      .is("job_standard_titles", null);
-    if (companyId) query = query.eq("company_id", companyId);
-    const { data, error } = await query
-      .order("id")
-      .range(from, from + PAGE_SIZE - 1);
-    if (error)
-      throw new Error(`Could not load unlinked jobs: ${error.message}`);
-
-    jobs.push(
-      ...data.map((row) => ({
-        id: row.id as string,
-        title: row.title as string,
-      })),
-    );
-    if (data.length < PAGE_SIZE) break;
-  }
-  return jobs;
-}
 
 export async function loadStoredJobs(
   companyId: string,
@@ -161,13 +130,11 @@ export async function countJobs(): Promise<number> {
   );
 }
 
+// Jobs whose title has at least one standard title in title_synonyms.
 export async function countLinkedJobs(): Promise<number> {
-  return count(
-    supabase.from("jobs").select("id, job_standard_titles!inner(job_id)", {
-      count: "exact",
-      head: true,
-    }),
-  );
+  const { data, error } = await supabase.rpc("count_linked_jobs");
+  if (error) throw new Error(`Health report count failed: ${error.message}`);
+  return Number(data);
 }
 
 export async function countJobsCreatedSince(since: string): Promise<number> {

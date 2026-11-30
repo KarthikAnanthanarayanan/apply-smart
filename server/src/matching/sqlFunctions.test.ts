@@ -15,6 +15,7 @@ describe("matching SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn't 
   const bob = randomUUID();
   const title = `test title ${alice}`;
   const jobs: Record<string, string> = {};
+  let company: string;
 
   before(async () => {
     await client.connect();
@@ -23,7 +24,7 @@ describe("matching SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn't 
       await client.query("insert into auth.users (id, email) values ($1, $2)", [id, `${id}@example.test`]);
       await client.query("insert into profiles (id) values ($1)", [id]);
     }
-    const company = (
+    company = (
       await client.query("insert into companies (name, job_board, company_board_id) values ('Acme', 'lever', $1) returning id", [`test-${alice}`])
     ).rows[0].id;
     const standard = (await client.query("insert into standard_titles (name) values ($1) returning id", [title])).rows[0].id;
@@ -38,10 +39,9 @@ describe("matching SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn't 
       jobs[key] = id;
       await client.query(
         `insert into jobs (id, company_id, company_name, board_job_id, duplicate_key, title, state, remote, raw_data)
-         values ($1::uuid, $2, 'Acme', $1::text, $1::text, 'Nurse', $3, $4, '{}')`,
-        [id, company, state, remote],
+         values ($1::uuid, $2, 'Acme', $1::text, $1::text, $5, $3, $4, '{}')`,
+        [id, company, state, remote, title],
       );
-      await client.query("insert into job_standard_titles (job_id, standard_title_id) values ($1, $2)", [id, standard]);
     }
     // Alice: three matches, two with the same score; Bob: one.
     await client.query(
@@ -90,6 +90,48 @@ describe("matching SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn't 
       assert.deepEqual(rows.map((r) => r.id), [jobs.inState, jobs.remote, jobs.unknown]);
     } finally {
       await client.query("rollback to savepoint candidates");
+    }
+  });
+
+  const addJob = (jobTitle: string) =>
+    client.query(
+      `insert into jobs (company_id, company_name, board_job_id, duplicate_key, title, raw_data)
+       values ($1, 'Acme', $2, $2, $3, '{}')`,
+      [company, randomUUID(), jobTitle],
+    );
+
+  it("finds job titles not in title_synonyms, leaving out those unmatched since the cutoff", async () => {
+    await client.query("savepoint untagged");
+    try {
+      const untagged = `Untagged ${alice} `; // stored normalised, as untagged ${alice}
+      for (const jobTitle of [untagged, `recently unmatched ${alice}`, `unmatched long ago ${alice}`]) await addJob(jobTitle);
+      await client.query(
+        "insert into titles (title, unmatched_at) values ($1, '2026-11-30'), ($2, '2026-11-01')",
+        [`recently unmatched ${alice}`, `unmatched long ago ${alice}`],
+      );
+      const { rows } = await client.query<{ title: string; unmatched_at: Date | null }>(
+        "select * from untagged_titles('2026-11-23') where title like $1",
+        [`%${alice}`],
+      );
+      assert.deepEqual(
+        rows.map((r) => [r.title, r.unmatched_at?.toISOString().slice(0, 10) ?? null]),
+        [[`unmatched long ago ${alice}`, "2026-11-01"], [`untagged ${alice}`, null]],
+      );
+    } finally {
+      await client.query("rollback to savepoint untagged");
+    }
+  });
+
+  it("counts the jobs whose title has a standard title", async () => {
+    await client.query("savepoint linked");
+    try {
+      const count = async () => Number((await client.query("select count_linked_jobs() as n")).rows[0].n);
+      const before = await count();
+      await addJob(title.toUpperCase());
+      await addJob(`untagged ${alice}`);
+      assert.equal(await count(), before + 1);
+    } finally {
+      await client.query("rollback to savepoint linked");
     }
   });
 });

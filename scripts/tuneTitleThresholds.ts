@@ -1,7 +1,7 @@
 import { getSetting, SIMILARITY_LINKED_AT } from "../database/queries/settings.js";
 import { loadAllStandardTitles } from "../database/queries/standardTitles.js";
 import { loadAllTitleSynonyms } from "../database/queries/titleSynonyms.js";
-import { loadAllUnmatched } from "../database/queries/unmatchedTitles.js";
+import { loadAllUnmatched } from "../database/queries/titles.js";
 import { embedTitles } from "../server/src/ai/embeddings/embeddings.js";
 import { decideLink, loadNearest } from "../server/src/titles/similarity.js";
 

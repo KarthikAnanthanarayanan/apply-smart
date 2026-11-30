@@ -22,7 +22,6 @@ import {
   type JobBoard,
 } from "../boards/index.js";
 import { PAGE_INTERVAL_MS } from "../boards/http.js";
-import { linkKnownTitles } from "../../titles/standardiseTitles.js";
 import { errorMessage } from "../../shared/errors.js";
 import { DAY_MS, daysBefore } from "../../shared/time.js";
 import { readPositiveInt } from "../../shared/env.js";
@@ -183,11 +182,6 @@ async function ingestOneCompany(
   const deleteError = await deleteClosedJobs(company, liveIds);
   if (deleteError)
     errors.push(`${label}: deleting closed jobs failed: ${deleteError}`);
-
-  // Links the company's jobs whose titles already have standard titles OR put in gemini queue
-  const linkError = await linkKnownTitles(company.id);
-  if (linkError)
-    console.error(`${label}: linking known titles failed: ${linkError}`);
 
   return errors;
 }

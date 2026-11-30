@@ -1,7 +1,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { ThinkingLevel, Type } from "@google/genai";
 import { loadStandardTitles } from "../../../database/queries/standardTitles.js";
-import { deleteUnmatched } from "../../../database/queries/unmatchedTitles.js";
+import { clearUnmatched } from "../../../database/queries/titles.js";
 import { saveRows } from "../../../database/queries/saveRows.js";
 import {
   lookupStandardSynonyms,
@@ -85,7 +85,7 @@ export async function classifyWithGemini(
       if (saveError) errors.push(`saving Gemini titles failed: ${saveError}`);
       else {
         // A title Gemini once found nothing for (asked again as a user's role) isn't unmatched any more.
-        for (const clearError of await deleteUnmatched([...batchMapping.keys()]))
+        for (const clearError of await clearUnmatched([...batchMapping.keys()]))
           errors.push(`clearing matched titles failed: ${clearError}`);
       }
       for (const [title, ids] of batchMapping) mapping.set(title, ids);
@@ -93,10 +93,10 @@ export async function classifyWithGemini(
       // Titles Gemini answered for but found no standard title for wait a week before they're sent again.
       const lastTried = new Date().toISOString();
       const unmatched = unmatchedTitles(batch, answers, batchMapping).map(
-        (title) => ({ title, last_tried: lastTried }),
+        (title) => ({ title, unmatched_at: lastTried }),
       );
       const unmatchedError = await saveRows(
-        "unmatched_titles",
+        "titles",
         unmatched,
         "title",
         true,

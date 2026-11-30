@@ -12,7 +12,7 @@ import {
   countLinkedJobs,
   deleteJobsOfFailingCompaniesUpdatedBefore,
 } from "../../../database/queries/jobs.js";
-import { deleteUnmatchedTriedBefore } from "../../../database/queries/unmatchedTitles.js";
+import { forgetUnmatchedBefore } from "../../../database/queries/titles.js";
 import {
   getSetting,
   LAST_HEALTH_REPORT,
@@ -85,7 +85,7 @@ export async function cleanseData(): Promise<CleanseResult> {
 
   const staleUnmatchedTitles = await deleteStaleUnmatchedTitles();
   console.log(
-    `Deleted ${staleUnmatchedTitles} unmatched titles last tried ${UNMATCHED_TITLE_DAYS}+ days ago`,
+    `Forgot ${staleUnmatchedTitles} unmatched titles last tried ${UNMATCHED_TITLE_DAYS}+ days ago`,
   );
 
   // Helper function
@@ -119,7 +119,7 @@ async function deleteStaleUnmatchedTitles(): Promise<number> {
   const cutoff = new Date(
     daysBefore(Date.now(), UNMATCHED_TITLE_DAYS),
   ).toISOString();
-  return deleteUnmatchedTriedBefore(cutoff);
+  return forgetUnmatchedBefore(cutoff);
 }
 
 function logDeleted(reason: string, companies: DeletedCompany[]): void {
