@@ -38,11 +38,17 @@ interface JobRow {
   apply_url: string | null;
   raw_data: Record<string, unknown>;
   last_updated: string;
+  content_hash?: string; // set by rowsToSave
 }
 
 type StoredJobs = Map<
   string,
-  { duplicateKey: string; lastUpdated: string; description?: string | null }
+  {
+    duplicateKey: string;
+    lastUpdated: string;
+    description?: string | null;
+    contentHash: string | null;
+  }
 >;
 
 // When each board's next company may start. All sync workers run in one process, so this global var is accessible/consistent
@@ -125,9 +131,10 @@ export async function ingestCompany(
   if (storedError)
     errors.push(`${label}: matching stored jobs failed: ${storedError}`);
 
-  for (let start = 0; start < rows.length; start += SAVE_BATCH_SIZE) {
+  const changed = rowsToSave(rows, stored);
+  for (let start = 0; start < changed.length; start += SAVE_BATCH_SIZE) {
     const saveError = await saveBatch(
-      rows.slice(start, start + SAVE_BATCH_SIZE),
+      changed.slice(start, start + SAVE_BATCH_SIZE),
     );
     if (saveError) errors.push(`${label}: saving jobs failed: ${saveError}`);
   }
@@ -327,6 +334,16 @@ async function rekeyStoredJobs(
   }
 }
 
+// The rows that differ from what was saved last time, each with its content_hash set. Saving an unchanged job would
+// rewrite it and its jobs.search, GIN and HNSW index entries for nothing.
+export function rowsToSave(rows: JobRow[], stored: StoredJobs): JobRow[] {
+  return rows.filter((row) => {
+    const { content_hash: _, ...content } = row;
+    row.content_hash = createHash("sha256").update(JSON.stringify(content)).digest("hex");
+    return stored.get(row.board_job_id)?.contentHash !== row.content_hash;
+  });
+}
+
 async function saveBatch(batch: JobRow[]): Promise<string | null> {
   const batchError = await upsertJobs(batch);
   if (!batchError) return null;
@@ -387,7 +404,7 @@ async function loadStoredJobs(
   withDescriptions = false,
 ): Promise<StoredJobs> {
   const jobs: StoredJobs = new Map();
-  const columns = `board_job_id, duplicate_key, last_updated${withDescriptions ? ", description:raw_data->>description" : ""}`;
+  const columns = `board_job_id, duplicate_key, last_updated, content_hash${withDescriptions ? ", description:raw_data->>description" : ""}`;
   for (let from = 0; ; from += PAGE_SIZE) {
     const { data, error } = await supabase
       .from("jobs")
@@ -402,6 +419,7 @@ async function loadStoredJobs(
         duplicateKey: row.duplicate_key!,
         lastUpdated: row.last_updated!,
         description: row.description,
+        contentHash: row.content_hash,
       });
     if (data.length < PAGE_SIZE) break;
   }

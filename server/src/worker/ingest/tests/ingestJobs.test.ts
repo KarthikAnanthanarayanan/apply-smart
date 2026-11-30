@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { AtsJob } from "../../../services/ats/index.js";
-import { filterJobs } from "../ingestJobs.js";
+import { filterJobs, rowsToSave } from "../ingestJobs.js";
 
 const NOW = Date.parse("2026-11-29T00:00:00Z");
 
@@ -171,5 +171,24 @@ describe("filterJobs", () => {
       rows.map((row) => row.raw_data),
       [{ title: "Nurse", description: "<p>stored</p>" }, { title: "Nurse", description: "<p>fresh</p>" }, { title: "Nurse" }],
     );
+  });
+});
+
+describe("rowsToSave", () => {
+  const rows = () => filterJobs("company", [job({ boardJobId: "1", city: "Sydney" }), job({ boardJobId: "2", city: "Perth" })], NOW);
+
+  it("saves new jobs, and skips the ones saved unchanged last time", () => {
+    const first = rowsToSave(rows(), new Map());
+    assert.deepEqual(first.map((r) => r.board_job_id), ["1", "2"]);
+    const stored = new Map(first.map((r) => [r.board_job_id, { duplicateKey: r.duplicate_key, lastUpdated: r.last_updated, contentHash: r.content_hash! }]));
+    assert.deepEqual(rowsToSave(rows(), stored as never), []);
+  });
+
+  it("saves a job when anything about it changed", () => {
+    const first = rowsToSave(rows(), new Map());
+    const stored = new Map(first.map((r) => [r.board_job_id, { duplicateKey: r.duplicate_key, lastUpdated: r.last_updated, contentHash: r.content_hash! }]));
+    const next = rows();
+    next[1]!.raw_data = { description: "edited" };
+    assert.deepEqual(rowsToSave(next, stored as never).map((r) => r.board_job_id), ["2"]);
   });
 });
