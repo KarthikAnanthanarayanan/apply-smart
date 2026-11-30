@@ -5,7 +5,7 @@ import { after, before, describe, it } from "node:test";
 import dotenv from "dotenv";
 import pg from "pg";
 
-dotenv.config({ path: path.resolve(import.meta.dirname, "../../../.env"), quiet: true });
+dotenv.config({ path: path.resolve(import.meta.dirname, "../../../../.env"), quiet: true });
 const { DATABASE_URL } = process.env;
 
 // Runs list_matches and match_candidates against the database inside a transaction that is rolled back.

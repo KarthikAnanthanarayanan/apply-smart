@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { supabase } from "../../../database/queries/client.js";
-import { validationMessage } from "../errors.js";
+import { supabase } from "../../../../database/queries/client.js";
+import { validationMessage } from "../../errors.js";
 
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 100;

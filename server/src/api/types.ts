@@ -1,7 +1,7 @@
 import type { ConfirmResult } from "../resumes/confirmProfile.js";
 import type { ResumeStatus } from "../resumes/resumes.js";
 import type { UploadResult } from "../resumes/uploadResume.js";
-import type { MatchPage } from "../matches/listMatches.js";
+import type { MatchPage } from "./logic/listMatches.js";
 
 // Everything the routes need, passed in so tests can run the app without Supabase or pg-boss.
 export interface ApiDeps {
