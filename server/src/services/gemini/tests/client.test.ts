@@ -142,6 +142,13 @@ describe("nextQuotaReset", () => {
       "2026-07-01T07:00:00.000Z",
     );
   });
+
+  it("is still midnight on the days daylight saving starts and ends", () => {
+    // Daylight saving ends on 1 November 2026: 00:30 PDT that day; the next midnight is in PST.
+    assert.equal(new Date(nextQuotaReset(Date.parse("2026-11-01T07:30:00Z"))).toISOString(), "2026-11-02T08:00:00.000Z");
+    // It starts on 8 March 2026: 00:30 PST that day; the next midnight is in PDT.
+    assert.equal(new Date(nextQuotaReset(Date.parse("2026-03-08T08:30:00Z"))).toISOString(), "2026-03-09T07:00:00.000Z");
+  });
 });
 
 describe("background embedding budget", () => {

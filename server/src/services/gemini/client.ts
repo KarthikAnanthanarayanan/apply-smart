@@ -6,7 +6,6 @@ import {
 } from "@google/genai";
 import { retryAfterHeaderMs } from "../retryAfter.js";
 import { isOnDemand, withGeminiSlot } from "./priority.js";
-import { DAY_MS } from "../../time.js";
 
 const MAX_ATTEMPTS = 4;
 const BASE_DELAY_MS = 2_000; // expo backoff doubled after each failed attempt: 2s, 4s, 8s
@@ -82,19 +81,28 @@ export function isDailyQuota(body: string): boolean {
 
 // The next midnight in Pacific time after now.
 export function nextQuotaReset(now: number): number {
-  const parts = Object.fromEntries(
+  const today = pacificParts(now);
+  // Midnight Pacific is 08:00 UTC in standard time and 07:00 in daylight time; the day after a change is either.
+  for (const utcHour of [7, 8]) {
+    const midnight = Date.UTC(today.year!, today.month! - 1, today.day! + 1, utcHour);
+    if (pacificParts(midnight).hour === 0) return midnight;
+  }
+  throw new Error(`No Pacific midnight found after ${new Date(now).toISOString()}`);
+}
+
+function pacificParts(time: number): Partial<Record<Intl.DateTimeFormatPartTypes, number>> {
+  return Object.fromEntries(
     new Intl.DateTimeFormat("en-US", {
       timeZone: QUOTA_TIME_ZONE,
       hourCycle: "h23",
+      year: "numeric",
+      month: "numeric",
+      day: "numeric",
       hour: "numeric",
-      minute: "numeric",
-      second: "numeric",
     })
-      .formatToParts(new Date(now))
+      .formatToParts(new Date(time))
       .map((part) => [part.type, Number(part.value)]),
   );
-  const sinceMidnight = ((parts.hour! * 60 + parts.minute!) * 60 + parts.second!) * 1000 + (now % 1000);
-  return now - sinceMidnight + DAY_MS;
 }
 
 // Texts embedded in the background since the quota last reset, in this process.
