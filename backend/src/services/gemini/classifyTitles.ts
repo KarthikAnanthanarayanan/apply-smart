@@ -2,6 +2,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { ThinkingLevel, Type } from "@google/genai";
 import { supabase } from "../../queries/client.js";
 import { saveRows } from "../../queries/saveRows.js";
+import { lookupStandardSynonyms, type TitleMapping } from "../../queries/titleSynonyms.js";
 import { buildClassificationInstruction } from "../../prompts/titleClassification.js";
 import { generateContent } from "./client.js";
 
@@ -14,9 +15,6 @@ interface StandardTitle {
   id: string;
   name: string;
 }
-
-// raw title -> ids of its standard titles (after gemini attribution)
-export type TitleMapping = Map<string, string[]>;
 
 // Sorted by name so the label list, and with it the prompt prefix Gemini caches, is identical across requests.
 async function loadStandardTitles(): Promise<StandardTitle[]> {
@@ -53,7 +51,7 @@ export async function classifyWithGemini(
   }
 
   const labels = await loadStandardTitles();
-  const idsByName = new Map(labels.map((label) => [label.name.toLowerCase(), label.id]));
+  const idsByName = new Map(labels.map((label) => [normaliseName(label.name), label.id]));
   // The numbered label list goes first and is identical on every request, to use cache cost-saving.
   const systemInstruction = buildClassificationInstruction(
     labels,
@@ -66,14 +64,24 @@ export async function classifyWithGemini(
 
     try {
       const answers = await requestClassification(systemInstruction, batch);
+      // A name that isn't exactly a standard title ("Software Developer" for "Software Engineer") is looked up in
+      // title_synonyms and stands for the standard titles it maps to. Names found in neither are dropped.
+      const offList = [...answers.values()]
+        .flat()
+        .map(normaliseName)
+        .filter((name) => name !== "" && !idsByName.has(name));
+      const synonymIds = await lookupStandardSynonyms([...new Set(offList)]);
       const batchMapping: TitleMapping = new Map();
       for (const [titleIndex, labelNames] of answers) {
         const title = batch[titleIndex];
         if (title === undefined || batchMapping.has(title)) continue;
-        // Names Gemini made up instead of copying from the list are dropped.
         const ids = [
           ...new Set(
-            labelNames.flatMap((name) => idsByName.get(name.trim().toLowerCase()) ?? []),
+            labelNames.flatMap((name) => {
+              const key = normaliseName(name);
+              const exact = idsByName.get(key);
+              return exact ? [exact] : (synonymIds.get(key) ?? []);
+            }),
           ),
         ].slice(0, MAX_STANDARD_TITLES);
         if (ids.length > 0) batchMapping.set(title, ids);
@@ -144,4 +152,9 @@ async function requestClassification(
     l: string[];
   }[];
   return new Map(parsed.map(({ t, l }) => [t, l]));
+}
+
+// Standard title names and title_synonyms titles are compared lower-cased and trimmed.
+function normaliseName(name: string): string {
+  return name.trim().toLowerCase();
 }

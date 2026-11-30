@@ -5,7 +5,7 @@ import {
   ConfirmedProfileSchema,
   type ConfirmedProfile,
 } from "../services/resume/profile.js";
-import { lookupStandardSynonyms } from "../worker/standardiseTitles.js";
+import { lookupStandardSynonyms } from "../queries/titleSynonyms.js";
 import { SCORE_MATCHES } from "../worker/queues.js";
 
 export type ConfirmResult =

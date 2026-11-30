@@ -1,9 +1,7 @@
 import { supabase } from "../queries/client.js";
 import { saveRows } from "../queries/saveRows.js";
-import {
-  classifyWithGemini,
-  type TitleMapping,
-} from "../services/gemini/classifyTitles.js";
+import { lookupStandardSynonyms, type TitleMapping } from "../queries/titleSynonyms.js";
+import { classifyWithGemini } from "../services/gemini/classifyTitles.js";
 
 const PAGE_SIZE = 1_000;
 const LOOKUP_BATCH_SIZE = 100; // titles per .in() filter, keeps the request URL short.
@@ -14,7 +12,7 @@ interface UnlinkedJob {
   title: string;
 }
 
-// Quickly links a company's jobs to the standard titles their titles already have (the rest wait for the 4am Gemini run).
+// Quickly links a company's jobs to the standard titles their titles already have (the rest wait for tag-job-titles).
 export async function linkKnownTitles(
   companyId: string,
 ): Promise<string | null> {
@@ -132,26 +130,4 @@ async function loadRecentlyUnmatched(titles: string[]): Promise<Set<string>> {
     for (const row of data) recent.add(row.title as string);
   }
   return recent;
-}
-
-// takes in custom title and looks up standard title in table, custom_title : {standard_title_id1...}
-export async function lookupStandardSynonyms(titles: string[]): Promise<TitleMapping> {
-  const mapping: TitleMapping = new Map();
-  for (let start = 0; start < titles.length; start += LOOKUP_BATCH_SIZE) {
-    const { data, error } = await supabase
-      .from("title_synonyms")
-      .select("title, standard_title_id")
-      .in("title", titles.slice(start, start + LOOKUP_BATCH_SIZE));
-    if (error)
-      throw new Error(`Could not look up title synonyms: ${error.message}`);
-
-    for (const row of data) {
-      const title = row.title as string;
-      mapping.set(title, [
-        ...(mapping.get(title) ?? []),
-        row.standard_title_id as string,
-      ]);
-    }
-  }
-  return mapping;
 }
