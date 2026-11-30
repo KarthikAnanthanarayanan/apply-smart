@@ -1,7 +1,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { gunzipSync } from "node:zlib";
-import { supabase } from "../../../db/queries/client.js";
-import { getSetting, LAST_CC_INDEX, setSetting } from "../../../db/queries/settings.js";
+import { supabase } from "../../../database/queries/client.js";
+import { getSetting, LAST_CC_INDEX, setSetting } from "../../../database/queries/settings.js";
 import { fetchJobs, type JobBoard } from "../services/ats/index.js";
 
 interface CompanyCandidate {

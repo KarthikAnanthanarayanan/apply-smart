@@ -1,16 +1,16 @@
 import { readFile } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
-import { supabase } from "../db/queries/client.js";
-import { lookupStandardSynonyms } from "../db/queries/titleSynonyms.js";
-import { confirmProfile, scoringKey } from "../backend/src/resumes/confirmProfile.js";
-import { loadResumeStatus, type ResumeStatus } from "../backend/src/resumes/resumes.js";
-import { uploadResume } from "../backend/src/resumes/uploadResume.js";
-import { SCORE_MATCHES, startBoss, type PgBoss } from "../backend/src/worker/queues.js";
+import { supabase } from "../database/queries/client.js";
+import { lookupStandardSynonyms } from "../database/queries/titleSynonyms.js";
+import { confirmProfile, scoringKey } from "../server/src/resumes/confirmProfile.js";
+import { loadResumeStatus, type ResumeStatus } from "../server/src/resumes/resumes.js";
+import { uploadResume } from "../server/src/resumes/uploadResume.js";
+import { SCORE_MATCHES, startBoss, type PgBoss } from "../server/src/worker/queues.js";
 
 // Runs the resume flow through the real queues, so the worker (npm run worker) has to be running:
 //   npm run resume:try -- <userId> <file> [state]
 // upload -> wait for parse-resume -> confirm with the suggested roles -> wait for score-matches -> top 10 matches.
-// userId must be a Supabase auth user. Keep resume files in backend/test-resumes/, which git ignores.
+// userId must be a Supabase auth user. Keep resume files in server/test-resumes/, which git ignores.
 const POLL_MS = 1_000;
 const PARSE_TIMEOUT_MS = 5 * 60_000;
 const SCORING_TIMEOUT_MS = 15 * 60_000;

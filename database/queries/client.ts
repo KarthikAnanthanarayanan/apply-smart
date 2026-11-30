@@ -3,7 +3,7 @@ import dotenv from "dotenv";
 import { createClient } from "@supabase/supabase-js";
 
 // Validates whether supabase key is in repo so we can connect to it.
-dotenv.config({ path: path.resolve(import.meta.dirname, "../../backend/.env") });
+dotenv.config({ path: path.resolve(import.meta.dirname, "../../server/.env") });
 
 const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY } = process.env;
 
@@ -15,7 +15,7 @@ const missing = [
 if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
   throw new Error(
     `Missing required environment variable(s): ${missing.join(", ")}. ` +
-      "Set them in backend/.env (see backend/.env.example).",
+      "Set them in server/.env (see server/.env.example).",
   );
 }
 

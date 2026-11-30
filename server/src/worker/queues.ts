@@ -93,7 +93,7 @@ export async function startBoss(): Promise<PgBoss> {
   if (!DATABASE_URL) {
     throw new Error(
       "Missing required environment variable: DATABASE_URL. " +
-        "Set it in backend/.env (see backend/.env.example).",
+        "Set it in server/.env (see server/.env.example).",
     );
   }
 

@@ -1,5 +1,5 @@
 {
-  "name": "apply-smart-db",
+  "name": "apply-smart-database",
   "private": true,
   "type": "module",
   "dependencies": {

@@ -8,8 +8,8 @@ node_modules/
 dist/
 
 # Local run output: worker logs, diagnostics, caches and seeding dry runs
-backend/logs/
-backend/data/
+server/logs/
+server/data/
 
 # Resumes for npm run resume:try
-backend/test-resumes/
+server/test-resumes/

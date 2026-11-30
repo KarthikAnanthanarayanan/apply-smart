@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { supabase } from "../db/queries/client.js";
+import { supabase } from "../database/queries/client.js";
 
 // Fetch all standard_titles from Public ESCO API.
 const ESCO_SEARCH_URL =
@@ -14,7 +14,7 @@ const INSERT_BATCH_SIZE = 500;
 // Fetching will store it in this file on the disk and will rewrite to db at the end in batches.
 const CACHE_PATH = path.resolve(
   import.meta.dirname,
-  "../backend/data/esco/occupations.json",
+  "../server/data/esco/occupations.json",
 );
 
 interface Synonym {
