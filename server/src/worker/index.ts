@@ -1,5 +1,9 @@
 import type { JobWithMetadata, PgBoss } from "pg-boss";
-import { ingestCompany, loadCompanies, type Company } from "./ingest/ingestJobs.js";
+import {
+  ingestCompany,
+  loadCompanies,
+  type Company,
+} from "./ingest/ingestJobs.js";
 import { standardiseTitles } from "./titles/standardiseTitles.js";
 import { cleanseData } from "./cleanse/cleanseData.js";
 import { discoverCompanies } from "./discover/discoverCompanies.js";
@@ -28,12 +32,10 @@ import {
 } from "./queues.js";
 import type { JobBoard } from "../services/ats/index.js";
 
-const NIGHTLY_2AM = "0 2 * * *"; // CRON time for 2am every night.
+const NIGHTLY_2AM = "0 2 * * *";
 const SATURDAY_10AM = "0 10 * * 6";
 const INSERT_BATCH_SIZE = 500; // messages per pg-boss insert
 const PARSE_CONCURRENCY = 3; // resumes parsed at once, each a different user's
-// How long a finished sync stays excluded from the "are the syncs done?" check, which only has to outlast pg-boss
-// marking it completed after its handler returns.
 const FINISHED_SYNC_MEMORY_MS = 10 * 60 * 1000;
 
 const boss = await startBoss();
@@ -94,30 +96,52 @@ await boss.work(DISPATCH_JOB_SYNCS, async () => {
 
 // Workers per board queue as SYNC_CONCURRENCY says, else one company at a time. When a company is done for the night
 // (it succeeded, or failed with no retry left) and no other sync is waiting or running, tagging is queued.
-for (const [board, queue] of Object.entries(SYNC_JOBS_QUEUES) as [JobBoard, string][]) {
-  const options = { includeMetadata: true, localConcurrency: SYNC_CONCURRENCY[board] ?? 1 } as const;
-  await boss.work<Company, void, { includeMetadata: true }>(queue, options, async ([job]) => {
-    const lastAttempt = isLastAttempt(job!);
-    await runStep(job!, async () => {
-      const errors = await ingestCompany(job!.data, lastAttempt);
-      if (errors.length > 0) throw new Error(errors.join("\n"));
-    }, () => queueTaggingIfSyncsDone(job!.id));
-  });
+for (const [board, queue] of Object.entries(SYNC_JOBS_QUEUES) as [
+  JobBoard,
+  string,
+][]) {
+  const options = {
+    includeMetadata: true,
+    localConcurrency: SYNC_CONCURRENCY[board] ?? 1,
+  } as const;
+  await boss.work<Company, void, { includeMetadata: true }>(
+    queue,
+    options,
+    async ([job]) => {
+      const lastAttempt = isLastAttempt(job!);
+      await runStep(
+        job!,
+        async () => {
+          const errors = await ingestCompany(job!.data, lastAttempt);
+          if (errors.length > 0) throw new Error(errors.join("\n"));
+        },
+        () => queueTaggingIfSyncsDone(job!.id),
+      );
+    },
+  );
 }
 
 await boss.work(TAG_JOB_TITLES, { includeMetadata: true }, async ([job]) => {
   // Cleansing follows even when some titles failed: they're tried again tomorrow.
-  await runStep(job!, async () => {
-    const errors = await standardiseTitles();
-    if (errors.length > 0) throw new Error(errors.join("\n"));
-  }, () => queueNext(CLEANSE_DATA, CLEANSE_SINGLETON_KEY));
+  await runStep(
+    job!,
+    async () => {
+      const errors = await standardiseTitles();
+      if (errors.length > 0) throw new Error(errors.join("\n"));
+    },
+    () => queueNext(CLEANSE_DATA, CLEANSE_SINGLETON_KEY),
+  );
 });
 
 await boss.work(CLEANSE_DATA, { includeMetadata: true }, async ([job]) => {
   // Scoring follows even when cleansing failed: every job tagged tonight can still be matched.
-  await runStep(job!, async () => {
-    await cleanseData();
-  }, () => queueNext(DISPATCH_MATCH_SCORING, DISPATCH_SCORING_SINGLETON_KEY));
+  await runStep(
+    job!,
+    async () => {
+      await cleanseData();
+    },
+    () => queueNext(DISPATCH_MATCH_SCORING, DISPATCH_SCORING_SINGLETON_KEY),
+  );
 });
 
 // Queues one scoring run per user. Each user's key allows one run active and one waiting, so a user already
@@ -141,7 +165,9 @@ await boss.work(DISPATCH_MATCH_SCORING, async () => {
 
 // Scoring runs a user is waiting on (queued by confirming a profile) have ON_DEMAND_PRIORITY: every worker takes
 // them first, and the second worker takes nothing else, so one never waits behind the nightly runs.
-const scoreMatchesJob = async ([job]: JobWithMetadata<{ userId: string }>[]) => {
+const scoreMatchesJob = async ([job]: JobWithMetadata<{
+  userId: string;
+}>[]) => {
   const run = async () => {
     const errors = await scoreMatches(job!.data.userId);
     if (errors.length > 0) throw new Error(errors.join("\n"));
@@ -154,16 +180,25 @@ const scoreMatchesJob = async ([job]: JobWithMetadata<{ userId: string }>[]) => 
   }
 };
 await boss.work(SCORE_MATCHES, { includeMetadata: true }, scoreMatchesJob);
-await boss.work(SCORE_MATCHES, { includeMetadata: true, minPriority: ON_DEMAND_PRIORITY }, scoreMatchesJob);
+await boss.work(
+  SCORE_MATCHES,
+  { includeMetadata: true, minPriority: ON_DEMAND_PRIORITY },
+  scoreMatchesJob,
+);
 
 // A user is waiting on every parse, so its Gemini request goes ahead of nightly work.
-const parseOptions = { includeMetadata: true, localConcurrency: PARSE_CONCURRENCY } as const;
+const parseOptions = {
+  includeMetadata: true,
+  localConcurrency: PARSE_CONCURRENCY,
+} as const;
 await boss.work<ParseResumeData, void, { includeMetadata: true }>(
   PARSE_RESUME,
   parseOptions,
   async ([job]) => {
     try {
-      await runOnDemand(() => parseResume(boss, job!.data, isLastAttempt(job!)));
+      await runOnDemand(() =>
+        parseResume(boss, job!.data, isLastAttempt(job!)),
+      );
     } catch (err) {
       console.error(err);
       throw err;
@@ -226,13 +261,19 @@ const finishedSyncs = new Set<string>();
 
 async function queueTaggingIfSyncsDone(jobId: string): Promise<void> {
   finishedSyncs.add(jobId);
-  setTimeout(() => finishedSyncs.delete(jobId), FINISHED_SYNC_MEMORY_MS).unref();
+  setTimeout(
+    () => finishedSyncs.delete(jobId),
+    FINISHED_SYNC_MEMORY_MS,
+  ).unref();
   const remaining = await countUnfinishedSyncs(boss, [...finishedSyncs]);
   if (remaining === 0) await queueNext(TAG_JOB_TITLES, TAG_SINGLETON_KEY);
 }
 
 // Sync messages still waiting (including those waiting to retry) or running, other than the given ones.
-async function countUnfinishedSyncs(pgBoss: PgBoss, excludedIds: string[]): Promise<number> {
+async function countUnfinishedSyncs(
+  pgBoss: PgBoss,
+  excludedIds: string[],
+): Promise<number> {
   const { rows } = await pgBoss.getDb().executeSql(
     `select count(*)::int as count from pgboss.job
      where name = any($1) and state in ('created', 'retry', 'active') and not (id = any($2::uuid[]))`,
