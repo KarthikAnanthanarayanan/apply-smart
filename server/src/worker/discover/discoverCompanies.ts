@@ -1,7 +1,11 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { gunzipSync } from "node:zlib";
 import { supabase } from "../../../../database/queries/client.js";
-import { getSetting, LAST_CC_INDEX, setSetting } from "../../../../database/queries/settings.js";
+import {
+  getSetting,
+  LAST_CC_INDEX,
+  setSetting,
+} from "../../../../database/queries/settings.js";
 import { fetchJobs, type JobBoard } from "../../services/ats/index.js";
 
 interface CompanyCandidate {
@@ -10,8 +14,6 @@ interface CompanyCandidate {
   company_board_id: string;
 }
 
-// Common Crawl's bulk host. Its URL index files are read directly rather than through index.commoncrawl.org,
-// which throttles and then stops answering after about an hour of queries.
 const CC_INDEXES_URL = "https://data.commoncrawl.org/cc-index/collections";
 
 // What to ask Common Crawl for, and how to read the board id out of each captured URL.
@@ -81,7 +83,7 @@ const NON_COMPANY_SUBDOMAINS = new Set([
 // First path segments on the board domains that are site paths, not company boards.
 const NON_COMPANY_SEGMENTS = new Set([
   "embed",
-  "j", // Workable job links: apply.workable.com/j/{shortcode}
+  "j",
   "api",
   "v0",
   "v1",
@@ -177,8 +179,7 @@ async function getNewestIndexId(): Promise<string> {
   return newest;
 }
 
-// A snapshot's URL index is gzipped blocks in cdx-*.gz files, sorted by SURT key ("com,workable,apply)/acme").
-// cluster.idx lists each block's first key with its file and byte range, so a source's captures are a run of blocks.
+// A snapshot's URL info to be saved
 interface Block {
   key: string;
   file: string;
@@ -188,7 +189,8 @@ interface Block {
 
 async function loadBlocks(indexId: string): Promise<Block[]> {
   const res = await ccGet(`${CC_INDEXES_URL}/${indexId}/indexes/cluster.idx`);
-  if (!res.ok) throw new Error(`${indexId}: could not fetch cluster.idx: ${res.reason}`);
+  if (!res.ok)
+    throw new Error(`${indexId}: could not fetch cluster.idx: ${res.reason}`);
   return res.body
     .toString()
     .split("\n")
@@ -285,7 +287,6 @@ function subdomain(url: URL): string | null {
 }
 
 // nvidia.wd5.myworkdayjobs.com/en-US/NVIDIAExternalCareerSite/job/... -> "nvidia.wd5/NVIDIAExternalCareerSite"
-// (the format the Workday fetcher reads). The site keeps its case.
 function workdayBoard(url: URL): string | null {
   const [, host, dataCentre] =
     url.hostname
@@ -302,7 +303,9 @@ function workdayBoard(url: URL): string | null {
 }
 
 // Get the company name and details across different job boards.
-async function discoverCandidates(indexId: string): Promise<CompanyCandidate[]> {
+async function discoverCandidates(
+  indexId: string,
+): Promise<CompanyCandidate[]> {
   const seen = new Set<string>();
   const candidates: CompanyCandidate[] = [];
   const failedBlocks: { source: (typeof SOURCES)[number]; block: Block }[] = [];
@@ -359,9 +362,7 @@ async function discoverCandidates(indexId: string): Promise<CompanyCandidate[]> 
   return candidates;
 }
 
-// Verify by seeing if the API correctly returns jobs, keeping only boards with at least one Australian job
-// (the only ones ingestion would save jobs from). Boards are checked side by side, each one at a time,
-// VERIFY_DELAY_MS apart.
+// Verify by seeing if the API correctly returns jobs
 async function verifyCandidates(candidates: CompanyCandidate[]) {
   const kept: CompanyCandidate[] = [];
   let skipped = 0;
@@ -455,30 +456,48 @@ export interface DiscoveryResult {
   inserted: number;
 }
 
-// Searches Common Crawl's newest snapshot for job boards, once per snapshot: when it's the one last processed
-// (settings.last_common_crawl_index) there's nothing new and it returns straight away. Boards already in companies
-// aren't checked again. The rest are kept when their board lists an Australian job (the gate ingestion applies),
-// and the snapshot is recorded as processed only once they're saved.
+// Searches Common Crawl's newest snapshot for job boards, once per snapshot
 export async function discoverCompanies(): Promise<DiscoveryResult> {
   const indexId = await getNewestIndexId();
   const lastProcessed = await getSetting<string>(LAST_CC_INDEX);
   if (lastProcessed === indexId) {
-    console.log(`Common Crawl's newest index ${indexId} was already processed, nothing to discover`);
-    return { indexId, skippedAsProcessed: true, discovered: 0, kept: 0, skipped: 0, inserted: 0 };
+    console.log(
+      `Common Crawl's newest index ${indexId} was already processed, nothing to discover`,
+    );
+    return {
+      indexId,
+      skippedAsProcessed: true,
+      discovered: 0,
+      kept: 0,
+      skipped: 0,
+      inserted: 0,
+    };
   }
 
   const saved = await loadSavedBoards();
   const candidates = (await discoverCandidates(indexId)).filter(
     (c) => !saved.has(`${c.job_board}:${c.company_board_id.toLowerCase()}`),
   );
-  console.log(`${indexId}: ${candidates.length} boards not in companies yet, verifying`);
+  console.log(
+    `${indexId}: ${candidates.length} boards not in companies yet, verifying`,
+  );
   const { kept, skipped } = await verifyCandidates(candidates);
   const { inserted, failedBatches, failedRows } = await upsertCompanies(kept);
-  if (failedBatches > 0) throw new Error(`${indexId}: ${failedRows} of ${kept.length} verified boards failed to save`);
+  if (failedBatches > 0)
+    throw new Error(
+      `${indexId}: ${failedRows} of ${kept.length} verified boards failed to save`,
+    );
 
   await setSetting(LAST_CC_INDEX, indexId);
   console.log(
     `${indexId}: ${candidates.length} discovered, ${kept.length} with an Australian job, ${skipped} skipped, ${inserted} new`,
   );
-  return { indexId, skippedAsProcessed: false, discovered: candidates.length, kept: kept.length, skipped, inserted };
+  return {
+    indexId,
+    skippedAsProcessed: false,
+    discovered: candidates.length,
+    kept: kept.length,
+    skipped,
+    inserted,
+  };
 }

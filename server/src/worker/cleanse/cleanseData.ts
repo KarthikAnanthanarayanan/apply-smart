@@ -1,6 +1,11 @@
 import { supabase } from "../../../../database/queries/client.js";
-import { getSetting, LAST_HEALTH_REPORT, setSetting } from "../../../../database/queries/settings.js";
+import {
+  getSetting,
+  LAST_HEALTH_REPORT,
+  setSetting,
+} from "../../../../database/queries/settings.js";
 import type { JobBoard } from "../../services/ats/index.js";
+import { MAX_JOB_AGE_DAYS } from "../ingest/ingestJobs.js";
 import { SYNC_JOBS_QUEUES } from "../queues.js";
 
 const NO_AU_JOBS_DAYS = 30; // a company listing no Australian job for this long is deleted
@@ -34,23 +39,43 @@ export interface HealthReport extends Snapshot {
 export interface CleanseResult {
   noAustralianJobs: DeletedCompany[];
   failingFetches: DeletedCompany[];
+  expiredJobs: number;
   report: HealthReport;
 }
 
-// Only what ingestion doesn't do itself (it already deletes closed, old, foreign and duplicate jobs): deletes the
-// companies that stopped listing Australian jobs or whose board keeps failing, with their jobs and matches by cascade,
-// then logs one health report. Deleted companies leave no record; discovery may find and verify them again.
+// clean the db after the ingestion and right before the analysis (to save costs)
 export async function cleanseData(): Promise<CleanseResult> {
-  const cutoff = new Date(Date.now() - NO_AU_JOBS_DAYS * 24 * 60 * 60 * 1000).toISOString();
+  // delete companies with last job 30 days agao
+  const cutoff = new Date(
+    Date.now() - NO_AU_JOBS_DAYS * 24 * 60 * 60 * 1000,
+  ).toISOString();
   const noAustralianJobs = await deleteCompanies(
     supabase.from("companies").delete().lt("last_au_job_at", cutoff),
   );
-  const failingFetches = await deleteCompanies(
-    supabase.from("companies").delete().gte("fetch_failures", MAX_FAILED_NIGHTS),
-  );
-  logDeleted(`no Australian jobs for ${NO_AU_JOBS_DAYS}+ days`, noAustralianJobs);
-  logDeleted(`fetch failed ${MAX_FAILED_NIGHTS} nights in a row`, failingFetches);
 
+  // delete companies that has failed 7 times in a row
+  const failingFetches = await deleteCompanies(
+    supabase
+      .from("companies")
+      .delete()
+      .gte("fetch_failures", MAX_FAILED_NIGHTS),
+  );
+  logDeleted(
+    `no Australian jobs for ${NO_AU_JOBS_DAYS}+ days`,
+    noAustralianJobs,
+  );
+  logDeleted(
+    `fetch failed ${MAX_FAILED_NIGHTS} nights in a row`,
+    failingFetches,
+  );
+
+  // Delete jobs over 20 days old.
+  const expiredJobs = await deleteExpiredJobs();
+  console.log(
+    `Deleted ${expiredJobs} jobs not updated in ${MAX_JOB_AGE_DAYS}+ days`,
+  );
+
+  // Helper function
   const report = await buildHealthReport();
   logHealthReport(report);
   await setSetting(LAST_HEALTH_REPORT, {
@@ -58,7 +83,7 @@ export async function cleanseData(): Promise<CleanseResult> {
     total: report.total,
     perBoard: report.perBoard,
   } satisfies Snapshot);
-  return { noAustralianJobs, failingFetches, report };
+  return { noAustralianJobs, failingFetches, expiredJobs, report };
 }
 
 async function deleteCompanies(
@@ -67,6 +92,18 @@ async function deleteCompanies(
   const { data, error } = await query.select("job_board, company_board_id");
   if (error) throw new Error(`Could not delete companies: ${error.message}`);
   return data as DeletedCompany[];
+}
+
+async function deleteExpiredJobs(): Promise<number> {
+  const cutoff = new Date(
+    Date.now() - MAX_JOB_AGE_DAYS * 24 * 60 * 60 * 1000,
+  ).toISOString();
+  const { count: deleted, error } = await supabase
+    .from("jobs")
+    .delete({ count: "exact" })
+    .lt("last_updated", cutoff);
+  if (error) throw new Error(`Could not delete expired jobs: ${error.message}`);
+  return deleted ?? 0;
 }
 
 function logDeleted(reason: string, companies: DeletedCompany[]): void {
@@ -86,26 +123,43 @@ async function buildHealthReport(): Promise<HealthReport> {
     perBoard[board] = await count(
       supabase
         .from("jobs")
-        .select("id, companies!inner(job_board)", { count: "exact", head: true })
+        .select("id, companies!inner(job_board)", {
+          count: "exact",
+          head: true,
+        })
         .eq("companies.job_board", board),
     );
     companiesPerBoard[board] = await count(
-      supabase.from("companies").select("id", { count: "exact", head: true }).eq("job_board", board),
+      supabase
+        .from("companies")
+        .select("id", { count: "exact", head: true })
+        .eq("job_board", board),
     );
   }
-  const total = await count(supabase.from("jobs").select("id", { count: "exact", head: true }));
+  const total = await count(
+    supabase.from("jobs").select("id", { count: "exact", head: true }),
+  );
   const linked = await count(
-    supabase.from("jobs").select("id, job_standard_titles!inner(job_id)", { count: "exact", head: true }),
+    supabase.from("jobs").select("id, job_standard_titles!inner(job_id)", {
+      count: "exact",
+      head: true,
+    }),
   );
   const failedCompanies = await count(
-    supabase.from("companies").select("id", { count: "exact", head: true }).gt("fetch_failures", 0),
+    supabase
+      .from("companies")
+      .select("id", { count: "exact", head: true })
+      .gt("fetch_failures", 0),
   );
 
   let addedSinceLast: number | null = null;
   let removedSinceLast: number | null = null;
   if (last) {
     addedSinceLast = await count(
-      supabase.from("jobs").select("id", { count: "exact", head: true }).gte("created_at", last.takenAt),
+      supabase
+        .from("jobs")
+        .select("id", { count: "exact", head: true })
+        .gte("created_at", last.takenAt),
     );
     removedSinceLast = last.total + addedSinceLast - total;
   }
@@ -113,11 +167,15 @@ async function buildHealthReport(): Promise<HealthReport> {
   const warnings: string[] = [];
   for (const board of BOARDS) {
     if (perBoard[board] === 0)
-      warnings.push(`${board} has 0 jobs (${companiesPerBoard[board]} companies)`);
+      warnings.push(
+        `${board} has 0 jobs (${companiesPerBoard[board]} companies)`,
+      );
   }
   if (last && last.total > 0 && total < last.total * (1 - TOTAL_DROP_WARNING)) {
     const drop = Math.round((1 - total / last.total) * 100);
-    warnings.push(`total jobs fell ${drop}% since the last report, from ${last.total} to ${total}`);
+    warnings.push(
+      `total jobs fell ${drop}% since the last report, from ${last.total} to ${total}`,
+    );
   }
 
   return {
@@ -136,7 +194,10 @@ async function buildHealthReport(): Promise<HealthReport> {
 }
 
 async function count(
-  query: PromiseLike<{ count: number | null; error: { message: string } | null }>,
+  query: PromiseLike<{
+    count: number | null;
+    error: { message: string } | null;
+  }>,
 ): Promise<number> {
   const { count: n, error } = await query;
   if (error) throw new Error(`Health report count failed: ${error.message}`);
@@ -145,7 +206,8 @@ async function count(
 
 function logHealthReport(report: HealthReport): void {
   const boards = BOARDS.map(
-    (board) => `${board} ${report.perBoard[board]} (${report.companiesPerBoard[board]} companies)`,
+    (board) =>
+      `${board} ${report.perBoard[board]} (${report.companiesPerBoard[board]} companies)`,
   ).join(", ");
   const sinceLast = report.lastReportAt
     ? `${report.addedSinceLast} added and ${report.removedSinceLast} removed since ${report.lastReportAt}`

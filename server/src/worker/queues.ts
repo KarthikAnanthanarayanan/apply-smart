@@ -21,7 +21,8 @@ export const DISPATCH_SINGLETON_KEY = "dispatch-job-syncs";
 export const TAG_JOB_TITLES = "tag-job-titles";
 export const TAG_SINGLETON_KEY = "tag-job-titles";
 
-// Deletes companies with no Australian jobs for 30 days or failing 7 nights in a row, then logs the health report.
+// Deletes companies with no Australian jobs for 30 days or failing 7 nights in a row, and jobs not updated in 20 days,
+// then logs the health report.
 // Queued when tagging finishes.
 export const CLEANSE_DATA = "cleanse-data";
 export const CLEANSE_SINGLETON_KEY = "cleanse-data";
