@@ -90,12 +90,10 @@ await boss.work(DISPATCH_JOB_SYNCS, async () => {
     }
   }
   console.log(`Queued ${queued}/${companies.length} companies to sync`);
-  // With no company to sync, nothing would queue tagging.
   if (queued === 0) await queueNext(TAG_JOB_TITLES, TAG_SINGLETON_KEY);
 });
 
-// Workers per board queue as SYNC_CONCURRENCY says, else one company at a time. When a company is done for the night
-// (it succeeded, or failed with no retry left) and no other sync is waiting or running, tagging is queued.
+// Workers per board queue as SYNC_CONCURRENCY says!
 for (const [board, queue] of Object.entries(SYNC_JOBS_QUEUES) as [
   JobBoard,
   string,
@@ -122,7 +120,7 @@ for (const [board, queue] of Object.entries(SYNC_JOBS_QUEUES) as [
 }
 
 await boss.work(TAG_JOB_TITLES, { includeMetadata: true }, async ([job]) => {
-  // Cleansing follows even when some titles failed: they're tried again tomorrow.
+  // Cleansing follows even when some titles failed: they're tried again tomorrow naturally (tonight)
   await runStep(
     job!,
     async () => {
@@ -144,8 +142,7 @@ await boss.work(CLEANSE_DATA, { includeMetadata: true }, async ([job]) => {
   );
 });
 
-// Queues one scoring run per user. Each user's key allows one run active and one waiting, so a user already
-// queued never gets a duplicate run.
+// Queues one scoring run per user by fanning out after dispatch message
 await boss.work(DISPATCH_MATCH_SCORING, async () => {
   const userIds = await loadScorableUserIds();
   let queued = 0;
@@ -163,8 +160,7 @@ await boss.work(DISPATCH_MATCH_SCORING, async () => {
   console.log(`Queued ${queued}/${userIds.length} users in ${SCORE_MATCHES}`);
 });
 
-// Scoring runs a user is waiting on (queued by confirming a profile) have ON_DEMAND_PRIORITY: every worker takes
-// them first, and the second worker takes nothing else, so one never waits behind the nightly runs.
+// On demand queue connection (user facing, whole differnet pipeline)
 const scoreMatchesJob = async ([job]: JobWithMetadata<{
   userId: string;
 }>[]) => {
@@ -173,12 +169,15 @@ const scoreMatchesJob = async ([job]: JobWithMetadata<{
     if (errors.length > 0) throw new Error(errors.join("\n"));
   };
   try {
-    await (job!.priority >= ON_DEMAND_PRIORITY ? runOnDemand(run) : run());
+    await (job!.priority >= ON_DEMAND_PRIORITY ? runOnDemand(run) : run()); // set it to on-demand so its on the frontlines
   } catch (err) {
     console.error(err);
     throw err;
   }
 };
+
+// HELPERS
+
 await boss.work(SCORE_MATCHES, { includeMetadata: true }, scoreMatchesJob);
 await boss.work(
   SCORE_MATCHES,
@@ -219,13 +218,10 @@ console.log(
   `Worker started: "${DISPATCH_JOB_SYNCS}" at 2am nightly, then syncs -> "${TAG_JOB_TITLES}" -> "${CLEANSE_DATA}" -> "${DISPATCH_MATCH_SCORING}"; "${PARSE_RESUME}" on upload; "${DISCOVER_COMPANIES}" Saturdays at 10am (Australia/Sydney)`,
 );
 
-// Whether pg-boss won't retry the job if this attempt fails.
 function isLastAttempt(job: JobWithMetadata<unknown>): boolean {
   return job.retryCount >= job.retryLimit;
 }
 
-// Runs a step of the chain, logging its error (pg-boss only stores it on the job) and rethrowing it so pg-boss
-// retries. queueFollowing runs once the step is done for the night: it succeeded, or failed with no retry left.
 async function runStep(
   job: JobWithMetadata<unknown>,
   step: () => Promise<void>,
@@ -254,9 +250,6 @@ async function queueNext(queue: string, singletonKey: string): Promise<void> {
   console.log(id ? `Queued ${queue}` : `${queue} is already queued or running`);
 }
 
-// Syncs that have finished for the night but that pg-boss may not have marked completed yet. Each finishing sync
-// leaves out itself and every other one here, so when the last two finish at once at least one of them sees no
-// other sync left. All sync workers run in this one process.
 const finishedSyncs = new Set<string>();
 
 async function queueTaggingIfSyncsDone(jobId: string): Promise<void> {
@@ -269,7 +262,6 @@ async function queueTaggingIfSyncsDone(jobId: string): Promise<void> {
   if (remaining === 0) await queueNext(TAG_JOB_TITLES, TAG_SINGLETON_KEY);
 }
 
-// Sync messages still waiting (including those waiting to retry) or running, other than the given ones.
 async function countUnfinishedSyncs(
   pgBoss: PgBoss,
   excludedIds: string[],
@@ -282,7 +274,6 @@ async function countUnfinishedSyncs(
   return (rows[0] as { count: number }).count;
 }
 
-// Graceful shutdown to stop the workers, db conns, timers.
 let stopping = false;
 async function shutdown(signal: NodeJS.Signals): Promise<void> {
   if (stopping) return;
