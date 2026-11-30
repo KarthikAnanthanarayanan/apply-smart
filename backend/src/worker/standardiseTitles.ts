@@ -1,6 +1,6 @@
-import { supabase } from "../queries/client.js";
-import { saveRows } from "../queries/saveRows.js";
-import { lookupStandardSynonyms, type TitleMapping } from "../queries/titleSynonyms.js";
+import { supabase } from "../db/queries/client.js";
+import { saveRows } from "../db/queries/saveRows.js";
+import { lookupStandardSynonyms, type TitleMapping } from "../db/queries/titleSynonyms.js";
 import { classifyWithGemini } from "../services/gemini/classifyTitles.js";
 
 const PAGE_SIZE = 1_000;

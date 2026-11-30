@@ -1,8 +1,8 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { ThinkingLevel, Type } from "@google/genai";
-import { supabase } from "../../queries/client.js";
-import { saveRows } from "../../queries/saveRows.js";
-import { lookupStandardSynonyms, type TitleMapping } from "../../queries/titleSynonyms.js";
+import { supabase } from "../../db/queries/client.js";
+import { saveRows } from "../../db/queries/saveRows.js";
+import { lookupStandardSynonyms, type TitleMapping } from "../../db/queries/titleSynonyms.js";
 import { buildClassificationInstruction } from "../../prompts/titleClassification.js";
 import { generateContent } from "./client.js";
 

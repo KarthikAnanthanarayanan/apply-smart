@@ -2,7 +2,7 @@ import { supabase } from "./client.js";
 
 const LINK_BATCH_SIZE = 500;
 
-// Upserts rows in batches. Existing rows are left as they are, unless update is set.
+// General function for saving rows across many tables.
 export async function saveRows(
   table: string,
   rows: Record<string, string | number>[],

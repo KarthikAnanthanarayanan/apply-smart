@@ -2,7 +2,8 @@ import path from "node:path";
 import dotenv from "dotenv";
 import { createClient } from "@supabase/supabase-js";
 
-dotenv.config({ path: path.resolve(import.meta.dirname, "../../.env") });
+// Validates whether supabase key is in repo so we can connect to it.
+dotenv.config({ path: path.resolve(import.meta.dirname, "../../../.env") });
 
 const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY } = process.env;
 
@@ -18,7 +19,7 @@ if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
   );
 }
 
-// Service role key bypasses RLS as it is backend-only and never expose to the browser.
+// Remember the backend key bypasses RLS and never expose to the browser.
 export const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
   auth: { persistSession: false, autoRefreshToken: false },
 });

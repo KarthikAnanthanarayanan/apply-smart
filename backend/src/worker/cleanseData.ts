@@ -1,5 +1,5 @@
-import { supabase } from "../queries/client.js";
-import { getSetting, LAST_HEALTH_REPORT, setSetting } from "../queries/settings.js";
+import { supabase } from "../db/queries/client.js";
+import { getSetting, LAST_HEALTH_REPORT, setSetting } from "../db/queries/settings.js";
 import type { JobBoard } from "../services/ats/index.js";
 import { SYNC_JOBS_QUEUES } from "./queues.js";
 
