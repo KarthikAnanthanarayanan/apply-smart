@@ -4,6 +4,7 @@ import {
   type GenerateContentParameters,
   type GenerateContentResponse,
 } from "@google/genai";
+import { withGeminiSlot } from "./priority.js";
 
 const MAX_ATTEMPTS = 4;
 const BASE_DELAY_MS = 2_000; // doubled after each failed attempt: 2s, 4s, 8s
@@ -23,7 +24,7 @@ class GeminiBusyError extends Error {
   }
 }
 
-// Every Gemini request goes through here: a 429 or 503 is retried with exponential backoff, waiting at least as
+// Every Gemini request goes through here, in the priority order priority.ts sets: a 429 or 503 is retried with exponential backoff, waiting at least as
 // long as the response's Retry-After (or the retryDelay Gemini puts in the error body).
 export async function generateContent(
   params: Omit<GenerateContentParameters, "model">,
@@ -39,7 +40,8 @@ export async function generateContent(
 
   for (let attempt = 1; ; attempt++) {
     try {
-      return await client.models.generateContent({ ...params, model: GEMINI_MODEL });
+      // The slot is held for the request only, not the backoff, so a waiting request doesn't block others.
+      return await withGeminiSlot(() => client!.models.generateContent({ ...params, model: GEMINI_MODEL }));
     } catch (err) {
       if (!(err instanceof GeminiBusyError) || attempt === MAX_ATTEMPTS) throw err;
       await sleep(retryDelayMs(attempt, err.retryAfterMs));
