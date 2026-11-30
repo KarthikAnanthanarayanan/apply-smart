@@ -1,5 +1,4 @@
 import { serve } from "@hono/node-server";
-import { supabase } from "../../../database/queries/client.js";
 import { databaseStore, deleteAccount } from "../account/deleteAccount.js";
 import { listMatches } from "../matches/listMatches.js";
 import { confirmProfile } from "../resumes/confirmProfile.js";
@@ -7,6 +6,7 @@ import { loadResumeStatus } from "../resumes/resumes.js";
 import { uploadResume } from "../resumes/uploadResume.js";
 import { startBoss } from "../worker/queues.js";
 import { API_PREFIX, createApp, readApiPort } from "./app.js";
+import { userIdFromToken } from "./auth.js";
 
 
 // pg-boss is started only to send jobs (confirmProfile queues scoring); the worker process runs them and its
@@ -14,10 +14,7 @@ import { API_PREFIX, createApp, readApiPort } from "./app.js";
 const boss = await startBoss({ max: 2, supervise: false, schedule: false });
 
 const app = createApp({
-  userIdFromToken: async (token) => {
-    const { data, error } = await supabase.auth.getUser(token);
-    return error || !data.user ? null : data.user.id;
-  },
+  userIdFromToken,
   loadResumeStatus,
   uploadResume: (userId, bytes) => uploadResume(boss, userId, bytes),
   confirmProfile: (userId, body) => confirmProfile(boss, userId, body),
