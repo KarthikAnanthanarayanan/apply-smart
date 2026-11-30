@@ -1,5 +1,5 @@
 import type { MiddlewareHandler } from "hono";
-import type { ApiEnv } from "./types.js";
+import type { ApiEnv } from "../types.js";
 
 // Per user, in this process's memory: the API runs as one process, so this is every request the user made.
 export function rateLimit({

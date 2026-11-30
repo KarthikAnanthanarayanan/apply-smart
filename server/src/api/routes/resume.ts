@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
-import { rateLimit } from "../rateLimit.js";
+import { rateLimit } from "../middleware/rateLimit.js";
 import { FILE_TOO_LARGE, MAX_FILE_BYTES } from "../../resumes/uploadResume.js";
 import type { ApiDeps, ApiEnv } from "../types.js";
 import { validationMessage } from "../../errors.js";

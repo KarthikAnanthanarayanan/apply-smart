@@ -1,7 +1,7 @@
 import type { PgBoss } from "pg-boss";
-import { supabase } from "../../../database/queries/client.js";
-import { BUCKET } from "../resumes/resumes.js";
-import { PARSE_RESUME, SCORE_MATCHES } from "../worker/queues.js";
+import { supabase } from "../../../../database/queries/client.js";
+import { BUCKET } from "../../resumes/resumes.js";
+import { PARSE_RESUME, SCORE_MATCHES } from "../../worker/queues.js";
 
 const LIST_PAGE_SIZE = 100;
 

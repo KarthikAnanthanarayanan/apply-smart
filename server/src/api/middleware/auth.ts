@@ -1,4 +1,4 @@
-import { supabase } from "../../../database/queries/client.js";
+import { supabase } from "../../../../database/queries/client.js";
 
 type GetUser = (token: string) => Promise<{
   data: { user: { id: string } | null };

@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { rateLimit } from "../rateLimit.js";
+import { rateLimit } from "../middleware/rateLimit.js";
 import type { ApiDeps, ApiEnv } from "../types.js";
 
 // The problems themselves are Gemini and database errors, which stay in the server's log.

@@ -1,5 +1,5 @@
 import { serve } from "@hono/node-server";
-import { databaseStore, deleteAccount } from "../account/deleteAccount.js";
+import { databaseStore, deleteAccount } from "./logic/deleteAccount.js";
 import { listMatches } from "../matches/listMatches.js";
 import { searchUserMatches } from "../search/searchMatches.js";
 import { confirmProfile } from "../resumes/confirmProfile.js";
@@ -7,7 +7,7 @@ import { loadResumeStatus } from "../resumes/resumes.js";
 import { uploadResume } from "../resumes/uploadResume.js";
 import { startBoss } from "../worker/queues.js";
 import { API_PREFIX, createApp, readApiPort } from "./app.js";
-import { userIdFromToken } from "./auth.js";
+import { userIdFromToken } from "./middleware/auth.js";
 
 
 // pg-boss is started only to send jobs (confirmProfile queues scoring); the worker process runs them and its

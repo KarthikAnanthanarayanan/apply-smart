@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { rateLimit } from "../rateLimit.js";
+import { rateLimit } from "../middleware/rateLimit.js";
 import type { ApiDeps, ApiEnv } from "../types.js";
 
 export function accountRoutes(deps: ApiDeps): Hono<ApiEnv> {

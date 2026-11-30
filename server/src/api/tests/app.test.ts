@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { deleteAccount, type AccountStore } from "../../account/deleteAccount.js";
+import { deleteAccount, type AccountStore } from "../logic/deleteAccount.js";
 import { listMatches, type LoadMatchRows } from "../../matches/listMatches.js";
 import type { ResumeStatus } from "../../resumes/resumes.js";
 import { uploadResume } from "../../resumes/uploadResume.js";

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { Hono } from "hono";
 import { rateLimit } from "../rateLimit.js";
-import type { ApiEnv } from "../types.js";
+import type { ApiEnv } from "../../types.js";
 
 function app(now: () => number) {
   const app = new Hono<ApiEnv>();
