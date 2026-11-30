@@ -17,7 +17,7 @@ const UploadSchema = z.object({
 export function resumeRoutes(deps: ApiDeps): Hono<ApiEnv> {
   const routes = new Hono<ApiEnv>();
 
-  // GET /resume: the user's latest resume and how far its parsing has got; the frontend polls it while parsing.
+  // gets the user's latest resume and how far its parsing has got; the frontend polls it while parsing.
   routes.get("/resume", async (c) => {
     const resume = await deps.loadResumeStatus(c.get("userId")); // load resume
     if (!resume) return c.json({ error: "No resume uploaded yet." }, 404);
@@ -42,7 +42,7 @@ export function resumeRoutes(deps: ApiDeps): Hono<ApiEnv> {
     windowMs: 60 * 60_000,
   });
 
-  // POST /resume: uploads a new resume, stores it and queues it for parsing.
+  // uploads a new resume, stores it and queues it for parsing.
   routes.post("/resume", uploadRate, uploadLimit, async (c) => {
     let form: unknown;
     try {
