@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { placeJob } from "./normalise.js";
+import { placeJob } from "../normalise.js";
 
 const place = (text: string, company?: string) => placeJob({ locations: [{ text }] }, company);
 const isAustralian = (text: string, company?: string) => place(text, company).country === "Australia";

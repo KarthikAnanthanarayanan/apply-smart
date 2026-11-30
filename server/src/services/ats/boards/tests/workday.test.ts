@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { fetchJobs, requisitionId } from "./workday.js";
+import { fetchJobs, requisitionId } from "../workday.js";
 
 const realFetch = globalThis.fetch;
 afterEach(() => {

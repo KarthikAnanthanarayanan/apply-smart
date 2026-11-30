@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { AtsJob } from "../services/ats/index.js";
-import { filterJobs } from "./ingestJobs.js";
+import type { AtsJob } from "../../services/ats/index.js";
+import { filterJobs } from "../ingestJobs.js";
 
 const NOW = Date.parse("2026-11-29T00:00:00Z");
 

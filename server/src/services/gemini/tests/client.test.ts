@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { generateContent, retryAfterMs, retryDelayMs } from "./client.js";
+import { generateContent, retryAfterMs, retryDelayMs } from "../client.js";
 
 const realFetch = globalThis.fetch;
 afterEach(() => {

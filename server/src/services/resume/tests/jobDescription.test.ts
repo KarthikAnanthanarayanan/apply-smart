@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { htmlToText, jobDescription } from "./jobDescription.js";
+import { htmlToText, jobDescription } from "../jobDescription.js";
 
 describe("jobDescription", () => {
   it("prefers the plain text description", () => {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { detectFormat } from "./extractText.js";
+import { detectFormat } from "../extractText.js";
 
 // The start of a zip holding the named entry: enough for detectFormat, which only reads entry names.
 function zipWith(entry: string): Uint8Array {

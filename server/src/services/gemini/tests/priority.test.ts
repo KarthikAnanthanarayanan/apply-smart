@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { createGeminiGate, isOnDemand, runOnDemand } from "./priority.js";
+import { createGeminiGate, isOnDemand, runOnDemand } from "../priority.js";
 
 // A request that stays in flight until finish() is called.
 function pending(log: string[], name: string) {

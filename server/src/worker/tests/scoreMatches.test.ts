@@ -5,7 +5,7 @@ import {
   toMatchRows,
   validScores,
   type Candidate,
-} from "./scoreMatches.js";
+} from "../scoreMatches.js";
 
 const AT = "2026-11-30T00:00:00.000Z";
 

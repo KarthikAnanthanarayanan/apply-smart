@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { matchedFieldsChanged } from "./confirmProfile.js";
-import { ConfirmedProfileSchema } from "../services/resume/profile.js";
+import { matchedFieldsChanged } from "../confirmProfile.js";
+import { ConfirmedProfileSchema } from "../../services/resume/profile.js";
 
 const PROFILE = { wanted_roles: ["Software Engineer", "Backend Engineer"], state: "New South Wales", level: "mid" as const };
 
