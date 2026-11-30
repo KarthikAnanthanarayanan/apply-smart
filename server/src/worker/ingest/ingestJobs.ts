@@ -97,15 +97,13 @@ export async function ingestCompany(
   );
 
   // Filter old jobs
-  const filtered = filterJobs(
+  const rows = filterJobs(
     company.id,
     fetched.jobs,
     Date.parse(ingestedAt),
     storedDates,
     storedDescriptions,
   );
-
-  const { rows } = filtered;
 
   // Log per company health for loggin
   const statusError = await recordFetched(
@@ -223,41 +221,34 @@ async function fillDescriptions(
     );
 }
 
-type JobOutcome =
-  | "KEPT"
-  | "DROPPED_LOCATION"
-  | "DROPPED_AGE"
-  | "DROPPED_DUPLICATE";
-
 export function filterJobs(
   companyId: string,
   jobs: AtsJob[],
   now = Date.now(),
   storedDates: Map<string, string> = new Map(),
   storedDescriptions: Map<string, string> = new Map(),
-): { rows: JobRow[]; outcomes: JobOutcome[] } {
+): JobRow[] {
   const cutoff = now - MAX_JOB_AGE_DAYS * 24 * 60 * 60 * 1000;
   const seenKeys = new Set<string>();
   const rows: JobRow[] = [];
-  const outcomes = jobs.map((job): JobOutcome => {
-    if (job.country === null) return "DROPPED_LOCATION";
+  for (const job of jobs) {
+    if (job.country === null) continue;
     const lastUpdated =
       job.updatedAt ??
       storedDates.get(job.boardJobId) ??
       new Date(now).toISOString();
-    if (Date.parse(lastUpdated) < cutoff) return "DROPPED_AGE";
+    if (Date.parse(lastUpdated) < cutoff) continue;
     const row = toJobRow(
       companyId,
       job,
       lastUpdated,
       storedDescriptions.get(job.boardJobId),
     );
-    if (seenKeys.has(row.duplicate_key)) return "DROPPED_DUPLICATE";
+    if (seenKeys.has(row.duplicate_key)) continue;
     seenKeys.add(row.duplicate_key);
     rows.push(row);
-    return "KEPT";
-  });
-  return { rows, outcomes };
+  }
+  return rows;
 }
 
 function toJobRow(

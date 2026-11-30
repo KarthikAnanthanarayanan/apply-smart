@@ -21,8 +21,8 @@ function job(overrides: Partial<AtsJob>): AtsJob {
 }
 
 describe("filterJobs", () => {
-  it("gives each job one outcome", () => {
-    const { outcomes } = filterJobs(
+  it("keeps only located, recent, unique jobs", () => {
+    const rows = filterJobs(
       "company",
       [
         job({ boardJobId: "1", city: "Sydney" }),
@@ -32,18 +32,18 @@ describe("filterJobs", () => {
       ],
       NOW,
     );
-    assert.deepEqual(outcomes, ["KEPT", "DROPPED_LOCATION", "DROPPED_AGE", "DROPPED_DUPLICATE"]);
+    assert.deepEqual(rows.map((row) => row.board_job_id), ["1"]);
   });
 
   it("keeps postings in different states apart when neither has a city", () => {
     // Databricks: "Queensland, Australia" and "Australia" are separate Solutions Architect postings.
-    const { outcomes } = filterJobs("company", [job({ boardJobId: "1", state: "Queensland" }), job({ boardJobId: "2" })], NOW);
-    assert.deepEqual(outcomes, ["KEPT", "KEPT"]);
+    const rows = filterJobs("company", [job({ boardJobId: "1", state: "Queensland" }), job({ boardJobId: "2" })], NOW);
+    assert.deepEqual(rows.map((row) => row.board_job_id), ["1", "2"]);
   });
 
   it("keeps postings at different sites apart when no city could be read", () => {
     // Anglicare on Workday: the same title at two aged-care homes, neither a known city.
-    const { outcomes } = filterJobs(
+    const rows = filterJobs(
       "company",
       [
         job({ boardJobId: "1", locationText: "Roden Cutler Lodge, Gordon" }),
@@ -52,12 +52,12 @@ describe("filterJobs", () => {
       ],
       NOW,
     );
-    assert.deepEqual(outcomes, ["KEPT", "KEPT", "DROPPED_DUPLICATE"]);
+    assert.deepEqual(rows.map((row) => row.board_job_id), ["1", "2"]);
   });
 
   it("treats one Greenhouse job posted under different titles as the same job", () => {
     // Ogilvy: "PR Corporate Account Manager" and "Corporate Account Manager" are internal job 4456653005.
-    const { outcomes } = filterJobs(
+    const rows = filterJobs(
       "company",
       [
         job({ boardJobId: "1", title: "PR Corporate Account Manager", city: "Perth", sharedId: "greenhouse:4456653005" }),
@@ -65,22 +65,22 @@ describe("filterJobs", () => {
       ],
       NOW,
     );
-    assert.deepEqual(outcomes, ["KEPT", "DROPPED_DUPLICATE"]);
+    assert.deepEqual(rows.map((row) => row.board_job_id), ["1"]);
   });
 
   it("keeps same-named cities in different states apart", () => {
     // Genuine Parts: "Hamilton, Victoria" and "Hamilton, New South Wales".
-    const { outcomes } = filterJobs(
+    const rows = filterJobs(
       "company",
       [job({ boardJobId: "1", city: "Hamilton", state: "Victoria" }), job({ boardJobId: "2", city: "Hamilton", state: "New South Wales" })],
       NOW,
     );
-    assert.deepEqual(outcomes, ["KEPT", "KEPT"]);
+    assert.deepEqual(rows.map((row) => row.board_job_id), ["1", "2"]);
   });
 
   it("keeps sites in one city apart when the board names them", () => {
     // GenesisCare on Workday: "St Leonards, Sydney" and "Campbelltown, Sydney" both read as Sydney.
-    const { outcomes } = filterJobs(
+    const rows = filterJobs(
       "company",
       [
         job({ boardJobId: "1", city: "Sydney", state: "New South Wales", locationText: "St Leonards, Sydney" }),
@@ -88,12 +88,12 @@ describe("filterJobs", () => {
       ],
       NOW,
     );
-    assert.deepEqual(outcomes, ["KEPT", "KEPT"]);
+    assert.deepEqual(rows.map((row) => row.board_job_id), ["1", "2"]);
   });
 
   it("treats one Workday requisition on several of a tenant's sites as the same job", () => {
     // KION: Trade Assistant JR-0099033 is listed on both its "KION_SCS" and "KIONGroup" sites.
-    const { outcomes } = filterJobs(
+    const rows = filterJobs(
       "company",
       [
         job({ boardJobId: "1", locationText: "Belrose, NSW, Australia", sharedId: "workday:kiongroup:JR-0099033" }),
@@ -101,13 +101,13 @@ describe("filterJobs", () => {
       ],
       NOW,
     );
-    assert.deepEqual(outcomes, ["KEPT", "DROPPED_DUPLICATE"]);
+    assert.deepEqual(rows.map((row) => row.board_job_id), ["1"]);
   });
 
   it("ages a job the board gives no date for from when it was first stored", () => {
     // BambooHR's list has no dates: a job first stored 21 days ago is as stale as one the board dates 21 days ago.
     const day = 24 * 60 * 60 * 1000;
-    const { outcomes, rows } = filterJobs(
+    const rows = filterJobs(
       "company",
       [
         job({ boardJobId: "old", city: "Sydney" }),
@@ -120,7 +120,7 @@ describe("filterJobs", () => {
         ["recent", new Date(NOW - 5 * day).toISOString()],
       ]),
     );
-    assert.deepEqual(outcomes, ["DROPPED_AGE", "KEPT", "KEPT"]);
+    assert.deepEqual(rows.map((row) => row.board_job_id), ["recent", "new"]);
     assert.deepEqual(
       rows.map((row) => row.last_updated),
       [new Date(NOW - 5 * day).toISOString(), new Date(NOW).toISOString()],
@@ -129,18 +129,18 @@ describe("filterJobs", () => {
 
   it("dates a job by the board before the stored date", () => {
     const day = 24 * 60 * 60 * 1000;
-    const { outcomes } = filterJobs(
+    const rows = filterJobs(
       "company",
       [job({ boardJobId: "1", city: "Sydney", updatedAt: new Date(NOW - day).toISOString() })],
       NOW,
       new Map([["1", new Date(NOW - 30 * day).toISOString()]]),
     );
-    assert.deepEqual(outcomes, ["KEPT"]);
+    assert.deepEqual(rows.map((row) => row.board_job_id), ["1"]);
   });
 
   it("keeps a job exactly 20 days old and drops one older", () => {
     const day = 24 * 60 * 60 * 1000;
-    const { outcomes } = filterJobs(
+    const rows = filterJobs(
       "company",
       [
         job({ boardJobId: "1", city: "Laverton", updatedAt: new Date(NOW - 20 * day).toISOString() }),
@@ -148,12 +148,12 @@ describe("filterJobs", () => {
       ],
       NOW,
     );
-    assert.deepEqual(outcomes, ["KEPT", "DROPPED_AGE"]);
+    assert.deepEqual(rows.map((row) => row.board_job_id), ["1"]);
   });
 
   it("keeps the stored description of a job whose listing has none", () => {
     // Workday and BambooHR descriptions are fetched from each job's own page, so the nightly listing mustn't wipe them.
-    const { rows } = filterJobs(
+    const rows = filterJobs(
       "company",
       [
         job({ boardJobId: "1", city: "Sydney", raw: { title: "Nurse" } }),
