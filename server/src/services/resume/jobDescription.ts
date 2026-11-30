@@ -10,7 +10,9 @@ export function jobDescription(raw: unknown, maxChars = MAX_DESCRIPTION_CHARS): 
   // Greenhouse's content is HTML escaped once more ("&lt;p&gt;"), so entities are decoded before tags are removed.
   const html = stringOrNull(raw.content) ?? stringOrNull(raw.description) ?? stringOrNull(raw.content_html); // description: also Workday, BambooHR
   const text = plain ?? (html ? htmlToText(decodeEntities(html)) : "");
-  return truncate([text, ...leverLists(raw.lists)].filter(Boolean).join("\n"), maxChars);
+  // Lever's closing section (often requirements or benefits) is in additionalPlain.
+  const parts = [text, ...leverLists(raw.lists), stringOrNull(raw.additionalPlain) ?? ""];
+  return truncate(parts.filter(Boolean).join("\n"), maxChars);
 }
 
 // Lever keeps requirements and responsibilities in lists: [{ text: "Requirements", content: "<li>…</li>" }].
