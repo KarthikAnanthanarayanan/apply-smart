@@ -363,7 +363,7 @@ describe("DELETE /api/v1/account", () => {
     });
     assert.equal(res.status, 204);
     assert.equal(await res.text(), "");
-    assert.deepEqual(steps, ["files", "jobs", "rows", "user"]);
+    assert.deepEqual(steps, ["files", "jobs", "rows", "user", "jobs"]);
     assert.deepEqual(data, {
       files: ["bob/c.pdf"],
       jobs: [{ userId: "bob" }],
@@ -388,6 +388,21 @@ describe("DELETE /api/v1/account", () => {
     });
     assert.equal(res.status, 204);
     assert.deepEqual(data.files, ["bob/c.pdf"]);
+  });
+
+  it("removes a parse queued by an upload that finished while the account was being deleted", async () => {
+    const { data, fake } = store();
+    const deleteRows = fake.deleteRows;
+    fake.deleteRows = async (userId) => {
+      data.jobs.push({ userId: "alice" }); // the upload queued its parse after the first sweep
+      await deleteRows(userId);
+    };
+    const res = await app({ deleteAccount: (userId) => deleteAccount(userId, fake) }).request("/api/v1/account", {
+      method: "DELETE",
+      headers: auth("alice-token"),
+    });
+    assert.equal(res.status, 204);
+    assert.deepEqual(data.jobs, [{ userId: "bob" }]);
   });
 
   it("deletes nothing else when the files can't be deleted", async () => {
