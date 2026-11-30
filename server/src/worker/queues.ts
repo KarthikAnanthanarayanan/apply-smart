@@ -127,8 +127,20 @@ export async function startBoss(): Promise<PgBoss> {
   await boss.start();
 
   for (const [name, { policy, ...options }] of Object.entries(QUEUE_SETTINGS)) {
-    if (await boss.getQueue(name)) await boss.updateQueue(name, options);
-    else await boss.createQueue(name, { policy, ...options });
+    const existing = await boss.getQueue(name);
+    if (!existing) {
+      await boss.createQueue(name, { policy, ...options });
+      continue;
+    }
+    // pg-boss can't change a queue's policy in place, and deleting the queue would drop its jobs.
+    if (existing.policy !== policy) {
+      await boss.stop({ graceful: false });
+      throw new Error(
+        `Queue "${name}" has policy "${existing.policy}" but QUEUE_SETTINGS says "${policy}". ` +
+          `Delete the queue (boss.deleteQueue("${name}")) once it has no jobs you need, then start again.`,
+      );
+    }
+    await boss.updateQueue(name, options);
   }
 
   return boss;
