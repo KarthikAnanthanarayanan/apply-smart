@@ -4,6 +4,7 @@ import {
   type GenerateContentParameters,
   type GenerateContentResponse,
 } from "@google/genai";
+import { readPositiveInt } from "../../env.js";
 import { retryAfterHeaderMs } from "../retryAfter.js";
 import { isOnDemand, withGeminiSlot } from "./priority.js";
 
@@ -116,7 +117,7 @@ function checkBackgroundBudget(count: number): void {
     backgroundEmbedded.count = 0;
   }
   const budget =
-    Number(process.env.GEMINI_EMBED_BACKGROUND_TEXTS_PER_DAY) || DEFAULT_BACKGROUND_EMBED_TEXTS_PER_DAY;
+    readPositiveInt("GEMINI_EMBED_BACKGROUND_TEXTS_PER_DAY") ?? DEFAULT_BACKGROUND_EMBED_TEXTS_PER_DAY;
   if (backgroundEmbedded.count + count <= budget) return;
   if (backgroundEmbedded.count < budget) {
     console.warn(
@@ -193,8 +194,8 @@ const sent: Record<GeminiWork, { at: number; count: number }[]> = { generation: 
 
 function perMinuteLimit(work: GeminiWork): number {
   return work === "embedding"
-    ? Number(process.env.GEMINI_EMBED_TEXTS_PER_MINUTE) || DEFAULT_EMBED_TEXTS_PER_MINUTE
-    : Number(process.env.GEMINI_GENERATE_REQUESTS_PER_MINUTE) || DEFAULT_GENERATE_REQUESTS_PER_MINUTE;
+    ? (readPositiveInt("GEMINI_EMBED_TEXTS_PER_MINUTE") ?? DEFAULT_EMBED_TEXTS_PER_MINUTE)
+    : (readPositiveInt("GEMINI_GENERATE_REQUESTS_PER_MINUTE") ?? DEFAULT_GENERATE_REQUESTS_PER_MINUTE);
 }
 
 // How much of a per-minute limit a caller may use: all of it on demand, the rest of it in the background.

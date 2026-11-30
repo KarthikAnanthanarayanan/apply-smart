@@ -13,6 +13,7 @@ import { PAGE_INTERVAL_MS } from "../../services/ats/shared/http.js";
 import { linkKnownTitles } from "../titles/standardiseTitles.js";
 import { errorMessage } from "../../errors.js";
 import { DAY_MS, daysBefore } from "../../time.js";
+import { readPositiveInt } from "../../env.js";
 
 const PAGE_SIZE = 1_000; // how many companies are read from db at once.
 const REQUEST_INTERVAL_MS = 1_000; // 1s gap b/w requests so we don't get rate-limited.
@@ -487,13 +488,5 @@ export async function loadCompanies(): Promise<Company[]> {
 }
 
 function readIngestLimit(): number | null {
-  const raw = process.env.INGEST_LIMIT?.trim();
-  if (!raw) return null;
-  const limit = Number(raw);
-  if (!Number.isInteger(limit) || limit <= 0) {
-    throw new Error(
-      `INGEST_LIMIT must be a positive integer, got "${process.env.INGEST_LIMIT}"`,
-    );
-  }
-  return limit;
+  return readPositiveInt("INGEST_LIMIT");
 }
