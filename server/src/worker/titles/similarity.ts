@@ -57,8 +57,9 @@ export async function linkBySimilarity(
   const linked: TitleMapping = new Map();
   if (titles.length === 0) return { linked, uncertain: [] };
 
+  // Not fatal: a title that couldn't be embedded goes to Gemini.
   const embedded = await deps.embedTitles(titles);
-  errors.push(...embedded.errors);
+  for (const warning of embedded.errors) console.warn(warning);
   const nearest = await deps.nearest(titles);
 
   for (const title of titles) {

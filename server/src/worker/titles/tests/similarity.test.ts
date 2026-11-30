@@ -71,13 +71,13 @@ describe("linkBySimilarity", () => {
     assert.deepEqual(errors, []);
   });
 
-  it("reports embedding and saving failures without losing the links", async () => {
+  it("reports saving failures, and only warns about embedding ones, without losing the links", async () => {
     const { fake } = deps({ nurse: [n("nurse", 0.97)] });
     fake.embedTitles = async () => ({ errors: ["quota"] });
     fake.save = async () => "db down";
     const errors: string[] = [];
     const { linked } = await linkBySimilarity(["nurse"], errors, fake, THRESHOLDS);
     assert.deepEqual([...linked.keys()], ["nurse"]);
-    assert.deepEqual(errors, ["quota", "saving similarity links failed: db down"]);
+    assert.deepEqual(errors, ["saving similarity links failed: db down"]);
   });
 });

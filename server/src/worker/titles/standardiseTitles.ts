@@ -47,7 +47,7 @@ export async function standardiseTitles(useBatchApi = false): Promise<string[]> 
 
   // New standard titles (from the ESCO script) need embeddings before titles can be matched to them.
   const standardEmbeddings = await embedStandardTitles();
-  errors.push(...standardEmbeddings.errors);
+  for (const warning of standardEmbeddings.errors) console.warn(warning); // not fatal: Gemini tags the titles instead
 
   // Titles Gemini found nothing for before go back to Gemini, so similarity never overrules its "no match".
   const triedBefore = await loadUnmatched(misses);

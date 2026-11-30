@@ -238,7 +238,7 @@ async function prepareScoring(
     return null;
   }
 
-  const vectorJobs = await loadVectorCandidates(userId, profile.state, errors);
+  const vectorJobs = await loadVectorCandidates(userId, profile.state);
   const jobs = mergeCandidates(titleJobs, vectorJobs, profile.state);
   if (jobs.length === 0) {
     console.log(`user ${userId}: no new candidate jobs`);
@@ -288,11 +288,11 @@ async function saveScores(
   return rows.length;
 }
 
-// The jobs nearest the user's resume. Scoring goes on with title candidates alone when this fails.
+// The jobs nearest the user's resume. Scoring goes on with title candidates alone when this fails (a warning, not an
+// error, so the run isn't retried for it).
 async function loadVectorCandidates(
   userId: string,
   state: string,
-  errors: string[],
 ): Promise<Candidate[]> {
   try {
     await ensureResumeEmbedding(userId);
@@ -307,8 +307,8 @@ async function loadVectorCandidates(
       best_rank: null,
     }));
   } catch (err) {
-    errors.push(
-      `loading similar jobs failed: ${err instanceof Error ? err.message : String(err)}`,
+    console.warn(
+      `user ${userId}: loading similar jobs failed, using title matches only: ${err instanceof Error ? err.message : String(err)}`,
     );
     return [];
   }
