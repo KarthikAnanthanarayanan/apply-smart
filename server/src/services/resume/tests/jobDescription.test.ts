@@ -51,4 +51,11 @@ describe("htmlToText", () => {
   it("drops scripts and styles and keeps line breaks", () => {
     assert.equal(htmlToText("<style>p{}</style><p>One</p><p>Two<br>Three&nbsp;&#8211; four</p>"), "One\nTwo\nThree – four");
   });
+
+  it("decodes typographic entities, even when Greenhouse escaped them twice", () => {
+    assert.equal(
+      jobDescription({ content: "&lt;p&gt;$133,488 &amp;mdash; $183,546 AUD. Display&amp;rsquo;s &amp;ldquo;care&amp;rdquo;&amp;hellip;&lt;/p&gt;" }),
+      "$133,488 \u2014 $183,546 AUD. Display\u2019s \u201ccare\u201d\u2026",
+    );
+  });
 });
