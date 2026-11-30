@@ -36,7 +36,7 @@ export function fetchJobs(
 }
 
 // Boards whose listing has no descriptions, so each job's is fetched from its own page and kept in raw_data.description.
-export const DESCRIPTION_BOARDS = ['workday', 'bamboohr'] as const;
+const DESCRIPTION_BOARDS = ['workday', 'bamboohr'] as const;
 export type DescriptionBoard = (typeof DESCRIPTION_BOARDS)[number];
 
 export function hasSeparateDescriptions(jobBoard: JobBoard): jobBoard is DescriptionBoard {

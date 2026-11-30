@@ -19,9 +19,9 @@ const MIN_TEXT_CHARS = 200; // less than this is a scanned or image-only resume
 const MAX_TEXT_CHARS = 30_000; // about 10 pages, keeps one Gemini request small
 
 // Sentinels!
-export const SCANNED_FILE =
+const SCANNED_FILE =
   "No text was found in the file. Upload a resume with selectable text, not a scan.";
-export const GEMINI_FAILED =
+const GEMINI_FAILED =
   "We couldn't read your resume just now. Please upload it again.";
 const SUPERSEDED = "A newer resume was uploaded.";
 class UnparseableResume extends Error {}

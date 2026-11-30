@@ -56,7 +56,7 @@ type QueueSettings = Pick<
   "policy" | "retryLimit" | "retryDelay" | "expireInSeconds"
 >;
 
-export const QUEUE_SETTINGS: Record<string, QueueSettings> = {
+const QUEUE_SETTINGS: Record<string, QueueSettings> = {
   [DISPATCH_JOB_SYNCS]: {
     policy: "exclusive",
     retryLimit: 1,
