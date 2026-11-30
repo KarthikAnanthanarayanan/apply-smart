@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { AtsJob } from "../../../services/ats/index.js";
-import { filterJobs, rowsToSave } from "../ingestJobs.js";
+import { companyHost, filterJobs, rowsToSave, withHostLock } from "../ingestJobs.js";
 
 const NOW = Date.parse("2026-11-29T00:00:00Z");
 
@@ -190,5 +190,43 @@ describe("rowsToSave", () => {
     const next = rows();
     next[1]!.raw_data = { description: "edited" };
     assert.deepEqual(rowsToSave(next, stored as never).map((r) => r.board_job_id), ["2"]);
+  });
+});
+
+describe("companyHost", () => {
+  it("gives a Workday tenant's sites one host, and BambooHR and Teamtailor companies their own", () => {
+    assert.equal(companyHost("workday", "CBA.wd3/Private_Ad"), companyHost("workday", "cba.wd3/CommBank_Careers"));
+    assert.notEqual(companyHost("workday", "cba.wd3/a"), companyHost("workday", "uq.wd3/a"));
+    assert.notEqual(companyHost("bamboohr", "acme"), companyHost("bamboohr", "other"));
+    assert.equal(companyHost("greenhouse", "acme"), companyHost("greenhouse", "other"));
+  });
+});
+
+describe("withHostLock", () => {
+  it("runs one company per host at a time, in order, and other hosts alongside", async () => {
+    const events: string[] = [];
+    const work = (name: string, ms: number) => async () => {
+      events.push(`${name} start`);
+      await new Promise((r) => setTimeout(r, ms));
+      events.push(`${name} end`);
+      return name;
+    };
+    const results = await Promise.all([
+      withHostLock("a", work("a1", 20)),
+      withHostLock("a", work("a2", 1)),
+      withHostLock("b", work("b1", 5)),
+    ]);
+    assert.deepEqual(results, ["a1", "a2", "b1"]);
+    assert.ok(events.indexOf("a1 end") < events.indexOf("a2 start"));
+    assert.ok(events.indexOf("b1 start") < events.indexOf("a1 end"));
+  });
+
+  it("goes on to the next run on a host when one fails", async () => {
+    const failed = withHostLock("c", async () => {
+      throw new Error("boom");
+    });
+    const next = withHostLock("c", async () => "ok");
+    await assert.rejects(failed, /boom/);
+    assert.equal(await next, "ok");
   });
 });

@@ -63,10 +63,46 @@ async function waitForBoardSlot(board: JobBoard): Promise<void> {
   if (slot > now) await sleep(slot - now);
 }
 
+// The host a company's requests go to. A Workday tenant's sites share one ("cba.wd3"), and Greenhouse, Lever, Ashby and
+// Workable boards all share their board's API host; BambooHR and Teamtailor give each company its own.
+export function companyHost(jobBoard: JobBoard, companyBoardId: string): string {
+  if (jobBoard === "workday") return `workday:${companyBoardId.split("/")[0]!.toLowerCase()}`;
+  if (jobBoard === "bamboohr" || jobBoard === "teamtailor") return `${jobBoard}:${companyBoardId.toLowerCase()}`;
+  return jobBoard;
+}
+
+const hostRuns = new Map<string, Promise<void>>(); // host -> the last run queued on it
+
+// Runs fn once every run queued before it on the same host has finished, so concurrent sync workers never send one
+// host more than one company's requests at a time.
+export async function withHostLock<T>(host: string, fn: () => Promise<T>): Promise<T> {
+  const previous = hostRuns.get(host) ?? Promise.resolve();
+  const run = previous.then(fn);
+  const done = run.then(
+    () => {},
+    () => {},
+  );
+  hostRuns.set(host, done);
+  try {
+    return await run;
+  } finally {
+    if (hostRuns.get(host) === done) hostRuns.delete(host);
+  }
+}
+
 // ingests jobs for a company in a given job board
-export async function ingestCompany(
+export function ingestCompany(
   company: Company,
   lastAttempt = true,
+): Promise<string[]> {
+  return withHostLock(companyHost(company.job_board, company.company_board_id), () =>
+    ingestOneCompany(company, lastAttempt),
+  );
+}
+
+async function ingestOneCompany(
+  company: Company,
+  lastAttempt: boolean,
 ): Promise<string[]> {
   const label = `${company.job_board}/${company.company_board_id}`;
   const errors: string[] = [];
