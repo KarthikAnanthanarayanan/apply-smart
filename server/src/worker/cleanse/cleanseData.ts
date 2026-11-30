@@ -11,6 +11,7 @@ import { SYNC_JOBS_QUEUES } from "../queues.js";
 const NO_AU_JOBS_DAYS = 30; // a company listing no Australian job for this long is deleted
 const MAX_FAILED_NIGHTS = 7; // a company whose fetch failed this many nights in a row is deleted
 const TOTAL_DROP_WARNING = 0.25; // warn when the total falls by more than this since the last report
+const UNMATCHED_TITLE_DAYS = 30; // an unmatched title not tried for this long is forgotten
 
 const BOARDS = Object.keys(SYNC_JOBS_QUEUES) as JobBoard[];
 
@@ -40,6 +41,7 @@ export interface CleanseResult {
   noAustralianJobs: DeletedCompany[];
   failingFetches: DeletedCompany[];
   expiredJobs: number;
+  staleUnmatchedTitles: number;
   report: HealthReport;
 }
 
@@ -75,6 +77,11 @@ export async function cleanseData(): Promise<CleanseResult> {
     `Deleted ${expiredJobs} jobs not updated in ${MAX_JOB_AGE_DAYS}+ days`,
   );
 
+  const staleUnmatchedTitles = await deleteStaleUnmatchedTitles();
+  console.log(
+    `Deleted ${staleUnmatchedTitles} unmatched titles last tried ${UNMATCHED_TITLE_DAYS}+ days ago`,
+  );
+
   // Helper function
   const report = await buildHealthReport();
   logHealthReport(report);
@@ -83,7 +90,13 @@ export async function cleanseData(): Promise<CleanseResult> {
     total: report.total,
     perBoard: report.perBoard,
   } satisfies Snapshot);
-  return { noAustralianJobs, failingFetches, expiredJobs, report };
+  return {
+    noAustralianJobs,
+    failingFetches,
+    expiredJobs,
+    staleUnmatchedTitles,
+    report,
+  };
 }
 
 async function deleteCompanies(
@@ -103,6 +116,19 @@ async function deleteExpiredJobs(): Promise<number> {
     .delete({ count: "exact" })
     .lt("last_updated", cutoff);
   if (error) throw new Error(`Could not delete expired jobs: ${error.message}`);
+  return deleted ?? 0;
+}
+
+async function deleteStaleUnmatchedTitles(): Promise<number> {
+  const cutoff = new Date(
+    Date.now() - UNMATCHED_TITLE_DAYS * 24 * 60 * 60 * 1000,
+  ).toISOString();
+  const { count: deleted, error } = await supabase
+    .from("unmatched_titles")
+    .delete({ count: "exact" })
+    .lt("last_tried", cutoff);
+  if (error)
+    throw new Error(`Could not delete stale unmatched titles: ${error.message}`);
   return deleted ?? 0;
 }
 
