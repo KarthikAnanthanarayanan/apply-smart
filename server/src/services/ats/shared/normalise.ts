@@ -1,5 +1,4 @@
 import { createRequire } from "node:module";
-import allCities from "all-the-cities";
 import countries from "i18n-iso-countries";
 
 // Where a job is. Apply Smart only covers Australia, so country is "Australia", or null for anywhere else or unknown.
@@ -463,7 +462,13 @@ for (const country of ["US", "CA"]) {
 // population of the biggest one outside Australia: "richmond" -> 220,289 (Richmond, Virginia).
 const australianCities = new Map<string, City[]>();
 const biggestElsewhere = new Map<string, number>();
-for (const row of allCities) {
+for (const row of require("all-the-cities") as {
+  name: string;
+  altName: string;
+  country: string;
+  adminCode: string;
+  population: number;
+}[]) {
   for (const key of new Set([toKey(row.name), toKey(row.altName)])) {
     if (!key) continue;
     if (row.country === "AU") {
