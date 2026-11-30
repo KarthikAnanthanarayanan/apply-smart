@@ -1,6 +1,7 @@
 import { serve } from "@hono/node-server";
 import { databaseStore, deleteAccount } from "../account/deleteAccount.js";
 import { listMatches } from "../matches/listMatches.js";
+import { searchUserMatches } from "../search/searchMatches.js";
 import { confirmProfile } from "../resumes/confirmProfile.js";
 import { loadResumeStatus } from "../resumes/resumes.js";
 import { uploadResume } from "../resumes/uploadResume.js";
@@ -19,6 +20,7 @@ const app = createApp({
   uploadResume: (userId, bytes) => uploadResume(boss, userId, bytes),
   confirmProfile: (userId, body) => confirmProfile(boss, userId, body),
   listMatches: (userId, query) => listMatches(userId, query),
+  searchMatches: (userId, query) => searchUserMatches(userId, query),
   deleteAccount: (userId) => deleteAccount(userId, databaseStore(boss)),
 });
 
