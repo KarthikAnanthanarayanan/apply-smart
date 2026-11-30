@@ -10,3 +10,6 @@ dist/
 # Local run output: worker logs, diagnostics, caches and seeding dry runs
 backend/logs/
 backend/data/
+
+# Resumes for npm run resume:try
+backend/test-resumes/
