@@ -1,7 +1,9 @@
 import { supabase } from "../../../../database/queries/client.js";
 import { saveRows } from "../../../../database/queries/saveRows.js";
 import { lookupStandardSynonyms, type TitleMapping } from "../../../../database/queries/titleSynonyms.js";
+import { embedStandardTitles } from "../../embeddings/embeddings.js";
 import { classifyWithGemini } from "../../services/gemini/classifyTitles.js";
+import { linkBySimilarity } from "./similarity.js";
 
 const PAGE_SIZE = 1_000;
 const LOOKUP_BATCH_SIZE = 100; // titles per .in() filter, keeps the request URL short.
@@ -27,7 +29,7 @@ export async function linkKnownTitles(
 }
 
 // Links every unlinked job: titles with known synonyms directly, the rest after Gemini classifies them.
-export async function standardiseTitles(): Promise<string[]> {
+export async function standardiseTitles(useBatchApi = false): Promise<string[]> {
   const errors: string[] = [];
 
   const jobIdsByTitle = groupByTitle(await loadUnlinkedJobs());
@@ -43,9 +45,28 @@ export async function standardiseTitles(): Promise<string[]> {
   );
   const known = mapping.size;
 
+  // New standard titles (from the ESCO script) need embeddings before titles can be matched to them.
+  const standardEmbeddings = await embedStandardTitles();
+  errors.push(...standardEmbeddings.errors);
+
+  // Titles Gemini found nothing for before go back to Gemini, so similarity never overrules its "no match".
+  const triedBefore = await loadUnmatched(misses);
+  const untried = misses.filter((title) => !triedBefore.has(title));
+  // With some standard titles unembedded the closest one found could be the wrong one, so Gemini takes them all.
+  const { linked, uncertain } =
+    standardEmbeddings.errors.length === 0
+      ? await linkBySimilarity(untried, errors)
+      : { linked: new Map<string, string[]>(), uncertain: untried };
+  for (const [title, ids] of linked) mapping.set(title, ids);
+  const forGemini = [...uncertain, ...misses.filter((t) => triedBefore.has(t))];
+
   let classified = 0;
-  if (misses.length > 0) {
-    for (const [title, ids] of await classifyWithGemini(misses, errors)) {
+  if (forGemini.length > 0) {
+    for (const [title, ids] of await classifyWithGemini(
+      forGemini,
+      errors,
+      useBatchApi,
+    )) {
       mapping.set(title, ids); // put those custom_name : standard_title_ids back to the map
       classified++;
     }
@@ -54,7 +75,7 @@ export async function standardiseTitles(): Promise<string[]> {
   const linkError = await saveLinks(mapping, jobIdsByTitle);
   if (linkError) errors.push(`linking jobs failed: ${linkError}`);
   console.log(
-    `Tagged ${mapping.size}/${titles.length} distinct titles: ${known} from title_synonyms, ${classified}/${misses.length} by Gemini, ${recentlyUnmatched.size} skipped as unmatched this week`,
+    `Tagged ${mapping.size}/${titles.length} distinct titles: ${known} from title_synonyms, ${linked.size}/${misses.length} by similarity, ${classified}/${forGemini.length} by Gemini, ${recentlyUnmatched.size} skipped as unmatched this week`,
   );
 
   return errors;
@@ -130,4 +151,19 @@ async function loadRecentlyUnmatched(titles: string[]): Promise<Set<string>> {
     for (const row of data) recent.add(row.title as string);
   }
   return recent;
+}
+
+// The titles Gemini has ever found no standard title for.
+async function loadUnmatched(titles: string[]): Promise<Set<string>> {
+  const unmatched = new Set<string>();
+  for (let start = 0; start < titles.length; start += LOOKUP_BATCH_SIZE) {
+    const { data, error } = await supabase
+      .from("unmatched_titles")
+      .select("title")
+      .in("title", titles.slice(start, start + LOOKUP_BATCH_SIZE));
+    if (error)
+      throw new Error(`Could not load unmatched titles: ${error.message}`);
+    for (const row of data) unmatched.add(row.title as string);
+  }
+  return unmatched;
 }
