@@ -5,6 +5,9 @@ import { cleanseData } from "./cleanseData.js";
 import { discoverCompanies } from "./discoverCompanies.js";
 import { loadScorableUserIds, scoreMatches } from "./scoreMatches.js";
 import { scoringKey } from "../resumes/confirmProfile.js";
+import { parseResume } from "../resumes/parseResume.js";
+import type { ParseResumeData } from "../resumes/resumes.js";
+import { runOnDemand } from "../services/gemini/priority.js";
 import {
   SYNC_JOBS_QUEUES,
   SYNC_CONCURRENCY,
@@ -13,6 +16,8 @@ import {
   CLEANSE_DATA,
   CLEANSE_SINGLETON_KEY,
   SCORE_MATCHES,
+  ON_DEMAND_PRIORITY,
+  PARSE_RESUME,
   DISPATCH_MATCH_SCORING,
   DISPATCH_SCORING_SINGLETON_KEY,
   DISPATCH_JOB_SYNCS,
@@ -26,6 +31,7 @@ import type { JobBoard } from "../services/ats/index.js";
 const NIGHTLY_2AM = "0 2 * * *"; // CRON time for 2am every night.
 const SATURDAY_10AM = "0 10 * * 6";
 const INSERT_BATCH_SIZE = 500; // messages per pg-boss insert
+const PARSE_CONCURRENCY = 3; // resumes parsed at once, each a different user's
 // How long a finished sync stays excluded from the "are the syncs done?" check, which only has to outlast pg-boss
 // marking it completed after its handler returns.
 const FINISHED_SYNC_MEMORY_MS = 10 * 60 * 1000;
@@ -133,15 +139,37 @@ await boss.work(DISPATCH_MATCH_SCORING, async () => {
   console.log(`Queued ${queued}/${userIds.length} users in ${SCORE_MATCHES}`);
 });
 
-await boss.work<{ userId: string }>(SCORE_MATCHES, async ([job]) => {
-  try {
+// Scoring runs a user is waiting on (queued by confirming a profile) have ON_DEMAND_PRIORITY: every worker takes
+// them first, and the second worker takes nothing else, so one never waits behind the nightly runs.
+const scoreMatchesJob = async ([job]: JobWithMetadata<{ userId: string }>[]) => {
+  const run = async () => {
     const errors = await scoreMatches(job!.data.userId);
     if (errors.length > 0) throw new Error(errors.join("\n"));
+  };
+  try {
+    await (job!.priority >= ON_DEMAND_PRIORITY ? runOnDemand(run) : run());
   } catch (err) {
     console.error(err);
     throw err;
   }
-});
+};
+await boss.work(SCORE_MATCHES, { includeMetadata: true }, scoreMatchesJob);
+await boss.work(SCORE_MATCHES, { includeMetadata: true, minPriority: ON_DEMAND_PRIORITY }, scoreMatchesJob);
+
+// A user is waiting on every parse, so its Gemini request goes ahead of nightly work.
+const parseOptions = { includeMetadata: true, localConcurrency: PARSE_CONCURRENCY } as const;
+await boss.work<ParseResumeData, void, { includeMetadata: true }>(
+  PARSE_RESUME,
+  parseOptions,
+  async ([job]) => {
+    try {
+      await runOnDemand(() => parseResume(boss, job!.data, isLastAttempt(job!)));
+    } catch (err) {
+      console.error(err);
+      throw err;
+    }
+  },
+);
 
 await boss.work(DISCOVER_COMPANIES, async () => {
   try {
@@ -153,7 +181,7 @@ await boss.work(DISCOVER_COMPANIES, async () => {
 });
 
 console.log(
-  `Worker started: "${DISPATCH_JOB_SYNCS}" at 2am nightly, then syncs -> "${TAG_JOB_TITLES}" -> "${CLEANSE_DATA}" -> "${DISPATCH_MATCH_SCORING}"; "${DISCOVER_COMPANIES}" Saturdays at 10am (Australia/Sydney)`,
+  `Worker started: "${DISPATCH_JOB_SYNCS}" at 2am nightly, then syncs -> "${TAG_JOB_TITLES}" -> "${CLEANSE_DATA}" -> "${DISPATCH_MATCH_SCORING}"; "${PARSE_RESUME}" on upload; "${DISCOVER_COMPANIES}" Saturdays at 10am (Australia/Sydney)`,
 );
 
 // Whether pg-boss won't retry the job if this attempt fails.

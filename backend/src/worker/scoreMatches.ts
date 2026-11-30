@@ -9,7 +9,7 @@ import {
   mapRolesToStandardTitles,
   matchedFieldsChanged,
 } from "../resumes/confirmProfile.js";
-import { loadLatestResumeProfile } from "../resumes/uploadResume.js";
+import { loadLatestResumeProfile } from "../resumes/resumes.js";
 import { generateStructured } from "../services/gemini/structured.js";
 import { jobDescription } from "../services/resume/jobDescription.js";
 import { LEVELS } from "../services/resume/profile.js";
@@ -188,7 +188,7 @@ export async function loadScorableUserIds(): Promise<string[]> {
       .neq("wanted_roles", "{}")
       .not("state", "is", null)
       .not("level", "is", null)
-      .not("resumes.gemini_profile", "is", null)
+      .eq("resumes.parse_status", "ready")
       .order("id")
       .range(from, from + PAGE_SIZE - 1);
     if (error)

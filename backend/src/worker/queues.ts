@@ -31,6 +31,14 @@ export const SCORE_MATCHES = "score-matches";
 export const DISPATCH_MATCH_SCORING = "dispatch-match-scoring";
 export const DISPATCH_SCORING_SINGLETON_KEY = "dispatch-match-scoring";
 
+// One message per upload: reads the stored resume, has Gemini parse it and saves the profile. Keyed by user id, so
+// a user has at most one parse running and one waiting; the worker always keeps the newest upload's result.
+export const PARSE_RESUME = "parse-resume";
+
+// Priority for messages a user is waiting on (a confirm's scoring run). pg-boss fetches higher priorities first, and
+// one score-matches worker only takes these.
+export const ON_DEMAND_PRIORITY = 10;
+
 // Weekly: finds new company boards in Common Crawl's newest snapshot and saves those with an Australian job.
 export const DISCOVER_COMPANIES = "discover-companies";
 export const DISCOVER_SINGLETON_KEY = "discover-companies";
@@ -72,6 +80,7 @@ export const QUEUE_SETTINGS: Record<string, QueueSettings> = {
   [CLEANSE_DATA]: { policy: "exclusive", retryLimit: 1, retryDelay: 15 * 60, expireInSeconds: 30 * 60 },
   [DISPATCH_MATCH_SCORING]: { policy: "exclusive", retryLimit: 1, retryDelay: 15 * 60, expireInSeconds: 15 * 60 },
   [SCORE_MATCHES]: { policy: "stately", retryLimit: 1, retryDelay: 60, expireInSeconds: 15 * 60 },
+  [PARSE_RESUME]: { policy: "stately", retryLimit: 2, retryDelay: 20, expireInSeconds: 5 * 60 },
   // Verifying thousands of new boards one request a second per board takes hours.
   [DISCOVER_COMPANIES]: { policy: "exclusive", retryLimit: 1, retryDelay: HOUR, expireInSeconds: 12 * HOUR },
 };

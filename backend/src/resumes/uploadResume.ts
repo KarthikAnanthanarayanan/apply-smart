@@ -1,31 +1,28 @@
 import { createHash } from "node:crypto";
+import type { PgBoss } from "pg-boss";
 import { supabase } from "../queries/client.js";
-import { RESUME_PARSING_INSTRUCTION } from "../prompts/resumeParsing.js";
-import { generateStructured } from "../services/gemini/structured.js";
-import { detectFormat, extractText } from "../services/resume/extractText.js";
+import { detectFormat } from "../services/resume/extractText.js";
 import {
-  ResumeProfileSchema,
-  type ResumeProfile,
-} from "../services/resume/profile.js";
+  BUCKET,
+  deleteOlderResumes,
+  loadLatestResume,
+  loadResume,
+  queueResumeParse,
+  type ResumeRow,
+} from "./resumes.js";
 
-const BUCKET = "resumes"; // folder where resumes are stored.
 const MAX_FILE_BYTES = 10 * 1024 * 1024; // the bucket's file_size_limit
-const MIN_TEXT_CHARS = 200; // less than this is a scanned or image-only resume
-const MAX_TEXT_CHARS = 30_000; // about 10 pages, keeps one Gemini request small
 
-const UNSUPPORTED_FILE = "Please upload a PDF or Word (.docx) file.";
+export const UNSUPPORTED_FILE = "Please upload a PDF or Word (.docx) file.";
 
 export type UploadResult =
-  | {
-      ok: true;
-      resumeId: string;
-      profile: ResumeProfile;
-      alreadyUploaded: boolean;
-    }
+  | { ok: true; resumeId: string; status: "parsing" | "ready" }
   | { ok: false; reason: string };
 
-// Stores the user's resume and returns Gemini's suggested profile for the confirm page (all are saved)!
+// Stores the user's resume and queues parse-resume, returning straight away. The frontend then polls
+// loadResumeStatus until the status is ready (the profile for the confirm page) or failed (the reason to show).
 export async function uploadResume(
+  boss: PgBoss,
   userId: string,
   bytes: Uint8Array,
 ): Promise<UploadResult> {
@@ -37,36 +34,8 @@ export async function uploadResume(
   if (!format) return { ok: false, reason: UNSUPPORTED_FILE };
 
   const fileHash = createHash("sha256").update(bytes).digest("hex");
-  const existing = await findResume(userId, fileHash);
-  if (existing?.gemini_profile) {
-    const saved = ResumeProfileSchema.safeParse(existing.gemini_profile);
-    if (saved.success) {
-      await deleteOtherResumes(userId, existing.id);
-      return {
-        ok: true,
-        resumeId: existing.id,
-        profile: saved.data,
-        alreadyUploaded: true,
-      };
-    }
-  }
-
-  let text: string;
-  try {
-    text = await extractText(bytes, format);
-  } catch (err) {
-    return {
-      ok: false,
-      reason: `The file couldn't be read: ${errorMessage(err)}`,
-    };
-  }
-  if (text.length < MIN_TEXT_CHARS) {
-    return {
-      ok: false,
-      reason:
-        "No text was found in the file. Upload a resume with selectable text, not a scan.",
-    };
-  }
+  const existing = await loadResume({ user_id: userId, file_hash: fileHash });
+  if (existing) return reuploaded(boss, existing);
 
   // resumes.user_id references profiles, so the profile row has to exist before the resume does.
   const { error: profileError } = await supabase
@@ -75,109 +44,14 @@ export async function uploadResume(
   if (profileError)
     throw new Error(`Could not create profile: ${profileError.message}`);
 
-  // A file whose earlier parse failed is already stored, so only the parse is retried.
-  let resumeId = existing?.id;
-  if (!resumeId) {
-    const filePath = `${userId}/${fileHash}.${format.extension}`;
-    const { error: storageError } = await supabase.storage
-      .from(BUCKET)
-      .upload(filePath, bytes, { contentType: format.mime, upsert: true });
-    if (storageError)
-      throw new Error(`Could not store resume: ${storageError.message}`);
-    resumeId = await insertResume(userId, filePath, fileHash);
-  }
-
-  const profile = await generateStructured(
-    ResumeProfileSchema,
-    RESUME_PARSING_INSTRUCTION,
-    `Resume:\n${text.slice(0, MAX_TEXT_CHARS)}`,
-  );
-  const { data: saved, error: saveError } = await supabase
-    .from("resumes")
-    .update({ gemini_profile: profile })
-    .eq("id", resumeId)
-    .select("id");
-  if (saveError)
-    throw new Error(`Could not save parsed resume: ${saveError.message}`);
-  // Another upload by the same user finished first and deleted this one (just fixes race condition)
-  if (saved.length === 0)
-    throw new Error(
-      "This resume was replaced by another upload while it was being read",
-    );
-
-  // Only now that the new resume is parsed and saved, so a failed upload leaves the previous resume in place.
-  await deleteOtherResumes(userId, resumeId);
-  return { ok: true, resumeId, profile, alreadyUploaded: false };
-}
-
-// Just load the latest one by date.
-export async function loadLatestResumeProfile(
-  userId: string,
-): Promise<ResumeProfile | null> {
-  const { data, error } = await supabase
-    .from("resumes")
-    .select("gemini_profile")
-    .eq("user_id", userId)
-    .not("gemini_profile", "is", null)
-    .order("uploaded_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (error) throw new Error(`Could not load resume: ${error.message}`);
-  if (!data) return null;
-  const parsed = ResumeProfileSchema.safeParse(data.gemini_profile);
-  return parsed.success ? parsed.data : null;
-}
-
-// Deletes the user's resumes other than keepId to keep db clean.
-async function deleteOtherResumes(
-  userId: string,
-  keepId: string,
-): Promise<void> {
-  const { data, error } = await supabase
-    .from("resumes")
-    .delete()
-    .eq("user_id", userId)
-    .neq("id", keepId)
-    .select("file_path");
-  if (error) {
-    console.error(
-      `user ${userId}: deleting previous resumes failed: ${error.message}`,
-    );
-    return;
-  }
-  const paths = data.map((row) => row.file_path as string);
-  if (paths.length === 0) return;
+  const filePath = `${userId}/${fileHash}.${format.extension}`;
   const { error: storageError } = await supabase.storage
     .from(BUCKET)
-    .remove(paths);
-  if (storageError) {
-    console.error(
-      `user ${userId}: deleting previous resume files failed: ${storageError.message}`,
-    );
-  }
-}
+    .upload(filePath, bytes, { contentType: format.mime, upsert: true });
+  if (storageError)
+    throw new Error(`Could not store resume: ${storageError.message}`);
 
-// Sees if the current resume has already been uploaded before.
-async function findResume(
-  userId: string,
-  fileHash: string,
-): Promise<{ id: string; gemini_profile: unknown } | null> {
-  const { data, error } = await supabase
-    .from("resumes")
-    .select("id, gemini_profile")
-    .eq("user_id", userId)
-    .eq("file_hash", fileHash)
-    .maybeSingle();
-  if (error) throw new Error(`Could not look up resume: ${error.message}`);
-  return data as { id: string; gemini_profile: unknown } | null;
-}
-
-// Two uploads of the same file at once both reach here, and the unique (user_id, file_hash) keeps one row.
-async function insertResume(
-  userId: string,
-  filePath: string,
-  fileHash: string,
-): Promise<string> {
+  // Two uploads of the same file at once both reach here, and the unique (user_id, file_hash) keeps one row.
   const { error } = await supabase
     .from("resumes")
     .upsert(
@@ -185,11 +59,41 @@ async function insertResume(
       { onConflict: "user_id,file_hash", ignoreDuplicates: true },
     );
   if (error) throw new Error(`Could not save resume: ${error.message}`);
-  const row = await findResume(userId, fileHash);
+  const row = await loadResume({ user_id: userId, file_hash: fileHash });
   if (!row) throw new Error("Saved resume could not be read back");
-  return row.id;
+
+  await queueResumeParse(boss, { userId, resumeId: row.id });
+  return { ok: true, resumeId: row.id, status: row.parse_status === "ready" ? "ready" : "parsing" };
 }
 
-function errorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
+// The same file again becomes the newest upload. A parsed file isn't parsed again; one that failed is retried, and
+// one still parsing is queued again in case its message was lost.
+async function reuploaded(boss: PgBoss, existing: ResumeRow): Promise<UploadResult> {
+  const latest = await loadLatestResume(existing.user_id);
+  const isLatest = latest?.id === existing.id;
+  if (existing.parse_status === "ready" && isLatest)
+    return { ok: true, resumeId: existing.id, status: "ready" };
+
+  const update: Partial<ResumeRow> = {};
+  if (!isLatest) update.uploaded_at = new Date().toISOString();
+  if (existing.parse_status === "failed") {
+    update.parse_status = "parsing";
+    update.parse_error = null;
+  }
+  const { data, error } = await supabase
+    .from("resumes")
+    .update(update)
+    .eq("id", existing.id)
+    .select("uploaded_at");
+  if (error) throw new Error(`Could not update resume: ${error.message}`);
+  if (data.length === 0)
+    throw new Error("This resume was deleted while it was being uploaded");
+  const row = { ...existing, ...update, uploaded_at: data[0]!.uploaded_at as string };
+
+  if (row.parse_status === "ready") {
+    await deleteOlderResumes(row);
+    return { ok: true, resumeId: row.id, status: "ready" };
+  }
+  await queueResumeParse(boss, { userId: row.user_id, resumeId: row.id });
+  return { ok: true, resumeId: row.id, status: "parsing" };
 }
