@@ -1,8 +1,8 @@
-import { readFileSync, writeFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { gunzipSync } from "node:zlib";
-import { supabase } from "../src/queries/client.js";
-import { fetchJobs, type JobBoard } from "../src/services/ats/index.js";
+import { supabase } from "../queries/client.js";
+import { getSetting, LAST_CC_INDEX, setSetting } from "../queries/settings.js";
+import { fetchJobs, type JobBoard } from "../services/ats/index.js";
 
 interface CompanyCandidate {
   name: string;
@@ -112,8 +112,6 @@ const FILE_EXTENSION =
 const CC_DELAY_MS = 1_000;
 const CC_RETRY_DELAY_MS = 5_000;
 const CC_MAX_ATTEMPTS = 5; // a failed block loses every board in it.
-// A board missing from one crawl is often in an earlier one, so read the last few snapshots (roughly monthly).
-const SNAPSHOT_COUNT = 4;
 const CC_TIMEOUT_MS = 120_000; // cluster.idx is about 100MB
 const VERIFY_DELAY_MS = 1_000;
 const UPSERT_BATCH_SIZE = 50;
@@ -167,18 +165,16 @@ async function ccGet(url: string, range?: string): Promise<CcResult> {
   }
 }
 
-// Gets the IDs of the latest SNAPSHOT_COUNT snapshots from when Common Crawl crawled the web.
-async function getRecentIndexIds(): Promise<string[]> {
+// The id of Common Crawl's newest snapshot of the web: "CC-MAIN-2026-44".
+async function getNewestIndexId(): Promise<string> {
   const url = `${CC_INDEXES_URL}/index.html`;
   const res = await ccGet(url);
   if (!res.ok) throw new Error(`Could not fetch ${url}: ${res.reason}`);
   // Index ids are "CC-MAIN-YYYY-WW", so largest is newest.
-  const ids = [
-    ...new Set(res.body.toString().match(/CC-MAIN-\d{4}-\d{2}/g) ?? []),
-  ].sort();
-  if (ids.length === 0)
-    throw new Error(`No CC-MAIN-YYYY-WW index ids found in ${url}`);
-  return ids.slice(-SNAPSHOT_COUNT);
+  const ids = (res.body.toString().match(/CC-MAIN-\d{4}-\d{2}/g) ?? []).sort();
+  const newest = ids.at(-1);
+  if (!newest) throw new Error(`No CC-MAIN-YYYY-WW index ids found in ${url}`);
+  return newest;
 }
 
 // A snapshot's URL index is gzipped blocks in cdx-*.gz files, sorted by SURT key ("com,workable,apply)/acme").
@@ -192,12 +188,7 @@ interface Block {
 
 async function loadBlocks(indexId: string): Promise<Block[]> {
   const res = await ccGet(`${CC_INDEXES_URL}/${indexId}/indexes/cluster.idx`);
-  if (!res.ok) {
-    console.warn(
-      `${indexId}: cluster.idx failed (${res.reason}), snapshot skipped`,
-    );
-    return [];
-  }
+  if (!res.ok) throw new Error(`${indexId}: could not fetch cluster.idx: ${res.reason}`);
   return res.body
     .toString()
     .split("\n")
@@ -311,17 +302,10 @@ function workdayBoard(url: URL): string | null {
 }
 
 // Get the company name and details across different job boards.
-async function discoverCandidates(
-  indexIds: string[],
-  boards: Set<JobBoard> | null,
-): Promise<CompanyCandidate[]> {
+async function discoverCandidates(indexId: string): Promise<CompanyCandidate[]> {
   const seen = new Set<string>();
   const candidates: CompanyCandidate[] = [];
-  const failedBlocks: {
-    indexId: string;
-    source: (typeof SOURCES)[number];
-    block: Block;
-  }[] = [];
+  const failedBlocks: { source: (typeof SOURCES)[number]; block: Block }[] = [];
 
   const addCandidates = (
     urls: string[],
@@ -348,30 +332,28 @@ async function discoverCandidates(
     }
   };
 
-  for (const indexId of indexIds) {
-    const blocks = await loadBlocks(indexId);
-    for (const source of SOURCES) {
-      if (boards && !boards.has(source.jobBoard)) continue;
-      const prefix = surtPrefix(source.query);
-      for (const block of blocksFor(blocks, prefix)) {
-        const urls = await readBlock(indexId, block, prefix);
-        if (urls === null) failedBlocks.push({ indexId, source, block });
-        else addCandidates(urls, source);
-      }
+  const blocks = await loadBlocks(indexId);
+  for (const source of SOURCES) {
+    const prefix = surtPrefix(source.query);
+    for (const block of blocksFor(blocks, prefix)) {
+      const urls = await readBlock(indexId, block, prefix);
+      if (urls === null) failedBlocks.push({ source, block });
+      else addCandidates(urls, source);
     }
   }
 
   // Requests fail in bursts, so blocks that failed every attempt get one more go at the end.
   let recovered = 0;
-  for (const { indexId, source, block } of failedBlocks) {
+  for (const { source, block } of failedBlocks) {
     const urls = await readBlock(indexId, block, surtPrefix(source.query));
     if (urls === null) continue;
     recovered++;
     addCandidates(urls, source);
   }
+  // The snapshot isn't recorded as processed, so the queue's retry, or next week's run, searches it again.
   if (recovered < failedBlocks.length)
-    console.warn(
-      `${failedBlocks.length - recovered} of ${failedBlocks.length} failed blocks still failed on retry, their boards were skipped`,
+    throw new Error(
+      `${indexId}: ${failedBlocks.length - recovered} of ${failedBlocks.length} failed blocks still failed on retry`,
     );
 
   return candidates;
@@ -464,61 +446,39 @@ async function upsertCompanies(companies: CompanyCandidate[]) {
   return { inserted, failedBatches, failedRows };
 }
 
-// npm run seed:companies -- [boards...] [--dry-run <file>] [--save <file>]
-//   boards       only discover these, e.g. "workday workable"
-//   --dry-run    discover and verify, write the boards with an Australian job to <file> and report, without saving
-//   --save       save the boards in <file> (from a dry run) without discovering again
-async function main(): Promise<void> {
-  const args = process.argv.slice(2);
-  const option = (name: string) => {
-    const i = args.indexOf(name);
-    return i === -1 ? null : (args[i + 1] ?? null);
-  };
-  const dryRunFile = option("--dry-run");
-  const saveFile = option("--save");
-  const boardArgs = args.filter(
-    (arg, i) => !arg.startsWith("--") && !args[i - 1]?.startsWith("--"),
-  );
-  const boards = boardArgs.length > 0 ? new Set(boardArgs as JobBoard[]) : null;
-
-  let candidates: CompanyCandidate[];
-  let kept: CompanyCandidate[];
-  let skipped = 0;
-  if (saveFile) {
-    candidates = kept = JSON.parse(
-      readFileSync(saveFile, "utf8"),
-    ) as CompanyCandidate[];
-  } else {
-    const indexIds = await getRecentIndexIds();
-    const saved = await loadSavedBoards();
-    const discovered = await discoverCandidates(indexIds, boards);
-    candidates = discovered.filter(
-      (c) => !saved.has(`${c.job_board}:${c.company_board_id.toLowerCase()}`),
-    );
-    const verified = await verifyCandidates(candidates);
-    kept = verified.kept;
-    skipped = verified.skipped;
-
-    if (dryRunFile) {
-      writeFileSync(dryRunFile, JSON.stringify(kept, null, 1));
-      console.log(
-        `Dry run: ${candidates.length} discovered, ${skipped} skipped, ${kept.length} with an Australian job written to ${dryRunFile}, nothing saved`,
-      );
-      return;
-    }
-  }
-
-  const { inserted, failedBatches, failedRows } = await upsertCompanies(kept);
-  const existing = kept.length - failedRows - inserted;
-
-  const failed = failedBatches > 0 ? `, ${failedRows} failed to save` : "";
-  console.log(
-    `Done: ${candidates.length} discovered, ${kept.length} kept, ${skipped} skipped, ${inserted} new, ${existing} existing${failed}`,
-  );
-  if (failedBatches > 0) process.exitCode = 1;
+export interface DiscoveryResult {
+  indexId: string;
+  skippedAsProcessed: boolean; // the newest snapshot was already searched
+  discovered: number; // boards in the snapshot not already in companies
+  kept: number; // with an Australian job
+  skipped: number; // fetch failed
+  inserted: number;
 }
 
-main().catch((err: unknown) => {
-  console.error(err);
-  process.exitCode = 1;
-});
+// Searches Common Crawl's newest snapshot for job boards, once per snapshot: when it's the one last processed
+// (settings.last_common_crawl_index) there's nothing new and it returns straight away. Boards already in companies
+// aren't checked again. The rest are kept when their board lists an Australian job (the gate ingestion applies),
+// and the snapshot is recorded as processed only once they're saved.
+export async function discoverCompanies(): Promise<DiscoveryResult> {
+  const indexId = await getNewestIndexId();
+  const lastProcessed = await getSetting<string>(LAST_CC_INDEX);
+  if (lastProcessed === indexId) {
+    console.log(`Common Crawl's newest index ${indexId} was already processed, nothing to discover`);
+    return { indexId, skippedAsProcessed: true, discovered: 0, kept: 0, skipped: 0, inserted: 0 };
+  }
+
+  const saved = await loadSavedBoards();
+  const candidates = (await discoverCandidates(indexId)).filter(
+    (c) => !saved.has(`${c.job_board}:${c.company_board_id.toLowerCase()}`),
+  );
+  console.log(`${indexId}: ${candidates.length} boards not in companies yet, verifying`);
+  const { kept, skipped } = await verifyCandidates(candidates);
+  const { inserted, failedBatches, failedRows } = await upsertCompanies(kept);
+  if (failedBatches > 0) throw new Error(`${indexId}: ${failedRows} of ${kept.length} verified boards failed to save`);
+
+  await setSetting(LAST_CC_INDEX, indexId);
+  console.log(
+    `${indexId}: ${candidates.length} discovered, ${kept.length} with an Australian job, ${skipped} skipped, ${inserted} new`,
+  );
+  return { indexId, skippedAsProcessed: false, discovered: candidates.length, kept: kept.length, skipped, inserted };
+}

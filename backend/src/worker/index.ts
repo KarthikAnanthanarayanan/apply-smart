@@ -1,41 +1,51 @@
+import type { JobWithMetadata, PgBoss } from "pg-boss";
 import { ingestCompany, loadCompanies, type Company } from "./ingestJobs.js";
 import { standardiseTitles } from "./standardiseTitles.js";
+import { cleanseData } from "./cleanseData.js";
+import { discoverCompanies } from "./discoverCompanies.js";
 import { loadScorableUserIds, scoreMatches } from "./scoreMatches.js";
 import { scoringKey } from "../resumes/confirmProfile.js";
 import {
   SYNC_JOBS_QUEUES,
   TAG_JOB_TITLES,
   TAG_SINGLETON_KEY,
+  CLEANSE_DATA,
+  CLEANSE_SINGLETON_KEY,
   SCORE_MATCHES,
   DISPATCH_MATCH_SCORING,
   DISPATCH_SCORING_SINGLETON_KEY,
   DISPATCH_JOB_SYNCS,
   DISPATCH_SINGLETON_KEY,
+  DISCOVER_COMPANIES,
+  DISCOVER_SINGLETON_KEY,
   startBoss,
 } from "./queues.js";
 import type { JobBoard } from "../services/ats/index.js";
 
 const NIGHTLY_2AM = "0 2 * * *"; // CRON time for 2am every night.
-// Tagging runs after the 2am sync has had time to finish, including its 15 minute retries.
-const NIGHTLY_4AM = "0 4 * * *";
+const SATURDAY_10AM = "0 10 * * 6";
 const INSERT_BATCH_SIZE = 500; // messages per pg-boss insert
+// How long a finished sync stays excluded from the "are the syncs done?" check, which only has to outlast pg-boss
+// marking it completed after its handler returns.
+const FINISHED_SYNC_MEMORY_MS = 10 * 60 * 1000;
 
 const boss = await startBoss();
 
-// Nightly cron trigger with singleton key to dedup.
+// The nightly chain starts at 2am; every later step is queued by the one before it.
 await boss.schedule(
   DISPATCH_JOB_SYNCS,
   NIGHTLY_2AM,
   {},
   { tz: "Australia/Sydney", singletonKey: DISPATCH_SINGLETON_KEY },
 );
+// Tagging used to run at a fixed 4am; the last company sync now queues it.
+await boss.unschedule(TAG_JOB_TITLES);
 
-// Nightly title tagging, after the 2am sync.
 await boss.schedule(
-  TAG_JOB_TITLES,
-  NIGHTLY_4AM,
+  DISCOVER_COMPANIES,
+  SATURDAY_10AM,
   {},
-  { tz: "Australia/Sydney", singletonKey: TAG_SINGLETON_KEY },
+  { tz: "Australia/Sydney", singletonKey: DISCOVER_SINGLETON_KEY },
 );
 
 // Reads the triggered message above and gets companies and puts them in job-specific queues.
@@ -71,36 +81,39 @@ await boss.work(DISPATCH_JOB_SYNCS, async () => {
     }
   }
   console.log(`Queued ${queued}/${companies.length} companies to sync`);
+  // With no company to sync, nothing would queue tagging.
+  if (queued === 0) await queueNext(TAG_JOB_TITLES, TAG_SINGLETON_KEY);
 });
 
-// One worker per board queue, so each board is fetched one company at a time.
+// One worker per board queue, so each board is fetched one company at a time. When a company is done for the night
+// (it succeeded, or failed with no retry left) and no other sync is waiting or running, tagging is queued.
 for (const queue of Object.values(SYNC_JOBS_QUEUES)) {
-  await boss.work<Company>(queue, async ([job]) => {
-    try {
-      const errors = await ingestCompany(job!.data);
+  await boss.work<Company, void, { includeMetadata: true }>(queue, { includeMetadata: true }, async ([job]) => {
+    const lastAttempt = isLastAttempt(job!);
+    await runStep(job!, async () => {
+      const errors = await ingestCompany(job!.data, lastAttempt);
       if (errors.length > 0) throw new Error(errors.join("\n"));
-    } catch (err) {
-      console.error(err); // pg-boss only stores the error on the job, so log it too.
-      throw err;
-    }
+    }, () => queueTaggingIfSyncsDone(job!.id));
   });
 }
-await boss.work(TAG_JOB_TITLES, async () => {
-  try {
+
+await boss.work(TAG_JOB_TITLES, { includeMetadata: true }, async ([job]) => {
+  // Cleansing follows even when some titles failed: they're tried again tomorrow.
+  await runStep(job!, async () => {
     const errors = await standardiseTitles();
     if (errors.length > 0) throw new Error(errors.join("\n"));
-  } catch (err) {
-    console.error(err);
-    throw err;
-  } finally {
-    // Scoring runs even when some titles failed: every job tagged so far can be matched, and the rest are
-    // picked up after the retry, which queues scoring again.
-    await boss.send(DISPATCH_MATCH_SCORING, {}, { singletonKey: DISPATCH_SCORING_SINGLETON_KEY });
-  }
+  }, () => queueNext(CLEANSE_DATA, CLEANSE_SINGLETON_KEY));
+});
+
+await boss.work(CLEANSE_DATA, { includeMetadata: true }, async ([job]) => {
+  // Scoring follows even when cleansing failed: every job tagged tonight can still be matched.
+  await runStep(job!, async () => {
+    await cleanseData();
+  }, () => queueNext(DISPATCH_MATCH_SCORING, DISPATCH_SCORING_SINGLETON_KEY));
 });
 
 // Queues one scoring run per user. Each user's key allows one run active and one waiting, so a user already
-// queued, or queued again by the tagging retry, never gets a duplicate run.
+// queued never gets a duplicate run.
 await boss.work(DISPATCH_MATCH_SCORING, async () => {
   const userIds = await loadScorableUserIds();
   let queued = 0;
@@ -128,9 +141,75 @@ await boss.work<{ userId: string }>(SCORE_MATCHES, async ([job]) => {
   }
 });
 
+await boss.work(DISCOVER_COMPANIES, async () => {
+  try {
+    await discoverCompanies();
+  } catch (err) {
+    console.error(err);
+    throw err;
+  }
+});
+
 console.log(
-  `Worker started, "${DISPATCH_JOB_SYNCS}" scheduled at 2am and "${TAG_JOB_TITLES}" at 4am Australia/Sydney, with "${DISPATCH_MATCH_SCORING}" after it`,
+  `Worker started: "${DISPATCH_JOB_SYNCS}" at 2am nightly, then syncs -> "${TAG_JOB_TITLES}" -> "${CLEANSE_DATA}" -> "${DISPATCH_MATCH_SCORING}"; "${DISCOVER_COMPANIES}" Saturdays at 10am (Australia/Sydney)`,
 );
+
+// Whether pg-boss won't retry the job if this attempt fails.
+function isLastAttempt(job: JobWithMetadata<unknown>): boolean {
+  return job.retryCount >= job.retryLimit;
+}
+
+// Runs a step of the chain, logging its error (pg-boss only stores it on the job) and rethrowing it so pg-boss
+// retries. queueFollowing runs once the step is done for the night: it succeeded, or failed with no retry left.
+async function runStep(
+  job: JobWithMetadata<unknown>,
+  step: () => Promise<void>,
+  queueFollowing: () => Promise<void>,
+): Promise<void> {
+  let failed = false;
+  try {
+    await step();
+  } catch (err) {
+    failed = true;
+    console.error(err);
+    throw err;
+  } finally {
+    if (!failed || isLastAttempt(job)) {
+      try {
+        await queueFollowing();
+      } catch (err) {
+        console.error(`${job.name}: could not queue the next step:`, err);
+      }
+    }
+  }
+}
+
+async function queueNext(queue: string, singletonKey: string): Promise<void> {
+  const id = await boss.send(queue, {}, { singletonKey });
+  console.log(id ? `Queued ${queue}` : `${queue} is already queued or running`);
+}
+
+// Syncs that have finished for the night but that pg-boss may not have marked completed yet. Each finishing sync
+// leaves out itself and every other one here, so when the last two finish at once at least one of them sees no
+// other sync left. All sync workers run in this one process.
+const finishedSyncs = new Set<string>();
+
+async function queueTaggingIfSyncsDone(jobId: string): Promise<void> {
+  finishedSyncs.add(jobId);
+  setTimeout(() => finishedSyncs.delete(jobId), FINISHED_SYNC_MEMORY_MS).unref();
+  const remaining = await countUnfinishedSyncs(boss, [...finishedSyncs]);
+  if (remaining === 0) await queueNext(TAG_JOB_TITLES, TAG_SINGLETON_KEY);
+}
+
+// Sync messages still waiting (including those waiting to retry) or running, other than the given ones.
+async function countUnfinishedSyncs(pgBoss: PgBoss, excludedIds: string[]): Promise<number> {
+  const { rows } = await pgBoss.getDb().executeSql(
+    `select count(*)::int as count from pgboss.job
+     where name = any($1) and state in ('created', 'retry', 'active') and not (id = any($2::uuid[]))`,
+    [Object.values(SYNC_JOBS_QUEUES), excludedIds],
+  );
+  return (rows[0] as { count: number }).count;
+}
 
 // Graceful shutdown to stop the workers, db conns, timers.
 let stopping = false;

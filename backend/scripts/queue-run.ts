@@ -1,0 +1,39 @@
+import {
+  DISCOVER_COMPANIES,
+  DISCOVER_SINGLETON_KEY,
+  DISPATCH_JOB_SYNCS,
+  DISPATCH_SINGLETON_KEY,
+  startBoss,
+} from "../src/worker/queues.js";
+
+// Queues a run now instead of waiting for its schedule. The worker (npm run worker) does the work.
+//   npm run pipeline:run   the nightly chain: syncs -> tagging -> cleansing -> scoring
+//   npm run discover:run   the weekly discovery of new companies
+const RUNS = {
+  pipeline: { queue: DISPATCH_JOB_SYNCS, singletonKey: DISPATCH_SINGLETON_KEY },
+  discover: { queue: DISCOVER_COMPANIES, singletonKey: DISCOVER_SINGLETON_KEY },
+};
+
+async function main(): Promise<void> {
+  const name = process.argv[2];
+  if (name !== "pipeline" && name !== "discover")
+    throw new Error(`Usage: tsx scripts/queue-run.ts pipeline|discover, got "${name}"`);
+  const { queue, singletonKey } = RUNS[name];
+
+  const boss = await startBoss();
+  try {
+    const jobId = await boss.send(queue, {}, { singletonKey });
+    console.log(
+      jobId
+        ? `Queued ${queue} (job ${jobId}), the worker will pick it up`
+        : `${queue} is already queued or running, nothing queued`,
+    );
+  } finally {
+    await boss.stop({ graceful: true });
+  }
+}
+
+main().catch((err: unknown) => {
+  console.error(err);
+  process.exitCode = 1;
+});
