@@ -3,10 +3,11 @@ import { bodyLimit } from "hono/body-limit";
 import { rateLimit } from "../middleware/rateLimit.js";
 import type { ApiDeps, ApiEnv } from "../types.js";
 
-// The problems themselves are Gemini and database errors, which stay in the server's log.
-const MAX_BODY_BYTES = 16 * 1024; // a confirmed profile is a few hundred bytes
+// The problems themselves are Gemini and db errors, which stay in the server's log.
+const MAX_BODY_BYTES = 16 * 1024; // max profile size
 
-const ROLE_LOOKUP_FAILED = "Some roles couldn't be looked up just now. Confirm again later to try them again.";
+const ROLE_LOOKUP_FAILED =
+  "Some roles couldn't be looked up just now. Confirm again later to try them again.";
 
 export function profileRoutes(deps: ApiDeps): Hono<ApiEnv> {
   const routes = new Hono<ApiEnv>();
@@ -17,7 +18,11 @@ export function profileRoutes(deps: ApiDeps): Hono<ApiEnv> {
   });
 
   // Each confirmation can ask Gemini to classify roles and queues a scoring run.
-  const confirmRate = rateLimit({ name: "confirm", limit: 20, windowMs: 60 * 60_000 });
+  const confirmRate = rateLimit({
+    name: "confirm",
+    limit: 20,
+    windowMs: 60 * 60_000,
+  });
 
   routes.post("/profile/confirm", confirmRate, limit, async (c) => {
     let body: unknown;
@@ -28,7 +33,8 @@ export function profileRoutes(deps: ApiDeps): Hono<ApiEnv> {
     }
     const result = await deps.confirmProfile(c.get("userId"), body);
     if (!result.ok) return c.json({ error: result.reason }, 400);
-    for (const error of result.errors) console.warn(`${c.req.method} ${c.req.path}: ${error}`);
+    for (const error of result.errors)
+      console.warn(`${c.req.method} ${c.req.path}: ${error}`);
     return c.json({
       ok: true,
       unmappedRoles: result.unmappedRoles,

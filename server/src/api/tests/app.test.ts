@@ -30,7 +30,7 @@ const auth = (token: string) => ({ authorization: `Bearer ${token}` });
 describe("API auth", () => {
   for (const [method, path] of [
     ["GET", "/api/v1/resume"],
-    ["POST", "/api/v1/details"],
+    ["POST", "/api/v1/resume"],
     ["POST", "/api/v1/profile/confirm"],
     ["GET", "/api/v1/matches"],
     ["DELETE", "/api/v1/account"],
@@ -99,7 +99,7 @@ describe("GET /api/v1/resume", () => {
   });
 });
 
-describe("POST /api/v1/details", () => {
+describe("POST /api/v1/resume", () => {
   // The real uploadResume: an unusable file is rejected before it touches storage, the database or pg-boss.
   const realUpload: Partial<ApiDeps> = {
     uploadResume: (userId, bytes) => uploadResume(undefined as never, userId, bytes),
@@ -107,7 +107,7 @@ describe("POST /api/v1/details", () => {
   const upload = (deps: Partial<ApiDeps>, bytes: Uint8Array | string, name = "resume.pdf") => {
     const form = new FormData();
     form.set("file", new File([bytes as BlobPart], name));
-    return app(deps).request("/api/v1/details", { method: "POST", headers: auth("alice-token"), body: form });
+    return app(deps).request("/api/v1/resume", { method: "POST", headers: auth("alice-token"), body: form });
   };
 
   it("rejects a file that isn't a PDF or .docx, whatever its name says", async () => {
@@ -141,7 +141,7 @@ describe("POST /api/v1/details", () => {
   });
 
   it("rejects a request without a file", async () => {
-    const res = await app().request("/api/v1/details", {
+    const res = await app().request("/api/v1/resume", {
       method: "POST",
       headers: { ...auth("alice-token"), "content-type": "application/json" },
       body: "{}",

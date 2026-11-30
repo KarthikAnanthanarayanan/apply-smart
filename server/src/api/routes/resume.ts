@@ -9,14 +9,17 @@ import { validationMessage } from "../../errors.js";
 const MULTIPART_OVERHEAD_BYTES = 64 * 1024; // the form's boundaries and headers around the file
 
 const UploadSchema = z.object({
-  file: z.instanceof(File, { message: 'Upload the resume as multipart form data in the "file" field.' }),
+  file: z.instanceof(File, {
+    message: 'Upload the resume as multipart form data in the "file" field.',
+  }),
 });
 
 export function resumeRoutes(deps: ApiDeps): Hono<ApiEnv> {
   const routes = new Hono<ApiEnv>();
 
+  // GET /resume: the user's latest resume and how far its parsing has got; the frontend polls it while parsing.
   routes.get("/resume", async (c) => {
-    const resume = await deps.loadResumeStatus(c.get("userId"));
+    const resume = await deps.loadResumeStatus(c.get("userId")); // load resume
     if (!resume) return c.json({ error: "No resume uploaded yet." }, 404);
     return c.json({
       resumeId: resume.resumeId,
@@ -33,9 +36,14 @@ export function resumeRoutes(deps: ApiDeps): Hono<ApiEnv> {
   });
 
   // Each upload is stored and parsed by Gemini.
-  const uploadRate = rateLimit({ name: "upload", limit: 10, windowMs: 60 * 60_000 });
+  const uploadRate = rateLimit({
+    name: "upload",
+    limit: 10,
+    windowMs: 60 * 60_000,
+  });
 
-  routes.post("/details", uploadRate, uploadLimit, async (c) => {
+  // POST /resume: uploads a new resume, stores it and queues it for parsing.
+  routes.post("/resume", uploadRate, uploadLimit, async (c) => {
     let form: unknown;
     try {
       form = await c.req.parseBody();
@@ -43,7 +51,8 @@ export function resumeRoutes(deps: ApiDeps): Hono<ApiEnv> {
       form = {};
     }
     const parsed = UploadSchema.safeParse(form);
-    if (!parsed.success) return c.json({ error: validationMessage(parsed.error) }, 400);
+    if (!parsed.success)
+      return c.json({ error: validationMessage(parsed.error) }, 400);
     const bytes = new Uint8Array(await parsed.data.file.arrayBuffer());
     const result = await deps.uploadResume(c.get("userId"), bytes);
     if (!result.ok) return c.json({ error: result.reason }, 400);
