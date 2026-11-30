@@ -48,3 +48,11 @@ export async function withGeminiSlot<T>(request: () => Promise<T>): Promise<T> {
     release();
   }
 }
+
+// runOnDemand(fn)                → sets the label, runs fn
+// fn → scoreMatches            → (or parseResume)
+//    → generateStructured
+//      → generateContent
+//        → withGeminiSlot       → isOnDemand() → true
+//                              → limit 3, users' line → priority
+//so run executes fn whcih executes withGeminiSlot which reads isOnDemand wbhcih gives it higher prioty
