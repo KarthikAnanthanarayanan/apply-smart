@@ -370,6 +370,21 @@ describe("DELETE /api/v1/account", () => {
     });
   });
 
+  it("removes a file uploaded while the account was being deleted", async () => {
+    const { data, fake } = store();
+    const deleteRows = fake.deleteRows;
+    fake.deleteRows = async (userId) => {
+      data.files.push("alice/late.pdf"); // an upload from another tab
+      await deleteRows(userId);
+    };
+    const res = await app({ deleteAccount: (userId) => deleteAccount(userId, fake) }).request("/api/v1/account", {
+      method: "DELETE",
+      headers: auth("alice-token"),
+    });
+    assert.equal(res.status, 204);
+    assert.deepEqual(data.files, ["bob/c.pdf"]);
+  });
+
   it("deletes nothing else when the files can't be deleted", async () => {
     const { data, fake } = store();
     fake.removeFiles = async () => {

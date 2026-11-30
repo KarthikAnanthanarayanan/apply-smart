@@ -22,6 +22,9 @@ export async function deleteAccount(userId: string, store: AccountStore): Promis
   await store.deleteQueuedJobs(userId);
   await store.deleteRows(userId);
   await store.deleteAuthUser(userId);
+  // An upload that landed meanwhile left a file behind; with the user gone, none can land after this.
+  const late = await store.listFiles(userId);
+  if (late.length > 0) await store.removeFiles(late);
 }
 
 export function databaseStore(boss: PgBoss): AccountStore {
