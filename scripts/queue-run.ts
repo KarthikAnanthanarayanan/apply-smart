@@ -20,7 +20,8 @@ async function main(): Promise<void> {
     throw new Error(`Usage: tsx ../scripts/queue-run.ts pipeline|discover, got "${name}"`);
   const { queue, singletonKey } = RUNS[name];
 
-  const boss = await startBoss();
+  // It only sends one job: a small pool, no maintenance or scheduling, as the API runs it.
+  const boss = await startBoss({ max: 1, supervise: false, schedule: false });
   try {
     const jobId = await boss.send(queue, {}, { singletonKey });
     console.log(
