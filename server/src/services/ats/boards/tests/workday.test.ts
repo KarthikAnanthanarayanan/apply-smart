@@ -142,4 +142,13 @@ describe("workday dates", () => {
     }
     assert.deepEqual(dates, ["2026-11-27T00:00:00.000Z", "2026-11-27T00:00:00.000Z"]);
   });
+
+  it("stores the posting without its relative postedOn text, which changes every night", async () => {
+    globalThis.fetch = (async () =>
+      json({ total: 1, facets: [], jobPostings: [{ title: "Nurse", externalPath: "/job/Sydney/Nurse_JR1", postedOn: "Posted Today" }] })) as typeof fetch;
+    const res = await fetchJobs("acme.wd3/careers");
+    assert.ok(res.ok);
+    assert.equal("postedOn" in res.jobs[0]!.raw, false);
+    assert.equal(res.jobs[0]!.raw.title, "Nurse");
+  });
 });

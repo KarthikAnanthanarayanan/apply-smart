@@ -68,7 +68,8 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
         // Workday gives only the posting date, as text relative to now.
         updatedAt: jobDate(null, postedOnToDate(stringOrNull(posting.postedOn), Date.now())),
         sharedId: requisitionId(host, valid.id),
-        raw: posting,
+        // Without postedOn ("Posted 3 Days Ago"), which changes every night, so an unchanged job isn't saved again.
+        raw: withoutPostedOn(posting),
       },
     ];
   });
@@ -196,4 +197,9 @@ function postedOnToDate(text: string | null, now: number): string | null {
   }
   // To the day, as Workday gives it, so a job's date is the same on every night's fetch.
   return days === null ? null : new Date(Math.floor((now - days * DAY_MS) / DAY_MS) * DAY_MS).toISOString();
+}
+
+function withoutPostedOn(posting: Record<string, unknown>): Record<string, unknown> {
+  const { postedOn: _, ...rest } = posting;
+  return rest;
 }
