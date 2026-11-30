@@ -104,27 +104,33 @@ describe("filterJobs", () => {
     assert.deepEqual(rows.map((row) => row.board_job_id), ["1"]);
   });
 
-  it("ages a job the board gives no date for from when it was first stored", () => {
-    // BambooHR's list has no dates: a job first stored 21 days ago is as stale as one the board dates 21 days ago.
+  it("keeps a job the board gives no date for while it's listed, dated when first stored", () => {
+    // BambooHR's list has no dates. Dropping such a job at 20 days only had it saved again the next night as a new job.
     const day = 24 * 60 * 60 * 1000;
     const rows = filterJobs(
       "company",
-      [
-        job({ boardJobId: "old", city: "Sydney" }),
-        job({ boardJobId: "recent", city: "Perth" }),
-        job({ boardJobId: "new", city: "Hobart" }),
-      ],
+      [job({ boardJobId: "old", city: "Sydney" }), job({ boardJobId: "new", city: "Hobart" })],
       NOW,
-      new Map([
-        ["old", new Date(NOW - 21 * day).toISOString()],
-        ["recent", new Date(NOW - 5 * day).toISOString()],
-      ]),
+      new Map([["old", new Date(NOW - 40 * day).toISOString()]]),
     );
-    assert.deepEqual(rows.map((row) => row.board_job_id), ["recent", "new"]);
+    assert.deepEqual(rows.map((row) => row.board_job_id), ["old", "new"]);
     assert.deepEqual(
       rows.map((row) => row.last_updated),
-      [new Date(NOW - 5 * day).toISOString(), new Date(NOW).toISOString()],
+      [new Date(NOW - 40 * day).toISOString(), new Date(NOW).toISOString()],
     );
+  });
+
+  it("keeps an undated job's row and date across nights instead of dropping and re-adding it", () => {
+    const day = 24 * 60 * 60 * 1000;
+    let stored = new Map<string, string>();
+    const dates: string[] = [];
+    for (let night = 0; night <= 25; night++) {
+      const rows = filterJobs("company", [job({ boardJobId: "listed", city: "Sydney" })], NOW + night * day, stored);
+      dates.push(rows[0]?.last_updated ?? "dropped");
+      // Ingestion deletes what filterJobs drops, so tomorrow's stored dates are today's rows.
+      stored = new Map(rows.map((row) => [row.board_job_id, row.last_updated]));
+    }
+    assert.deepEqual(new Set(dates), new Set([new Date(NOW).toISOString()]));
   });
 
   it("dates a job by the board before the stored date", () => {

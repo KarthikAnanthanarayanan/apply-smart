@@ -10,7 +10,7 @@ import {
   countJobsCreatedSince,
   countJobsOnBoard,
   countLinkedJobs,
-  deleteJobsUpdatedBefore,
+  deleteJobsOfFailingCompaniesUpdatedBefore,
 } from "../../../database/queries/jobs.js";
 import { deleteUnmatchedTriedBefore } from "../../../database/queries/unmatchedTitles.js";
 import {
@@ -77,10 +77,10 @@ export async function cleanseData(): Promise<CleanseResult> {
     failingFetches,
   );
 
-  // Delete jobs over 20 days old.
+  // Delete the jobs of companies that couldn't be fetched once they're past the age limit.
   const expiredJobs = await deleteExpiredJobs();
   console.log(
-    `Deleted ${expiredJobs} jobs not updated in ${MAX_JOB_AGE_DAYS + EXPIRY_GRACE_DAYS}+ days`,
+    `Deleted ${expiredJobs} jobs of companies that failed their last fetch, not updated in ${MAX_JOB_AGE_DAYS + EXPIRY_GRACE_DAYS}+ days`,
   );
 
   const staleUnmatchedTitles = await deleteStaleUnmatchedTitles();
@@ -112,7 +112,7 @@ export function expiryCutoff(now: number): string {
 }
 
 async function deleteExpiredJobs(): Promise<number> {
-  return deleteJobsUpdatedBefore(expiryCutoff(Date.now()));
+  return deleteJobsOfFailingCompaniesUpdatedBefore(expiryCutoff(Date.now()));
 }
 
 async function deleteStaleUnmatchedTitles(): Promise<number> {

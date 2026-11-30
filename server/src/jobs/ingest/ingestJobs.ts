@@ -30,7 +30,7 @@ import { readPositiveInt } from "../../shared/env.js";
 const REQUEST_INTERVAL_MS = 1_000; // 1s gap b/w requests so we don't get rate-limited.
 const SAVE_BATCH_SIZE = 50; // how many jobs are saved at one time in the table.
 const DELETE_BATCH_SIZE = 100; // how many stale jobs are deleted at one time.
-export const MAX_JOB_AGE_DAYS = 20; // jobs not updated on the board within this many days are deleted.
+export const MAX_JOB_AGE_DAYS = 20; // jobs the board dates more than this many days ago are deleted.
 
 export interface Company {
   id: string;
@@ -270,11 +270,14 @@ export function filterJobs(
   const rows: JobRow[] = [];
   for (const job of jobs) {
     if (job.country === null) continue;
+    // Only the board's own date ages a job out. One it gives no date for (BambooHR lists none) is dated when first
+    // stored and kept while it's listed: dropped at 20 days, it was saved again the next night as a new job, losing
+    // its matches and the user's statuses on them.
+    if (job.updatedAt !== null && Date.parse(job.updatedAt) < cutoff) continue;
     const lastUpdated =
       job.updatedAt ??
       storedDates.get(job.boardJobId) ??
       new Date(now).toISOString();
-    if (Date.parse(lastUpdated) < cutoff) continue;
     const row = toJobRow(
       companyId,
       job,
