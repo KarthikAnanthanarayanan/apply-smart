@@ -1,6 +1,6 @@
 import path from "node:path";
 import dotenv from "dotenv";
-import { PgBoss, type Queue } from "pg-boss";
+import { PgBoss, type ConstructorOptions, type Queue } from "pg-boss";
 import type { JobBoard } from "../services/ats/index.js";
 
 export type { PgBoss };
@@ -113,7 +113,10 @@ const QUEUE_SETTINGS: Record<string, QueueSettings> = {
 };
 
 // Starts everything
-export async function startBoss(): Promise<PgBoss> {
+// options: e.g. a smaller pool and no maintenance for a process that only sends jobs.
+export async function startBoss(
+  options: Omit<ConstructorOptions, "connectionString"> = {},
+): Promise<PgBoss> {
   const { DATABASE_URL } = process.env;
   if (!DATABASE_URL) {
     throw new Error(
@@ -122,7 +125,7 @@ export async function startBoss(): Promise<PgBoss> {
     );
   }
 
-  const boss = new PgBoss(DATABASE_URL);
+  const boss = new PgBoss({ connectionString: DATABASE_URL, ...options });
   boss.on("error", (err) => console.error("pg-boss error:", err));
   await boss.start();
 

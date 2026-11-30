@@ -8,8 +8,9 @@ import { createApp } from "./app.js";
 
 const DEFAULT_PORT = 3001;
 
-// pg-boss is started only to send jobs (confirmProfile queues scoring); the worker process runs them.
-const boss = await startBoss();
+// pg-boss is started only to send jobs (confirmProfile queues scoring); the worker process runs them and its
+// maintenance. Two connections keep the API well inside the database pooler's client limit alongside the worker.
+const boss = await startBoss({ max: 2, supervise: false, schedule: false });
 
 const app = createApp({
   userIdFromToken: async (token) => {
