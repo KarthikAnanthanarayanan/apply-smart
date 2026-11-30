@@ -1,5 +1,4 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import type { InlinedRequest } from "@google/genai";
 import { z } from "zod";
 import { ensureResumeEmbedding } from "../../embeddings/embeddings.js";
 import { supabase } from "../../../../database/queries/client.js";
@@ -12,12 +11,7 @@ import {
   matchedFieldsChanged,
 } from "../../resumes/confirmProfile.js";
 import { loadLatestResumeProfile } from "../../resumes/resumes.js";
-import { runBatch } from "../../services/gemini/batch.js";
-import {
-  generateStructured,
-  parseStructured,
-  structuredConfig,
-} from "../../services/gemini/structured.js";
+import { generateStructured } from "../../services/gemini/structured.js";
 import { jobDescription } from "../../services/resume/jobDescription.js";
 import { LEVELS } from "../../services/resume/profile.js";
 
@@ -106,82 +100,6 @@ export async function scoreMatches(userId: string): Promise<string[]> {
     `user ${userId}: scored ${saved}/${jobs.length} candidate jobs, ${prepared.summary}`,
   );
   return errors;
-}
-
-// Nightly: scores every user's candidates in one Batch API job instead of one live request per batch. Returns the users
-// to score live instead (all of them when the batch fails or times out), so the night still completes.
-export async function scoreUsersInBatch(
-  userIds: string[],
-  runBatchJob: typeof runBatch = runBatch,
-): Promise<{ liveUserIds: string[] }> {
-  interface Request {
-    userId: string;
-    profile: Profile;
-    batch: Candidate[];
-    label: string;
-  }
-  const requests: Request[] = [];
-  const inlined: InlinedRequest[] = [];
-  const unprepared: string[] = []; // couldn't be prepared here; the live run tries again
-  for (const userId of userIds) {
-    const errors: string[] = [];
-    try {
-      const prepared = await prepareScoring(userId, errors);
-      if (!prepared) continue;
-      const config = structuredConfig(prepared.instruction, z.array(ScoreSchema));
-      for (let start = 0; start < prepared.jobs.length; start += SCORING_BATCH_SIZE) {
-        const batch = prepared.jobs.slice(start, start + SCORING_BATCH_SIZE);
-        const label = `user ${userId}: scoring batch ${start / SCORING_BATCH_SIZE + 1}`;
-        requests.push({ userId, profile: prepared.profile, batch, label });
-        inlined.push({
-          contents: buildScoringRequest(batch.map(toScoringJob)),
-          config,
-          metadata: { key: label },
-        });
-      }
-    } catch (err) {
-      errors.push(`user ${userId}: ${err instanceof Error ? err.message : String(err)}`);
-      unprepared.push(userId);
-    } finally {
-      if (errors.length > 0) console.error(errors.join("\n"));
-    }
-  }
-  if (requests.length === 0) return { liveUserIds: unprepared };
-
-  const users = [...new Set(requests.map((r) => r.userId))];
-  let responses: Awaited<ReturnType<typeof runBatch>>;
-  try {
-    responses = await runBatchJob(inlined, { displayName: "score-matches" });
-  } catch (err) {
-    console.warn(
-      `Batch API scoring failed, scoring ${users.length} users live instead: ${err instanceof Error ? err.message : String(err)}`,
-    );
-    return { liveUserIds: [...users, ...unprepared] };
-  }
-
-  const live = new Set<string>();
-  const stopped = new Set<string>();
-  let saved = 0;
-  for (const [i, request] of requests.entries()) {
-    const { userId, label } = request;
-    if (live.has(userId) || stopped.has(userId)) continue;
-    const response = responses[i]!;
-    try {
-      if (response instanceof Error) throw response;
-      const answer = parseStructured(z.array(z.unknown()), response);
-      const outcome = await saveScores(userId, request.profile, request.batch, answer, label);
-      if (outcome === "profile changed") stopped.add(userId);
-      else if (typeof outcome === "string") throw new Error(outcome);
-      else saved += outcome;
-    } catch (err) {
-      console.warn(`${label}: ${err instanceof Error ? err.message : String(err)}, scoring this user live instead`);
-      live.add(userId);
-    }
-  }
-  console.log(
-    `Batch API scored ${saved} jobs for ${users.length - live.size} users; ${live.size} users left to score live`,
-  );
-  return { liveUserIds: [...live, ...unprepared] };
 }
 
 interface PreparedScoring {

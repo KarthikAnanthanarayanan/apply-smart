@@ -78,7 +78,7 @@ const QUEUE_SETTINGS: Record<string, QueueSettings> = {
     policy: "exclusive",
     retryLimit: 1,
     retryDelay: 15 * 60,
-    expireInSeconds: 3 * HOUR, // up to an hour waiting on the Batch API, then live Gemini if it fails
+    expireInSeconds: 2 * HOUR,
   },
   [CLEANSE_DATA]: {
     policy: "exclusive",
@@ -90,7 +90,7 @@ const QUEUE_SETTINGS: Record<string, QueueSettings> = {
     policy: "exclusive",
     retryLimit: 1,
     retryDelay: 15 * 60,
-    expireInSeconds: 2 * HOUR, // up to an hour waiting on the Batch API
+    expireInSeconds: 15 * 60,
   },
   [SCORE_MATCHES]: {
     policy: "stately",

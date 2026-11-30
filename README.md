@@ -70,15 +70,6 @@ Scoring shortlists the title matches (as before) plus the 100 unscored jobs clos
 any state. Each job appears once. Title matches and close resume matches come first; within each group, jobs in the
 user's state, then remote, then elsewhere. The first 50 are scored by Gemini.
 
-### Gemini Batch API
-
-Nightly tagging (the uncertain titles) and nightly scoring go through the Gemini Batch API, at half the price of live
-requests. The job is submitted, then polled every 30 seconds for up to an hour. Its answers get the same validation as
-live answers. If the batch can't be created, fails, or isn't done within the hour, it is cancelled and the work runs on
-the live API, so the night still finishes. A single failed request inside a successful batch is retried live on its own
-(tagging) or that user is queued for a live scoring run (scoring). The chain order is unchanged: tagging, then cleanse,
-then scoring. Resume parsing, a user's first scoring, and role mapping always use the live API.
-
 ### Hybrid search
 
 `search_matches(p_user_id, p_query, p_query_embedding, p_limit, p_min_similarity)` (migration 0014) searches one user's

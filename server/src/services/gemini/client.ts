@@ -1,10 +1,8 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import {
   GoogleGenAI,
-  type BatchJob,
   type GenerateContentParameters,
   type GenerateContentResponse,
-  type InlinedRequest,
 } from "@google/genai";
 import { withGeminiSlot } from "./priority.js";
 
@@ -42,8 +40,11 @@ export function isDailyQuotaError(err: unknown): boolean {
 export async function generateContent(
   params: Omit<GenerateContentParameters, "model">,
 ): Promise<GenerateContentResponse> {
-  const model = generationModel();
-  return withRetries((ai) => ai.models.generateContent({ ...params, model }));
+  const { GEMINI_MODEL } = process.env;
+  if (!GEMINI_MODEL) throw new Error("GEMINI_API_KEY and GEMINI_MODEL must be set");
+  return withRetries((ai) =>
+    ai.models.generateContent({ ...params, model: GEMINI_MODEL }),
+  );
 }
 
 // One embedding per text, in order. texts are already prefixed for their task (see embeddings.ts).
@@ -75,31 +76,6 @@ export async function embedContent(texts: string[]): Promise<number[][]> {
     );
   }
   return vectors;
-}
-
-// Batch API: half price, finished within 24 hours (usually much sooner). Requests share the model in GEMINI_MODEL.
-export function createBatch(
-  requests: InlinedRequest[],
-  displayName: string,
-): Promise<BatchJob> {
-  const model = generationModel();
-  return withRetries((ai) =>
-    ai.batches.create({ model, src: requests, config: { displayName } }),
-  );
-}
-
-export function getBatch(name: string): Promise<BatchJob> {
-  return withRetries((ai) => ai.batches.get({ name }));
-}
-
-export function cancelBatch(name: string): Promise<void> {
-  return withRetries((ai) => ai.batches.cancel({ name }));
-}
-
-function generationModel(): string {
-  const { GEMINI_MODEL } = process.env;
-  if (!GEMINI_MODEL) throw new Error("GEMINI_API_KEY and GEMINI_MODEL must be set");
-  return GEMINI_MODEL;
 }
 
 // Texts sent for embedding in the last minute, oldest first. Embedding waits for room under the per-minute limit

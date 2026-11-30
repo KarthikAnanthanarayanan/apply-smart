@@ -29,7 +29,7 @@ export async function linkKnownTitles(
 }
 
 // Links every unlinked job: titles with known synonyms directly, the rest after Gemini classifies them.
-export async function standardiseTitles(useBatchApi = false): Promise<string[]> {
+export async function standardiseTitles(): Promise<string[]> {
   const errors: string[] = [];
 
   const jobIdsByTitle = groupByTitle(await loadUnlinkedJobs());
@@ -62,11 +62,7 @@ export async function standardiseTitles(useBatchApi = false): Promise<string[]> 
 
   let classified = 0;
   if (forGemini.length > 0) {
-    for (const [title, ids] of await classifyWithGemini(
-      forGemini,
-      errors,
-      useBatchApi,
-    )) {
+    for (const [title, ids] of await classifyWithGemini(forGemini, errors)) {
       mapping.set(title, ids); // put those custom_name : standard_title_ids back to the map
       classified++;
     }
