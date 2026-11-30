@@ -8,6 +8,7 @@ import {
 } from "../../../../database/queries/settings.js";
 import { fetchJobs, type JobBoard } from "../../services/ats/index.js";
 import { isTransientFailure } from "../../services/ats/shared/http.js";
+import { companyHost, withHostLock } from "../ingest/ingestJobs.js";
 import { errorMessage } from "../../errors.js";
 
 interface CompanyCandidate {
@@ -427,7 +428,9 @@ async function verifyEach(
         if (wait > 0) await sleep(wait);
         lastStartedAt = Date.now();
 
-        onResult(candidate, await fetch(candidate.job_board, candidate.company_board_id));
+        // Behind the nightly sync's requests to the same host, so the two together don't get rate limited.
+        const { job_board, company_board_id } = candidate;
+        onResult(candidate, await withHostLock(companyHost(job_board, company_board_id), () => fetch(job_board, company_board_id)));
       }
     }),
   );

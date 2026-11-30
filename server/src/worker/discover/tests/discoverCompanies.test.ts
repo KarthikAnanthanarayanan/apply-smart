@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { isBusy, verifyCandidates } from "../discoverCompanies.js";
+import { withHostLock } from "../../ingest/ingestJobs.js";
 
 describe("isBusy", () => {
   it("retries Common Crawl's rate limiting and server errors, not other failures", () => {
@@ -35,5 +36,28 @@ describe("verifyCandidates", () => {
     assert.deepEqual(kept.map((c) => c.company_board_id).sort(), ["busy", "fine"]);
     assert.equal(skipped, 2); // gone, and slow, which failed again
     assert.deepEqual(calls, ["busy", "gone", "slow", "fine", "busy", "slow"]);
+  });
+
+  it("waits for a sync already fetching from the same host", async () => {
+    const events: string[] = [];
+    let finishSync = () => {};
+    const sync = withHostLock("workable", async () => {
+      events.push("sync started");
+      await new Promise<void>((resolve) => (finishSync = resolve));
+      events.push("sync finished");
+    });
+    const verifying = verifyCandidates(
+      [candidate("new-board")],
+      async () => {
+        events.push("discovery fetched");
+        return sydney;
+      },
+      0,
+      0,
+    );
+    await new Promise((resolve) => setImmediate(resolve));
+    finishSync();
+    await Promise.all([sync, verifying]);
+    assert.deepEqual(events, ["sync started", "sync finished", "discovery fetched"]);
   });
 });
