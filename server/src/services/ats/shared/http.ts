@@ -128,6 +128,9 @@ async function requestJson(
   try {
     return { ok: true, body: await res.json() };
   } catch (err) {
+    // The timeout covers reading the body too: a big board can run out of time mid-download.
+    if (err instanceof Error && err.name === "TimeoutError")
+      return { ok: false, reason: `timed out after ${TIMEOUT_MS / 1000}s reading the response` };
     return { ok: false, reason: `invalid JSON: ${errorMessage(err)}` };
   }
 }

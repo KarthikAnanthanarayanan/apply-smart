@@ -44,3 +44,18 @@ describe("getJson", () => {
     assert.equal(cancelled, true);
   });
 });
+
+describe("getJson timeouts", () => {
+  it("says a body that took too long timed out, not that it was invalid JSON", async () => {
+    globalThis.fetch = (async () => {
+      const body = new ReadableStream({
+        pull: (controller) => controller.error(new DOMException("The operation was aborted due to timeout", "TimeoutError")),
+      });
+      return new Response(body, { headers: { "content-type": "application/json" } });
+    }) as typeof fetch;
+    const { getJson } = await import("../http.js");
+    const res = await getJson("https://board.example/jobs");
+    assert.equal(res.ok, false);
+    assert.match((res as { reason: string }).reason, /^timed out after 15s reading the response$/);
+  });
+});
