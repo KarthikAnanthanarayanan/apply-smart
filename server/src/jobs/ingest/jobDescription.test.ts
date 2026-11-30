@@ -59,3 +59,18 @@ describe("htmlToText", () => {
     );
   });
 });
+
+describe("htmlToText on hostile HTML", () => {
+  it("strips a long run of unclosed tags quickly", () => {
+    for (const html of ["<".repeat(100_000), "<li".repeat(33_000), "<br".repeat(33_000)]) {
+      const started = performance.now();
+      htmlToText(html);
+      assert.ok(performance.now() - started < 500, `took ${performance.now() - started}ms for ${html.slice(0, 6)}...`);
+    }
+  });
+
+  it("still strips tags and keeps entity names that aren't entities", () => {
+    assert.equal(htmlToText('<p class="x">Hi <b>there</b></p><ul><li>One</li></ul>'), "Hi there\n- One");
+    assert.equal(htmlToText("&constructor; &__proto__; &amp;"), "&constructor; &__proto__; &");
+  });
+});

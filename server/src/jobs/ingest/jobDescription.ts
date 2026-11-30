@@ -25,12 +25,14 @@ function leverLists(lists: unknown): string[] {
   });
 }
 
+// A tag ends at its ">" or, unclosed, before the next "<". Matching up to any later ">" scanned the rest of the text from
+// every "<", taking seconds on a long description with unclosed ones ("<<<<...").
 export function htmlToText(html: string): string {
   const text = html
-    .replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi, " ")
-    .replace(/<li[^>]*>/gi, "\n- ")
-    .replace(/<(br|\/p|\/div|\/h\d|\/li|\/ul|\/ol)[^>]*>/gi, "\n")
-    .replace(/<[^>]+>/g, " ");
+    .replace(/<(script|style)[^<>]*>[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<li[^<>]*>/gi, "\n- ")
+    .replace(/<(br|\/p|\/div|\/h\d|\/li|\/ul|\/ol)[^<>]*>/gi, "\n")
+    .replace(/<[^<>]+>/g, " ");
   return decodeEntities(text)
     .replace(/[ \t ]+/g, " ")
     .replace(/ *\n[ \n]*/g, "\n")
@@ -68,7 +70,8 @@ function decodeEntities(text: string): string {
       const point = code[1]?.toLowerCase() === "x" ? parseInt(code.slice(2), 16) : parseInt(code.slice(1), 10);
       return Number.isFinite(point) && point <= 0x10ffff ? String.fromCodePoint(point) : entity;
     }
-    return NAMED_ENTITIES[code.toLowerCase()] ?? entity;
+    const name = code.toLowerCase();
+    return Object.hasOwn(NAMED_ENTITIES, name) ? NAMED_ENTITIES[name]! : entity; // not "&constructor;"
   });
 }
 
