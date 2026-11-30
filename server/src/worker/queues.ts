@@ -57,15 +57,20 @@ const HOUR = 60 * 60;
 
 type QueueSettings = Pick<
   Queue,
-  "policy" | "retryLimit" | "retryDelay" | "expireInSeconds"
+  "policy" | "retryLimit" | "retryDelay" | "expireInSeconds" | "heartbeatSeconds"
 >;
 
-const QUEUE_SETTINGS: Record<string, QueueSettings> = {
+// pg-boss refreshes a running job's heartbeat every minute; a job whose worker died stops getting one and is failed
+// (then retried) after this long, instead of staying active, and blocking its singleton, until it expires.
+const HEARTBEAT_SECONDS = 120;
+
+export const QUEUE_SETTINGS: Record<string, QueueSettings> = {
   [DISPATCH_JOB_SYNCS]: {
     policy: "exclusive",
     retryLimit: 1,
     retryDelay: 15 * 60,
     expireInSeconds: 15 * 60,
+    heartbeatSeconds: HEARTBEAT_SECONDS,
   },
   ...Object.fromEntries(
     Object.values(SYNC_JOBS_QUEUES).map((queue) => [
@@ -75,6 +80,7 @@ const QUEUE_SETTINGS: Record<string, QueueSettings> = {
         retryLimit: 1,
         retryDelay: 15 * 60,
         expireInSeconds: 2 * HOUR,
+        heartbeatSeconds: HEARTBEAT_SECONDS,
       },
     ]),
   ),
@@ -83,42 +89,49 @@ const QUEUE_SETTINGS: Record<string, QueueSettings> = {
     retryLimit: 1,
     retryDelay: 15 * 60,
     expireInSeconds: 2 * HOUR,
+    heartbeatSeconds: HEARTBEAT_SECONDS,
   },
   [CLEANSE_DATA]: {
     policy: "exclusive",
     retryLimit: 1,
     retryDelay: 15 * 60,
     expireInSeconds: 30 * 60,
+    heartbeatSeconds: HEARTBEAT_SECONDS,
   },
   [EMBED_MISSING]: {
     policy: "exclusive",
     retryLimit: 1,
     retryDelay: 15 * 60,
     expireInSeconds: 2 * HOUR,
+    heartbeatSeconds: HEARTBEAT_SECONDS,
   },
   [DISPATCH_MATCH_SCORING]: {
     policy: "exclusive",
     retryLimit: 1,
     retryDelay: 15 * 60,
     expireInSeconds: 15 * 60,
+    heartbeatSeconds: HEARTBEAT_SECONDS,
   },
   [SCORE_MATCHES]: {
     policy: "stately",
     retryLimit: 1,
     retryDelay: 60,
     expireInSeconds: 15 * 60,
+    heartbeatSeconds: HEARTBEAT_SECONDS,
   },
   [PARSE_RESUME]: {
     policy: "stately",
     retryLimit: 2,
     retryDelay: 20,
     expireInSeconds: 5 * 60,
+    heartbeatSeconds: HEARTBEAT_SECONDS,
   },
   [DISCOVER_COMPANIES]: {
     policy: "exclusive",
     retryLimit: 1,
     retryDelay: HOUR,
     expireInSeconds: 12 * HOUR,
+    heartbeatSeconds: HEARTBEAT_SECONDS,
   },
 };
 
