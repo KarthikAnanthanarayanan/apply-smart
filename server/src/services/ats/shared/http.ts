@@ -64,7 +64,7 @@ export function getJsonRetrying(url: string, retries = 5): Promise<JsonResult> {
   return retrying(() => getJson(url), retries);
 }
 
-export function postJson(url: string, body: unknown): Promise<JsonResult> {
+function postJson(url: string, body: unknown): Promise<JsonResult> {
   return requestJson(url, {
     method: "POST",
     headers: { Accept: "application/json", "Content-Type": "application/json" },
