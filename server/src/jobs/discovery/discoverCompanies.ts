@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { gunzipSync } from "node:zlib";
-import { supabase } from "../../../../database/client.js";
+import { loadSavedBoards, upsertCompanies } from "../../../../database/queries/companies.js";
 import {
   getSetting,
   LAST_CC_INDEX,
@@ -120,8 +120,6 @@ const CC_MAX_ATTEMPTS = 5; // a failed block loses every board in it.
 const CC_TIMEOUT_MS = 120_000; // cluster.idx is about 100MB
 const VERIFY_DELAY_MS = 1_000;
 const VERIFY_RETRY_PAUSE_MS = 60_000; // before boards that failed for a passing reason are tried again
-const UPSERT_BATCH_SIZE = 50;
-const PAGE_SIZE = 1_000; // companies read per page
 
 type CcResult =
   | { ok: true; body: Buffer }
@@ -434,55 +432,6 @@ async function verifyEach(
       }
     }),
   );
-}
-
-// "job_board:company_board_id" of every saved company, so discovery doesn't verify them again.
-async function loadSavedBoards(): Promise<Set<string>> {
-  const saved = new Set<string>();
-  for (let from = 0; ; from += PAGE_SIZE) {
-    const { data, error } = await supabase
-      .from("companies")
-      .select("job_board, company_board_id")
-      .order("id")
-      .range(from, from + PAGE_SIZE - 1);
-    if (error) throw new Error(`Could not load companies: ${error.message}`);
-    for (const row of data)
-      saved.add(
-        `${row.job_board}:${String(row.company_board_id).toLowerCase()}`,
-      );
-    if (data.length < PAGE_SIZE) break;
-  }
-  return saved;
-}
-
-// Persist to the db in batches.
-async function upsertCompanies(companies: CompanyCandidate[]) {
-  let inserted = 0;
-  let failedBatches = 0;
-  let failedRows = 0;
-
-  for (let start = 0; start < companies.length; start += UPSERT_BATCH_SIZE) {
-    const batch = companies.slice(start, start + UPSERT_BATCH_SIZE);
-    const batchLabel = `rows ${start + 1}-${start + batch.length}`;
-
-    const { data, error } = await supabase
-      .from("companies")
-      .upsert(batch, {
-        onConflict: "job_board,company_board_id",
-        ignoreDuplicates: true,
-      })
-      .select("id");
-
-    if (error) {
-      failedBatches++;
-      failedRows += batch.length;
-      console.error(`Upsert ${batchLabel} failed: ${error.message}`);
-      continue;
-    }
-    inserted += data.length;
-  }
-
-  return { inserted, failedBatches, failedRows };
 }
 
 interface DiscoveryResult {

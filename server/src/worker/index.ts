@@ -1,4 +1,6 @@
-import type { JobWithMetadata, PgBoss } from "pg-boss";
+import type { JobWithMetadata } from "pg-boss";
+import { countUnfinishedJobs } from "../../../database/queries/pgboss.js";
+import { loadScorableUserIds } from "../../../database/queries/profiles.js";
 import {
   ingestCompany,
   loadCompanies,
@@ -8,8 +10,7 @@ import { standardiseTitles } from "../titles/standardiseTitles.js";
 import { embedMissing } from "../ai/embeddings/embedMissing.js";
 import { cleanseData } from "../maintenance/cleanseData.js";
 import { discoverCompanies } from "../jobs/discovery/discoverCompanies.js";
-import { loadScorableUserIds, scoreMatches } from "../matching/scoreMatches.js";
-import { scoringKey } from "../resumes/confirmProfile.js";
+import { scoreMatches } from "../matching/scoreMatches.js";
 import { parseResume } from "../resumes/parseResume.js";
 import type { ParseResumeData } from "../resumes/resumes.js";
 import { runOnDemand } from "../ai/gemini/priority.js";
@@ -31,6 +32,8 @@ import {
   DISPATCH_SINGLETON_KEY,
   DISCOVER_COMPANIES,
   DISCOVER_SINGLETON_KEY,
+  queueResumeParse,
+  scoringKey,
   startBoss,
 } from "./queues.js";
 import type { JobBoard } from "../jobs/boards/index.js";
@@ -205,7 +208,11 @@ await boss.work<ParseResumeData, void, { includeMetadata: true }>(
   async ([job]) => {
     try {
       await runOnDemand(() =>
-        parseResume(boss, job!.data, isLastAttempt(job!)),
+        parseResume(
+          (data) => queueResumeParse(boss, data),
+          job!.data,
+          isLastAttempt(job!),
+        ),
       );
     } catch (err) {
       console.error(err);
@@ -267,20 +274,12 @@ async function queueTaggingIfSyncsDone(jobId: string): Promise<void> {
     () => finishedSyncs.delete(jobId),
     FINISHED_SYNC_MEMORY_MS,
   ).unref();
-  const remaining = await countUnfinishedSyncs(boss, [...finishedSyncs]);
-  if (remaining === 0) await queueNext(TAG_JOB_TITLES, TAG_SINGLETON_KEY);
-}
-
-async function countUnfinishedSyncs(
-  pgBoss: PgBoss,
-  excludedIds: string[],
-): Promise<number> {
-  const { rows } = await pgBoss.getDb().executeSql(
-    `select count(*)::int as count from pgboss.job
-     where name = any($1) and state in ('created', 'retry', 'active') and not (id = any($2::uuid[]))`,
-    [Object.values(SYNC_JOBS_QUEUES), excludedIds],
+  const remaining = await countUnfinishedJobs(
+    boss.getDb(),
+    Object.values(SYNC_JOBS_QUEUES),
+    [...finishedSyncs],
   );
-  return (rows[0] as { count: number }).count;
+  if (remaining === 0) await queueNext(TAG_JOB_TITLES, TAG_SINGLETON_KEY);
 }
 
 let stopping = false;

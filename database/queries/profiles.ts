@@ -1,0 +1,61 @@
+import { supabase } from "../client.js";
+
+const PAGE_SIZE = 1_000;
+
+// resumes.user_id references profiles, so create profile first
+export async function createProfileIfMissing(userId: string): Promise<void> {
+  const { error } = await supabase
+    .from("profiles")
+    .upsert({ id: userId }, { onConflict: "id", ignoreDuplicates: true });
+  if (error) throw new Error(`Could not create profile: ${error.message}`);
+}
+
+export async function loadProfile(userId: string): Promise<unknown> {
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("wanted_roles, city, state, level")
+    .eq("id", userId)
+    .maybeSingle();
+  if (error) throw new Error(`Could not load profile: ${error.message}`);
+  return data;
+}
+
+export async function loadMatchedFields(userId: string): Promise<unknown> {
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("wanted_roles, state, level")
+    .eq("id", userId)
+    .maybeSingle();
+  if (error) throw new Error(`Could not load profile: ${error.message}`);
+  return data;
+}
+
+export async function saveProfile(
+  userId: string,
+  profile: Record<string, unknown>,
+): Promise<void> {
+  const { error } = await supabase
+    .from("profiles")
+    .upsert({ id: userId, ...profile }, { onConflict: "id" });
+  if (error) throw new Error(`Could not save profile: ${error.message}`);
+}
+
+export async function loadScorableUserIds(): Promise<string[]> {
+  const ids: string[] = [];
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data, error } = await supabase
+      .from("profiles")
+      .select("id, resumes!inner(id)")
+      .neq("wanted_roles", "{}")
+      .not("state", "is", null)
+      .not("level", "is", null)
+      .eq("resumes.parse_status", "ready")
+      .order("id")
+      .range(from, from + PAGE_SIZE - 1);
+    if (error)
+      throw new Error(`Could not load profiles to score: ${error.message}`);
+    ids.push(...data.map((row) => row.id as string));
+    if (data.length < PAGE_SIZE) break;
+  }
+  return ids;
+}

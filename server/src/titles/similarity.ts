@@ -1,4 +1,4 @@
-import { supabase } from "../../../database/client.js";
+import { loadNearestStandardTitles, type Neighbour } from "../../../database/queries/standardTitles.js";
 import { saveRows } from "../../../database/queries/saveRows.js";
 import { getSetting, setSetting, SIMILARITY_LINKED_AT } from "../../../database/queries/settings.js";
 import type { TitleMapping } from "../../../database/queries/titleSynonyms.js";
@@ -6,7 +6,6 @@ import { embedTitles } from "../ai/embeddings/embeddings.js";
 import { errorMessage } from "../shared/errors.js";
 
 const MAX_STANDARD_TITLES = 5; // as many as Gemini may give a title
-const LOOKUP_BATCH_SIZE = 100; // titles per nearest_standard_titles call
 
 // Conservative starting values, not yet tuned: npm run titles:tune compares them with Gemini's answers once every
 // standard title is embedded (see the README's "Title tagging" section).
@@ -15,10 +14,7 @@ const SIMILARITY_THRESHOLDS = {
   minMargin: 0.03, // and this far ahead of the runner-up
 };
 
-export interface Neighbour {
-  standard_title_id: string;
-  similarity: number;
-}
+export type { Neighbour };
 
 // The standard title ids to link a title to, closest first, or null when the closest isn't clearly right. Later ones are
 // added while they're as similar as a confident link needs.
@@ -100,23 +96,6 @@ export async function linkBySimilarity(
 }
 
 // title -> its closest standard titles, closest first. One more than we'd link, so the runner-up is known.
-export async function loadNearest(
-  titles: string[],
-): Promise<Map<string, Neighbour[]>> {
-  const nearest = new Map<string, Neighbour[]>();
-  for (let start = 0; start < titles.length; start += LOOKUP_BATCH_SIZE) {
-    const { data, error } = await supabase.rpc("nearest_standard_titles", {
-      p_titles: titles.slice(start, start + LOOKUP_BATCH_SIZE),
-      p_k: MAX_STANDARD_TITLES + 1,
-    });
-    if (error)
-      throw new Error(`Could not find nearest standard titles: ${error.message}`);
-    for (const row of data as (Neighbour & { title: string })[]) {
-      nearest.set(row.title, [
-        ...(nearest.get(row.title) ?? []),
-        { standard_title_id: row.standard_title_id, similarity: row.similarity },
-      ]);
-    }
-  }
-  return nearest;
+export function loadNearest(titles: string[]): Promise<Map<string, Neighbour[]>> {
+  return loadNearestStandardTitles(titles, MAX_STANDARD_TITLES + 1);
 }

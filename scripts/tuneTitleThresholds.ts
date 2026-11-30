@@ -1,5 +1,7 @@
-import { supabase } from "../database/client.js";
 import { getSetting, SIMILARITY_LINKED_AT } from "../database/queries/settings.js";
+import { loadAllStandardTitles } from "../database/queries/standardTitles.js";
+import { loadAllTitleSynonyms } from "../database/queries/titleSynonyms.js";
+import { loadAllUnmatched } from "../database/queries/unmatchedTitles.js";
 import { embedTitles } from "../server/src/ai/embeddings/embeddings.js";
 import { decideLink, loadNearest } from "../server/src/titles/similarity.js";
 
@@ -10,17 +12,6 @@ import { decideLink, loadNearest } from "../server/src/titles/similarity.js";
 // No-match titles are sampled in proportion, as often as Gemini finds no match for a new title.
 const POSITIVES = Number(process.argv[2] ?? 500);
 const MIN_AGREEMENT = 0.97; // the recommended thresholds link the most titles while agreeing with Gemini this often
-
-async function all<T>(build: (from: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>) {
-  const rows: T[] = [];
-  for (let from = 0; ; from += 1000) {
-    const { data, error } = await build(from);
-    if (error) throw new Error(error.message);
-    rows.push(...data!);
-    if (data!.length < 1000) break;
-  }
-  return rows;
-}
 
 function sample<T>(items: T[], n: number): T[] {
   // Deterministic shuffle so reruns reuse the same cached embeddings.
@@ -36,16 +27,12 @@ async function main() {
     );
   }
 
-  const standardTitles = await all<{ id: string; name: string; esco_synonyms: string[]; embedded: boolean }>((from) =>
-    supabase.from("standard_titles").select("id, name, esco_synonyms, embedded:embedding").order("id").range(from, from + 999),
-  );
+  const standardTitles = await loadAllStandardTitles();
   const embedded = new Set(standardTitles.filter((s) => s.embedded !== null).map((s) => s.id));
   // ESCO's own labels are linked from title_synonyms for free, so similarity never sees them. They're left out.
   const escoLabels = new Set(standardTitles.flatMap((s) => [s.name.trim().toLowerCase(), ...s.esco_synonyms]));
 
-  const synonyms = await all<{ title: string; standard_title_id: string; rank: number }>((from) =>
-    supabase.from("title_synonyms").select("title, standard_title_id, rank").order("title").order("standard_title_id").range(from, from + 999),
-  );
+  const synonyms = await loadAllTitleSynonyms();
   const answers = new Map<string, { rank1: string; all: Set<string> }>();
   for (const row of synonyms.sort((a, b) => a.rank - b.rank)) {
     if (escoLabels.has(row.title)) continue;
@@ -53,7 +40,7 @@ async function main() {
     a.all.add(row.standard_title_id);
     answers.set(row.title, a);
   }
-  const unmatched = (await all<{ title: string }>((from) => supabase.from("unmatched_titles").select("title").order("title").range(from, from + 999))).map((r) => r.title);
+  const unmatched = await loadAllUnmatched();
 
   // Only titles whose answer similarity could find: with part of the standard titles embedded, the rest can't be found.
   const testable = [...answers].filter(([, a]) => embedded.has(a.rank1)).map(([title]) => title);

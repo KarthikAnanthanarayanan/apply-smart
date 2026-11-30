@@ -1,4 +1,9 @@
-import { supabase } from "../../../../database/client.js";
+import {
+  forEachUnembedded,
+  loadEmbeddedTitles,
+  saveStandardTitleEmbeddings,
+  saveTitleEmbeddings,
+} from "../../../../database/queries/standardTitles.js";
 import {
   embedContent,
   isDailyQuotaError,
@@ -10,9 +15,6 @@ import {
   toVector,
 } from "./texts.js";
 import { errorMessage } from "../../shared/errors.js";
-
-const PAGE_SIZE = 500; // rows read per page while looking for ones to embed
-const LOOKUP_BATCH_SIZE = 100; // values per .in() filter, keeps the request URL short
 
 interface EmbedResult {
   embedded: number; // vector
@@ -53,74 +55,32 @@ async function embedInBatches<T>(
 export async function embedStandardTitles(): Promise<EmbedResult> {
   type StandardTitle = { id: string; name: string; esco_synonyms: string[] };
   const titles: StandardTitle[] = [];
-  await forEachPage("standard_titles", "id, name, esco_synonyms", (rows) => {
+  await forEachUnembedded("standard_titles", "id, name, esco_synonyms", (rows) => {
     titles.push(...(rows as StandardTitle[]));
   });
   return embedInBatches(
     titles,
     (t) => standardTitleText(t.name, t.esco_synonyms),
-    async (batch, vectors) => {
-      const { error } = await supabase.rpc("set_standard_title_embeddings", {
-        p_ids: batch.map((t) => t.id),
-        p_embeddings: vectors.map(toVector),
-      });
-      if (error) throw new Error(`saving embeddings failed: ${error.message}`);
-    },
+    (batch, vectors) =>
+      saveStandardTitleEmbeddings(
+        batch.map((t) => t.id),
+        vectors.map(toVector),
+      ),
     "standard titles",
   );
 }
 
 // Adds a title_embeddings row for each normalised title that has none, so a title is embedded once ever.
 export async function embedTitles(titles: string[]): Promise<EmbedResult> {
-  const known = new Set<string>();
-  for (let start = 0; start < titles.length; start += LOOKUP_BATCH_SIZE) {
-    const { data, error } = await supabase
-      .from("title_embeddings")
-      .select("title")
-      .in("title", titles.slice(start, start + LOOKUP_BATCH_SIZE));
-    if (error)
-      throw new Error(`Could not load title embeddings: ${error.message}`);
-    for (const row of data) known.add(row.title as string);
-  }
+  const known = await loadEmbeddedTitles(titles);
   const missing = [...new Set(titles)].filter((t) => !known.has(t));
   return embedInBatches(
     missing,
     titleText,
-    async (batch, vectors) => {
-      const { error } = await supabase.from("title_embeddings").upsert(
+    (batch, vectors) =>
+      saveTitleEmbeddings(
         batch.map((title, i) => ({ title, embedding: toVector(vectors[i]!) })),
-        { onConflict: "title", ignoreDuplicates: true },
-      );
-      if (error) throw new Error(`saving embeddings failed: ${error.message}`);
-    },
+      ),
     "titles",
   );
-}
-
-export async function countUnembeddedStandardTitles(): Promise<number> {
-  const { count, error } = await supabase
-    .from("standard_titles")
-    .select("id", { count: "exact", head: true })
-    .is("embedding", null);
-  if (error)
-    throw new Error(`Could not count standard titles: ${error.message}`);
-  return count ?? 0;
-}
-
-// Reads every row of table with no embedding, by id, so rows embedded meanwhile don't shift the pages.
-async function forEachPage(
-  table: string,
-  columns: string,
-  onPage: (rows: unknown[]) => void,
-): Promise<void> {
-  for (let after: string | null = null; ; ) {
-    let query = supabase.from(table).select(columns).is("embedding", null);
-    if (after) query = query.gt("id", after);
-    const { data, error } = await query.order("id").limit(PAGE_SIZE);
-    if (error) throw new Error(`Could not load ${table}: ${error.message}`);
-    const rows = data as unknown as { id: string }[];
-    onPage(rows);
-    if (rows.length < PAGE_SIZE) break;
-    after = rows[rows.length - 1]!.id;
-  }
 }

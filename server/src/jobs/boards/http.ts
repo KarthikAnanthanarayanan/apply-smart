@@ -2,14 +2,16 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { retryAfterHeaderMs } from "../../shared/retryAfter.js";
 import { errorMessage } from "../../shared/errors.js";
 
-export type JobBoard =
-  | "greenhouse"
-  | "lever"
-  | "ashby"
-  | "workday"
-  | "workable"
-  | "teamtailor"
-  | "bamboohr";
+export const JOB_BOARDS = [
+  "greenhouse",
+  "lever",
+  "ashby",
+  "workday",
+  "workable",
+  "teamtailor",
+  "bamboohr",
+] as const;
+export type JobBoard = (typeof JOB_BOARDS)[number];
 
 export interface AtsJob {
   boardJobId: string;

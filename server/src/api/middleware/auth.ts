@@ -1,4 +1,4 @@
-import { supabase } from "../../../../database/client.js";
+import { getAuthUser } from "../../../../database/queries/account.js";
 
 type GetUser = (token: string) => Promise<{
   data: { user: { id: string } | null };
@@ -8,7 +8,7 @@ type GetUser = (token: string) => Promise<{
 // See if its valid token and get user
 export async function userIdFromToken(
   token: string,
-  getUser: GetUser = (t) => supabase.auth.getUser(t), // default auth
+  getUser: GetUser = getAuthUser, // default auth
 ): Promise<string | null> {
   const { data, error } = await getUser(token);
   if (

@@ -1,20 +1,14 @@
-import { supabase } from "../../../database/client.js";
+import { loadUnlinkedJobs } from "../../../database/queries/jobs.js";
+import { countUnembeddedStandardTitles } from "../../../database/queries/standardTitles.js";
+import { loadRecentlyUnmatched, loadUnmatched } from "../../../database/queries/unmatchedTitles.js";
 import { saveRows } from "../../../database/queries/saveRows.js";
 import { lookupStandardSynonyms, normaliseTitle, type TitleMapping } from "../../../database/queries/titleSynonyms.js";
-import { countUnembeddedStandardTitles } from "../ai/embeddings/embeddings.js";
 import { classifyWithGemini } from "./classifyTitles.js";
 import { linkBySimilarity } from "./similarity.js";
 import { errorMessage } from "../shared/errors.js";
 import { daysBefore } from "../shared/time.js";
 
-const PAGE_SIZE = 1_000;
-const LOOKUP_BATCH_SIZE = 100; // titles per .in() filter, keeps the request URL short.
 const UNMATCHED_RETRY_DAYS = 7; // a title Gemini found nothing for is sent again after this long.
-
-interface UnlinkedJob {
-  id: string;
-  title: string;
-}
 
 // Quickly links a company's jobs to the standard titles their titles already have (the rest wait for tag-job-titles).
 export async function linkKnownTitles(
@@ -39,8 +33,10 @@ export async function standardiseTitles(): Promise<string[]> {
 
   const titles = [...jobIdsByTitle.keys()];
   const mapping = await lookupStandardSynonyms(titles);
+  // The titles Gemini found no standard title for within the last UNMATCHED_RETRY_DAYS.
   const recentlyUnmatched = await loadRecentlyUnmatched(
     titles.filter((title) => !mapping.has(title)),
+    new Date(daysBefore(Date.now(), UNMATCHED_RETRY_DAYS)).toISOString(),
   );
   const misses = titles.filter(
     (title) => !mapping.has(title) && !recentlyUnmatched.has(title),
@@ -79,7 +75,7 @@ export async function standardiseTitles(): Promise<string[]> {
 }
 
 // custom_title -> ["j1", "j2"...]
-function groupByTitle(jobs: UnlinkedJob[]): Map<string, string[]> {
+function groupByTitle(jobs: { id: string; title: string }[]): Map<string, string[]> {
   const jobIdsByTitle = new Map<string, string[]>();
   for (const job of jobs) {
     const title = normaliseTitle(job.title);
@@ -103,64 +99,4 @@ async function saveLinks(
     ),
   );
   return saveRows("job_standard_titles", links, "job_id,standard_title_id");
-}
-
-// Gets all the jobs (or one company's jobs) that aren't linked to a standard title yet.
-async function loadUnlinkedJobs(companyId?: string): Promise<UnlinkedJob[]> {
-  const jobs: UnlinkedJob[] = [];
-  for (let from = 0; ; from += PAGE_SIZE) {
-    let query = supabase
-      .from("jobs")
-      .select("id, title, job_standard_titles(job_id)")
-      .is("job_standard_titles", null);
-    if (companyId) query = query.eq("company_id", companyId);
-    const { data, error } = await query
-      .order("id")
-      .range(from, from + PAGE_SIZE - 1);
-    if (error)
-      throw new Error(`Could not load unlinked jobs: ${error.message}`);
-
-    jobs.push(
-      ...data.map((row) => ({
-        id: row.id as string,
-        title: row.title as string,
-      })),
-    );
-    if (data.length < PAGE_SIZE) break;
-  }
-  return jobs;
-}
-
-// The titles Gemini found no standard title for within the last UNMATCHED_RETRY_DAYS.
-async function loadRecentlyUnmatched(titles: string[]): Promise<Set<string>> {
-  const since = new Date(
-    daysBefore(Date.now(), UNMATCHED_RETRY_DAYS),
-  ).toISOString();
-  const recent = new Set<string>();
-  for (let start = 0; start < titles.length; start += LOOKUP_BATCH_SIZE) {
-    const { data, error } = await supabase
-      .from("unmatched_titles")
-      .select("title")
-      .in("title", titles.slice(start, start + LOOKUP_BATCH_SIZE))
-      .gte("last_tried", since);
-    if (error)
-      throw new Error(`Could not load unmatched titles: ${error.message}`);
-    for (const row of data) recent.add(row.title as string);
-  }
-  return recent;
-}
-
-// The titles Gemini has ever found no standard title for.
-async function loadUnmatched(titles: string[]): Promise<Set<string>> {
-  const unmatched = new Set<string>();
-  for (let start = 0; start < titles.length; start += LOOKUP_BATCH_SIZE) {
-    const { data, error } = await supabase
-      .from("unmatched_titles")
-      .select("title")
-      .in("title", titles.slice(start, start + LOOKUP_BATCH_SIZE));
-    if (error)
-      throw new Error(`Could not load unmatched titles: ${error.message}`);
-    for (const row of data) unmatched.add(row.title as string);
-  }
-  return unmatched;
 }

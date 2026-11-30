@@ -1,7 +1,5 @@
-import {
-  countUnembeddedStandardTitles,
-  embedStandardTitles,
-} from "./embeddings.js";
+import { countUnembeddedStandardTitles } from "../../../../database/queries/standardTitles.js";
+import { embedStandardTitles } from "./embeddings.js";
 
 // Embeds what has no embedding yet, standard titles first, until Gemini's daily embedding quota runs out, so a backfill
 // finishes over as many nights as it needs. Embedding failures are warnings: what failed is tried again the next night.

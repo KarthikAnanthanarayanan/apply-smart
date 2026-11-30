@@ -1,19 +1,18 @@
-import type { PgBoss } from "pg-boss";
-import { supabase } from "../../../database/client.js";
+import {
+  deleteOlderResumes,
+  downloadResumeFile,
+  loadLatestResume,
+  loadResume,
+  markResumeFailed,
+  saveParsedProfile,
+  type ResumeRow,
+} from "../../../database/queries/resumes.js";
 import { RESUME_PARSING_INSTRUCTION } from "../ai/prompts/resumeParsing.js";
 import { isDailyQuotaError } from "../ai/gemini/client.js";
 import { generateStructured } from "../ai/gemini/structured.js";
 import { detectFormat, extractText } from "./extractText.js";
 import { ResumeProfileSchema } from "./profile.js";
-import {
-  BUCKET,
-  deleteOlderResumes,
-  loadLatestResume,
-  loadResume,
-  queueResumeParse,
-  type ParseResumeData,
-  type ResumeRow,
-} from "./resumes.js";
+import type { ParseResumeData } from "./resumes.js";
 import { UNSUPPORTED_FILE } from "./uploadResume.js";
 import { errorMessage } from "../shared/errors.js";
 
@@ -30,7 +29,7 @@ class UnparseableResume extends Error {}
 
 // Parses a resume and validates
 export async function parseResume(
-  boss: PgBoss,
+  queueParse: (data: ParseResumeData) => Promise<void>,
   { userId, resumeId }: ParseResumeData,
   lastAttempt: boolean,
 ): Promise<void> {
@@ -39,7 +38,7 @@ export async function parseResume(
     console.log(`resume ${resumeId}: deleted or already parsed, skipping`);
     return;
   }
-  if (await supersede(boss, resume)) return; // true is for concurrent cases where the current new resume has already been superseded with another one atm
+  if (await supersede(queueParse, resume)) return; // true is for concurrent cases where the current new resume has already been superseded with another one atm
 
   let profile;
   try {
@@ -51,28 +50,18 @@ export async function parseResume(
     );
   } catch (err) {
     if (err instanceof UnparseableResume) {
-      await markFailed(resume.id, err.message);
+      await markResumeFailed(resume.id, err.message);
       return;
     }
     // No retry gets past the daily quota, so the user is told now instead of after every retry fails.
-    if (lastAttempt || isDailyQuotaError(err)) await markFailed(resume.id, GEMINI_FAILED);
+    if (lastAttempt || isDailyQuotaError(err)) await markResumeFailed(resume.id, GEMINI_FAILED);
     if (isDailyQuotaError(err)) return;
     throw err;
   }
 
-  if (await supersede(boss, resume)) return;
-  const { data: saved, error } = await supabase
-    .from("resumes")
-    .update({
-      gemini_profile: profile,
-      parse_status: "ready",
-      parse_error: null,
-    })
-    .eq("id", resume.id)
-    .eq("parse_status", "parsing")
-    .select("id");
-  if (error) throw new Error(`Could not save parsed resume: ${error.message}`);
-  if (saved.length === 0) {
+  if (await supersede(queueParse, resume)) return;
+  const saved = await saveParsedProfile(resume.id, profile);
+  if (!saved) {
     console.log(`resume ${resume.id}: deleted while it was being parsed`);
     return;
   }
@@ -81,11 +70,7 @@ export async function parseResume(
 }
 
 async function readResume(resume: ResumeRow): Promise<string> {
-  const { data: file, error } = await supabase.storage
-    .from(BUCKET)
-    .download(resume.file_path);
-  if (error) throw new Error(`Could not download resume: ${error.message}`);
-  const bytes = new Uint8Array(await file.arrayBuffer());
+  const bytes = await downloadResumeFile(resume.file_path);
 
   const format = detectFormat(bytes);
   if (!format) throw new UnparseableResume(UNSUPPORTED_FILE);
@@ -102,26 +87,20 @@ async function readResume(resume: ResumeRow): Promise<string> {
 }
 
 // When a newer upload exists, marks this one failed and makes sure the newest one is queued.
-async function supersede(boss: PgBoss, resume: ResumeRow): Promise<boolean> {
+async function supersede(
+  queueParse: (data: ParseResumeData) => Promise<void>,
+  resume: ResumeRow,
+): Promise<boolean> {
   const latest = await loadLatestResume(resume.user_id);
   if (!latest || latest.id === resume.id) return false;
   console.log(
     `resume ${resume.id}: replaced by newer upload ${latest.id}, discarding`,
   );
-  await markFailed(resume.id, SUPERSEDED);
+  await markResumeFailed(resume.id, SUPERSEDED);
   if (latest.parse_status === "parsing")
-    await queueResumeParse(boss, {
+    await queueParse({
       userId: resume.user_id,
       resumeId: latest.id,
     });
   return true;
-}
-
-async function markFailed(resumeId: string, reason: string): Promise<void> {
-  const { error } = await supabase
-    .from("resumes")
-    .update({ parse_status: "failed", parse_error: reason })
-    .eq("id", resumeId)
-    .eq("parse_status", "parsing");
-  if (error) throw new Error(`Could not mark resume failed: ${error.message}`);
 }

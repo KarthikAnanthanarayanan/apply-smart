@@ -4,7 +4,12 @@ import { listMatches } from "../matching/listMatches.js";
 import { confirmProfile } from "../resumes/confirmProfile.js";
 import { loadResumeStatus } from "../resumes/resumes.js";
 import { uploadResume } from "../resumes/uploadResume.js";
-import { startBoss } from "../worker/queues.js";
+import {
+  deleteQueuedUserJobs,
+  queueMatchScoring,
+  queueResumeParse,
+  startBoss,
+} from "../worker/queues.js";
 import { API_PREFIX, createApp, readApiPort } from "./app.js";
 import { userIdFromToken } from "./middleware/auth.js";
 
@@ -17,10 +22,16 @@ const boss = await startBoss({ max: 2, supervise: false, schedule: false });
 const app = createApp({
   userIdFromToken,
   loadResumeStatus,
-  uploadResume: (userId, bytes) => uploadResume(boss, userId, bytes),
-  confirmProfile: (userId, body) => confirmProfile(boss, userId, body),
+  uploadResume: (userId, bytes) =>
+    uploadResume((data) => queueResumeParse(boss, data), userId, bytes),
+  confirmProfile: (userId, body) =>
+    confirmProfile((id) => queueMatchScoring(boss, id), userId, body),
   listMatches: (userId, query) => listMatches(userId, query),
-  deleteAccount: (userId) => deleteAccount(userId, databaseStore(boss)),
+  deleteAccount: (userId) =>
+    deleteAccount(
+      userId,
+      databaseStore((id) => deleteQueuedUserJobs(boss, id)),
+    ),
 });
 
 const port = readApiPort(process.env.API_PORT);

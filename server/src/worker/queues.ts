@@ -2,6 +2,8 @@ import path from "node:path";
 import dotenv from "dotenv";
 import { PgBoss, type ConstructorOptions, type Queue } from "pg-boss";
 import type { JobBoard } from "../jobs/boards/index.js";
+import type { ParseResumeData } from "../resumes/resumes.js";
+import { deleteQueuedJobsForUser } from "../../../database/queries/pgboss.js";
 
 export type { PgBoss };
 
@@ -170,4 +172,30 @@ export async function startBoss(
   }
 
   return boss;
+}
+
+// One message per user for parsing their resume but can be multiple waiting
+export async function queueResumeParse(
+  boss: PgBoss,
+  data: ParseResumeData,
+): Promise<void> {
+  await boss.send(PARSE_RESUME, data, { singletonKey: `user:${data.userId}` });
+}
+
+// Puts 1 message per user in the queue and has greater priorty over scheduled runs!
+export async function queueMatchScoring(boss: PgBoss, userId: string): Promise<void> {
+  await boss.send(
+    SCORE_MATCHES,
+    { userId },
+    { singletonKey: scoringKey(userId), priority: ON_DEMAND_PRIORITY },
+  );
+}
+
+export function scoringKey(userId: string): string {
+  return `user:${userId}`;
+}
+
+// Jobs already running find the user's rows gone and do nothing.
+export async function deleteQueuedUserJobs(boss: PgBoss, userId: string): Promise<void> {
+  await deleteQueuedJobsForUser(boss.getDb(), [PARSE_RESUME, SCORE_MATCHES], userId);
 }

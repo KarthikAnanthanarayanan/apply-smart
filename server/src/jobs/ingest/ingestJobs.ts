@@ -1,6 +1,18 @@
 import { createHash } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { supabase } from "../../../../database/client.js";
+import {
+  loadCompanies as loadCompanyRows,
+  loadFetchFailures,
+  updateCompany,
+} from "../../../../database/queries/companies.js";
+import {
+  deleteCompanyJobs,
+  deleteCompanyJobsById,
+  loadStoredJobs,
+  rekeyJob,
+  upsertJobRows,
+  type StoredJobs,
+} from "../../../../database/queries/jobs.js";
 import {
   fetchDescription,
   fetchJobs,
@@ -15,7 +27,6 @@ import { errorMessage } from "../../shared/errors.js";
 import { DAY_MS, daysBefore } from "../../shared/time.js";
 import { readPositiveInt } from "../../shared/env.js";
 
-const PAGE_SIZE = 1_000; // how many companies are read from db at once.
 const REQUEST_INTERVAL_MS = 1_000; // 1s gap b/w requests so we don't get rate-limited.
 const SAVE_BATCH_SIZE = 50; // how many jobs are saved at one time in the table.
 const DELETE_BATCH_SIZE = 100; // how many stale jobs are deleted at one time.
@@ -42,16 +53,6 @@ interface JobRow {
   last_updated: string;
   content_hash?: string; // set by rowsToSave
 }
-
-type StoredJobs = Map<
-  string,
-  {
-    duplicateKey: string;
-    lastUpdated: string;
-    description?: string | null;
-    contentHash: string | null;
-  }
->;
 
 // When each board's next company may start. All sync workers run in one process, so this global var is accessible/consistent
 const nextSlotAt = new Map<JobBoard, number>();
@@ -199,14 +200,10 @@ async function recordFetched(
   fetchedAt: string,
 ): Promise<string | null> {
   try {
-    const { error } = await supabase
-      .from("companies")
-      .update({
-        fetch_failures: 0,
-        ...(listsAustralianJobs ? { last_au_job_at: fetchedAt } : {}),
-      })
-      .eq("id", companyId);
-    return error ? error.message : null;
+    return await updateCompany(companyId, {
+      fetch_failures: 0,
+      ...(listsAustralianJobs ? { last_au_job_at: fetchedAt } : {}),
+    });
   } catch (err) {
     return errorMessage(err);
   }
@@ -214,18 +211,10 @@ async function recordFetched(
 
 async function countFailedNight(companyId: string): Promise<string | null> {
   try {
-    const { data, error } = await supabase
-      .from("companies")
-      .select("fetch_failures")
-      .eq("id", companyId)
-      .maybeSingle();
-    if (error) return error.message;
-    if (!data) return null; // deleted since it was queued
-    const { error: updateError } = await supabase
-      .from("companies")
-      .update({ fetch_failures: (data.fetch_failures as number) + 1 })
-      .eq("id", companyId);
-    return updateError ? updateError.message : null;
+    const { failures, error } = await loadFetchFailures(companyId);
+    if (error) return error;
+    if (failures === null) return null; // deleted since it was queued
+    return await updateCompany(companyId, { fetch_failures: failures + 1 });
   } catch (err) {
     return errorMessage(err);
   }
@@ -360,12 +349,8 @@ async function rekeyStoredJobs(
       const stored = storedJobs.get(row.board_job_id);
       if (stored === undefined || stored.duplicateKey === row.duplicate_key)
         continue;
-      const { error } = await supabase
-        .from("jobs")
-        .update({ duplicate_key: row.duplicate_key })
-        .eq("company_id", companyId)
-        .eq("board_job_id", row.board_job_id);
-      if (error) failures.push(`job ${row.board_job_id}: ${error.message}`);
+      const error = await rekeyJob(companyId, row.board_job_id, row.duplicate_key);
+      if (error) failures.push(`job ${row.board_job_id}: ${error}`);
     }
     return failures.length > 0 ? failures.join("; ") : null;
   } catch (err) {
@@ -399,10 +384,7 @@ async function saveBatch(batch: JobRow[]): Promise<string | null> {
 
 async function upsertJobs(rows: JobRow[]): Promise<string | null> {
   try {
-    const { error } = await supabase
-      .from("jobs")
-      .upsert(rows, { onConflict: "duplicate_key" }); // When a job is reposted etc. just update it instead of adding a new entry/erroring.
-    return error ? error.message : null;
+    return await upsertJobRows(rows);
   } catch (err) {
     return errorMessage(err);
   }
@@ -414,23 +396,17 @@ async function deleteClosedJobs(
 ): Promise<string | null> {
   try {
     if (liveIds.size === 0) {
-      const { error } = await supabase
-        .from("jobs")
-        .delete()
-        .eq("company_id", company.id);
-      if (error) throw new Error(error.message);
+      await deleteCompanyJobs(company.id);
       return null;
     }
 
     const storedIds = [...(await loadStoredJobs(company.id)).keys()];
     const closedIds = storedIds.filter((id) => !liveIds.has(id));
     for (let start = 0; start < closedIds.length; start += DELETE_BATCH_SIZE) {
-      const { error } = await supabase
-        .from("jobs")
-        .delete()
-        .eq("company_id", company.id)
-        .in("board_job_id", closedIds.slice(start, start + DELETE_BATCH_SIZE));
-      if (error) throw new Error(error.message);
+      await deleteCompanyJobsById(
+        company.id,
+        closedIds.slice(start, start + DELETE_BATCH_SIZE),
+      );
     }
     return null;
   } catch (err) {
@@ -438,53 +414,8 @@ async function deleteClosedJobs(
   }
 }
 
-async function loadStoredJobs(
-  companyId: string,
-  withDescriptions = false,
-): Promise<StoredJobs> {
-  const jobs: StoredJobs = new Map();
-  const columns = `board_job_id, duplicate_key, last_updated, content_hash${withDescriptions ? ", description:raw_data->>description" : ""}`;
-  for (let from = 0; ; from += PAGE_SIZE) {
-    const { data, error } = await supabase
-      .from("jobs")
-      .select(columns)
-      .eq("company_id", companyId)
-      .order("board_job_id")
-      .range(from, from + PAGE_SIZE - 1);
-    if (error) throw new Error(`Could not load stored jobs: ${error.message}`);
-
-    for (const row of data as unknown as Record<string, string | null>[])
-      jobs.set(row.board_job_id!, {
-        duplicateKey: row.duplicate_key!,
-        lastUpdated: row.last_updated!,
-        description: row.description,
-        contentHash: row.content_hash,
-      });
-    if (data.length < PAGE_SIZE) break;
-  }
-  return jobs;
-}
-
 export async function loadCompanies(): Promise<Company[]> {
-  const limit = readIngestLimit();
-  const companies: Company[] = [];
-  for (let from = 0; ; from += PAGE_SIZE) {
-    const pageSize = limit
-      ? Math.min(PAGE_SIZE, limit - companies.length)
-      : PAGE_SIZE;
-    if (pageSize <= 0) break;
-
-    const { data, error } = await supabase
-      .from("companies")
-      .select("id, name, job_board, company_board_id")
-      .order("id")
-      .range(from, from + pageSize - 1);
-    if (error) throw new Error(`Could not load companies: ${error.message}`);
-
-    companies.push(...(data as Company[]));
-    if (data.length < pageSize) break;
-  }
-  return companies;
+  return loadCompanyRows<Company>(readIngestLimit());
 }
 
 function readIngestLimit(): number | null {

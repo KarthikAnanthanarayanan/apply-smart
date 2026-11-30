@@ -1,6 +1,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
-import { supabase } from "../../../database/client.js";
+import { loadMatchCandidates, saveMatches } from "../../../database/queries/matches.js";
+import { loadProfile as loadProfileRow } from "../../../database/queries/profiles.js";
 import {
   buildScoringInstruction,
   buildScoringRequest,
@@ -20,7 +21,6 @@ const CANDIDATE_LIMIT = 50; // jobs scored per run
 const MAX_SYNONYM_RANK = 5; // the most standard titles a title is classified into
 const SCORING_BATCH_SIZE = 50; // jobs per Gemini request
 const GEMINI_REQUEST_INTERVAL_MS = 1_000;
-const PAGE_SIZE = 1_000;
 
 export interface Candidate {
   id: string;
@@ -138,17 +138,10 @@ async function prepareScoring(
   let jobs: Candidate[];
   let maxRank: number;
   try {
-    ({ jobs, maxRank } = await selectCandidates(async (rank, limit) => {
-      const { data, error } = await supabase.rpc("match_candidates", {
-        p_user_id: userId,
-        p_titles: titles,
-        p_state: profile.state,
-        p_max_rank: rank,
-        p_limit: limit,
-      });
-      if (error) throw new Error(error.message);
-      return data as Candidate[];
-    }));
+    ({ jobs, maxRank } = await selectCandidates(
+      async (rank, limit) =>
+        (await loadMatchCandidates(userId, titles, profile.state, rank, limit)) as Candidate[],
+    ));
   } catch (err) {
     errors.push(
       `loading candidates failed: ${errorMessage(err)}`,
@@ -197,10 +190,8 @@ async function saveScores(
   }
 
   const rows = toMatchRows(userId, batch, scores, new Date().toISOString());
-  const { error } = await supabase
-    .from("job_matches")
-    .upsert(rows, { onConflict: "user_id,job_id" });
-  if (error) return `${label}: saving matches failed: ${error.message}`;
+  const saveError = await saveMatches(rows);
+  if (saveError) return `${label}: saving matches failed: ${saveError}`;
   return rows.length;
 }
 
@@ -222,34 +213,8 @@ export async function selectCandidates(
   return { jobs, maxRank: MAX_SYNONYM_RANK };
 }
 
-export async function loadScorableUserIds(): Promise<string[]> {
-  const ids: string[] = [];
-  for (let from = 0; ; from += PAGE_SIZE) {
-    const { data, error } = await supabase
-      .from("profiles")
-      .select("id, resumes!inner(id)")
-      .neq("wanted_roles", "{}")
-      .not("state", "is", null)
-      .not("level", "is", null)
-      .eq("resumes.parse_status", "ready")
-      .order("id")
-      .range(from, from + PAGE_SIZE - 1);
-    if (error)
-      throw new Error(`Could not load profiles to score: ${error.message}`);
-    ids.push(...data.map((row) => row.id as string));
-    if (data.length < PAGE_SIZE) break;
-  }
-  return ids;
-}
-
 async function loadProfile(userId: string): Promise<Profile | null> {
-  const { data, error } = await supabase
-    .from("profiles")
-    .select("wanted_roles, city, state, level")
-    .eq("id", userId)
-    .maybeSingle();
-  if (error) throw new Error(`Could not load profile: ${error.message}`);
-  const parsed = ProfileSchema.safeParse(data);
+  const parsed = ProfileSchema.safeParse(await loadProfileRow(userId));
   return parsed.success ? parsed.data : null;
 }
 

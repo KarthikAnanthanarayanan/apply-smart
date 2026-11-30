@@ -1,12 +1,25 @@
-import { supabase } from "../../../database/client.js";
+import {
+  countCompaniesOnBoard,
+  countFailedCompanies,
+  deleteCompaniesFailingFetches,
+  deleteCompaniesWithoutJobsSince,
+  type DeletedCompany,
+} from "../../../database/queries/companies.js";
+import {
+  countJobs,
+  countJobsCreatedSince,
+  countJobsOnBoard,
+  countLinkedJobs,
+  deleteJobsUpdatedBefore,
+} from "../../../database/queries/jobs.js";
+import { deleteUnmatchedTriedBefore } from "../../../database/queries/unmatchedTitles.js";
 import {
   getSetting,
   LAST_HEALTH_REPORT,
   setSetting,
 } from "../../../database/queries/settings.js";
-import type { JobBoard } from "../jobs/boards/index.js";
+import { JOB_BOARDS } from "../jobs/boards/http.js";
 import { MAX_JOB_AGE_DAYS } from "../jobs/ingest/ingestJobs.js";
-import { SYNC_JOBS_QUEUES } from "../worker/queues.js";
 import { DAY_MS, daysBefore } from "../shared/time.js";
 
 const NO_AU_JOBS_DAYS = 30; // a company listing no Australian job for this long is deleted
@@ -18,12 +31,7 @@ const TOTAL_DROP_WARNING = 0.25; // warn when the total falls by more than this 
 const EXPIRY_GRACE_DAYS = 1;
 const UNMATCHED_TITLE_DAYS = 30; // an unmatched title not tried for this long is forgotten
 
-const BOARDS = Object.keys(SYNC_JOBS_QUEUES) as JobBoard[];
-
-interface DeletedCompany {
-  job_board: JobBoard;
-  company_board_id: string;
-}
+const BOARDS = JOB_BOARDS;
 
 interface Snapshot {
   takenAt: string;
@@ -56,17 +64,10 @@ export async function cleanseData(): Promise<CleanseResult> {
   const cutoff = new Date(
     daysBefore(Date.now(), NO_AU_JOBS_DAYS),
   ).toISOString();
-  const noAustralianJobs = await deleteCompanies(
-    supabase.from("companies").delete().lt("last_au_job_at", cutoff),
-  );
+  const noAustralianJobs = await deleteCompaniesWithoutJobsSince(cutoff);
 
   // delete companies that has failed 7 times in a row
-  const failingFetches = await deleteCompanies(
-    supabase
-      .from("companies")
-      .delete()
-      .gte("fetch_failures", MAX_FAILED_NIGHTS),
-  );
+  const failingFetches = await deleteCompaniesFailingFetches(MAX_FAILED_NIGHTS);
   logDeleted(
     `no Australian jobs for ${NO_AU_JOBS_DAYS}+ days`,
     noAustralianJobs,
@@ -104,14 +105,6 @@ export async function cleanseData(): Promise<CleanseResult> {
   };
 }
 
-async function deleteCompanies(
-  query: ReturnType<ReturnType<typeof supabase.from>["delete"]>,
-): Promise<DeletedCompany[]> {
-  const { data, error } = await query.select("job_board, company_board_id");
-  if (error) throw new Error(`Could not delete companies: ${error.message}`);
-  return data as DeletedCompany[];
-}
-
 // Jobs last updated before this are deleted.
 export function expiryCutoff(now: number): string {
   // To the day, like ingestion's own limit, so a job it kept is never past this an hour later.
@@ -119,26 +112,14 @@ export function expiryCutoff(now: number): string {
 }
 
 async function deleteExpiredJobs(): Promise<number> {
-  const cutoff = expiryCutoff(Date.now());
-  const { count: deleted, error } = await supabase
-    .from("jobs")
-    .delete({ count: "exact" })
-    .lt("last_updated", cutoff);
-  if (error) throw new Error(`Could not delete expired jobs: ${error.message}`);
-  return deleted ?? 0;
+  return deleteJobsUpdatedBefore(expiryCutoff(Date.now()));
 }
 
 async function deleteStaleUnmatchedTitles(): Promise<number> {
   const cutoff = new Date(
     daysBefore(Date.now(), UNMATCHED_TITLE_DAYS),
   ).toISOString();
-  const { count: deleted, error } = await supabase
-    .from("unmatched_titles")
-    .delete({ count: "exact" })
-    .lt("last_tried", cutoff);
-  if (error)
-    throw new Error(`Could not delete stale unmatched titles: ${error.message}`);
-  return deleted ?? 0;
+  return deleteUnmatchedTriedBefore(cutoff);
 }
 
 function logDeleted(reason: string, companies: DeletedCompany[]): void {
@@ -155,47 +136,17 @@ async function buildHealthReport(): Promise<HealthReport> {
   const perBoard: Record<string, number> = {};
   const companiesPerBoard: Record<string, number> = {};
   for (const board of BOARDS) {
-    perBoard[board] = await count(
-      supabase
-        .from("jobs")
-        .select("id, companies!inner(job_board)", {
-          count: "exact",
-          head: true,
-        })
-        .eq("companies.job_board", board),
-    );
-    companiesPerBoard[board] = await count(
-      supabase
-        .from("companies")
-        .select("id", { count: "exact", head: true })
-        .eq("job_board", board),
-    );
+    perBoard[board] = await countJobsOnBoard(board);
+    companiesPerBoard[board] = await countCompaniesOnBoard(board);
   }
-  const total = await count(
-    supabase.from("jobs").select("id", { count: "exact", head: true }),
-  );
-  const linked = await count(
-    supabase.from("jobs").select("id, job_standard_titles!inner(job_id)", {
-      count: "exact",
-      head: true,
-    }),
-  );
-  const failedCompanies = await count(
-    supabase
-      .from("companies")
-      .select("id", { count: "exact", head: true })
-      .gt("fetch_failures", 0),
-  );
+  const total = await countJobs();
+  const linked = await countLinkedJobs();
+  const failedCompanies = await countFailedCompanies();
 
   let addedSinceLast: number | null = null;
   let removedSinceLast: number | null = null;
   if (last) {
-    addedSinceLast = await count(
-      supabase
-        .from("jobs")
-        .select("id", { count: "exact", head: true })
-        .gte("created_at", last.takenAt),
-    );
+    addedSinceLast = await countJobsCreatedSince(last.takenAt);
     removedSinceLast = last.total + addedSinceLast - total;
   }
 
@@ -226,17 +177,6 @@ async function buildHealthReport(): Promise<HealthReport> {
     linkedShare: total > 0 ? linked / total : 0,
     warnings,
   };
-}
-
-async function count(
-  query: PromiseLike<{
-    count: number | null;
-    error: { message: string } | null;
-  }>,
-): Promise<number> {
-  const { count: n, error } = await query;
-  if (error) throw new Error(`Health report count failed: ${error.message}`);
-  return n ?? 0;
 }
 
 function logHealthReport(report: HealthReport): void {

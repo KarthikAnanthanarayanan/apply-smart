@@ -1,6 +1,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { ThinkingLevel, Type } from "@google/genai";
-import { supabase } from "../../../database/client.js";
+import { loadStandardTitles } from "../../../database/queries/standardTitles.js";
+import { deleteUnmatched } from "../../../database/queries/unmatchedTitles.js";
 import { saveRows } from "../../../database/queries/saveRows.js";
 import {
   lookupStandardSynonyms,
@@ -11,34 +12,9 @@ import { buildClassificationInstruction } from "../ai/prompts/titleClassificatio
 import { generateContent, isDailyQuotaError } from "../ai/gemini/client.js";
 import { errorMessage } from "../shared/errors.js";
 
-const PAGE_SIZE = 1_000;
 const GEMINI_BATCH_SIZE = 150; // titles classified per Gemini request.
 const GEMINI_REQUEST_INTERVAL_MS = 1_000;
 const MAX_STANDARD_TITLES = 5;
-const LOOKUP_BATCH_SIZE = 100; // titles per .in() filter, keeps the request URL short
-
-interface StandardTitle {
-  id: string;
-  name: string;
-}
-
-// Loads all standard title from standard_titles lib
-async function loadStandardTitles(): Promise<StandardTitle[]> {
-  const titles: StandardTitle[] = [];
-  for (let from = 0; ; from += PAGE_SIZE) {
-    const { data, error } = await supabase
-      .from("standard_titles")
-      .select("id, name")
-      .order("name")
-      .range(from, from + PAGE_SIZE - 1);
-    if (error)
-      throw new Error(`Could not load standard titles: ${error.message}`);
-
-    titles.push(...(data as StandardTitle[]));
-    if (data.length < PAGE_SIZE) break;
-  }
-  return titles;
-}
 
 // custom_title -> [standard_title_id, ...].
 export async function classifyWithGemini(
@@ -109,14 +85,8 @@ export async function classifyWithGemini(
       if (saveError) errors.push(`saving Gemini titles failed: ${saveError}`);
       else {
         // A title Gemini once found nothing for (asked again as a user's role) isn't unmatched any more.
-        const matched = [...batchMapping.keys()];
-        for (let from = 0; from < matched.length; from += LOOKUP_BATCH_SIZE) {
-          const { error: clearError } = await supabase
-            .from("unmatched_titles")
-            .delete()
-            .in("title", matched.slice(from, from + LOOKUP_BATCH_SIZE));
-          if (clearError) errors.push(`clearing matched titles failed: ${clearError.message}`);
-        }
+        for (const clearError of await deleteUnmatched([...batchMapping.keys()]))
+          errors.push(`clearing matched titles failed: ${clearError}`);
       }
       for (const [title, ids] of batchMapping) mapping.set(title, ids);
 

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { supabase } from "../../../database/client.js";
+import { loadMatchRows, type MatchRow } from "../../../database/queries/matches.js";
 import { validationMessage } from "../shared/errors.js";
 
 const DEFAULT_LIMIT = 50;
@@ -42,22 +42,6 @@ export type MatchPage =
   | { ok: true; matches: Match[]; nextCursor: string | null }
   | { ok: false; reason: string };
 
-interface MatchRow {
-  job_id: string;
-  title: string;
-  company: string | null;
-  city: string | null;
-  state: string | null;
-  remote: boolean;
-  apply_url: string | null;
-  last_updated: string;
-  match_score: number;
-  reasons: string[];
-  checks: string[];
-  status: string | null;
-  scored_at: string;
-}
-
 export type LoadMatchRows = (args: {
   userId: string;
   status: string | null;
@@ -65,25 +49,12 @@ export type LoadMatchRows = (args: {
   after: Cursor | null;
 }) => Promise<MatchRow[]>;
 
-const loadFromDatabase: LoadMatchRows = async ({ userId, status, limit, after }) => {
-  const { data, error } = await supabase.rpc("list_matches", {
-    p_user_id: userId,
-    p_status: status,
-    p_limit: limit,
-    p_after_score: after?.[0] ?? null,
-    p_after_scored_at: after?.[1] ?? null,
-    p_after_job_id: after?.[2] ?? null,
-  });
-  if (error) throw new Error(`Could not load matches: ${error.message}`);
-  return data as MatchRow[];
-};
-
 // One page of the user's matches with their jobs, best score first, then newest. query is the request's query string:
 // status, limit (default 50, at most 100) and cursor (nextCursor from the page before).
 export async function listMatches(
   userId: string,
   query: unknown,
-  load: LoadMatchRows = loadFromDatabase,
+  load: LoadMatchRows = loadMatchRows,
 ): Promise<MatchPage> {
   const parsed = MatchQuerySchema.safeParse(query);
   if (!parsed.success)

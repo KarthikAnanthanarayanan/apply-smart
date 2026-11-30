@@ -1,12 +1,11 @@
-import type { PgBoss } from "pg-boss";
-import { supabase } from "../../../database/client.js";
+import { clearNewMatches } from "../../../database/queries/matches.js";
+import { loadMatchedFields, saveProfile } from "../../../database/queries/profiles.js";
 import { classifyWithGemini } from "../titles/classifyTitles.js";
 import {
   ConfirmedProfileSchema,
   type ConfirmedProfile,
 } from "./profile.js";
 import { lookupStandardSynonyms, normaliseTitle } from "../../../database/queries/titleSynonyms.js";
-import { ON_DEMAND_PRIORITY, SCORE_MATCHES } from "../worker/queues.js";
 import { validationMessage } from "../shared/errors.js";
 
 export type ConfirmResult =
@@ -17,7 +16,7 @@ type MatchedFields = Pick<ConfirmedProfile, "wanted_roles" | "state" | "level">;
 
 // Saves what the user confirmed and link their customTitles to standardTitles and queues 1 message in SCORE_MATCHES per userId
 export async function confirmProfile(
-  boss: PgBoss,
+  queueScoring: (userId: string) => Promise<void>,
   userId: string,
   input: unknown,
 ): Promise<ConfirmResult> {
@@ -29,28 +28,13 @@ export async function confirmProfile(
     };
   const confirmed = parsed.data;
 
-  const { data: previous, error: loadError } = await supabase
-    .from("profiles")
-    .select("wanted_roles, state, level")
-    .eq("id", userId)
-    .maybeSingle();
-  if (loadError)
-    throw new Error(`Could not load profile: ${loadError.message}`);
+  const previous = await loadMatchedFields(userId);
 
-  const { error } = await supabase
-    .from("profiles")
-    .upsert({ id: userId, ...confirmed }, { onConflict: "id" });
-  if (error) throw new Error(`Could not save profile: ${error.message}`);
+  await saveProfile(userId, confirmed);
 
   // If profile was already created and now being edited, delete all previous matches so we can replace with new ones!
   if (previous && matchedFieldsChanged(previous as MatchedFields, confirmed)) {
-    const { error: deleteError } = await supabase
-      .from("job_matches")
-      .delete()
-      .eq("user_id", userId)
-      .is("status", null);
-    if (deleteError)
-      throw new Error(`Could not clear old matches: ${deleteError.message}`);
+    await clearNewMatches(userId);
   }
 
   const errors: string[] = [];
@@ -63,7 +47,7 @@ export async function confirmProfile(
     (role) => !mapping.has(normaliseTitle(role)),
   );
 
-  if (mapping.size > 0) await queueMatchScoring(boss, userId);
+  if (mapping.size > 0) await queueScoring(userId);
   return { ok: true, unmappedRoles, errors };
 }
 
@@ -94,17 +78,4 @@ export async function mapRolesToStandardTitles(
       mapping.set(title, ids);
   }
   return mapping;
-}
-
-// Puts 1 message per user in the queue and has greater priorty over scheduled runs!
-async function queueMatchScoring(boss: PgBoss, userId: string): Promise<void> {
-  await boss.send(
-    SCORE_MATCHES,
-    { userId },
-    { singletonKey: scoringKey(userId), priority: ON_DEMAND_PRIORITY },
-  );
-}
-
-export function scoringKey(userId: string): string {
-  return `user:${userId}`;
 }
