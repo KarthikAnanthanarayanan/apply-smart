@@ -7,9 +7,8 @@ import { loadResumeStatus } from "../resumes/resumes.js";
 import { uploadResume } from "../resumes/uploadResume.js";
 import { runOnDemand } from "../services/gemini/priority.js";
 import { startBoss } from "../worker/queues.js";
-import { API_PREFIX, createApp } from "./app.js";
+import { API_PREFIX, createApp, readApiPort } from "./app.js";
 
-const DEFAULT_PORT = 3001;
 
 // pg-boss is started only to send jobs (confirmProfile queues scoring); the worker process runs them and its
 // maintenance. Two connections keep the API well inside the database pooler's client limit alongside the worker.
@@ -29,7 +28,7 @@ const app = createApp({
   deleteAccount: (userId) => deleteAccount(userId, databaseStore(boss)),
 });
 
-const port = Number(process.env.API_PORT ?? DEFAULT_PORT);
+const port = readApiPort(process.env.API_PORT);
 const server = serve({ fetch: app.fetch, port }, () =>
   console.log(`API listening on http://localhost:${port}${API_PREFIX}`),
 );

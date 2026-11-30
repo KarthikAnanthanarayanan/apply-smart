@@ -4,7 +4,7 @@ import { deleteAccount, type AccountStore } from "../../account/deleteAccount.js
 import { listMatches, type LoadMatchRows } from "../../matches/listMatches.js";
 import type { ResumeStatus } from "../../resumes/resumes.js";
 import { uploadResume } from "../../resumes/uploadResume.js";
-import { createApp, type ApiDeps } from "../app.js";
+import { createApp, readApiPort, type ApiDeps } from "../app.js";
 
 const TOKENS: Record<string, string> = { "alice-token": "alice", "bob-token": "bob" };
 const RESUMES: Record<string, ResumeStatus> = {
@@ -352,5 +352,18 @@ describe("DELETE /api/v1/account", () => {
     assert.equal(data.rows.length, 5);
     assert.deepEqual(data.users, ["alice", "bob"]);
     assert.equal(data.files.length, 3);
+  });
+});
+
+describe("readApiPort", () => {
+  it("uses the default when API_PORT is unset or blank", () => {
+    assert.equal(readApiPort(undefined), 3001);
+    assert.equal(readApiPort(""), 3001);
+    assert.equal(readApiPort("  "), 3001);
+  });
+
+  it("reads a port and rejects anything else", () => {
+    assert.equal(readApiPort("8080"), 8080);
+    for (const raw of ["0", "abc", "70000", "80.5"]) assert.throws(() => readApiPort(raw), /API_PORT/);
   });
 });

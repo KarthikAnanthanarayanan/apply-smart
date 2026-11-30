@@ -8,6 +8,17 @@ import type { ApiDeps, ApiEnv } from "./types.js";
 export type { ApiDeps } from "./types.js";
 
 export const API_PREFIX = "/api/v1";
+const DEFAULT_PORT = 3001;
+
+// API_PORT, or the default when it's unset or blank (as in .env.example).
+export function readApiPort(raw: string | undefined): number {
+  if (!raw?.trim()) return DEFAULT_PORT;
+  const port = Number(raw);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error(`API_PORT must be a port number from 1 to 65535, got "${raw}"`);
+  }
+  return port;
+}
 
 export function createApp(deps: ApiDeps): Hono<ApiEnv> {
   const app = new Hono<ApiEnv>();
