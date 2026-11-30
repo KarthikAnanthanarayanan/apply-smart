@@ -5,12 +5,6 @@ import {
   embedBatchSize,
 } from "../services/gemini/client.js";
 import {
-  ResumeProfileSchema,
-  type ResumeProfile,
-} from "../services/resume/profile.js";
-import {
-  jobText,
-  resumeText,
   standardTitleText,
   titleText,
   toVector,
@@ -103,49 +97,6 @@ export async function embedTitles(titles: string[]): Promise<EmbedResult> {
   );
 }
 
-// Every job without an embedding, newest first, so when the day's quota runs out the jobs left are the oldest.
-export async function embedMissingJobs(): Promise<EmbedResult> {
-  const ids: string[] = [];
-  for (let from = 0; ; from += PAGE_SIZE) {
-    const { data, error } = await supabase
-      .from("jobs")
-      .select("id")
-      .is("embedding", null)
-      .order("last_updated", { ascending: false })
-      .order("id")
-      .range(from, from + PAGE_SIZE - 1);
-    if (error) throw new Error(`Could not load jobs: ${error.message}`);
-    ids.push(...data.map((row) => row.id as string));
-    if (data.length < PAGE_SIZE) break;
-  }
-
-  const result: EmbedResult = { embedded: 0, errors: [], quotaReached: false };
-  const size = embedBatchSize();
-  for (let start = 0; start < ids.length && !result.quotaReached; start += size) {
-    const { data, error } = await supabase
-      .from("jobs")
-      .select("id, title, raw_data")
-      .in("id", ids.slice(start, start + size));
-    if (error) throw new Error(`Could not load jobs: ${error.message}`);
-    const batch = await embedInBatches(
-      data as { id: string; title: string; raw_data: unknown }[],
-      jobText,
-      async (jobs, vectors) => {
-        const { error: saveError } = await supabase.rpc("set_job_embeddings", {
-          p_ids: jobs.map((j) => j.id),
-          p_embeddings: vectors.map(toVector),
-        });
-        if (saveError) throw new Error(`saving embeddings failed: ${saveError.message}`);
-      },
-      `jobs ${start + 1}-${start + data.length}`,
-    );
-    result.embedded += batch.embedded;
-    result.errors.push(...batch.errors);
-    result.quotaReached = batch.quotaReached;
-  }
-  return result;
-}
-
 export async function countUnembeddedStandardTitles(): Promise<number> {
   const { count, error } = await supabase
     .from("standard_titles")
@@ -153,34 +104,6 @@ export async function countUnembeddedStandardTitles(): Promise<number> {
     .is("embedding", null);
   if (error) throw new Error(`Could not count standard titles: ${error.message}`);
   return count ?? 0;
-}
-
-export async function embedResume(
-  resumeId: string,
-  profile: ResumeProfile,
-): Promise<void> {
-  const [vector] = await embedContent([resumeText(profile)]);
-  const { error } = await supabase
-    .from("resumes")
-    .update({ embedding: toVector(vector!) })
-    .eq("id", resumeId);
-  if (error) throw new Error(`Could not save resume embedding: ${error.message}`);
-}
-
-// Embeds the user's latest parsed resume if it has no embedding yet (resumes parsed before embeddings existed).
-export async function ensureResumeEmbedding(userId: string): Promise<void> {
-  const { data, error } = await supabase
-    .from("resumes")
-    .select("id, gemini_profile, has_embedding:embedding")
-    .eq("user_id", userId)
-    .eq("parse_status", "ready")
-    .order("uploaded_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (error) throw new Error(`Could not load resume: ${error.message}`);
-  if (!data || data.has_embedding !== null) return;
-  const profile = ResumeProfileSchema.safeParse(data.gemini_profile);
-  if (profile.success) await embedResume(data.id as string, profile.data);
 }
 
 // Reads every row of table with no embedding, by id, so rows embedded meanwhile don't shift the pages.

@@ -1,6 +1,5 @@
 import {
   countUnembeddedStandardTitles,
-  embedMissingJobs,
   embedStandardTitles,
 } from "../../embeddings/embeddings.js";
 
@@ -18,9 +17,4 @@ export async function embedMissing(): Promise<void> {
         "Run npm run titles:tune before then to set its thresholds.",
     );
   }
-  if (standardTitles.quotaReached) return;
-
-  const jobs = await embedMissingJobs();
-  for (const warning of jobs.errors) console.warn(warning);
-  console.log(`Embedded ${jobs.embedded} jobs${jobs.quotaReached ? ", the rest wait for the quota to reset" : ""}`);
 }

@@ -1,6 +1,5 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
-import { ensureResumeEmbedding } from "../../embeddings/embeddings.js";
 import { supabase } from "../../../../database/queries/client.js";
 import {
   buildScoringInstruction,
@@ -22,8 +21,6 @@ const MAX_SYNONYM_RANK = 5; // the most standard titles a title is classified in
 const SCORING_BATCH_SIZE = 50; // jobs per Gemini request
 const GEMINI_REQUEST_INTERVAL_MS = 1_000;
 const PAGE_SIZE = 1_000;
-const VECTOR_CANDIDATE_LIMIT = 100; // jobs nearest the resume considered per run
-const CLOSE_SIMILARITY = 0.7; // a resume match this close ranks with the title matches
 
 export interface Candidate {
   id: string;
@@ -33,8 +30,7 @@ export interface Candidate {
   state: string | null;
   remote: boolean;
   raw_data: unknown;
-  best_rank: number | null; // closest synonym rank linking the job to one of the user's roles
-  similarity: number | null; // how close the job is to the user's resume, when found that way
+  best_rank: number; // closest synonym rank linking the job to one of the user's roles
 }
 
 // Gemini structure for output
@@ -133,26 +129,26 @@ async function prepareScoring(
   const mapping = await mapRolesToStandardTitles(profile.wanted_roles, errors);
   if (mapping.size === 0) {
     console.log(
-      `user ${userId}: no wanted role has a standard title, using resume similarity only`,
+      `user ${userId}: no wanted role has a standard title, nothing to score`,
     );
+    return null;
   }
 
   const titles = [...mapping.keys()]; // customTitles used to search for jobs indirectly
-  let titleJobs: Candidate[] = [];
-  let maxRank = 0;
+  let jobs: Candidate[];
+  let maxRank: number;
   try {
-    if (titles.length > 0)
-      ({ jobs: titleJobs, maxRank } = await selectCandidates(async (rank, limit) => {
-        const { data, error } = await supabase.rpc("match_candidates", {
-          p_user_id: userId,
-          p_titles: titles,
-          p_state: profile.state,
-          p_max_rank: rank,
-          p_limit: limit,
-        });
-        if (error) throw new Error(error.message);
-        return (data as Candidate[]).map((job) => ({ ...job, similarity: null }));
-      }));
+    ({ jobs, maxRank } = await selectCandidates(async (rank, limit) => {
+      const { data, error } = await supabase.rpc("match_candidates", {
+        p_user_id: userId,
+        p_titles: titles,
+        p_state: profile.state,
+        p_max_rank: rank,
+        p_limit: limit,
+      });
+      if (error) throw new Error(error.message);
+      return data as Candidate[];
+    }));
   } catch (err) {
     errors.push(
       `loading candidates failed: ${errorMessage(err)}`,
@@ -160,8 +156,6 @@ async function prepareScoring(
     return null;
   }
 
-  const vectorJobs = await loadVectorCandidates(userId, profile.state);
-  const jobs = mergeCandidates(titleJobs, vectorJobs, profile.state);
   if (jobs.length === 0) {
     console.log(`user ${userId}: no new candidate jobs`);
     return null;
@@ -178,7 +172,7 @@ async function prepareScoring(
     profile,
     jobs,
     instruction,
-    summary: `${titleJobs.length} by title (widest synonym rank ${maxRank}), ${vectorJobs.length} by resume similarity`,
+    summary: `widest synonym rank ${maxRank}`,
   };
 }
 
@@ -208,67 +202,6 @@ async function saveScores(
     .upsert(rows, { onConflict: "user_id,job_id" });
   if (error) return `${label}: saving matches failed: ${error.message}`;
   return rows.length;
-}
-
-// The jobs nearest the user's resume. Scoring goes on with title candidates alone when this fails (a warning, not an
-// error, so the run isn't retried for it).
-async function loadVectorCandidates(
-  userId: string,
-  state: string,
-): Promise<Candidate[]> {
-  try {
-    await ensureResumeEmbedding(userId);
-    const { data, error } = await supabase.rpc("match_vector_candidates", {
-      p_user_id: userId,
-      p_state: state,
-      p_limit: VECTOR_CANDIDATE_LIMIT,
-    });
-    if (error) throw new Error(error.message);
-    return (data as Omit<Candidate, "best_rank">[]).map((job) => ({
-      ...job,
-      best_rank: null,
-    }));
-  } catch (err) {
-    if (!isDailyQuotaError(err))
-      console.warn(
-        `user ${userId}: loading similar jobs failed, using title matches only: ${errorMessage(err)}`,
-      );
-    return [];
-  }
-}
-
-// Title matches and resume-similarity matches as one shortlist, each job once. Title matches and close similarity
-// matches come first; within each group, jobs in the user's state, then remote, then elsewhere; then the closest
-// synonym rank, then the most similar.
-export function mergeCandidates(
-  titleJobs: Candidate[],
-  vectorJobs: Candidate[],
-  state: string,
-  limit = CANDIDATE_LIMIT,
-): Candidate[] {
-  const byId = new Map<string, Candidate>();
-  for (const job of titleJobs) byId.set(job.id, { ...job });
-  for (const job of vectorJobs) {
-    const known = byId.get(job.id);
-    if (known) known.similarity = job.similarity;
-    else byId.set(job.id, job);
-  }
-  const strong = (job: Candidate) =>
-    job.best_rank !== null || (job.similarity ?? 0) >= CLOSE_SIMILARITY;
-  const place = (job: Candidate) =>
-    job.state === state ? 0 : job.remote ? 1 : 2;
-  return [...byId.values()]
-    .map((job, order) => ({ job, order }))
-    .sort(
-      (a, b) =>
-        Number(strong(b.job)) - Number(strong(a.job)) ||
-        place(a.job) - place(b.job) ||
-        (a.job.best_rank ?? Infinity) - (b.job.best_rank ?? Infinity) ||
-        (b.job.similarity ?? 0) - (a.job.similarity ?? 0) ||
-        a.order - b.order,
-    )
-    .slice(0, limit)
-    .map(({ job }) => job);
 }
 
 // HELPER FUNCTIONS.
