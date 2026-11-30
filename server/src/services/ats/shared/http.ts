@@ -53,8 +53,8 @@ type JsonResult =
   | { ok: false; reason: string; status?: number; retryAfterMs?: number | null };
 
 // Calls public job board and handle's error accordingly.
-export function getJson(url: string): Promise<JsonResult> {
-  return requestJson(url, { headers: { Accept: "application/json" } });
+export function getJson(url: string, timeoutMs = TIMEOUT_MS): Promise<JsonResult> {
+  return requestJson(url, { headers: { Accept: "application/json" } }, timeoutMs);
 }
 
 const RETRY_STATUSES = new Set([429, 503]);
@@ -62,8 +62,8 @@ const FIRST_RETRY_MS = 2_000;
 const MAX_RETRY_WAIT_MS = 60_000; // a board asking for longer is tried again the next night
 
 // getJson, retrying a 429 or 503 after 2s, 4s, 8s... up to retries times.
-export function getJsonRetrying(url: string, retries = 5): Promise<JsonResult> {
-  return retrying(() => getJson(url), retries);
+export function getJsonRetrying(url: string, retries = 5, timeoutMs = TIMEOUT_MS): Promise<JsonResult> {
+  return retrying(() => getJson(url, timeoutMs), retries);
 }
 
 function postJson(url: string, body: unknown): Promise<JsonResult> {
@@ -96,16 +96,17 @@ export function retryWaitMs(attempt: number, retryAfterMs: number | null): numbe
 async function requestJson(
   url: string,
   init: RequestInit,
+  timeoutMs = TIMEOUT_MS,
 ): Promise<JsonResult> {
   let res: Response;
   try {
     res = await fetch(url, {
       ...init,
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (err) {
     if (err instanceof Error && err.name === "TimeoutError") {
-      return { ok: false, reason: `${TIMED_OUT} after ${TIMEOUT_MS / 1000}s` };
+      return { ok: false, reason: `${TIMED_OUT} after ${timeoutMs / 1000}s` };
     }
     return { ok: false, reason: `${NETWORK_ERROR}: ${errorMessage(err)}` };
   }
@@ -132,7 +133,7 @@ async function requestJson(
   } catch (err) {
     // The timeout covers reading the body too: a big board can run out of time mid-download.
     if (err instanceof Error && err.name === "TimeoutError")
-      return { ok: false, reason: `${TIMED_OUT} after ${TIMEOUT_MS / 1000}s reading the response` };
+      return { ok: false, reason: `${TIMED_OUT} after ${timeoutMs / 1000}s reading the response` };
     return { ok: false, reason: `invalid JSON: ${errorMessage(err)}` };
   }
 }
