@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { rateLimit } from "../rateLimit.js";
 import type { ApiDeps, ApiEnv } from "../types.js";
 
 // The problems themselves are Gemini and database errors, which stay in the server's log.
@@ -15,7 +16,10 @@ export function profileRoutes(deps: ApiDeps): Hono<ApiEnv> {
     onError: (c) => c.json({ error: "The request body is too large." }, 400),
   });
 
-  routes.post("/profile/confirm", limit, async (c) => {
+  // Each confirmation can ask Gemini to classify roles and queues a scoring run.
+  const confirmRate = rateLimit({ name: "confirm", limit: 20, windowMs: 60 * 60_000 });
+
+  routes.post("/profile/confirm", confirmRate, limit, async (c) => {
     let body: unknown;
     try {
       body = await c.req.json();

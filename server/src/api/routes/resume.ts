@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
+import { rateLimit } from "../rateLimit.js";
 import { FILE_TOO_LARGE, MAX_FILE_BYTES } from "../../resumes/uploadResume.js";
 import type { ApiDeps, ApiEnv } from "../types.js";
 import { validationMessage } from "../../errors.js";
@@ -31,7 +32,10 @@ export function resumeRoutes(deps: ApiDeps): Hono<ApiEnv> {
     onError: (c) => c.json({ error: FILE_TOO_LARGE }, 400),
   });
 
-  routes.post("/details", uploadLimit, async (c) => {
+  // Each upload is stored and parsed by Gemini.
+  const uploadRate = rateLimit({ name: "upload", limit: 10, windowMs: 60 * 60_000 });
+
+  routes.post("/details", uploadRate, uploadLimit, async (c) => {
     let form: unknown;
     try {
       form = await c.req.parseBody();

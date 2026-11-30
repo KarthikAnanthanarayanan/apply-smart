@@ -1,10 +1,13 @@
 import { Hono } from "hono";
+import { rateLimit } from "../rateLimit.js";
 import type { ApiDeps, ApiEnv } from "../types.js";
 
 export function accountRoutes(deps: ApiDeps): Hono<ApiEnv> {
   const routes = new Hono<ApiEnv>();
 
-  routes.delete("/account", async (c) => {
+  const deleteRate = rateLimit({ name: "delete", limit: 5, windowMs: 60 * 60_000 });
+
+  routes.delete("/account", deleteRate, async (c) => {
     await deps.deleteAccount(c.get("userId"));
     return c.body(null, 204);
   });
