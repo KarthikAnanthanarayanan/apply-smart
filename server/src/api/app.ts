@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { runOnDemand } from "../services/gemini/priority.js";
 import { accountRoutes } from "./routes/account.js";
 import { matchesRoutes } from "./routes/matches.js";
 import { profileRoutes } from "./routes/profile.js";
@@ -33,7 +34,8 @@ export function createApp(deps: ApiDeps): Hono<ApiEnv> {
         : null;
     if (!userId) return c.json({ error: "Sign in to continue." }, 401);
     c.set("userId", userId);
-    await next();
+    // A user is waiting on every request, so any Gemini call it makes goes ahead of nightly work.
+    await runOnDemand(() => next());
   });
 
   for (const routes of [resumeRoutes, profileRoutes, matchesRoutes, accountRoutes])

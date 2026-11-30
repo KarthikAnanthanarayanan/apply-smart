@@ -4,6 +4,7 @@ import { deleteAccount, type AccountStore } from "../../account/deleteAccount.js
 import { listMatches, type LoadMatchRows } from "../../matches/listMatches.js";
 import type { ResumeStatus } from "../../resumes/resumes.js";
 import { uploadResume } from "../../resumes/uploadResume.js";
+import { isOnDemand } from "../../services/gemini/priority.js";
 import { createApp, readApiPort, type ApiDeps } from "../app.js";
 
 const TOKENS: Record<string, string> = { "alice-token": "alice", "bob-token": "bob" };
@@ -392,5 +393,28 @@ describe("readApiPort", () => {
   it("reads a port and rejects anything else", () => {
     assert.equal(readApiPort("8080"), 8080);
     for (const raw of ["0", "abc", "70000", "80.5"]) assert.throws(() => readApiPort(raw), /API_PORT/);
+  });
+});
+
+describe("on-demand Gemini", () => {
+  it("runs every API request's work on demand", async () => {
+    const seen: boolean[] = [];
+    const deps: Partial<ApiDeps> = {
+      loadResumeStatus: async () => (seen.push(isOnDemand()), null),
+      listMatches: async () => (seen.push(isOnDemand()), { ok: true, matches: [], nextCursor: null }),
+      confirmProfile: async () => (seen.push(isOnDemand()), { ok: true, unmappedRoles: [], errors: [] }),
+      deleteAccount: async () => void seen.push(isOnDemand()),
+    };
+    const a = app(deps);
+    await a.request("/api/v1/resume", { headers: auth("alice-token") });
+    await a.request("/api/v1/matches", { headers: auth("alice-token") });
+    await a.request("/api/v1/profile/confirm", {
+      method: "POST",
+      headers: { ...auth("alice-token"), "content-type": "application/json" },
+      body: "{}",
+    });
+    await a.request("/api/v1/account", { method: "DELETE", headers: auth("alice-token") });
+    assert.deepEqual(seen, [true, true, true, true]);
+    assert.equal(isOnDemand(), false);
   });
 });

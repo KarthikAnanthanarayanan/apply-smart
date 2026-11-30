@@ -5,7 +5,6 @@ import { listMatches } from "../matches/listMatches.js";
 import { confirmProfile } from "../resumes/confirmProfile.js";
 import { loadResumeStatus } from "../resumes/resumes.js";
 import { uploadResume } from "../resumes/uploadResume.js";
-import { runOnDemand } from "../services/gemini/priority.js";
 import { startBoss } from "../worker/queues.js";
 import { API_PREFIX, createApp, readApiPort } from "./app.js";
 
@@ -21,9 +20,7 @@ const app = createApp({
   },
   loadResumeStatus,
   uploadResume: (userId, bytes) => uploadResume(boss, userId, bytes),
-  // Role mapping may call Gemini while the user waits, so it takes the on-demand slot.
-  confirmProfile: (userId, body) =>
-    runOnDemand(() => confirmProfile(boss, userId, body)),
+  confirmProfile: (userId, body) => confirmProfile(boss, userId, body),
   listMatches: (userId, query) => listMatches(userId, query),
   deleteAccount: (userId) => deleteAccount(userId, databaseStore(boss)),
 });
