@@ -1,5 +1,10 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import { ThinkingLevel, Type } from "@google/genai";
+import {
+  ThinkingLevel,
+  Type,
+  type GenerateContentParameters,
+  type GenerateContentResponse,
+} from "@google/genai";
 import { supabase } from "../../../../database/queries/client.js";
 import { saveRows } from "../../../../database/queries/saveRows.js";
 import {
@@ -7,6 +12,7 @@ import {
   type TitleMapping,
 } from "../../../../database/queries/titleSynonyms.js";
 import { buildClassificationInstruction } from "../../prompts/titleClassification.js";
+import { runBatch } from "./batch.js";
 import { generateContent } from "./client.js";
 
 const PAGE_SIZE = 1_000;
@@ -41,6 +47,7 @@ async function loadStandardTitles(): Promise<StandardTitle[]> {
 export async function classifyWithGemini(
   titles: string[],
   errors: string[],
+  useBatchApi = false, // nightly: one Batch API job, falling back to live requests if it fails
 ): Promise<TitleMapping> {
   const mapping: TitleMapping = new Map(); // custom_title -> ["standard_title_1", "standard_title_2"...]
   const { GEMINI_API_KEY, GEMINI_MODEL } = process.env;
@@ -61,12 +68,18 @@ export async function classifyWithGemini(
     MAX_STANDARD_TITLES,
   );
 
+  const batchAnswers = useBatchApi
+    ? await classifyInBatch(systemInstruction, titles)
+    : [];
+
   for (let start = 0; start < titles.length; start += GEMINI_BATCH_SIZE) {
     const batch = titles.slice(start, start + GEMINI_BATCH_SIZE);
-    if (start > 0) await sleep(GEMINI_REQUEST_INTERVAL_MS);
+    const batched = batchAnswers[start / GEMINI_BATCH_SIZE];
+    if (start > 0 && !batched) await sleep(GEMINI_REQUEST_INTERVAL_MS);
 
     try {
-      const answers = await requestClassification(systemInstruction, batch);
+      const answers =
+        batched ?? (await requestClassification(systemInstruction, batch));
       const offList = [...answers.values()]
         .flat()
         .map(normaliseName)
@@ -94,6 +107,7 @@ export async function classifyWithGemini(
           title,
           standard_title_id,
           rank: i + 1, // gemini already returns in order order of msot to least match
+          source: "gemini",
         })),
       );
 
@@ -128,12 +142,52 @@ export async function classifyWithGemini(
   return mapping;
 }
 
+// Each chunk's answers from one Batch API job; a chunk is missing when its request failed, or all are when the job did.
+async function classifyInBatch(
+  systemInstruction: string,
+  titles: string[],
+): Promise<(Map<number, string[]> | undefined)[]> {
+  const chunks: string[][] = [];
+  for (let start = 0; start < titles.length; start += GEMINI_BATCH_SIZE)
+    chunks.push(titles.slice(start, start + GEMINI_BATCH_SIZE));
+  try {
+    const responses = await runBatch(
+      chunks.map((chunk) => classificationRequest(systemInstruction, chunk)),
+      { displayName: "tag-job-titles" },
+    );
+    return responses.map((response, i) => {
+      if (response instanceof Error) {
+        console.warn(`Gemini batch ${i + 1} failed in the Batch API, retrying live: ${response.message}`);
+        return undefined;
+      }
+      try {
+        return parseClassification(response);
+      } catch (err) {
+        console.warn(`Gemini batch ${i + 1} answer unreadable, retrying live: ${err instanceof Error ? err.message : String(err)}`);
+        return undefined;
+      }
+    });
+  } catch (err) {
+    console.warn(`Batch API failed, classifying live instead: ${err instanceof Error ? err.message : String(err)}`);
+    return [];
+  }
+}
+
 // { job_title_index_in_batch: ["standard title name 1", "standard title name 2"...] ...}
 async function requestClassification(
   systemInstruction: string,
   titles: string[],
 ): Promise<Map<number, string[]>> {
-  const response = await generateContent({
+  return parseClassification(
+    await generateContent(classificationRequest(systemInstruction, titles)),
+  );
+}
+
+function classificationRequest(
+  systemInstruction: string,
+  titles: string[],
+): Omit<GenerateContentParameters, "model"> & { contents: string } {
+  return {
     contents: `Job titles:\n${titles.map((title, i) => `${i}: ${title}`).join("\n")}`,
     config: {
       systemInstruction,
@@ -152,8 +206,12 @@ async function requestClassification(
         },
       },
     },
-  });
+  };
+}
 
+function parseClassification(
+  response: GenerateContentResponse,
+): Map<number, string[]> {
   const parsed = JSON.parse(response.text ?? "") as {
     t: number;
     l: string[];
