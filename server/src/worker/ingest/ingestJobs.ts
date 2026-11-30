@@ -33,7 +33,6 @@ interface JobRow {
   title: string;
   city: string | null;
   state: string | null;
-  country: string | null;
   remote: boolean;
   apply_url: string | null;
   raw_data: Record<string, unknown>;
@@ -273,7 +272,6 @@ function toJobRow(
     title: job.title,
     city: job.city,
     state: job.state,
-    country: job.country,
     remote: job.remote,
     apply_url: job.applyUrl,
     raw_data:

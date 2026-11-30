@@ -21,7 +21,7 @@ export async function setSetting(key: string, value: unknown): Promise<void> {
   const { error } = await supabase
     .from("settings")
     .upsert(
-      { key, value, updated_at: new Date().toISOString() },
+      { key, value },
       { onConflict: "key" },
     );
   if (error) throw new Error(`Could not save setting ${key}: ${error.message}`);
