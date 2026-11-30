@@ -17,6 +17,9 @@ export const MAX_EMBED_TEXTS = 100; // the most contents one embedContent reques
 const DEFAULT_EMBED_TEXTS_PER_MINUTE = 100; // the free tier's limit; each text counts as a request
 const DEFAULT_GENERATE_REQUESTS_PER_MINUTE = 15; // the free tier's limit for Flash-Lite models
 const RATE_WINDOW_MS = 60_000;
+// Of the free tier's 1,000 embedded texts a day, background work uses at most this many, leaving the rest for resumes and
+// searches during the day.
+const DEFAULT_BACKGROUND_EMBED_TEXTS_PER_DAY = 800;
 const ON_DEMAND_SHARE = 0.2; // of each per-minute limit, kept for requests a user is waiting on
 const QUOTA_TIME_ZONE = "America/Los_Angeles"; // Gemini's daily quotas reset at midnight Pacific time
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -93,6 +96,28 @@ export function nextQuotaReset(now: number): number {
   return now - sinceMidnight + DAY_MS;
 }
 
+// Texts embedded in the background since the quota last reset, in this process.
+const backgroundEmbedded = { resetsAt: 0, count: 0 };
+
+// Throws GeminiDailyQuotaError, as the real quota does, once background work has used its share of the day.
+function checkBackgroundBudget(count: number): void {
+  const now = Date.now();
+  if (backgroundEmbedded.resetsAt <= now) {
+    backgroundEmbedded.resetsAt = nextQuotaReset(now);
+    backgroundEmbedded.count = 0;
+  }
+  const budget =
+    Number(process.env.GEMINI_EMBED_BACKGROUND_TEXTS_PER_DAY) || DEFAULT_BACKGROUND_EMBED_TEXTS_PER_DAY;
+  if (backgroundEmbedded.count + count <= budget) return;
+  if (backgroundEmbedded.count < budget) {
+    console.warn(
+      `Background embedding has used its ${budget} texts for the day: skipping it until ${new Date(backgroundEmbedded.resetsAt).toISOString()}`,
+    );
+    backgroundEmbedded.count = budget; // logged once
+  }
+  throw new GeminiDailyQuotaError("embedding", backgroundEmbedded.resetsAt);
+}
+
 function useUpDailyQuota(work: GeminiWork): GeminiDailyQuotaError {
   const now = Date.now();
   if (quotaResetsAt[work] <= now) {
@@ -122,6 +147,8 @@ export async function generateContent(
 export async function embedContent(texts: string[]): Promise<number[][]> {
   if (texts.length > MAX_EMBED_TEXTS)
     throw new Error(`At most ${MAX_EMBED_TEXTS} texts per embedding request`);
+  const background = !isOnDemand();
+  if (background) checkBackgroundBudget(texts.length);
   const model = process.env.GEMINI_EMBEDDING_MODEL || DEFAULT_EMBEDDING_MODEL;
   // Each text is its own Content: gemini-embedding-2 merges the parts of one Content into a single embedding.
   const response = await withRetries(
@@ -137,6 +164,7 @@ export async function embedContent(texts: string[]): Promise<number[][]> {
       onBusy: fillEmbeddingWindow,
     },
   );
+  if (background) backgroundEmbedded.count += texts.length;
   const vectors = (response.embeddings ?? []).map((e) => e.values ?? []);
   if (
     vectors.length !== texts.length ||

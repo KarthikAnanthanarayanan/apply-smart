@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
+import { runOnDemand } from "../priority.js";
 import {
   embedContent,
   generateContent,
@@ -134,6 +135,28 @@ describe("nextQuotaReset", () => {
       new Date(nextQuotaReset(Date.parse("2026-07-01T06:59:00Z"))).toISOString(),
       "2026-07-01T07:00:00.000Z",
     );
+  });
+});
+
+describe("background embedding budget", () => {
+  it("stops background embedding at its daily budget but still embeds on demand", async () => {
+    process.env.GEMINI_EMBED_BACKGROUND_TEXTS_PER_DAY = "3";
+    let calls = 0;
+    globalThis.fetch = (async () => {
+      calls++;
+      return new Response(JSON.stringify({ embeddings: [{ values: new Array(768).fill(0) }, { values: new Array(768).fill(0) }] }), {
+        headers: { "content-type": "application/json" },
+      });
+    }) as typeof fetch;
+    try {
+      await embedContent(["a", "b"]);
+      await assert.rejects(embedContent(["c", "d"]), GeminiDailyQuotaError);
+      assert.equal(calls, 1);
+      assert.equal((await runOnDemand(() => embedContent(["e", "f"]))).length, 2);
+      assert.equal(calls, 2);
+    } finally {
+      delete process.env.GEMINI_EMBED_BACKGROUND_TEXTS_PER_DAY;
+    }
   });
 });
 
