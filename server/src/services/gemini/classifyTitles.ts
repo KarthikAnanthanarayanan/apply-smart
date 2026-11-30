@@ -15,6 +15,7 @@ const PAGE_SIZE = 1_000;
 const GEMINI_BATCH_SIZE = 150; // titles classified per Gemini request.
 const GEMINI_REQUEST_INTERVAL_MS = 1_000;
 const MAX_STANDARD_TITLES = 5;
+const LOOKUP_BATCH_SIZE = 100; // titles per .in() filter, keeps the request URL short
 
 interface StandardTitle {
   id: string;
@@ -106,6 +107,17 @@ export async function classifyWithGemini(
         "title,standard_title_id",
       );
       if (saveError) errors.push(`saving Gemini titles failed: ${saveError}`);
+      else {
+        // A title Gemini once found nothing for (asked again as a user's role) isn't unmatched any more.
+        const matched = [...batchMapping.keys()];
+        for (let from = 0; from < matched.length; from += LOOKUP_BATCH_SIZE) {
+          const { error: clearError } = await supabase
+            .from("unmatched_titles")
+            .delete()
+            .in("title", matched.slice(from, from + LOOKUP_BATCH_SIZE));
+          if (clearError) errors.push(`clearing matched titles failed: ${clearError.message}`);
+        }
+      }
       for (const [title, ids] of batchMapping) mapping.set(title, ids);
 
       // Titles Gemini answered for but found no standard title for wait a week before they're sent again.
