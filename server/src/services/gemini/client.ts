@@ -194,6 +194,12 @@ export function usableLimit(limit: number, onDemand: boolean): number {
   return onDemand ? limit : Math.max(1, limit - Math.ceil(limit * ON_DEMAND_SHARE));
 }
 
+// Texts per embedding request: background batches stay within the background share of the per-minute limit, so they
+// never take the part kept for users.
+export function embedBatchSize(): number {
+  return isOnDemand() ? MAX_EMBED_TEXTS : Math.min(MAX_EMBED_TEXTS, usableLimit(perMinuteLimit("embedding"), false));
+}
+
 // Whether count more fits in the window. An empty window always has room, so a request bigger than the limit still goes.
 export function hasRoom(window: { at: number; count: number }[], now: number, count: number, limit: number): boolean {
   const used = window.filter((entry) => entry.at > now - RATE_WINDOW_MS).reduce((sum, entry) => sum + entry.count, 0);

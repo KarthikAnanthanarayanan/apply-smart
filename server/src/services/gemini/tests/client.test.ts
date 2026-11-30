@@ -5,6 +5,7 @@ import {
   embedContent,
   generateContent,
   GeminiDailyQuotaError,
+  embedBatchSize,
   hasRoom,
   isDailyQuota,
   nextQuotaReset,
@@ -96,6 +97,11 @@ describe("per-minute pacing", () => {
     assert.equal(usableLimit(15, false), 12);
     assert.equal(usableLimit(100, false), 80);
     assert.equal(usableLimit(1, false), 1);
+  });
+
+  it("sends background embeddings in batches within the background share", async () => {
+    assert.equal(embedBatchSize(), 80);
+    assert.equal(await runOnDemand(async () => embedBatchSize()), 100);
   });
 
   it("counts only the last minute, and always lets a request into an empty window", () => {

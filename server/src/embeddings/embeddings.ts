@@ -2,7 +2,7 @@ import { supabase } from "../../../database/queries/client.js";
 import {
   embedContent,
   isDailyQuotaError,
-  MAX_EMBED_TEXTS,
+  embedBatchSize,
 } from "../services/gemini/client.js";
 import {
   ResumeProfileSchema,
@@ -36,8 +36,9 @@ async function embedInBatches<T>(
   embed: (texts: string[]) => Promise<number[][]> = embedContent,
 ): Promise<EmbedResult> {
   const result: EmbedResult = { embedded: 0, errors: [], quotaReached: false };
-  for (let start = 0; start < items.length; start += MAX_EMBED_TEXTS) {
-    const batch = items.slice(start, start + MAX_EMBED_TEXTS);
+  const size = embedBatchSize();
+  for (let start = 0; start < items.length; start += size) {
+    const batch = items.slice(start, start + size);
     try {
       await save(batch, await embed(batch.map(toText)));
       result.embedded += batch.length;
@@ -120,11 +121,12 @@ export async function embedMissingJobs(): Promise<EmbedResult> {
   }
 
   const result: EmbedResult = { embedded: 0, errors: [], quotaReached: false };
-  for (let start = 0; start < ids.length && !result.quotaReached; start += MAX_EMBED_TEXTS) {
+  const size = embedBatchSize();
+  for (let start = 0; start < ids.length && !result.quotaReached; start += size) {
     const { data, error } = await supabase
       .from("jobs")
       .select("id, title, raw_data")
-      .in("id", ids.slice(start, start + MAX_EMBED_TEXTS));
+      .in("id", ids.slice(start, start + size));
     if (error) throw new Error(`Could not load jobs: ${error.message}`);
     const batch = await embedInBatches(
       data as { id: string; title: string; raw_data: unknown }[],
