@@ -1,4 +1,5 @@
 import { setTimeout as sleep } from "node:timers/promises";
+import { retryAfterHeaderMs } from "../../retryAfter.js";
 import { errorMessage } from "../../../errors.js";
 
 export type JobBoard =
@@ -47,7 +48,7 @@ export const NOT_JSON = "response wasn't JSON";
 
 type JsonResult =
   | { ok: true; body: unknown }
-  | { ok: false; reason: string; status?: number };
+  | { ok: false; reason: string; status?: number; retryAfterMs?: number | null };
 
 // Calls public job board and handle's error accordingly.
 export function getJson(url: string): Promise<JsonResult> {
@@ -56,6 +57,7 @@ export function getJson(url: string): Promise<JsonResult> {
 
 const RETRY_STATUSES = new Set([429, 503]);
 const FIRST_RETRY_MS = 2_000;
+const MAX_RETRY_WAIT_MS = 60_000; // a board asking for longer is tried again the next night
 
 // getJson, retrying a 429 or 503 after 2s, 4s, 8s... up to retries times.
 export function getJsonRetrying(url: string, retries = 5): Promise<JsonResult> {
@@ -80,8 +82,13 @@ async function retrying(request: () => Promise<JsonResult>, retries: number): Pr
     const res = await request();
     if (res.ok || !RETRY_STATUSES.has(res.status ?? 0) || attempt >= retries)
       return res;
-    await sleep(FIRST_RETRY_MS * 2 ** attempt);
+    await sleep(retryWaitMs(attempt, res.retryAfterMs ?? null));
   }
+}
+
+// The backoff for this attempt, or longer when the board's Retry-After asks for it, up to MAX_RETRY_WAIT_MS.
+export function retryWaitMs(attempt: number, retryAfterMs: number | null): number {
+  return Math.min(Math.max(FIRST_RETRY_MS * 2 ** attempt, retryAfterMs ?? 0), MAX_RETRY_WAIT_MS);
 }
 
 async function requestJson(
@@ -108,6 +115,7 @@ async function requestJson(
       ok: false,
       reason: `HTTP ${res.status} ${res.statusText}`,
       status: res.status,
+      retryAfterMs: retryAfterHeaderMs(res.headers.get("retry-after")),
     };
   // "application/json", and Teamtailor's "application/feed+json".
   if (!/json/i.test(res.headers.get("content-type") ?? "")) {

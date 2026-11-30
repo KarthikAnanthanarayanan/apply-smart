@@ -4,6 +4,7 @@ import {
   type GenerateContentParameters,
   type GenerateContentResponse,
 } from "@google/genai";
+import { retryAfterHeaderMs } from "../retryAfter.js";
 import { isOnDemand, withGeminiSlot } from "./priority.js";
 
 const MAX_ATTEMPTS = 4;
@@ -266,12 +267,8 @@ export function retryAfterMs(
   body: string,
   now = Date.now(),
 ): number | null {
-  if (header) {
-    const seconds = Number(header);
-    if (Number.isFinite(seconds)) return seconds * 1000;
-    const date = Date.parse(header);
-    if (!Number.isNaN(date)) return Math.max(0, date - now);
-  }
+  const fromHeader = retryAfterHeaderMs(header, now);
+  if (fromHeader !== null) return fromHeader;
   const [, delay] = body.match(/"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"/) ?? [];
   return delay ? Number(delay) * 1000 : null;
 }
