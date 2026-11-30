@@ -155,22 +155,20 @@ function australianFacets(facets: Record<string, unknown>[]): Facets | null {
   // ("0257 - Spokane East, WA" is a Petco store in Washington).
   if (values.some((value) => /country/i.test(value.parameter))) return null;
 
-  const australian = values.filter(
-    (value) =>
-      /location|country/i.test(value.parameter) &&
-      placeJob({ locations: [{ text: value.descriptor }] }).country !== null,
+  const locations = values.filter((value) => /location|country/i.test(value.parameter));
+  const isStateName = (value: { descriptor: string }) => AUSTRALIAN_STATE_NAME.test(value.descriptor.trim());
+  const australian = locations.filter(
+    (value) => placeJob({ locations: [{ text: value.descriptor }] }).country !== null,
   );
-  // A site named just a state ("Victoria") counts only next to one that's clearly Australian, or next to other
-  // Australian states: on its own it is as likely Victoria, Texas or British Columbia.
-  const stateNames = new Set(
-    australian
-      .map((value) => value.descriptor.trim().toLowerCase())
-      .filter((name) => AUSTRALIAN_STATE_NAME.test(name)),
-  );
+  // A site named just a state ("Victoria", "WA") counts only next to one that's clearly Australian, or next to an
+  // Australian state name that is never anything else ("New South Wales"): on its own it is as likely Victoria,
+  // Texas or British Columbia, or Washington.
   const clearlyAustralian =
-    stateNames.size >= 2 ||
-    australian.some((value) => !AUSTRALIAN_STATE_NAME.test(value.descriptor.trim()));
-  const sites = clearlyAustralian ? australian : [];
+    australian.some((value) => !isStateName(value)) ||
+    (australian.length > 0 && new Set(locations.filter(isStateName).map((v) => v.descriptor.trim().toLowerCase())).size >= 2);
+  const sites = clearlyAustralian
+    ? locations.filter((value) => australian.includes(value) || isStateName(value))
+    : [];
   if (sites.length === 0) return null;
   const parameter = sites[0]!.parameter;
   return { [parameter]: sites.filter((site) => site.parameter === parameter).map((site) => site.id) };

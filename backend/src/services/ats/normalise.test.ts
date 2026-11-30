@@ -163,3 +163,73 @@ describe("placeJob with offices", () => {
     assert.equal(placeJob({ locations: [{ text: "York" }], offices: offices.slice(1) }).city, "Sydney");
   });
 });
+
+describe("placeJob confirms an ambiguous state or territory before calling a job Australian", () => {
+  for (const [text, city, state] of [
+    ["Canberra, ACT", "Canberra", "Australian Capital Territory"],
+    ["Braddon ACT 2612", "Braddon", "Australian Capital Territory"],
+    ["Fyshwick, ACT 2609", null, "Australian Capital Territory"],
+    ["Perth, WA", "Perth", "Western Australia"],
+    ["Adelaide, SA", "Adelaide", "South Australia"],
+    ["Adelaide SA 5000", "Adelaide", "South Australia"],
+    ["Darwin, NT", "Darwin", "Northern Territory"],
+    ["Alice Springs NT 0870", "Alice Springs", "Northern Territory"],
+    ["Hobart, TAS", "Hobart", "Tasmania"],
+    ["Launceston TAS 7250", "Launceston", "Tasmania"],
+    ["Melbourne, VIC", "Melbourne", "Victoria"],
+    ["Melbourne, Victoria, Australia", "Melbourne", "Victoria"],
+    ["Richmond VIC", "Richmond", "Victoria"],
+    ["Docklands, Victoria", "Docklands", "Victoria"],
+    ["Victoria, Australia", null, "Victoria"],
+    ["Tuggeranong, Australian Capital Territory", null, "Australian Capital Territory"],
+  ] as const) {
+    it(text, () => assert.deepEqual(place(text), { city, state, country: "Australia" }));
+  }
+
+  for (const text of [
+    "Canberra",
+    "Perth",
+    "Adelaide",
+    "Darwin",
+    "Hobart",
+    "Melbourne",
+    "Hobart, TAS / London, UK",
+  ]) {
+    it(`${text} (a capital on its own or next to a foreign office)`, () => assert.equal(isAustralian(text), true));
+  }
+
+  for (const text of [
+    // ING's office codes.
+    "ACT - Amsterdam - Acanthus",
+    "ACT",
+    // Washington.
+    "Bellevue, WA",
+    "Spokane, WA",
+    // Saudi Arabia, and South America.
+    "Riyadh, SA",
+    "Jeddah, SA",
+    "Remote - SA",
+    "Sao Paulo, SA",
+    // Canada's Northwest Territories.
+    "Yellowknife, NT",
+    "Hay River, NT",
+    // Vic in Catalonia.
+    "08500 Vic",
+    "Vic, Barcelona",
+    "Vic",
+    // TAS as a code.
+    "TAS",
+    "TAS - Berlin",
+    // Victoria in British Columbia, Hong Kong, Texas and the Seychelles.
+    "Victoria",
+    "Victoria, British Columbia",
+    "Victoria, Hong Kong",
+    "Victoria, Texas",
+    "Victoria, Seychelles",
+    "Victoria, Mahe, Seychelles",
+    "Victoria, VIC",
+    "Langford, Victoria",
+  ]) {
+    it(text, () => assert.equal(isAustralian(text), false));
+  }
+});

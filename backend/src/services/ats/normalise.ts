@@ -79,10 +79,13 @@ interface AustralianPlace {
 
 // The text names somewhere outside Australia, so no other field should be tried.
 const ELSEWHERE = "elsewhere";
+// The text's only state is one of AMBIGUOUS_STATES and nothing confirms it's the Australian one ("Bellevue, WA",
+// "Victoria"). Read as ELSEWHERE, except that it doesn't make the rest of a list untrusted the way a foreign place does.
+const UNCONFIRMED = "unconfirmed";
 // The text is only an Australian place name that a bigger place outside Australia also has: "York".
 const NAMESAKE = "namesake";
 
-type Parsed = AustralianPlace | typeof ELSEWHERE | typeof NAMESAKE | null;
+type Parsed = AustralianPlace | typeof ELSEWHERE | typeof UNCONFIRMED | typeof NAMESAKE | null;
 
 function firstAustralian<T>(
   items: T[],
@@ -90,7 +93,7 @@ function firstAustralian<T>(
 ): AustralianPlace | null {
   for (const item of items) {
     const place = parse(item);
-    if (place !== null && place !== ELSEWHERE && place !== NAMESAKE) return place;
+    if (typeof place === "object" && place !== null) return place;
   }
   return null;
 }
@@ -99,7 +102,7 @@ function firstAustralian<T>(
 // A text listing several locations is Australian when any one of them is.
 //   "Sydney, NSW" -> Sydney, New South Wales        "Perth, WA" / "Atwell, WA 6164" / "Adelaide, SA" -> that state
 //   "Singapore OR Sydney" / "Hong Kong, Sydney" / "Australia; Santa Clara, CA" -> Australian
-//   "Seattle, WA" / "Riyadh, SA" / "Melbourne, FL" / "Victoria, BC" / "Perth, Scotland" -> ELSEWHERE
+//   "Seattle, WA" / "Riyadh, SA" / "Melbourne, FL" / "Victoria, BC" / "Perth, Scotland" / "Victoria" -> ELSEWHERE
 //   "Remote" / "APAC" / "Clayton" / "Atwell" (company atwellgroup) -> null
 function parseLocation(text: string | null, companyName?: string): Parsed {
   if (!text) return null;
@@ -112,7 +115,7 @@ function parseLocation(text: string | null, companyName?: string): Parsed {
   let results = locations.map((location) =>
     parseOneLocation(location, company, true),
   );
-  // WA or SA is too weak to place a job next to a location that's clearly elsewhere:
+  // WA, SA or NT next to a location that's clearly elsewhere needs "Australia" or a postcode:
   // "New York, NY / Sunnyvale, CA / Bellevue, WA".
   if (results.includes(ELSEWHERE)) {
     results = locations.map((location) =>
@@ -120,18 +123,19 @@ function parseLocation(text: string | null, companyName?: string): Parsed {
     );
   }
   const australian = results.find(
-    (result) => result !== null && result !== ELSEWHERE && result !== NAMESAKE,
+    (result) => result !== null && result !== ELSEWHERE && result !== UNCONFIRMED && result !== NAMESAKE,
   );
   if (australian) return australian;
-  if (results.includes(ELSEWHERE)) return ELSEWHERE;
+  if (results.includes(ELSEWHERE) || results.includes(UNCONFIRMED)) return ELSEWHERE;
   return results.includes(NAMESAKE) ? NAMESAKE : null;
 }
 
 // One location: "Sydney, NSW", "AU: Melbourne", "Australia- Sydney", "Sydney Office".
+// trustRegionCodes is false when another location in the same list is clearly elsewhere (see parseLocation).
 function parseOneLocation(
   text: string,
   company: string,
-  trustAmbiguousState: boolean,
+  trustRegionCodes: boolean,
 ): Parsed {
   const split = splitParts(text);
   if (split === ELSEWHERE) return ELSEWHERE;
@@ -155,7 +159,7 @@ function parseOneLocation(
     return ELSEWHERE;
 
   let state: State | undefined;
-  let ambiguousState: State | undefined; // WA or SA, confirmed below
+  let ambiguousState: (State & { kind: AmbiguityKind }) | undefined; // confirmed below
   let namesAustralia = false;
   let namesElsewhere = false;
   const cityKeys: string[] = [];
@@ -166,8 +170,8 @@ function parseOneLocation(
     else if (regions[i]) namesElsewhere = true;
     else if (next && next !== "AU")
       return; // belongs to the foreign region after it
-    else if (AMBIGUOUS_STATE_CODES.has(key))
-      ambiguousState ??= statesByName.get(key);
+    else if (AMBIGUOUS_STATES.has(key))
+      ambiguousState ??= { ...statesByName.get(key)!, kind: AMBIGUOUS_STATES.get(key)! };
     else if (statesByName.has(key)) {
       state ??= statesByName.get(key);
       namesAustralia = true;
@@ -179,26 +183,24 @@ function parseOneLocation(
     else if (/\baustralia\b/i.test(part)) namesAustralia = true; // "home-based in Southern Australia"
   });
 
-  // WA / SA is the Australian state when the text also says Australia, has one of that state's postcodes, or names a
-  // city in that state at least as big as any namesake ("Perth, WA"). Otherwise it's Washington or Saudi Arabia:
-  // "Lakewood, WA 1081" ends in a store number.
-  if (ambiguousState && trustAmbiguousState && !namesElsewhere) {
+  // An ambiguous state or territory is the Australian one only when the text also says Australia, has one of its
+  // postcodes, or names an Australian place in it, and nothing in the text is clearly foreign. Otherwise it's
+  // Washington, Saudi Arabia, the Northwest Territories, Vic in Catalonia, Victoria in British Columbia, or a code:
+  // "Lakewood, WA 1081" ends in a store number, "ACT - Amsterdam - Acanthus" is an ING office.
+  if (ambiguousState) {
+    const { kind } = ambiguousState;
+    // A US, Canadian or Saudi region code after a place ("Bellevue, WA") is confirmed only by an Australian place at
+    // least as big as any namesake ("Perth, WA"), and not at all in a list with foreign locations.
     const inState = cityKeys.some((key) => {
-      const city = australianCities
-        .get(key)!
-        .find((c) => c.adminCode === ambiguousState!.adminCode);
-      return (
-        city !== undefined &&
-        city.population >= (biggestElsewhere.get(key) ?? 0)
-      );
+      const city = australianCities.get(key)!.find((c) => c.adminCode === ambiguousState!.adminCode);
+      if (city === undefined) return false;
+      if (kind === "other") return true;
+      return trustRegionCodes && city.population >= (biggestElsewhere.get(key) ?? 0);
     });
-    const statePostcode =
-      postcode !== null && POSTCODES[ambiguousState.name]!.test(postcode);
-    if (!namesAustralia && !statePostcode && !inState) return ELSEWHERE;
+    const statePostcode = postcode !== null && POSTCODES[ambiguousState.name]!.test(postcode);
+    if (namesElsewhere || !(namesAustralia || statePostcode || inState)) return UNCONFIRMED;
     state ??= ambiguousState;
     namesAustralia = true;
-  } else if (ambiguousState) {
-    namesElsewhere = true;
   }
 
   const city = pickCity(cityKeys, state, namesAustralia, parts.length === 1);
@@ -302,8 +304,9 @@ function pickCity(
 // null when the part isn't a country or region.
 function regionOf(part: string): string | null {
   const key = toKey(part);
-  // A state code before a country code: "Adelaide, SA" is South Australia unless the text says otherwise.
-  if (AMBIGUOUS_STATE_CODES.has(key)) return null;
+  // An ambiguous state, not a country or region: "SA" is South Australia, Saudi Arabia or South America, and
+  // parseOneLocation decides which.
+  if (AMBIGUOUS_STATES.has(key)) return null;
   if (UK_NATIONS.has(key)) return "GB";
   if (/^[a-z]+shire$/.test(key)) return "GB"; // "Perth, Perthshire"; no Australian place ends in -shire
   const code =
@@ -371,14 +374,35 @@ const WORK_WORDS = "remote|hybrid|on-?site|in-?office|office|hq|headquarters";
 const WORK_WORDS_BEFORE = new RegExp(`^(${WORK_WORDS})\\b[\\s\\-–]*`, "i");
 const WORK_WORDS_AFTER = new RegExp(`[\\s\\-–]*\\b(${WORK_WORDS})$`, "i");
 
-// Australian state codes that also name somewhere else: WA (Washington) and SA (Saudi Arabia).
-const AMBIGUOUS_STATE_CODES = new Set(["wa", "sa", "nt"]);
+// "region": also a US, Canadian or Saudi region code written after a place, so an Australian place confirms it
+// only when it's at least as big as its namesakes ("Bellevue, WA" is Washington, "Perth, WA" isn't).
+// "other": also a town, a city or a code, so any Australian place in the state confirms it ("Richmond VIC").
+type AmbiguityKind = "region" | "other";
 
-// Postcodes of the states whose codes are ambiguous; 0872 is shared by remote parts of all three.
+// Australian state and territory names that also name somewhere else, by key:
+//   WA  Washington          SA  Saudi Arabia, South America          NT  Canada's Northwest Territories
+//   ACT office and building codes ("ACT - Amsterdam - Acanthus")     TAS  abbreviations and codes
+//   VIC Vic in Catalonia ("08500 Vic"), Victoria in British Columbia
+//   Victoria  Victoria in British Columbia, Hong Kong, Texas and the Seychelles
+// NSW, QLD and the other full names are only ever Australian.
+const AMBIGUOUS_STATES = new Map<string, AmbiguityKind>([
+  ["wa", "region"],
+  ["sa", "region"],
+  ["nt", "region"],
+  ["act", "other"],
+  ["tas", "other"],
+  ["vic", "other"],
+  ["victoria", "other"],
+]);
+
+// Postcodes of the ambiguous states; 0872 is shared by remote parts of WA, SA and the NT.
 const POSTCODES: Record<string, RegExp> = {
   "Western Australia": /^(6\d{3}|0872)$/,
   "South Australia": /^(5\d{3}|0872)$/,
   "Northern Territory": /^(0[89]\d{2})$/,
+  "Australian Capital Territory": /^(02\d{2}|260\d|261[0-8]|29[01]\d|2920)$/,
+  Tasmania: /^7\d{3}$/,
+  Victoria: /^[38]\d{3}$/,
 };
 
 // The UK's nations aren't ISO countries, so "Perth, Scotland" would otherwise read as Perth WA.
