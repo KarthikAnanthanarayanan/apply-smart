@@ -47,9 +47,6 @@ await boss.schedule(
   {},
   { tz: "Australia/Sydney", singletonKey: DISPATCH_SINGLETON_KEY },
 );
-// Tagging used to run at a fixed 4am; the last company sync now queues it.
-await boss.unschedule(TAG_JOB_TITLES);
-
 await boss.schedule(
   DISCOVER_COMPANIES,
   SATURDAY_10AM,
