@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
-import { supabase } from "../db/queries/client.js";
+import { supabase } from "../../../db/queries/client.js";
 import {
   buildScoringInstruction,
   buildScoringRequest,

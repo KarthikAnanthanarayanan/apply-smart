@@ -1,5 +1,5 @@
 import type { PgBoss } from "pg-boss";
-import { supabase } from "../db/queries/client.js";
+import { supabase } from "../../../db/queries/client.js";
 import {
   ResumeProfileSchema,
   type ResumeProfile,

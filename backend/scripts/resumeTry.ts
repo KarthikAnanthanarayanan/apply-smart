@@ -1,8 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { PgBoss } from "pg-boss";
-import { supabase } from "../src/db/queries/client.js";
-import { lookupStandardSynonyms } from "../src/db/queries/titleSynonyms.js";
+import { supabase } from "../../db/queries/client.js";
+import { lookupStandardSynonyms } from "../../db/queries/titleSynonyms.js";
 import { confirmProfile, scoringKey } from "../src/resumes/confirmProfile.js";
 import { loadResumeStatus, type ResumeStatus } from "../src/resumes/resumes.js";
 import { uploadResume } from "../src/resumes/uploadResume.js";

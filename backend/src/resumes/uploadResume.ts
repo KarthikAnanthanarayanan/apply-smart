@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { PgBoss } from "pg-boss";
-import { supabase } from "../db/queries/client.js";
+import { supabase } from "../../../db/queries/client.js";
 import { detectFormat } from "../services/resume/extractText.js";
 import {
   BUCKET,

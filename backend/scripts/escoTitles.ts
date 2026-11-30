@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { supabase } from "../src/db/queries/client.js";
+import { supabase } from "../../db/queries/client.js";
 
 // Fetch all standard_titles from Public ESCO API.
 const ESCO_SEARCH_URL =

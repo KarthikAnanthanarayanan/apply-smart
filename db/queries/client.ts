@@ -3,7 +3,7 @@ import dotenv from "dotenv";
 import { createClient } from "@supabase/supabase-js";
 
 // Validates whether supabase key is in repo so we can connect to it.
-dotenv.config({ path: path.resolve(import.meta.dirname, "../../../.env") });
+dotenv.config({ path: path.resolve(import.meta.dirname, "../../backend/.env") });
 
 const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY } = process.env;
 

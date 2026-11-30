@@ -1,11 +1,11 @@
 import type { PgBoss } from "pg-boss";
-import { supabase } from "../db/queries/client.js";
+import { supabase } from "../../../db/queries/client.js";
 import { classifyWithGemini } from "../services/gemini/classifyTitles.js";
 import {
   ConfirmedProfileSchema,
   type ConfirmedProfile,
 } from "../services/resume/profile.js";
-import { lookupStandardSynonyms } from "../db/queries/titleSynonyms.js";
+import { lookupStandardSynonyms } from "../../../db/queries/titleSynonyms.js";
 import { ON_DEMAND_PRIORITY, SCORE_MATCHES } from "../worker/queues.js";
 
 export type ConfirmResult =

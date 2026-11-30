@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { supabase } from "../db/queries/client.js";
+import { supabase } from "../../../db/queries/client.js";
 import {
   fetchDescription,
   fetchJobs,

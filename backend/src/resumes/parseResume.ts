@@ -1,5 +1,5 @@
 import type { PgBoss } from "pg-boss";
-import { supabase } from "../db/queries/client.js";
+import { supabase } from "../../../db/queries/client.js";
 import { RESUME_PARSING_INSTRUCTION } from "../prompts/resumeParsing.js";
 import { generateStructured } from "../services/gemini/structured.js";
 import { detectFormat, extractText } from "../services/resume/extractText.js";
