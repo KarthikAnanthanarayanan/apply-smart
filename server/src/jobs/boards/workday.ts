@@ -17,6 +17,9 @@ import { placeJob } from "../location/normalise.js";
 import { DAY_MS } from "../../shared/time.js";
 
 const PAGE_SIZE = 20; // Workday rejects a larger limit with 400.
+// Workday's total stops at 2,000. Paging past it is a tenant ignoring offset or claiming more, which would otherwise page
+// at one a second until the job expires.
+const MAX_POSTINGS = 2_000;
 
 type Facets = Record<string, string[]>;
 type Page = { ok: true; postings: Record<string, unknown>[]; total: number; facets: Record<string, unknown>[] };
@@ -24,7 +27,11 @@ type Failure = { ok: false; reason: string };
 
 // company_board_id is "{host}.{data centre}/{site}": "nvidia.wd5/NVIDIAExternalCareerSite" for
 // https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite. The tenant in the API path is the host.
-export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult> {
+// wait is the pause between pages, replaceable in tests.
+export async function fetchJobs(
+  companyBoardId: string,
+  wait: (ms: number) => Promise<unknown> = sleep,
+): Promise<FetchJobsResult> {
   const board = parseBoardId(companyBoardId);
   if (!board.ok) return board;
   const { host, site, origin } = board;
@@ -39,7 +46,7 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
   const australia = australianFacets(first.facets);
   const hasLocationFacets = first.facets.some((facet) => /location|country/i.test(String(facet.facetParameter)));
   if (!australia && hasLocationFacets) return { ok: true, jobs: [] };
-  const all = await fetchAll(url, australia ?? {}, australia ? undefined : first);
+  const all = await fetchAll(url, australia ?? {}, wait, australia ? undefined : first);
   if (!all.ok) return all;
 
   const jobs = all.postings.flatMap((posting): AtsJob[] => {
@@ -128,13 +135,14 @@ async function fetchPage(url: string, appliedFacets: Facets, offset: number): Pr
 async function fetchAll(
   url: string,
   appliedFacets: Facets,
+  wait: (ms: number) => Promise<unknown>,
   first?: Page,
 ): Promise<{ ok: true; postings: Record<string, unknown>[] } | Failure> {
   const start = first ?? (await fetchPage(url, appliedFacets, 0));
   if (!start.ok) return start;
   const postings = [...start.postings];
-  for (let offset = PAGE_SIZE; offset < start.total; offset += PAGE_SIZE) {
-    await sleep(PAGE_INTERVAL_MS);
+  for (let offset = PAGE_SIZE; offset < Math.min(start.total, MAX_POSTINGS); offset += PAGE_SIZE) {
+    await wait(PAGE_INTERVAL_MS);
     const page = await fetchPage(url, appliedFacets, offset);
     if (!page.ok) return page;
     if (page.postings.length === 0) break;

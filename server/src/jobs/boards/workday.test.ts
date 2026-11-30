@@ -152,3 +152,18 @@ describe("workday dates", () => {
     assert.equal(res.jobs[0]!.raw.title, "Nurse");
   });
 });
+
+describe("workday paging", () => {
+  it("stops at Workday's 2,000 postings when a tenant claims far more and repeats its pages", async () => {
+    let requests = 0;
+    globalThis.fetch = (async () => {
+      requests++;
+      return json({ total: 1_000_000_000, facets: [], jobPostings: [{ title: "Nurse", externalPath: "/job/Sydney/Nurse_JR1" }] });
+    }) as typeof fetch;
+    const res = await fetchJobs("acme.wd3/careers", async () => {
+      assert.ok(requests < 1_000, "still paging after 1,000 requests");
+    });
+    assert.ok(res.ok);
+    assert.equal(requests, 100);
+  });
+});
