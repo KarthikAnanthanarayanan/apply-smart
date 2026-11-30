@@ -14,13 +14,13 @@ export type ConfirmResult =
 
 type MatchedFields = Pick<ConfirmedProfile, "wanted_roles" | "state" | "level">;
 
-// Saves what the user confirmed, links their roles to standard titles and queues one scoring run for them.
+// Saves what the user confirmed and link their customTitles to standardTitles and queues 1 message in SCORE_MATCHES per userId
 export async function confirmProfile(
   boss: PgBoss,
   userId: string,
   input: unknown,
 ): Promise<ConfirmResult> {
-  const parsed = ConfirmedProfileSchema.safeParse(input);
+  const parsed = ConfirmedProfileSchema.safeParse(input); // checks user input (mostly Gemini suggestions + their edits)
   if (!parsed.success)
     return {
       ok: false,
@@ -41,6 +41,7 @@ export async function confirmProfile(
     .upsert({ id: userId, ...confirmed }, { onConflict: "id" });
   if (error) throw new Error(`Could not save profile: ${error.message}`);
 
+  // If profile was already created and now being edited, delete all previous matches so we can replace with new ones!
   if (previous && matchedFieldsChanged(previous as MatchedFields, confirmed)) {
     const { error: deleteError } = await supabase
       .from("job_matches")
@@ -53,6 +54,7 @@ export async function confirmProfile(
 
   const errors: string[] = [];
   const mapping = await mapRolesToStandardTitles(
+    // customTitle: [standardTitleId1, standardTitleId2...] AND is saved to synoyms mapped to userId for queue to look up jobs
     confirmed.wanted_roles,
     errors,
   );
@@ -64,7 +66,7 @@ export async function confirmProfile(
   return { ok: true, unmappedRoles, errors };
 }
 
-// Roles are compared as a set of normalised titles, so reordering or recasing them isn't a change.
+// See if previous roles were edited, only then do you delete them as they become redundant!
 export function matchedFieldsChanged(
   previous: MatchedFields,
   next: MatchedFields,
@@ -78,8 +80,7 @@ export function matchedFieldsChanged(
   );
 }
 
-// role -> standard title ids. Roles title_synonyms doesn't know yet go to Gemini, which saves its answers there,
-// so the scoring worker and later users find them with a plain lookup.
+// role -> standard title ids WITH lookup then gemini attribution
 export async function mapRolesToStandardTitles(
   roles: string[],
   errors: string[],
@@ -94,12 +95,8 @@ export async function mapRolesToStandardTitles(
   return mapping;
 }
 
-// The user is waiting on these matches, so the run goes ahead of the nightly runs and its Gemini requests ahead of
-// nightly work.
-async function queueMatchScoring(
-  boss: PgBoss,
-  userId: string,
-): Promise<void> {
+// Puts 1 message per user in the queue and has greater priorty over scheduled runs!
+async function queueMatchScoring(boss: PgBoss, userId: string): Promise<void> {
   await boss.send(
     SCORE_MATCHES,
     { userId },

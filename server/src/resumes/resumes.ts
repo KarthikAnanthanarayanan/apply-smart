@@ -20,15 +20,15 @@ export interface ResumeRow {
   parse_error: string | null;
 }
 
-const COLUMNS = "id, user_id, file_path, file_hash, uploaded_at, parse_status, parse_error";
+const COLUMNS =
+  "id, user_id, file_path, file_hash, uploaded_at, parse_status, parse_error";
 
 export interface ParseResumeData {
   userId: string;
   resumeId: string;
 }
 
-// A user has at most one parse running and one waiting. When both are taken the message is dropped, and the parse
-// that runs next re-queues the newest upload (see parseResume).
+// One message per user for parsing their resume but can be multiple waiting
 export async function queueResumeParse(
   boss: PgBoss,
   data: ParseResumeData,
@@ -105,7 +105,9 @@ export async function loadLatestResumeProfile(
   return parsed.success ? parsed.data : null;
 }
 
-async function loadParsedProfile(resumeId: string): Promise<ResumeProfile | null> {
+async function loadParsedProfile(
+  resumeId: string,
+): Promise<ResumeProfile | null> {
   const { data, error } = await supabase
     .from("resumes")
     .select("gemini_profile")
@@ -116,8 +118,7 @@ async function loadParsedProfile(resumeId: string): Promise<ResumeProfile | null
   return parsed.success ? parsed.data : null;
 }
 
-// Deletes the user's resumes uploaded before keep, and their files. Only called once keep is parsed and saved, so a
-// failed upload leaves the previous resume in place. Newer uploads still parsing are kept.
+// Delete older ones NOT all the ones except for this (as there could be concurrent race conditions where we accidentally delete B)
 export async function deleteOlderResumes(keep: ResumeRow): Promise<void> {
   const { data, error } = await supabase
     .from("resumes")

@@ -19,8 +19,7 @@ export type UploadResult =
   | { ok: true; resumeId: string; status: "parsing" | "ready" }
   | { ok: false; reason: string };
 
-// Stores the user's resume and queues parse-resume, returning straight away. The frontend then polls
-// loadResumeStatus until the status is ready (the profile for the confirm page) or failed (the reason to show).
+// Uploads resume for parseResume to take (sit on either end of parse-resume queue)
 export async function uploadResume(
   boss: PgBoss,
   userId: string,
@@ -33,11 +32,11 @@ export async function uploadResume(
   const format = detectFormat(bytes);
   if (!format) return { ok: false, reason: UNSUPPORTED_FILE };
 
-  const fileHash = createHash("sha256").update(bytes).digest("hex");
+  const fileHash = createHash("sha256").update(bytes).digest("hex"); // based on bytes (content)
   const existing = await loadResume({ user_id: userId, file_hash: fileHash });
   if (existing) return reuploaded(boss, existing);
 
-  // resumes.user_id references profiles, so the profile row has to exist before the resume does.
+  // resumes.user_id references profiles, so create profile first
   const { error: profileError } = await supabase
     .from("profiles")
     .upsert({ id: userId }, { onConflict: "id", ignoreDuplicates: true });
@@ -51,7 +50,7 @@ export async function uploadResume(
   if (storageError)
     throw new Error(`Could not store resume: ${storageError.message}`);
 
-  // Two uploads of the same file at once both reach here, and the unique (user_id, file_hash) keeps one row.
+  // Two uploads of the same file at once both reach here, and the unique (user_id, file_hash) keeps one row
   const { error } = await supabase
     .from("resumes")
     .upsert(
@@ -62,25 +61,35 @@ export async function uploadResume(
   const row = await loadResume({ user_id: userId, file_hash: fileHash });
   if (!row) throw new Error("Saved resume could not be read back");
 
+  // Queue for parsing!
   await queueResumeParse(boss, { userId, resumeId: row.id });
-  return { ok: true, resumeId: row.id, status: row.parse_status === "ready" ? "ready" : "parsing" };
+  return {
+    ok: true,
+    resumeId: row.id,
+    status: row.parse_status === "ready" ? "ready" : "parsing",
+  };
 }
 
-// The same file again becomes the newest upload. A parsed file isn't parsed again; one that failed is retried, and
-// one still parsing is queued again in case its message was lost.
-async function reuploaded(boss: PgBoss, existing: ResumeRow): Promise<UploadResult> {
+// Covers all cases for past resume and reupload
+async function reuploaded(
+  boss: PgBoss,
+  existing: ResumeRow,
+): Promise<UploadResult> {
   const latest = await loadLatestResume(existing.user_id);
   const isLatest = latest?.id === existing.id;
+  // existing comes from current fileHash which is built using its contents
+  // so if the current file has already been stored and is latest, just return as no parsing etc. is needed
   if (existing.parse_status === "ready" && isLatest)
     return { ok: true, resumeId: existing.id, status: "ready" };
 
+  // if it isn't the latest but its saved as a prior resume which failed parsing, update status
   const update: Partial<ResumeRow> = {};
   if (!isLatest) update.uploaded_at = new Date().toISOString();
   if (existing.parse_status === "failed") {
     update.parse_status = "parsing";
     update.parse_error = null;
   }
-  const { data, error } = await supabase
+  const { data, error } = await supabase // update uploaded at to match above date change
     .from("resumes")
     .update(update)
     .eq("id", existing.id)
@@ -88,12 +97,19 @@ async function reuploaded(boss: PgBoss, existing: ResumeRow): Promise<UploadResu
   if (error) throw new Error(`Could not update resume: ${error.message}`);
   if (data.length === 0)
     throw new Error("This resume was deleted while it was being uploaded");
-  const row = { ...existing, ...update, uploaded_at: data[0]!.uploaded_at as string };
+  const row = {
+    ...existing,
+    ...update,
+    uploaded_at: data[0]!.uploaded_at as string,
+  };
 
+  // this is when the resume was parsed but was uploaded a while back with many reuploads in the middle so cleanup older ones
   if (row.parse_status === "ready") {
     await deleteOlderResumes(row);
     return { ok: true, resumeId: row.id, status: "ready" };
   }
+
+  // jobs that had thier status's flipped to parsing are queued!
   await queueResumeParse(boss, { userId: row.user_id, resumeId: row.id });
   return { ok: true, resumeId: row.id, status: "parsing" };
 }

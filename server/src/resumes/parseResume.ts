@@ -18,18 +18,15 @@ import { UNSUPPORTED_FILE } from "./uploadResume.js";
 const MIN_TEXT_CHARS = 200; // less than this is a scanned or image-only resume
 const MAX_TEXT_CHARS = 30_000; // about 10 pages, keeps one Gemini request small
 
+// Sentinels!
 export const SCANNED_FILE =
   "No text was found in the file. Upload a resume with selectable text, not a scan.";
 export const GEMINI_FAILED =
   "We couldn't read your resume just now. Please upload it again.";
 const SUPERSEDED = "A newer resume was uploaded.";
-
-// Thrown when parsing can't succeed on a retry, so the resume is marked failed straight away.
 class UnparseableResume extends Error {}
 
-// Parses one upload. The newest upload wins: a resume that isn't the user's newest by the time it would be parsed
-// or saved is marked failed instead, and the newest is queued in case its message was dropped. lastAttempt marks
-// a Gemini or storage failure as failed rather than leaving it to pg-boss's retry.
+// Parses a resume and validates
 export async function parseResume(
   boss: PgBoss,
   { userId, resumeId }: ParseResumeData,
@@ -40,7 +37,7 @@ export async function parseResume(
     console.log(`resume ${resumeId}: deleted or already parsed, skipping`);
     return;
   }
-  if (await supersede(boss, resume)) return;
+  if (await supersede(boss, resume)) return; // true is for concurrent cases where the current new resume has already been superseded with another one atm
 
   let profile;
   try {
@@ -62,7 +59,11 @@ export async function parseResume(
   if (await supersede(boss, resume)) return;
   const { data: saved, error } = await supabase
     .from("resumes")
-    .update({ gemini_profile: profile, parse_status: "ready", parse_error: null })
+    .update({
+      gemini_profile: profile,
+      parse_status: "ready",
+      parse_error: null,
+    })
     .eq("id", resume.id)
     .eq("parse_status", "parsing")
     .select("id");
@@ -100,10 +101,15 @@ async function readResume(resume: ResumeRow): Promise<string> {
 async function supersede(boss: PgBoss, resume: ResumeRow): Promise<boolean> {
   const latest = await loadLatestResume(resume.user_id);
   if (!latest || latest.id === resume.id) return false;
-  console.log(`resume ${resume.id}: replaced by newer upload ${latest.id}, discarding`);
+  console.log(
+    `resume ${resume.id}: replaced by newer upload ${latest.id}, discarding`,
+  );
   await markFailed(resume.id, SUPERSEDED);
   if (latest.parse_status === "parsing")
-    await queueResumeParse(boss, { userId: resume.user_id, resumeId: latest.id });
+    await queueResumeParse(boss, {
+      userId: resume.user_id,
+      resumeId: latest.id,
+    });
   return true;
 }
 
