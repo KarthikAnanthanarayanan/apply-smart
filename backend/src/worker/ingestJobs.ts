@@ -41,16 +41,16 @@ interface JobRow {
 
 type StoredJobs = Map<string, { duplicateKey: string; lastUpdated: string; description?: string | null }>;
 
-// Each board's queue runs one company at a time in one worker process,
-// so requests to each board start at least REQUEST_INTERVAL_MS apart.
-const lastRequestAt = new Map<JobBoard, number>();
+// When each board's next company may start. All sync workers run in one process, so companies on one board start
+// at least REQUEST_INTERVAL_MS apart even when several run at once.
+const nextSlotAt = new Map<JobBoard, number>();
 
-// Waits until REQUEST_INTERVAL_MS after the board's last request, so the board doesn't rate-limit us.
+// Takes the board's next start slot before waiting, so concurrent workers never get the same slot.
 async function waitForBoardSlot(board: JobBoard): Promise<void> {
-  const wait =
-    (lastRequestAt.get(board) ?? 0) + REQUEST_INTERVAL_MS - Date.now();
-  if (wait > 0) await sleep(wait);
-  lastRequestAt.set(board, Date.now());
+  const now = Date.now();
+  const slot = Math.max(nextSlotAt.get(board) ?? 0, now);
+  nextSlotAt.set(board, slot + REQUEST_INTERVAL_MS);
+  if (slot > now) await sleep(slot - now);
 }
 
 // Returns every error hit, so one failure never stops the later saves/deletes. index.ts throws them.

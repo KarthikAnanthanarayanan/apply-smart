@@ -7,6 +7,7 @@ import { loadScorableUserIds, scoreMatches } from "./scoreMatches.js";
 import { scoringKey } from "../resumes/confirmProfile.js";
 import {
   SYNC_JOBS_QUEUES,
+  SYNC_CONCURRENCY,
   TAG_JOB_TITLES,
   TAG_SINGLETON_KEY,
   CLEANSE_DATA,
@@ -85,10 +86,11 @@ await boss.work(DISPATCH_JOB_SYNCS, async () => {
   if (queued === 0) await queueNext(TAG_JOB_TITLES, TAG_SINGLETON_KEY);
 });
 
-// One worker per board queue, so each board is fetched one company at a time. When a company is done for the night
+// Workers per board queue as SYNC_CONCURRENCY says, else one company at a time. When a company is done for the night
 // (it succeeded, or failed with no retry left) and no other sync is waiting or running, tagging is queued.
-for (const queue of Object.values(SYNC_JOBS_QUEUES)) {
-  await boss.work<Company, void, { includeMetadata: true }>(queue, { includeMetadata: true }, async ([job]) => {
+for (const [board, queue] of Object.entries(SYNC_JOBS_QUEUES) as [JobBoard, string][]) {
+  const options = { includeMetadata: true, localConcurrency: SYNC_CONCURRENCY[board] ?? 1 } as const;
+  await boss.work<Company, void, { includeMetadata: true }>(queue, options, async ([job]) => {
     const lastAttempt = isLastAttempt(job!);
     await runStep(job!, async () => {
       const errors = await ingestCompany(job!.data, lastAttempt);
