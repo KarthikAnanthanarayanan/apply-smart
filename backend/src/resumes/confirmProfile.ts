@@ -6,7 +6,7 @@ import {
   type ConfirmedProfile,
 } from "../services/resume/profile.js";
 import { lookupStandardSynonyms } from "../queries/titleSynonyms.js";
-import { SCORE_MATCHES } from "../worker/queues.js";
+import { ON_DEMAND_PRIORITY, SCORE_MATCHES } from "../worker/queues.js";
 
 export type ConfirmResult =
   | { ok: true; unmappedRoles: string[]; errors: string[] }
@@ -94,6 +94,8 @@ export async function mapRolesToStandardTitles(
   return mapping;
 }
 
+// The user is waiting on these matches, so the run goes ahead of the nightly runs and its Gemini requests ahead of
+// nightly work.
 async function queueMatchScoring(
   boss: PgBoss,
   userId: string,
@@ -101,7 +103,7 @@ async function queueMatchScoring(
   await boss.send(
     SCORE_MATCHES,
     { userId },
-    { singletonKey: scoringKey(userId) },
+    { singletonKey: scoringKey(userId), priority: ON_DEMAND_PRIORITY },
   );
 }
 
