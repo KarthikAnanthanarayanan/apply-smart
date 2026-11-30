@@ -33,7 +33,7 @@ export interface AtsJob {
 
 export type FetchJobsResult =
   | { ok: true; jobs: AtsJob[] }
-  | { ok: false; reason: string };
+  | { ok: false; reason: string; status?: number };
 
 // A job's description HTML from its detail page, for boards whose listing has none. null when the page has none.
 export type FetchDescriptionResult =
@@ -45,6 +45,8 @@ const TIMEOUT_MS = 15_000;
 export const PAGE_INTERVAL_MS = 1_000;
 
 export const NOT_JSON = "response wasn't JSON";
+const TIMED_OUT = "timed out";
+const NETWORK_ERROR = "network error";
 
 type JsonResult =
   | { ok: true; body: unknown }
@@ -103,9 +105,9 @@ async function requestJson(
     });
   } catch (err) {
     if (err instanceof Error && err.name === "TimeoutError") {
-      return { ok: false, reason: `timed out after ${TIMEOUT_MS / 1000}s` };
+      return { ok: false, reason: `${TIMED_OUT} after ${TIMEOUT_MS / 1000}s` };
     }
-    return { ok: false, reason: `network error: ${errorMessage(err)}` };
+    return { ok: false, reason: `${NETWORK_ERROR}: ${errorMessage(err)}` };
   }
 
   // An unread body holds its connection until it's garbage collected.
@@ -130,9 +132,15 @@ async function requestJson(
   } catch (err) {
     // The timeout covers reading the body too: a big board can run out of time mid-download.
     if (err instanceof Error && err.name === "TimeoutError")
-      return { ok: false, reason: `timed out after ${TIMEOUT_MS / 1000}s reading the response` };
+      return { ok: false, reason: `${TIMED_OUT} after ${TIMEOUT_MS / 1000}s reading the response` };
     return { ok: false, reason: `invalid JSON: ${errorMessage(err)}` };
   }
+}
+
+// A failure that may well not happen again later: a timeout, a network error, rate limiting or a server error.
+export function isTransientFailure(failure: { reason: string; status?: number }): boolean {
+  if (failure.status !== undefined) return failure.status === 429 || failure.status >= 500;
+  return failure.reason.startsWith(TIMED_OUT) || failure.reason.startsWith(NETWORK_ERROR);
 }
 
 // Just some helpers for error handling.

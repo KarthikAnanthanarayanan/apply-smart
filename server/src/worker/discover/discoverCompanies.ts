@@ -7,6 +7,7 @@ import {
   setSetting,
 } from "../../../../database/queries/settings.js";
 import { fetchJobs, type JobBoard } from "../../services/ats/index.js";
+import { isTransientFailure } from "../../services/ats/shared/http.js";
 import { errorMessage } from "../../errors.js";
 
 interface CompanyCandidate {
@@ -117,6 +118,7 @@ const CC_RETRY_DELAY_MS = 5_000;
 const CC_MAX_ATTEMPTS = 5; // a failed block loses every board in it.
 const CC_TIMEOUT_MS = 120_000; // cluster.idx is about 100MB
 const VERIFY_DELAY_MS = 1_000;
+const VERIFY_RETRY_PAUSE_MS = 60_000; // before boards that failed for a passing reason are tried again
 const UPSERT_BATCH_SIZE = 50;
 const PAGE_SIZE = 1_000; // companies read per page
 
@@ -370,10 +372,44 @@ async function discoverCandidates(
 }
 
 // Verify by seeing if the API correctly returns jobs
-async function verifyCandidates(candidates: CompanyCandidate[]) {
+// Boards that failed for a passing reason, mostly rate limiting, are tried once more at the end: the snapshot isn't
+// searched again.
+export async function verifyCandidates(
+  candidates: CompanyCandidate[],
+  fetch: typeof fetchJobs = fetchJobs,
+  delayMs = VERIFY_DELAY_MS,
+  retryPauseMs = VERIFY_RETRY_PAUSE_MS,
+) {
   const kept: CompanyCandidate[] = [];
+  const retry: CompanyCandidate[] = [];
   let skipped = 0;
 
+  await verifyEach(candidates, fetch, delayMs, (candidate, result) => {
+    if (result.ok) {
+      if (result.jobs.some((job) => job.country === "Australia")) kept.push(candidate);
+    } else if (isTransientFailure(result)) retry.push(candidate);
+    else skipped++;
+  });
+
+  if (retry.length > 0) {
+    console.log(`${retry.length} boards failed for a passing reason, trying them again`);
+    await sleep(retryPauseMs);
+    await verifyEach(retry, fetch, delayMs, (candidate, result) => {
+      if (!result.ok) skipped++;
+      else if (result.jobs.some((job) => job.country === "Australia")) kept.push(candidate);
+    });
+  }
+
+  return { kept, skipped };
+}
+
+// Fetches each candidate's jobs, one board at a time per job board, delayMs apart.
+async function verifyEach(
+  candidates: CompanyCandidate[],
+  fetch: typeof fetchJobs,
+  delayMs: number,
+  onResult: (candidate: CompanyCandidate, result: Awaited<ReturnType<typeof fetchJobs>>) => void,
+) {
   const byBoard = new Map<JobBoard, CompanyCandidate[]>();
   for (const candidate of candidates) {
     byBoard.set(candidate.job_board, [
@@ -387,22 +423,14 @@ async function verifyCandidates(candidates: CompanyCandidate[]) {
       let lastStartedAt = 0;
       for (const candidate of boardCandidates) {
         // VERIFY_DELAY_MS from one request's start to the next, not on top of each request.
-        const wait = lastStartedAt + VERIFY_DELAY_MS - Date.now();
+        const wait = lastStartedAt + delayMs - Date.now();
         if (wait > 0) await sleep(wait);
         lastStartedAt = Date.now();
 
-        const result = await fetchJobs(
-          candidate.job_board,
-          candidate.company_board_id,
-        );
-        if (!result.ok) skipped++;
-        else if (result.jobs.some((job) => job.country === "Australia"))
-          kept.push(candidate);
+        onResult(candidate, await fetch(candidate.job_board, candidate.company_board_id));
       }
     }),
   );
-
-  return { kept, skipped };
 }
 
 // "job_board:company_board_id" of every saved company, so discovery doesn't verify them again.
