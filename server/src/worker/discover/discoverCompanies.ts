@@ -137,7 +137,7 @@ async function ccGet(url: string, range?: string): Promise<CcResult> {
         headers: range ? { Range: `bytes=${range}` } : {},
         signal: AbortSignal.timeout(CC_TIMEOUT_MS),
       });
-      if (res.status >= 500 && attempt < CC_MAX_ATTEMPTS) {
+      if (isBusy(res.status) && attempt < CC_MAX_ATTEMPTS) {
         console.warn(`Common Crawl ${res.status}, retrying: ${url}`);
         await res.body?.cancel();
         await sleep(CC_RETRY_DELAY_MS * attempt);
@@ -167,6 +167,11 @@ async function ccGet(url: string, range?: string): Promise<CcResult> {
       lastCcRequestEndedAt = Date.now();
     }
   }
+}
+
+// Common Crawl is overloaded (5xx, its "Slow Down" 503) or rate limiting us (429).
+export function isBusy(status: number): boolean {
+  return status === 429 || status >= 500;
 }
 
 // The id of Common Crawl's newest snapshot of the web: "CC-MAIN-2026-44".
