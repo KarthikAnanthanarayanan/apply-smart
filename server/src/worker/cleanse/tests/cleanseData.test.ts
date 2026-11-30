@@ -17,8 +17,17 @@ describe("expiryCutoff", () => {
     assert.ok(postedAt >= expiryCutoff(cleansedAt));
   });
 
+  it("doesn't delete a job kept just before midnight when cleansing runs just after", () => {
+    const ingestedAt = Date.parse("2026-11-30T23:50:00Z");
+    const kept = filterJobs("company", [
+      { boardJobId: "1", title: "Nurse", city: null, state: null, country: "Australia", remote: false, applyUrl: null, raw: {}, updatedAt: "2026-11-10T00:00:00.000Z" },
+    ], ingestedAt);
+    assert.equal(kept.length, 1);
+    assert.ok("2026-11-10T00:00:00.000Z" >= expiryCutoff(ingestedAt + 60 * 60 * 1000));
+  });
+
   it("deletes jobs a day past the age limit", () => {
     const now = Date.parse("2026-11-30T15:00:00Z");
-    assert.ok(new Date(now - 21 * DAY - 1).toISOString() < expiryCutoff(now));
+    assert.ok(new Date(now - 22 * DAY).toISOString() < expiryCutoff(now));
   });
 });

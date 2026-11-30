@@ -230,3 +230,14 @@ describe("withHostLock", () => {
     assert.equal(await next, "ok");
   });
 });
+
+describe("filterJobs age limit", () => {
+  it("keeps a job dated the day 20 days ago, whatever the time of the run", () => {
+    const now = Date.parse("2026-11-30T16:00:00Z");
+    const rows = filterJobs("company", [
+      job({ boardJobId: "1", updatedAt: "2026-11-10T00:00:00.000Z" }),
+      job({ boardJobId: "2", updatedAt: "2026-11-09T23:59:59.000Z", title: "Older" }),
+    ], now);
+    assert.deepEqual(rows.map((r) => r.board_job_id), ["1"]);
+  });
+});

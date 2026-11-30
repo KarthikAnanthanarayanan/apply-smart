@@ -12,7 +12,7 @@ import {
 import { PAGE_INTERVAL_MS } from "../../services/ats/shared/http.js";
 import { linkKnownTitles } from "../titles/standardiseTitles.js";
 import { errorMessage } from "../../errors.js";
-import { daysBefore } from "../../time.js";
+import { DAY_MS, daysBefore } from "../../time.js";
 
 const PAGE_SIZE = 1_000; // how many companies are read from db at once.
 const REQUEST_INTERVAL_MS = 1_000; // 1s gap b/w requests so we don't get rate-limited.
@@ -274,7 +274,8 @@ export function filterJobs(
   storedDates: Map<string, string> = new Map(),
   storedDescriptions: Map<string, string> = new Map(),
 ): JobRow[] {
-  const cutoff = daysBefore(now, MAX_JOB_AGE_DAYS);
+  // From the start of that day: Workday dates jobs to the day, so one posted 20 days ago is dated that day's midnight.
+  const cutoff = Math.floor(daysBefore(now, MAX_JOB_AGE_DAYS) / DAY_MS) * DAY_MS;
   const seenKeys = new Set<string>();
   const rows: JobRow[] = [];
   for (const job of jobs) {

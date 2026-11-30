@@ -7,7 +7,7 @@ import {
 import type { JobBoard } from "../../services/ats/index.js";
 import { MAX_JOB_AGE_DAYS } from "../ingest/ingestJobs.js";
 import { SYNC_JOBS_QUEUES } from "../queues.js";
-import { daysBefore } from "../../time.js";
+import { DAY_MS, daysBefore } from "../../time.js";
 
 const NO_AU_JOBS_DAYS = 30; // a company listing no Australian job for this long is deleted
 const MAX_FAILED_NIGHTS = 7; // a company whose fetch failed this many nights in a row is deleted
@@ -114,7 +114,8 @@ async function deleteCompanies(
 
 // Jobs last updated before this are deleted.
 export function expiryCutoff(now: number): string {
-  return new Date(daysBefore(now, MAX_JOB_AGE_DAYS + EXPIRY_GRACE_DAYS)).toISOString();
+  // To the day, like ingestion's own limit, so a job it kept is never past this an hour later.
+  return new Date(Math.floor(daysBefore(now, MAX_JOB_AGE_DAYS + EXPIRY_GRACE_DAYS) / DAY_MS) * DAY_MS).toISOString();
 }
 
 async function deleteExpiredJobs(): Promise<number> {
