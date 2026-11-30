@@ -1,7 +1,6 @@
 import { serve } from "@hono/node-server";
 import { databaseStore, deleteAccount } from "./logic/deleteAccount.js";
 import { listMatches } from "../matches/listMatches.js";
-import { searchUserMatches } from "../search/searchMatches.js";
 import { confirmProfile } from "../resumes/confirmProfile.js";
 import { loadResumeStatus } from "../resumes/resumes.js";
 import { uploadResume } from "../resumes/uploadResume.js";
@@ -9,10 +8,11 @@ import { startBoss } from "../worker/queues.js";
 import { API_PREFIX, createApp, readApiPort } from "./app.js";
 import { userIdFromToken } from "./middleware/auth.js";
 
+// This connects boss to API
 
-// pg-boss is started only to send jobs (confirmProfile queues scoring); the worker process runs them and its
-// maintenance. Two connections keep the API well inside the database pooler's client limit alongside the worker.
 const boss = await startBoss({ max: 2, supervise: false, schedule: false });
+
+// This creates the whole app for the user by registering the functions API calls (app.userIdFromToken(...))
 
 const app = createApp({
   userIdFromToken,
@@ -20,7 +20,6 @@ const app = createApp({
   uploadResume: (userId, bytes) => uploadResume(boss, userId, bytes),
   confirmProfile: (userId, body) => confirmProfile(boss, userId, body),
   listMatches: (userId, query) => listMatches(userId, query),
-  searchMatches: (userId, query) => searchUserMatches(userId, query),
   deleteAccount: (userId) => deleteAccount(userId, databaseStore(boss)),
 });
 
@@ -29,6 +28,7 @@ const server = serve({ fetch: app.fetch, port }, () =>
   console.log(`API listening on http://localhost:${port}${API_PREFIX}`),
 );
 
+// Graceful shutdown
 let stopping = false;
 async function shutdown(signal: NodeJS.Signals): Promise<void> {
   if (stopping) return;

@@ -4,7 +4,6 @@ import { deleteAccount, type AccountStore } from "../logic/deleteAccount.js";
 import { listMatches, type LoadMatchRows } from "../../matches/listMatches.js";
 import type { ResumeStatus } from "../../resumes/resumes.js";
 import { uploadResume } from "../../resumes/uploadResume.js";
-import { searchUserMatches } from "../../search/searchMatches.js";
 import { isOnDemand } from "../../services/gemini/priority.js";
 import { createApp, readApiPort, type ApiDeps } from "../app.js";
 
@@ -21,7 +20,6 @@ function app(overrides: Partial<ApiDeps> = {}) {
     uploadResume: async () => ({ ok: true, resumeId: "r-new", status: "parsing" }),
     confirmProfile: async () => ({ ok: true, unmappedRoles: [], errors: [] }),
     listMatches: async () => ({ ok: true, matches: [], nextCursor: null }),
-    searchMatches: async () => ({ ok: true, results: [] }),
     deleteAccount: async () => {},
     ...overrides,
   });
@@ -35,7 +33,6 @@ describe("API auth", () => {
     ["POST", "/api/v1/details"],
     ["POST", "/api/v1/profile/confirm"],
     ["GET", "/api/v1/matches"],
-    ["GET", "/api/v1/matches/search?q=nurse"],
     ["DELETE", "/api/v1/account"],
   ] as const) {
     it(`rejects ${method} ${path} without a token`, async () => {
@@ -435,39 +432,4 @@ describe("on-demand Gemini", () => {
     assert.deepEqual(seen, [true, true, true, true]);
     assert.equal(isOnDemand(), false);
   });
-});
-
-describe("GET /api/v1/matches/search", () => {
-  const row = (title: string) => ({
-    job_id: "j", title, company_name: "Acme", city: null, state: null, remote: true, apply_url: null,
-    match_score: 80, status: null, gemini_reasons: ["r"], gemini_checks: [], text_rank: 0.1, similarity: 0.7, score: 0.03,
-  });
-
-  it("searches only the token's user's matches and returns camelCase results", async () => {
-    const asked: [string, string, number][] = [];
-    const res = await app({
-      searchMatches: (userId, query) =>
-        searchUserMatches(userId, query, async ({ userId: id, q, limit }) => {
-          asked.push([id, q, limit]);
-          return [row("Nurse")];
-        }),
-    }).request("/api/v1/matches/search?q=%20nurse%20&userId=bob", { headers: { ...auth("alice-token"), "x-user-id": "bob" } });
-    assert.equal(res.status, 200);
-    assert.deepEqual(asked, [["alice", "nurse", 20]]);
-    const body = (await res.json()) as { results: Record<string, unknown>[] };
-    assert.deepEqual(body.results[0], {
-      jobId: "j", title: "Nurse", company: "Acme", city: null, state: null, remote: true, applyUrl: null,
-      matchScore: 80, status: null, reasons: ["r"], checks: [],
-    });
-  });
-
-  for (const query of ["", "q=", "q=%20%20", `q=${"x".repeat(201)}`, "q=nurse&limit=0", "q=nurse&limit=51"]) {
-    it(`returns 400 for "${query.slice(0, 20)}"`, async () => {
-      const res = await app({ searchMatches: (userId, q) => searchUserMatches(userId, q, async () => []) }).request(
-        `/api/v1/matches/search?${query}`,
-        { headers: auth("alice-token") },
-      );
-      assert.equal(res.status, 400);
-    });
-  }
 });

@@ -10,7 +10,6 @@ import {
 } from "../services/resume/profile.js";
 import {
   jobText,
-  queryText,
   resumeText,
   standardTitleText,
   titleText,
@@ -182,11 +181,6 @@ export async function ensureResumeEmbedding(userId: string): Promise<void> {
   if (!data || data.has_embedding !== null) return;
   const profile = ResumeProfileSchema.safeParse(data.gemini_profile);
   if (profile.success) await embedResume(data.id as string, profile.data);
-}
-
-export async function embedQuery(query: string): Promise<string> {
-  const [vector] = await embedContent([queryText(query)]);
-  return toVector(vector!);
 }
 
 // Reads every row of table with no embedding, by id, so rows embedded meanwhile don't shift the pages.
