@@ -16,6 +16,7 @@ import {
   titleText,
   toVector,
 } from "./texts.js";
+import { errorMessage } from "../errors.js";
 
 const PAGE_SIZE = 500; // rows read per page while looking for ones to embed
 const LOOKUP_BATCH_SIZE = 100; // values per .in() filter, keeps the request URL short
@@ -47,7 +48,7 @@ async function embedInBatches<T>(
         break;
       }
       result.errors.push(
-        `${label} ${start + 1}-${start + batch.length}: ${err instanceof Error ? err.message : String(err)}`,
+        `${label} ${start + 1}-${start + batch.length}: ${errorMessage(err)}`,
       );
     }
   }

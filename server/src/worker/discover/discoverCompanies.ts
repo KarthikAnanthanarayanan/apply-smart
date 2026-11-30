@@ -7,6 +7,7 @@ import {
   setSetting,
 } from "../../../../database/queries/settings.js";
 import { fetchJobs, type JobBoard } from "../../services/ats/index.js";
+import { errorMessage } from "../../errors.js";
 
 interface CompanyCandidate {
   name: string;
@@ -159,7 +160,7 @@ async function ccGet(url: string, range?: string): Promise<CcResult> {
       return {
         ok: false,
         status: null,
-        reason: err instanceof Error ? err.message : String(err),
+        reason: errorMessage(err),
       };
     } finally {
       lastCcRequestEndedAt = Date.now();

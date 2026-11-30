@@ -9,6 +9,7 @@ import {
 } from "../../../../database/queries/titleSynonyms.js";
 import { buildClassificationInstruction } from "../../prompts/titleClassification.js";
 import { generateContent, isDailyQuotaError } from "./client.js";
+import { errorMessage } from "../../errors.js";
 
 const PAGE_SIZE = 1_000;
 const GEMINI_BATCH_SIZE = 150; // titles classified per Gemini request.
@@ -124,7 +125,7 @@ export async function classifyWithGemini(
       // The rest are tried again on a later run, once the quota resets.
       if (isDailyQuotaError(err)) break;
       errors.push(
-        `Gemini batch ${start / GEMINI_BATCH_SIZE + 1}: ${err instanceof Error ? err.message : String(err)}`,
+        `Gemini batch ${start / GEMINI_BATCH_SIZE + 1}: ${errorMessage(err)}`,
       );
     }
   }

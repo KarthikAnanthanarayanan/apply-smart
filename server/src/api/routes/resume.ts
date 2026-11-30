@@ -3,6 +3,7 @@ import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import { FILE_TOO_LARGE, MAX_FILE_BYTES } from "../../resumes/uploadResume.js";
 import type { ApiDeps, ApiEnv } from "../types.js";
+import { validationMessage } from "../../errors.js";
 
 const MULTIPART_OVERHEAD_BYTES = 64 * 1024; // the form's boundaries and headers around the file
 
@@ -38,7 +39,7 @@ export function resumeRoutes(deps: ApiDeps): Hono<ApiEnv> {
       form = {};
     }
     const parsed = UploadSchema.safeParse(form);
-    if (!parsed.success) return c.json({ error: parsed.error.issues.map((i) => i.message).join("; ") }, 400);
+    if (!parsed.success) return c.json({ error: validationMessage(parsed.error) }, 400);
     const bytes = new Uint8Array(await parsed.data.file.arrayBuffer());
     const result = await deps.uploadResume(c.get("userId"), bytes);
     if (!result.ok) return c.json({ error: result.reason }, 400);

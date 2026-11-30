@@ -16,6 +16,7 @@ import {
   type ResumeRow,
 } from "./resumes.js";
 import { UNSUPPORTED_FILE } from "./uploadResume.js";
+import { errorMessage } from "../errors.js";
 
 const MIN_TEXT_CHARS = 200; // less than this is a scanned or image-only resume
 const MAX_TEXT_CHARS = 30_000; // about 10 pages, keeps one Gemini request small
@@ -84,7 +85,7 @@ export async function parseResume(
     await embedResume(resume.id, profile);
   } catch (err) {
     if (!isDailyQuotaError(err))
-      console.error(`resume ${resume.id}: embedding failed: ${err instanceof Error ? err.message : String(err)}`);
+      console.error(`resume ${resume.id}: embedding failed: ${errorMessage(err)}`);
   }
 }
 
@@ -102,7 +103,7 @@ async function readResume(resume: ResumeRow): Promise<string> {
     text = await extractText(bytes, format);
   } catch (err) {
     throw new UnparseableResume(
-      `The file couldn't be read: ${err instanceof Error ? err.message : String(err)}`,
+      `The file couldn't be read: ${errorMessage(err)}`,
     );
   }
   if (text.length < MIN_TEXT_CHARS) throw new UnparseableResume(SCANNED_FILE);

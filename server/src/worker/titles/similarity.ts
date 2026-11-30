@@ -3,6 +3,7 @@ import { saveRows } from "../../../../database/queries/saveRows.js";
 import { getSetting, setSetting, SIMILARITY_LINKED_AT } from "../../../../database/queries/settings.js";
 import type { TitleMapping } from "../../../../database/queries/titleSynonyms.js";
 import { embedTitles } from "../../embeddings/embeddings.js";
+import { errorMessage } from "../../errors.js";
 
 const MAX_STANDARD_TITLES = 5; // as many as Gemini may give a title
 const LOOKUP_BATCH_SIZE = 100; // titles per nearest_standard_titles call
@@ -79,7 +80,7 @@ export async function linkBySimilarity(
     try {
       await deps.recordLinked();
     } catch (err) {
-      errors.push(`recording similarity links failed: ${err instanceof Error ? err.message : String(err)}`);
+      errors.push(`recording similarity links failed: ${errorMessage(err)}`);
       return { linked: new Map(), uncertain: titles };
     }
   }

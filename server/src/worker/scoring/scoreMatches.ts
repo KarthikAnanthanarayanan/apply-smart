@@ -15,6 +15,7 @@ import { isDailyQuotaError } from "../../services/gemini/client.js";
 import { generateStructured } from "../../services/gemini/structured.js";
 import { jobDescription } from "../../services/resume/jobDescription.js";
 import { LEVELS } from "../../services/resume/profile.js";
+import { errorMessage } from "../../errors.js";
 
 const CANDIDATE_LIMIT = 50; // jobs scored per run
 const MAX_SYNONYM_RANK = 5; // the most standard titles a title is classified into
@@ -95,7 +96,7 @@ export async function scoreMatches(userId: string): Promise<string[]> {
       // The rest are scored on a later run, once the quota resets.
       if (isDailyQuotaError(err)) break;
       errors.push(
-        `${label}: ${err instanceof Error ? err.message : String(err)}`,
+        `${label}: ${errorMessage(err)}`,
       );
     }
   }
@@ -154,7 +155,7 @@ async function prepareScoring(
       }));
   } catch (err) {
     errors.push(
-      `loading candidates failed: ${err instanceof Error ? err.message : String(err)}`,
+      `loading candidates failed: ${errorMessage(err)}`,
     );
     return null;
   }
@@ -230,7 +231,7 @@ async function loadVectorCandidates(
   } catch (err) {
     if (!isDailyQuotaError(err))
       console.warn(
-        `user ${userId}: loading similar jobs failed, using title matches only: ${err instanceof Error ? err.message : String(err)}`,
+        `user ${userId}: loading similar jobs failed, using title matches only: ${errorMessage(err)}`,
       );
     return [];
   }

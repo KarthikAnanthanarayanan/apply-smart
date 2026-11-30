@@ -4,6 +4,7 @@ import { lookupStandardSynonyms, normaliseTitle, type TitleMapping } from "../..
 import { countUnembeddedStandardTitles } from "../../embeddings/embeddings.js";
 import { classifyWithGemini } from "../../services/gemini/classifyTitles.js";
 import { linkBySimilarity } from "./similarity.js";
+import { errorMessage } from "../../errors.js";
 
 const PAGE_SIZE = 1_000;
 const LOOKUP_BATCH_SIZE = 100; // titles per .in() filter, keeps the request URL short.
@@ -24,7 +25,7 @@ export async function linkKnownTitles(
     const mapping = await lookupStandardSynonyms([...jobIdsByTitle.keys()]); // custom_title : ["standardTitleId1", ...]
     return await saveLinks(mapping, jobIdsByTitle); // saves one job_standard_titles row per (job, standard title)
   } catch (err) {
-    return err instanceof Error ? err.message : String(err);
+    return errorMessage(err);
   }
 }
 

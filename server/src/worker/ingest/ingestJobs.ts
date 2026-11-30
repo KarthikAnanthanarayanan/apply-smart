@@ -11,6 +11,7 @@ import {
 } from "../../services/ats/index.js";
 import { PAGE_INTERVAL_MS } from "../../services/ats/shared/http.js";
 import { linkKnownTitles } from "../titles/standardiseTitles.js";
+import { errorMessage } from "../../errors.js";
 
 const PAGE_SIZE = 1_000; // how many companies are read from db at once.
 const REQUEST_INTERVAL_MS = 1_000; // 1s gap b/w requests so we don't get rate-limited.
@@ -84,7 +85,7 @@ export async function ingestCompany(
     );
   } catch (err) {
     errors.push(
-      `${label}: ${err instanceof Error ? err.message : String(err)}`,
+      `${label}: ${errorMessage(err)}`,
     );
   }
   const storedDates = new Map(
@@ -162,7 +163,7 @@ async function recordFetched(
       .eq("id", companyId);
     return error ? error.message : null;
   } catch (err) {
-    return err instanceof Error ? err.message : String(err);
+    return errorMessage(err);
   }
 }
 
@@ -181,7 +182,7 @@ async function countFailedNight(companyId: string): Promise<string | null> {
       .eq("id", companyId);
     return updateError ? updateError.message : null;
   } catch (err) {
-    return err instanceof Error ? err.message : String(err);
+    return errorMessage(err);
   }
 }
 
@@ -322,7 +323,7 @@ async function rekeyStoredJobs(
     }
     return failures.length > 0 ? failures.join("; ") : null;
   } catch (err) {
-    return err instanceof Error ? err.message : String(err);
+    return errorMessage(err);
   }
 }
 
@@ -347,7 +348,7 @@ async function upsertJobs(rows: JobRow[]): Promise<string | null> {
       .upsert(rows, { onConflict: "duplicate_key" }); // When a job is reposted etc. just update it instead of adding a new entry/erroring.
     return error ? error.message : null;
   } catch (err) {
-    return err instanceof Error ? err.message : String(err);
+    return errorMessage(err);
   }
 }
 
@@ -377,7 +378,7 @@ async function deleteClosedJobs(
     }
     return null;
   } catch (err) {
-    return err instanceof Error ? err.message : String(err);
+    return errorMessage(err);
   }
 }
 

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { supabase } from "../../../database/queries/client.js";
+import { validationMessage } from "../errors.js";
 
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 100;
@@ -86,7 +87,7 @@ export async function listMatches(
 ): Promise<MatchPage> {
   const parsed = MatchQuerySchema.safeParse(query);
   if (!parsed.success)
-    return { ok: false, reason: parsed.error.issues.map((i) => i.message).join("; ") };
+    return { ok: false, reason: validationMessage(parsed.error) };
   const { status, limit, cursor } = parsed.data;
 
   let after: Cursor | null = null;

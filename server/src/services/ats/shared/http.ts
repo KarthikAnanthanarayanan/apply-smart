@@ -1,4 +1,5 @@
 import { setTimeout as sleep } from "node:timers/promises";
+import { errorMessage } from "../../../errors.js";
 
 export type JobBoard =
   | "greenhouse"
@@ -176,10 +177,4 @@ function isoDateOrNull(value: unknown): string | null {
   if (typeof value !== "number" && stringOrNull(value) === null) return null;
   const date = new Date(value as string | number);
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
-}
-
-function errorMessage(err: unknown): string {
-  if (!(err instanceof Error)) return String(err);
-  const cause = err.cause instanceof Error ? ` (${err.cause.message})` : "";
-  return `${err.message}${cause}`;
 }
