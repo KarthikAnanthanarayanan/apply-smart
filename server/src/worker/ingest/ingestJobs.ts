@@ -10,7 +10,7 @@ import {
   type JobBoard,
 } from "../../services/ats/index.js";
 import { PAGE_INTERVAL_MS } from "../../services/ats/shared/http.js";
-import { linkKnownTitles } from "./standardiseTitles.js";
+import { linkKnownTitles } from "../titles/standardiseTitles.js";
 
 const PAGE_SIZE = 1_000; // how many companies are read from db at once.
 const REQUEST_INTERVAL_MS = 1_000; // 1s gap b/w requests so we don't get rate-limited.
