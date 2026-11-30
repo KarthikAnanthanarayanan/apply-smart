@@ -6,8 +6,9 @@ import { embedTitles } from "../../embeddings/embeddings.js";
 const MAX_STANDARD_TITLES = 5; // as many as Gemini may give a title
 const LOOKUP_BATCH_SIZE = 100; // titles per nearest_standard_titles call
 
-// Tuned against Gemini's answers in title_synonyms; see the README's "Title tagging" section.
-export const SIMILARITY_THRESHOLDS = {
+// Conservative starting values, not yet tuned: npm run titles:tune compares them with Gemini's answers once every
+// standard title is embedded (see the README's "Title tagging" section).
+const SIMILARITY_THRESHOLDS = {
   minSimilarity: 0.8, // the closest standard title must be at least this similar
   minMargin: 0.03, // and this far ahead of the runner-up
 };
