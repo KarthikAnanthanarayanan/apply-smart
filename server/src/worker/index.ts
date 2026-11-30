@@ -7,7 +7,11 @@ import {
 import { standardiseTitles } from "./titles/standardiseTitles.js";
 import { cleanseData } from "./cleanse/cleanseData.js";
 import { discoverCompanies } from "./discover/discoverCompanies.js";
-import { loadScorableUserIds, scoreMatches } from "./scoring/scoreMatches.js";
+import {
+  loadScorableUserIds,
+  scoreMatches,
+  scoreUsersInBatch,
+} from "./scoring/scoreMatches.js";
 import { scoringKey } from "../resumes/confirmProfile.js";
 import { parseResume } from "../resumes/parseResume.js";
 import type { ParseResumeData } from "../resumes/resumes.js";
@@ -121,7 +125,7 @@ await boss.work(TAG_JOB_TITLES, { includeMetadata: true }, async ([job]) => {
   await runStep(
     job!,
     async () => {
-      const errors = await standardiseTitles();
+      const errors = await standardiseTitles(true);
       if (errors.length > 0) throw new Error(errors.join("\n"));
     },
     () => queueNext(CLEANSE_DATA, CLEANSE_SINGLETON_KEY),
@@ -141,7 +145,9 @@ await boss.work(CLEANSE_DATA, { includeMetadata: true }, async ([job]) => {
 
 // Queues one scoring run per user by fanning out after dispatch message
 await boss.work(DISPATCH_MATCH_SCORING, async () => {
-  const userIds = await loadScorableUserIds();
+  // The Batch API scores everyone at half price; only the users it couldn't score are queued for the live path.
+  const userIds = (await scoreUsersInBatch(await loadScorableUserIds()))
+    .liveUserIds;
   let queued = 0;
   for (let start = 0; start < userIds.length; start += INSERT_BATCH_SIZE) {
     const ids = await boss.insert(

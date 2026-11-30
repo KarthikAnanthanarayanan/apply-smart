@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  mergeCandidates,
   selectCandidates,
   toMatchRows,
   validScores,
@@ -67,14 +68,15 @@ function fakeCandidates(jobsPerRank: Record<number, number>) {
       remote: false,
       raw_data: {},
       best_rank: Number(rank),
+      similarity: null,
     })),
   );
   const ranksAsked: number[] = [];
   const fetch = async (maxRank: number, limit: number) => {
     ranksAsked.push(maxRank);
     return pool
-      .filter((job) => job.best_rank <= maxRank)
-      .sort((a, b) => a.best_rank - b.best_rank)
+      .filter((job) => job.best_rank! <= maxRank)
+      .sort((a, b) => a.best_rank! - b.best_rank!)
       .slice(0, limit);
   };
   return { fetch, ranksAsked };
@@ -97,7 +99,7 @@ describe("selectCandidates", () => {
     assert.equal(maxRank, 3);
     assert.equal(jobs.length, 50);
     // Every closer job is kept: widening only fills the rest.
-    assert.equal(jobs.filter((job) => job.best_rank <= 2).length, 25);
+    assert.equal(jobs.filter((job) => job.best_rank! <= 2).length, 25);
   });
 
   it("stops at rank 5 with what there is", async () => {
@@ -108,3 +110,74 @@ describe("selectCandidates", () => {
     assert.equal(jobs.length, 7);
   });
 });
+
+function candidate(id: string, overrides: Partial<Candidate>): Candidate {
+  return {
+    id,
+    title: "Software Engineer",
+    company_name: "Acme",
+    city: null,
+    state: "New South Wales",
+    remote: false,
+    raw_data: {},
+    best_rank: null,
+    similarity: null,
+    ...overrides,
+  };
+}
+
+describe("mergeCandidates", () => {
+  const NSW = "New South Wales";
+
+  it("lists a job found both ways once, keeping its rank and similarity", () => {
+    const jobs = mergeCandidates(
+      [candidate("a", { best_rank: 1 }), candidate("b", { best_rank: 2 })],
+      [candidate("b", { similarity: 0.9 }), candidate("c", { similarity: 0.9 })],
+      NSW,
+    );
+    assert.deepEqual(jobs.map((job) => job.id), ["a", "b", "c"]);
+    assert.equal(jobs[1]!.best_rank, 2);
+    assert.equal(jobs[1]!.similarity, 0.9);
+  });
+
+  it("puts title and close similarity matches first, then the user's state, remote, elsewhere", () => {
+    const jobs = mergeCandidates(
+      [
+        candidate("title-remote", { best_rank: 1, state: null, remote: true }),
+        candidate("title-nsw-rank2", { best_rank: 2 }),
+        candidate("title-nsw-rank1", { best_rank: 1 }),
+      ],
+      [
+        candidate("far-nsw", { similarity: 0.4 }),
+        candidate("close-vic", { similarity: 0.95, state: "Victoria" }),
+        candidate("close-nsw", { similarity: 0.8 }),
+        candidate("far-remote", { similarity: 0.5, state: null, remote: true }),
+        candidate("far-vic", { similarity: 0.6, state: "Victoria" }),
+      ],
+      NSW,
+    );
+    assert.deepEqual(jobs.map((job) => job.id), [
+      "title-nsw-rank1",
+      "title-nsw-rank2",
+      "close-nsw",
+      "title-remote",
+      "close-vic",
+      "far-nsw",
+      "far-remote",
+      "far-vic",
+    ]);
+  });
+
+  it("cuts the shortlist at the limit", () => {
+    const vector = Array.from({ length: 10 }, (_, i) => candidate(`v${i}`, { similarity: 0.9 - i / 100 }));
+    const jobs = mergeCandidates([candidate("t", { best_rank: 1 })], vector, NSW, 4);
+    assert.deepEqual(jobs.map((job) => job.id), ["t", "v0", "v1", "v2"]);
+  });
+
+  it("doesn't change the jobs passed in", () => {
+    const titleJob = candidate("a", { best_rank: 1 });
+    mergeCandidates([titleJob], [candidate("a", { similarity: 0.9 })], NSW);
+    assert.equal(titleJob.similarity, null);
+  });
+});
+
