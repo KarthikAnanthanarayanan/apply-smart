@@ -41,3 +41,21 @@ describe("ConfirmedProfileSchema state", () => {
     assert.match(result.error!.issues[0]!.message, /isn't an Australian state or territory/);
   });
 });
+
+describe("ConfirmedProfileSchema messages", () => {
+  const messages = (input: unknown) => ConfirmedProfileSchema.safeParse(input).error!.issues.map((i) => i.message);
+
+  it("names the field in every message", () => {
+    assert.deepEqual(messages([1, 2]), ["The body must be a JSON object."]);
+    assert.deepEqual(messages({ wanted_roles: [], city: "", state: "NSW", level: "boss" }), [
+      "Choose at least 1 wanted role.",
+      "city can't be empty; use null for none.",
+      "level must be one of entry, junior, mid, senior, lead, executive.",
+    ]);
+    assert.deepEqual(messages({ wanted_roles: "Nurse", city: 3, state: 7, level: "mid" }), [
+      "wanted_roles must be a list of roles.",
+      "city must be text or null.",
+      "state must be text.",
+    ]);
+  });
+});

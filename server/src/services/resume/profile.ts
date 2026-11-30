@@ -30,26 +30,44 @@ export const ResumeProfileSchema = z.object({
 export type ResumeProfile = z.infer<typeof ResumeProfileSchema>;
 
 // What the user confirms on the confirm page, saved to profiles.
-export const ConfirmedProfileSchema = z.object({
-  wanted_roles: z
-    .array(z.string().trim().min(1).max(100))
-    .min(1)
-    .max(5)
-    .transform((roles) => [...new Set(roles)]),
-  city: z.string().trim().min(1).nullable(),
-  state: z
-    .string()
-    .trim()
-    .transform((value, ctx) => {
-      const name = australianStateName(value);
-      if (name) return name;
-      ctx.addIssue({
-        code: "custom",
-        message: `"${value}" isn't an Australian state or territory. Use a name or code, such as "New South Wales" or "NSW".`,
-      });
-      return z.NEVER;
+export const ConfirmedProfileSchema = z.object(
+  {
+    wanted_roles: z
+      .array(
+        z
+          .string({ message: "Each wanted role must be text." })
+          .trim()
+          .min(1, { message: "A wanted role can't be empty." })
+          .max(100, {
+            message: "A wanted role can be at most 100 characters.",
+          }),
+        { message: "wanted_roles must be a list of roles." },
+      )
+      .min(1, { message: "Choose at least 1 wanted role." })
+      .max(5, { message: "Choose at most 5 wanted roles." })
+      .transform((roles) => [...new Set(roles)]),
+    city: z
+      .string({ message: "city must be text or null." })
+      .trim()
+      .min(1, { message: "city can't be empty; use null for none." })
+      .nullable(),
+    state: z
+      .string({ message: "state must be text." })
+      .trim()
+      .transform((value, ctx) => {
+        const name = australianStateName(value);
+        if (name) return name;
+        ctx.addIssue({
+          code: "custom",
+          message: `"${value}" isn't an Australian state or territory. Use a name or code, such as "New South Wales" or "NSW".`,
+        });
+        return z.NEVER;
+      }),
+    level: z.enum(LEVELS, {
+      message: `level must be one of ${LEVELS.join(", ")}.`,
     }),
-  level: z.enum(LEVELS),
-});
+  },
+  { message: "The body must be a JSON object." },
+);
 
 export type ConfirmedProfile = z.infer<typeof ConfirmedProfileSchema>;
