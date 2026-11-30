@@ -2,11 +2,14 @@ import { createHash } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { supabase } from "../queries/client.js";
 import {
+  fetchDescription,
   fetchJobs,
   hasSeparateDescriptions,
   type AtsJob,
+  type DescriptionBoard,
   type JobBoard,
 } from "../services/ats/index.js";
+import { PAGE_INTERVAL_MS } from "../services/ats/http.js";
 import { linkKnownTitles } from "./standardiseTitles.js";
 
 const PAGE_SIZE = 1_000; // how many companies are read from db at once.
@@ -51,14 +54,21 @@ async function waitForBoardSlot(board: JobBoard): Promise<void> {
 }
 
 // Returns every error hit, so one failure never stops the later saves/deletes. index.ts throws them.
-export async function ingestCompany(company: Company): Promise<string[]> {
+// lastAttempt is whether pg-boss won't retry this company tonight: only then does a failed fetch count towards the
+// nights in a row it has failed (companies.fetch_failures), which cleanse-data deletes it after.
+export async function ingestCompany(company: Company, lastAttempt = true): Promise<string[]> {
   const label = `${company.job_board}/${company.company_board_id}`;
   const errors: string[] = [];
 
   await waitForBoardSlot(company.job_board);
   const ingestedAt = new Date().toISOString();
   const fetched = await fetchJobs(company.job_board, company.company_board_id);
-  if (!fetched.ok) return [`${label}: fetch failed: ${fetched.reason}`];
+  if (!fetched.ok) {
+    const fetchError = `${label}: fetch failed: ${fetched.reason}`;
+    if (!lastAttempt) return [fetchError];
+    const countError = await countFailedNight(company.id);
+    return countError ? [fetchError, `${label}: counting the failure failed: ${countError}`] : [fetchError];
+  }
 
   // A job the board gives no date for keeps the date it was first stored with, so it ages out like any other.
   // If the stored jobs can't be loaded, such a job is dated now.
@@ -87,6 +97,13 @@ export async function ingestCompany(company: Company): Promise<string[]> {
     `${label}: fetched ${fetched.jobs.length}, not Australian ${count("DROPPED_LOCATION")}, too old ${count("DROPPED_AGE")}, duplicates ${count("DROPPED_DUPLICATE")}, kept ${count("KEPT")}`,
   );
 
+  // Any current Australian job counts, even one another board of the organisation lists.
+  const listsAustralianJobs = outcomes.some((o) => o === "KEPT" || o === "DROPPED_DUPLICATE");
+  const statusError = await recordFetched(company.id, listsAustralianJobs, ingestedAt);
+  if (statusError) errors.push(`${label}: recording the fetch failed: ${statusError}`);
+
+  if (hasSeparateDescriptions(company.job_board)) await fillDescriptions(company, company.job_board, rows);
+
   const storedError = await rekeyStoredJobs(company.id, rows, stored);
   if (storedError)
     errors.push(`${label}: matching stored jobs failed: ${storedError}`);
@@ -105,12 +122,77 @@ export async function ingestCompany(company: Company): Promise<string[]> {
   if (deleteError)
     errors.push(`${label}: deleting closed jobs failed: ${deleteError}`);
 
-  // Links the company's jobs whose titles already have standard titles; the rest wait for the 4am Gemini run.
+  // Links the company's jobs whose titles already have standard titles; the rest wait for tag-job-titles.
   const linkError = await linkKnownTitles(company.id);
   if (linkError)
     console.error(`${label}: linking known titles failed: ${linkError}`);
 
   return errors;
+}
+
+// A successful fetch resets the nights-in-a-row failure count, and one listing an Australian job moves
+// last_au_job_at, which cleanse-data deletes the company 30 days after. Returns the error message, or null.
+async function recordFetched(
+  companyId: string,
+  listsAustralianJobs: boolean,
+  fetchedAt: string,
+): Promise<string | null> {
+  try {
+    const { error } = await supabase
+      .from("companies")
+      .update({ fetch_failures: 0, ...(listsAustralianJobs ? { last_au_job_at: fetchedAt } : {}) })
+      .eq("id", companyId);
+    return error ? error.message : null;
+  } catch (err) {
+    return err instanceof Error ? err.message : String(err);
+  }
+}
+
+// One more night in a row the company's fetch failed. Each company is synced by one worker at a time, so reading
+// then writing the count can't lose an increment. Returns the error message, or null.
+async function countFailedNight(companyId: string): Promise<string | null> {
+  try {
+    const { data, error } = await supabase
+      .from("companies")
+      .select("fetch_failures")
+      .eq("id", companyId)
+      .maybeSingle();
+    if (error) return error.message;
+    if (!data) return null; // deleted since it was queued
+    const { error: updateError } = await supabase
+      .from("companies")
+      .update({ fetch_failures: (data.fetch_failures as number) + 1 })
+      .eq("id", companyId);
+    return updateError ? updateError.message : null;
+  } catch (err) {
+    return err instanceof Error ? err.message : String(err);
+  }
+}
+
+// Workday and BambooHR listings have no descriptions, so each kept job without one gets it from its own page and
+// keeps it from then on (filterJobs copies the stored one forward). The company's host gets one request at a time,
+// PAGE_INTERVAL_MS apart, and a 429 or 503 is retried with backoff in fetchDescription. A job whose description
+// can't be fetched is saved without one and tried again the next night.
+async function fillDescriptions(company: Company, board: DescriptionBoard, rows: JobRow[]): Promise<void> {
+  const label = `${company.job_board}/${company.company_board_id}`;
+  const missing = rows.filter((row) => typeof row.raw_data.description !== "string");
+  if (missing.length === 0) return;
+
+  let fetched = 0;
+  const failures: string[] = [];
+  for (const row of missing) {
+    await sleep(PAGE_INTERVAL_MS);
+    const res = await fetchDescription(board, company.company_board_id, row.board_job_id);
+    if (!res.ok) failures.push(`${row.board_job_id}: ${res.reason}`);
+    else if (!res.description) failures.push(`${row.board_job_id}: detail has no description`);
+    else {
+      row.raw_data = { ...row.raw_data, description: res.description };
+      fetched++;
+    }
+  }
+  console.log(`${label}: fetched ${fetched}/${missing.length} missing descriptions`);
+  if (failures.length > 0)
+    console.warn(`${label}: descriptions not fetched, tried again next night: ${failures.slice(0, 5).join("; ")}${failures.length > 5 ? ` and ${failures.length - 5} more` : ""}`);
 }
 
 type JobOutcome =
