@@ -120,3 +120,26 @@ describe("workday pathPlace", () => {
     assert.deepEqual([res.jobs[0]!.city, res.jobs[0]!.state], ["Canberra", "Australian Capital Territory"]);
   });
 });
+
+describe("workday dates", () => {
+  it("gives a job the same date on every night's fetch", async () => {
+    const dates: (string | null)[] = [];
+    for (const [now, postedOn] of [
+      ["2026-11-30T02:00:00Z", "Posted 3 Days Ago"],
+      ["2026-12-01T15:30:00Z", "Posted 4 Days Ago"],
+    ] as const) {
+      globalThis.fetch = (async () =>
+        json({ total: 1, facets: [], jobPostings: [{ title: "Nurse", externalPath: "/job/Sydney/Nurse_JR1", postedOn }] })) as typeof fetch;
+      const realNow = Date.now;
+      Date.now = () => Date.parse(now);
+      try {
+        const res = await fetchJobs("acme.wd3/careers");
+        assert.ok(res.ok);
+        dates.push(res.jobs[0]!.updatedAt);
+      } finally {
+        Date.now = realNow;
+      }
+    }
+    assert.deepEqual(dates, ["2026-11-27T00:00:00.000Z", "2026-11-27T00:00:00.000Z"]);
+  });
+});

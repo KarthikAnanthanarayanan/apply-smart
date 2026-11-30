@@ -194,5 +194,6 @@ function postedOnToDate(text: string | null, now: number): string | null {
     const [, count, plus] = text.match(/(\d+)(\+)?\s+days?\s+ago/i) ?? [];
     if (count) days = Number(count) + (plus ? 1 : 0);
   }
-  return days === null ? null : new Date(now - days * DAY_MS).toISOString();
+  // To the day, as Workday gives it, so a job's date is the same on every night's fetch.
+  return days === null ? null : new Date(Math.floor((now - days * DAY_MS) / DAY_MS) * DAY_MS).toISOString();
 }
