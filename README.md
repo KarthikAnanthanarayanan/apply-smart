@@ -37,7 +37,7 @@ cosine indexes, migration 0013). Every call goes through the same Gemini client 
 
 | What | Text embedded | When |
 | --- | --- | --- |
-| `standard_titles.embedding` | the ESCO occupation name with its ESCO synonyms | nightly tagging (only ones missing), or `npm run embed:backfill` |
+| `standard_titles.embedding` | the ESCO occupation name with its ESCO synonyms (`standard_titles.esco_synonyms`) | nightly tagging (only ones missing), or `npm run embed:backfill` |
 | `title_embeddings` | each distinct normalised job title, once ever | nightly tagging, for titles not yet in `title_synonyms` |
 | `jobs.embedding` | title plus the first 1,000 characters of the description | ingestion, for new jobs |
 | `resumes.embedding` | the parsed profile (roles, level, summary, skills, past titles) | when the resume is parsed (scoring embeds any that missed it) |
@@ -58,11 +58,12 @@ limit and it takes minutes. Until every standard title is embedded, tagging skip
 3. Uncertain titles go to Gemini as before.
 
 The thresholds start at 0.80 similarity and a 0.03 margin. To tune them, run `npm run titles:tune` once every standard
-title is embedded. It samples titles Gemini has already answered, plus titles it found no match for, and prints, for a
+title is embedded, and before the next nightly tagging: once similarity has linked a title, `title_synonyms` no longer
+holds only Gemini's answers and the script refuses to run. It samples titles Gemini has already answered (leaving out
+ESCO's own labels, which never reach similarity), plus titles it found no match for in proportion, and prints, for a
 grid of thresholds, how many titles similarity would link, how often its pick agrees with Gemini's, how many no-match
-titles it would wrongly link, and the share left for Gemini.
-4. Either way the result is saved to `title_synonyms` (`source` = `similarity` or `gemini`), so the title is free from
-   then on.
+titles it would wrongly link, and the thresholds that link the most titles while agreeing at least 97% of the time.
+4. Either way the result is saved to `title_synonyms`, so the title is free from then on.
 
 ### Candidate selection
 

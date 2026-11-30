@@ -94,7 +94,6 @@ export async function classifyWithGemini(
           title,
           standard_title_id,
           rank: i + 1, // gemini already returns in order order of msot to least match
-          source: "gemini",
         })),
       );
 

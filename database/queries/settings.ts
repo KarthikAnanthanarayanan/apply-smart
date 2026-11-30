@@ -2,6 +2,8 @@ import { supabase } from "./client.js";
 
 export const LAST_CC_INDEX = "last_common_crawl_index"; // newest snapshot
 export const LAST_HEALTH_REPORT = "last_health_report"; // a health report of what was cleaned: { "jobs": 5479, ...}
+// When similarity first linked a title. From then on title_synonyms mixes its links with Gemini's, so titles:tune refuses to run.
+export const SIMILARITY_LINKED_AT = "similarity_linked_at";
 
 // Gets latest setting
 export async function getSetting<T>(key: string): Promise<T | null> {

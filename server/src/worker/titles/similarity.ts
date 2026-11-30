@@ -1,5 +1,6 @@
 import { supabase } from "../../../../database/queries/client.js";
 import { saveRows } from "../../../../database/queries/saveRows.js";
+import { getSetting, setSetting, SIMILARITY_LINKED_AT } from "../../../../database/queries/settings.js";
 import type { TitleMapping } from "../../../../database/queries/titleSynonyms.js";
 import { embedTitles } from "../../embeddings/embeddings.js";
 
@@ -39,12 +40,17 @@ export interface SimilarityDeps {
   embedTitles: (titles: string[]) => Promise<{ errors: string[] }>;
   nearest: (titles: string[]) => Promise<Map<string, Neighbour[]>>;
   save: (rows: Record<string, string | number>[]) => Promise<string | null>;
+  recordLinked: () => Promise<void>;
 }
 
 const databaseDeps: SimilarityDeps = {
   embedTitles,
   nearest: loadNearest,
   save: (rows) => saveRows("title_synonyms", rows, "title,standard_title_id"),
+  recordLinked: async () => {
+    if ((await getSetting(SIMILARITY_LINKED_AT)) === null)
+      await setSetting(SIMILARITY_LINKED_AT, new Date().toISOString());
+  },
 };
 
 // Links the titles whose embedding is confidently closest to a standard title, saving them to title_synonyms so later
@@ -68,13 +74,22 @@ export async function linkBySimilarity(
     if (ids) linked.set(title, ids);
   }
 
+  // Recorded before the links are saved, so no similarity link is ever saved unrecorded.
+  if (linked.size > 0) {
+    try {
+      await deps.recordLinked();
+    } catch (err) {
+      errors.push(`recording similarity links failed: ${err instanceof Error ? err.message : String(err)}`);
+      return { linked: new Map(), uncertain: titles };
+    }
+  }
+
   const saveError = await deps.save(
     [...linked].flatMap(([title, ids]) =>
       ids.map((standard_title_id, i) => ({
         title,
         standard_title_id,
         rank: i + 1,
-        source: "similarity",
       })),
     ),
   );
