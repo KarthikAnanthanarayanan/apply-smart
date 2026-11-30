@@ -57,10 +57,14 @@ const RETRY_STATUSES = new Set([429, 503]);
 const FIRST_RETRY_MS = 2_000;
 
 // getJson, retrying a 429 or 503 after 2s, 4s, 8s... up to retries times.
-export async function getJsonRetrying(url: string, retries = 5): Promise<JsonResult> {
+export async function getJsonRetrying(
+  url: string,
+  retries = 5,
+): Promise<JsonResult> {
   for (let attempt = 0; ; attempt++) {
     const res = await getJson(url);
-    if (res.ok || !RETRY_STATUSES.has(res.status ?? 0) || attempt >= retries) return res;
+    if (res.ok || !RETRY_STATUSES.has(res.status ?? 0) || attempt >= retries)
+      return res;
     await sleep(FIRST_RETRY_MS * 2 ** attempt);
   }
 }
@@ -73,10 +77,16 @@ export function postJson(url: string, body: unknown): Promise<JsonResult> {
   });
 }
 
-async function requestJson(url: string, init: RequestInit): Promise<JsonResult> {
+async function requestJson(
+  url: string,
+  init: RequestInit,
+): Promise<JsonResult> {
   let res: Response;
   try {
-    res = await fetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
+    res = await fetch(url, {
+      ...init,
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
   } catch (err) {
     if (err instanceof Error && err.name === "TimeoutError") {
       return { ok: false, reason: `timed out after ${TIMEOUT_MS / 1000}s` };
@@ -84,9 +94,14 @@ async function requestJson(url: string, init: RequestInit): Promise<JsonResult> 
     return { ok: false, reason: `network error: ${errorMessage(err)}` };
   }
 
-  if (res.status === 404) return { ok: false, reason: "board not found (404)", status: 404 };
+  if (res.status === 404)
+    return { ok: false, reason: "board not found (404)", status: 404 };
   if (!res.ok)
-    return { ok: false, reason: `HTTP ${res.status} ${res.statusText}`, status: res.status };
+    return {
+      ok: false,
+      reason: `HTTP ${res.status} ${res.statusText}`,
+      status: res.status,
+    };
   // "application/json", and Teamtailor's "application/feed+json".
   if (!/json/i.test(res.headers.get("content-type") ?? "")) {
     await res.body?.cancel();
@@ -116,20 +131,30 @@ export function stringOrNull(value: unknown): string | null {
   return typeof value === "string" && value.trim() !== "" ? value : null;
 }
 
-// A job record's id and title, or null when the record is invalid: no id, no title, or unlisted/hidden on the board.
 // Every fetcher skips invalid records with this check and no other.
 export function validJob(
   id: unknown,
   title: unknown,
   hidden = false,
 ): { id: string; title: string } | null {
-  const validId = typeof id === "number" && Number.isFinite(id) ? String(id) : stringOrNull(id);
+  const validId =
+    typeof id === "number" && Number.isFinite(id)
+      ? String(id)
+      : stringOrNull(id);
   const validTitle = stringOrNull(title)?.trim();
-  return validId && validTitle && !hidden ? { id: validId, title: validTitle } : null;
+  return validId && validTitle && !hidden
+    ? { id: validId, title: validTitle }
+    : null;
 }
 
-export function unexpectedShape(expected: string): { ok: false; reason: string } {
-  return { ok: false, reason: `unexpected response shape: expected ${expected}` };
+export function unexpectedShape(expected: string): {
+  ok: false;
+  reason: string;
+} {
+  return {
+    ok: false,
+    reason: `unexpected response shape: expected ${expected}`,
+  };
 }
 
 // The board's last-updated date, else its posting date(s) in the order given, else null.
