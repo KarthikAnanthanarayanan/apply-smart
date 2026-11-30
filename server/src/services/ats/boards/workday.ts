@@ -86,7 +86,7 @@ export async function fetchDescription(companyBoardId: string, externalPath: str
 function parseBoardId(
   companyBoardId: string,
 ): { ok: true; host: string; site: string; origin: string } | Failure {
-  const [, host, dataCentre, site] = companyBoardId.match(/^([a-z0-9-]+)\.(wd\d+)\/([^/]+)$/i) ?? [];
+  const [, host, dataCentre, site] = companyBoardId.match(/^([a-z0-9-]+)\.(wd\d+)\/([\w-]+)$/i) ?? [];
   if (!host || !dataCentre || !site) {
     return { ok: false, reason: `invalid board id "${companyBoardId}", expected "host.wd5/site"` };
   }
