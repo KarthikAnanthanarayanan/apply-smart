@@ -18,7 +18,7 @@ describe("browser privileges", { skip: !DATABASE_URL && "DATABASE_URL isn't set"
     await client.connect();
     await client.query("begin");
     await client.query("insert into auth.users (id, email) values ($1, $2)", [user, `${user}@example.test`]);
-    await client.query("insert into profiles (id, full_name) values ($1, 'Test')", [user]);
+    await client.query("insert into profiles (id, state) values ($1, 'Victoria')", [user]);
     await client.query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify({ sub: user, role: "authenticated" })]);
     await client.query("set local role authenticated");
   });
@@ -42,8 +42,8 @@ describe("browser privileges", { skip: !DATABASE_URL && "DATABASE_URL isn't set"
   }
 
   it("reads its own profile", async () => {
-    const { rows } = await client.query("select full_name from profiles where id = $1", [user]);
-    assert.deepEqual(rows, [{ full_name: "Test" }]);
+    const { rows } = await client.query("select state from profiles where id = $1", [user]);
+    assert.deepEqual(rows, [{ state: "Victoria" }]);
   });
 
   it("can't write its profile, which only the API does", async () => {

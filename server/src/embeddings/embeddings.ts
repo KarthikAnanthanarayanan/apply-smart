@@ -17,7 +17,7 @@ const LOOKUP_BATCH_SIZE = 100; // values per .in() filter, keeps the request URL
 interface EmbedResult {
   embedded: number; // vector
   errors: string[];
-  quotaReached: boolean; // Gemini's daily quota ran out and the rest will be embedded later on
+  quotaReached: boolean; // Gemini's daily quota ran out and the rest will be embedded tmrw
 }
 
 // Embeds items MAX_EMBED_TEXTS at a time and saves each batch. A failed batch is reported and the rest carry on.
