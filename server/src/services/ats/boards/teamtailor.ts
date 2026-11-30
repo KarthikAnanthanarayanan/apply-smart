@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import {
-  getJson,
+  getJsonRetrying,
   isRecord,
   jobDate,
   PAGE_INTERVAL_MS,
@@ -18,10 +18,13 @@ const MAX_PAGES = 100; // 100 jobs a page, so 10,000 jobs; stops a feed whose ne
 export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult> {
   // A JSON Feed of 100 jobs a page; next_url is there until the last page.
   const items: Record<string, unknown>[] = [];
-  let next: string | null = `https://${encodeURIComponent(companyBoardId)}.teamtailor.com/jobs.json`;
+  const first = `https://${encodeURIComponent(companyBoardId)}.teamtailor.com/jobs.json`;
+  let next: string | null = first;
   for (let page = 0; next && page < MAX_PAGES; page++) {
     if (page > 0) await sleep(PAGE_INTERVAL_MS);
-    const res = await getJson(next);
+    // next_url comes from the feed, so it's only followed on the board's own host.
+    if (!sameHost(next, first)) return { ok: false, reason: `next_url leaves the board: ${next}` };
+    const res = await getJsonRetrying(next);
     if (!res.ok) return res;
     if (!isRecord(res.body) || !Array.isArray(res.body.items)) return unexpectedShape("{ items: [...] }");
     items.push(...records(res.body.items));
@@ -61,4 +64,12 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
     ];
   });
   return { ok: true, jobs };
+}
+
+function sameHost(url: string, base: string): boolean {
+  try {
+    return new URL(url).host === new URL(base).host;
+  } catch {
+    return false;
+  }
 }

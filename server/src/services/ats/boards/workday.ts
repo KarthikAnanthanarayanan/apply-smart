@@ -4,7 +4,7 @@ import {
   isRecord,
   jobDate,
   PAGE_INTERVAL_MS,
-  postJson,
+  postJsonRetrying,
   records,
   stringOrNull,
   unexpectedShape,
@@ -103,7 +103,8 @@ export function requisitionId(host: string, externalPath: string): string | null
 }
 
 async function fetchPage(url: string, appliedFacets: Facets, offset: number): Promise<Page | Failure> {
-  const res = await postJson(url, { limit: PAGE_SIZE, offset, searchText: "", appliedFacets });
+  // A busy host on page 30 would otherwise lose the whole board for the night.
+  const res = await postJsonRetrying(url, { limit: PAGE_SIZE, offset, searchText: "", appliedFacets });
   if (!res.ok) return res;
   if (!isRecord(res.body) || !Array.isArray(res.body.jobPostings)) return unexpectedShape("{ jobPostings: [...] }");
   return {

@@ -57,16 +57,8 @@ const RETRY_STATUSES = new Set([429, 503]);
 const FIRST_RETRY_MS = 2_000;
 
 // getJson, retrying a 429 or 503 after 2s, 4s, 8s... up to retries times.
-export async function getJsonRetrying(
-  url: string,
-  retries = 5,
-): Promise<JsonResult> {
-  for (let attempt = 0; ; attempt++) {
-    const res = await getJson(url);
-    if (res.ok || !RETRY_STATUSES.has(res.status ?? 0) || attempt >= retries)
-      return res;
-    await sleep(FIRST_RETRY_MS * 2 ** attempt);
-  }
+export function getJsonRetrying(url: string, retries = 5): Promise<JsonResult> {
+  return retrying(() => getJson(url), retries);
 }
 
 export function postJson(url: string, body: unknown): Promise<JsonResult> {
@@ -75,6 +67,20 @@ export function postJson(url: string, body: unknown): Promise<JsonResult> {
     headers: { Accept: "application/json", "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
+}
+
+// postJson, retrying like getJsonRetrying.
+export function postJsonRetrying(url: string, body: unknown, retries = 5): Promise<JsonResult> {
+  return retrying(() => postJson(url, body), retries);
+}
+
+async function retrying(request: () => Promise<JsonResult>, retries: number): Promise<JsonResult> {
+  for (let attempt = 0; ; attempt++) {
+    const res = await request();
+    if (res.ok || !RETRY_STATUSES.has(res.status ?? 0) || attempt >= retries)
+      return res;
+    await sleep(FIRST_RETRY_MS * 2 ** attempt);
+  }
 }
 
 async function requestJson(
