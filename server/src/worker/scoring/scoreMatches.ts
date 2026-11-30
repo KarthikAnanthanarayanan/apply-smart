@@ -123,6 +123,10 @@ export async function scoreMatches(userId: string): Promise<string[]> {
     const label = `user ${userId}: scoring batch ${start / SCORING_BATCH_SIZE + 1}`;
     if (start > 0) await sleep(GEMINI_REQUEST_INTERVAL_MS);
     try {
+      if (await profileChanged(userId, profile)) {
+        console.log(`${label}: profile changed before scoring, stopping`);
+        return errors;
+      }
       const answer = await generateStructured(
         z.array(z.unknown()),
         instruction,
@@ -136,8 +140,7 @@ export async function scoreMatches(userId: string): Promise<string[]> {
         );
 
       // The user changed their roles, state or level while Gemini was scoring so the run stops and that run takes over.
-      const current = await loadProfile(userId);
-      if (!current || matchedFieldsChanged(profile, current)) {
+      if (await profileChanged(userId, profile)) {
         console.log(`${label}: profile changed during scoring, stopping`);
         return errors;
       }
@@ -208,6 +211,14 @@ async function loadProfile(userId: string): Promise<Profile | null> {
   if (error) throw new Error(`Could not load profile: ${error.message}`);
   const parsed = ProfileSchema.safeParse(data);
   return parsed.success ? parsed.data : null;
+}
+
+async function profileChanged(
+  userId: string,
+  scoredFor: Profile,
+): Promise<boolean> {
+  const current = await loadProfile(userId);
+  return !current || matchedFieldsChanged(scoredFor, current);
 }
 
 function toScoringJob(job: Candidate) {
