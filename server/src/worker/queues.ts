@@ -8,7 +8,8 @@ export type { PgBoss };
 dotenv.config({ path: path.resolve(import.meta.dirname, "../../.env") });
 
 // The nightly chain, each step queued when the one before it finishes:
-//   dispatch-job-syncs (2am) -> sync-{board}-jobs -> tag-job-titles -> cleanse-data -> dispatch-match-scoring -> score-matches
+//   dispatch-job-syncs (2am) -> sync-{board}-jobs -> tag-job-titles -> cleanse-data -> embed-missing
+//   -> dispatch-match-scoring -> score-matches
 // And weekly: discover-companies (Saturday 10am).
 
 export const DISPATCH_JOB_SYNCS = "dispatch-job-syncs";
@@ -17,6 +18,9 @@ export const TAG_JOB_TITLES = "tag-job-titles";
 export const TAG_SINGLETON_KEY = "tag-job-titles";
 export const CLEANSE_DATA = "cleanse-data";
 export const CLEANSE_SINGLETON_KEY = "cleanse-data";
+// Embeds what has no embedding yet, up to the day's quota: standard titles, then jobs newest first.
+export const EMBED_MISSING = "embed-missing";
+export const EMBED_SINGLETON_KEY = "embed-missing";
 export const SCORE_MATCHES = "score-matches";
 export const DISPATCH_MATCH_SCORING = "dispatch-match-scoring";
 export const DISPATCH_SCORING_SINGLETON_KEY = "dispatch-match-scoring";
@@ -85,6 +89,12 @@ const QUEUE_SETTINGS: Record<string, QueueSettings> = {
     retryLimit: 1,
     retryDelay: 15 * 60,
     expireInSeconds: 30 * 60,
+  },
+  [EMBED_MISSING]: {
+    policy: "exclusive",
+    retryLimit: 1,
+    retryDelay: 15 * 60,
+    expireInSeconds: 2 * HOUR,
   },
   [DISPATCH_MATCH_SCORING]: {
     policy: "exclusive",

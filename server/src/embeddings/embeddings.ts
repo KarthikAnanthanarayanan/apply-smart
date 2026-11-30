@@ -102,30 +102,55 @@ export async function embedTitles(titles: string[]): Promise<EmbedResult> {
   );
 }
 
-// Jobs saved since the last run (or one company's), which have no embedding yet.
-export async function embedNewJobs(companyId?: string): Promise<EmbedResult> {
-  type JobToEmbed = { id: string; title: string; raw_data: unknown };
-  const jobs: JobToEmbed[] = [];
-  await forEachPage(
-    "jobs",
-    "id, title, raw_data",
-    (rows) => {
-      jobs.push(...(rows as JobToEmbed[]));
-    },
-    companyId ? { column: "company_id", value: companyId } : undefined,
-  );
-  return embedInBatches(
-    jobs,
-    jobText,
-    async (batch, vectors) => {
-      const { error } = await supabase.rpc("set_job_embeddings", {
-        p_ids: batch.map((j) => j.id),
-        p_embeddings: vectors.map(toVector),
-      });
-      if (error) throw new Error(`saving embeddings failed: ${error.message}`);
-    },
-    companyId ? `jobs of company ${companyId}` : "jobs",
-  );
+// Every job without an embedding, newest first, so when the day's quota runs out the jobs left are the oldest.
+export async function embedMissingJobs(): Promise<EmbedResult> {
+  const ids: string[] = [];
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data, error } = await supabase
+      .from("jobs")
+      .select("id")
+      .is("embedding", null)
+      .order("last_updated", { ascending: false })
+      .order("id")
+      .range(from, from + PAGE_SIZE - 1);
+    if (error) throw new Error(`Could not load jobs: ${error.message}`);
+    ids.push(...data.map((row) => row.id as string));
+    if (data.length < PAGE_SIZE) break;
+  }
+
+  const result: EmbedResult = { embedded: 0, errors: [], quotaReached: false };
+  for (let start = 0; start < ids.length && !result.quotaReached; start += MAX_EMBED_TEXTS) {
+    const { data, error } = await supabase
+      .from("jobs")
+      .select("id, title, raw_data")
+      .in("id", ids.slice(start, start + MAX_EMBED_TEXTS));
+    if (error) throw new Error(`Could not load jobs: ${error.message}`);
+    const batch = await embedInBatches(
+      data as { id: string; title: string; raw_data: unknown }[],
+      jobText,
+      async (jobs, vectors) => {
+        const { error: saveError } = await supabase.rpc("set_job_embeddings", {
+          p_ids: jobs.map((j) => j.id),
+          p_embeddings: vectors.map(toVector),
+        });
+        if (saveError) throw new Error(`saving embeddings failed: ${saveError.message}`);
+      },
+      `jobs ${start + 1}-${start + data.length}`,
+    );
+    result.embedded += batch.embedded;
+    result.errors.push(...batch.errors);
+    result.quotaReached = batch.quotaReached;
+  }
+  return result;
+}
+
+export async function countUnembeddedStandardTitles(): Promise<number> {
+  const { count, error } = await supabase
+    .from("standard_titles")
+    .select("id", { count: "exact", head: true })
+    .is("embedding", null);
+  if (error) throw new Error(`Could not count standard titles: ${error.message}`);
+  return count ?? 0;
 }
 
 export async function embedResume(
@@ -166,11 +191,9 @@ async function forEachPage(
   table: string,
   columns: string,
   onPage: (rows: unknown[]) => void,
-  filter?: { column: string; value: string },
 ): Promise<void> {
   for (let after: string | null = null; ; ) {
     let query = supabase.from(table).select(columns).is("embedding", null);
-    if (filter) query = query.eq(filter.column, filter.value);
     if (after) query = query.gt("id", after);
     const { data, error } = await query.order("id").limit(PAGE_SIZE);
     if (error) throw new Error(`Could not load ${table}: ${error.message}`);

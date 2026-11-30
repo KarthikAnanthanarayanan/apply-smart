@@ -1,7 +1,7 @@
 import { supabase } from "../../../../database/queries/client.js";
 import { saveRows } from "../../../../database/queries/saveRows.js";
 import { lookupStandardSynonyms, type TitleMapping } from "../../../../database/queries/titleSynonyms.js";
-import { embedStandardTitles } from "../../embeddings/embeddings.js";
+import { countUnembeddedStandardTitles } from "../../embeddings/embeddings.js";
 import { classifyWithGemini } from "../../services/gemini/classifyTitles.js";
 import { linkBySimilarity } from "./similarity.js";
 
@@ -45,16 +45,15 @@ export async function standardiseTitles(): Promise<string[]> {
   );
   const known = mapping.size;
 
-  // New standard titles (from the ESCO script) need embeddings before titles can be matched to them.
-  const standardEmbeddings = await embedStandardTitles();
-  for (const warning of standardEmbeddings.errors) console.warn(warning); // not fatal: Gemini tags the titles instead
+  // Standard titles are embedded by the nightly embed-missing step, which runs after this one.
+  const unembeddedStandardTitles = await countUnembeddedStandardTitles();
 
   // Titles Gemini found nothing for before go back to Gemini, so similarity never overrules its "no match".
   const triedBefore = await loadUnmatched(misses);
   const untried = misses.filter((title) => !triedBefore.has(title));
   // With some standard titles unembedded the closest one found could be the wrong one, so Gemini takes them all.
   const { linked, uncertain } =
-    standardEmbeddings.errors.length === 0 && !standardEmbeddings.quotaReached
+    unembeddedStandardTitles === 0
       ? await linkBySimilarity(untried, errors)
       : { linked: new Map<string, string[]>(), uncertain: untried };
   for (const [title, ids] of linked) mapping.set(title, ids);

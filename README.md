@@ -37,16 +37,27 @@ cosine indexes, migration 0013). Every call goes through the same Gemini client 
 
 | What | Text embedded | When |
 | --- | --- | --- |
-| `standard_titles.embedding` | the ESCO occupation name with its ESCO synonyms (`standard_titles.esco_synonyms`) | nightly tagging (only ones missing), or `npm run embed:backfill` |
+| `standard_titles.embedding` | the ESCO occupation name with its ESCO synonyms (`standard_titles.esco_synonyms`) | the nightly `embed-missing` step |
 | `title_embeddings` | each distinct normalised job title, once ever | nightly tagging, for titles not yet in `title_synonyms` |
-| `jobs.embedding` | title plus the first 1,000 characters of the description | ingestion, for new jobs |
+| `jobs.embedding` | title plus the first 1,000 characters of the description | the nightly `embed-missing` step, newest first |
 | `resumes.embedding` | the parsed profile (roles, level, summary, skills, past titles) | when the resume is parsed (scoring embeds any that missed it) |
 
-`npm run embed:backfill [standard-titles|jobs|resumes]` (in `server/`) embeds whatever is missing. Embedding is
-limited by Gemini's quota: a run that hits the daily quota stops cleanly and the next run carries on. On the free tier
-that is 100 texts a minute and 1,000 a day per model (resetting at midnight Pacific), so the first backfill of about
-3,000 standard titles and 5,500 jobs takes several days; on a paid tier set `GEMINI_EMBED_TEXTS_PER_MINUTE` to its
-limit and it takes minutes. Until every standard title is embedded, tagging skips the similarity step.
+Each night, after cleansing and before scoring, the `embed-missing` step embeds whatever has no embedding yet: every
+standard title first, then jobs, newest first, until Gemini's daily embedding quota runs out. A backfill therefore
+finishes on its own over as many nights as it needs. On the free tier the quota is 100 texts a minute and 1,000 a day
+per model (resetting at midnight Pacific), so the first backfill of about 3,000 standard titles and 5,500 jobs takes
+several nights; on a paid tier set `GEMINI_EMBED_TEXTS_PER_MINUTE` to its limit and it takes one. Until every standard
+title is embedded, tagging skips the similarity step. Because tagging runs before `embed-missing`, similarity first
+links titles the night after the last standard title is embedded, which leaves a day to run `npm run titles:tune`.
+
+### Daily Gemini quota
+
+A 429 from Gemini whose `quotaId` contains `PerDay` means that day's quota is used up. The client doesn't retry it: it
+throws `GeminiDailyQuotaError`, logs it once, and fails every later call for the same kind of work (generation or
+embeddings, which have separate quotas) straight away until midnight Pacific. Tagging, scoring and embedding stop that
+work quietly and the nightly chain carries on; what was skipped is picked up on a later night. A resume parsed while the
+generation quota is used up is marked failed, asking the user to upload it again. Per-minute 429s are retried with
+backoff as before.
 
 ### Title tagging
 

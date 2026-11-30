@@ -5,6 +5,7 @@ import {
   type Company,
 } from "./ingest/ingestJobs.js";
 import { standardiseTitles } from "./titles/standardiseTitles.js";
+import { embedMissing } from "./embed/embedMissing.js";
 import { cleanseData } from "./cleanse/cleanseData.js";
 import { discoverCompanies } from "./discover/discoverCompanies.js";
 import { loadScorableUserIds, scoreMatches } from "./scoring/scoreMatches.js";
@@ -19,6 +20,8 @@ import {
   TAG_SINGLETON_KEY,
   CLEANSE_DATA,
   CLEANSE_SINGLETON_KEY,
+  EMBED_MISSING,
+  EMBED_SINGLETON_KEY,
   SCORE_MATCHES,
   ON_DEMAND_PRIORITY,
   PARSE_RESUME,
@@ -135,6 +138,15 @@ await boss.work(CLEANSE_DATA, { includeMetadata: true }, async ([job]) => {
     async () => {
       await cleanseData();
     },
+    () => queueNext(EMBED_MISSING, EMBED_SINGLETON_KEY),
+  );
+});
+
+// Scoring follows even when embedding failed: jobs without an embedding are still found by title.
+await boss.work(EMBED_MISSING, { includeMetadata: true }, async ([job]) => {
+  await runStep(
+    job!,
+    () => embedMissing(),
     () => queueNext(DISPATCH_MATCH_SCORING, DISPATCH_SCORING_SINGLETON_KEY),
   );
 });
@@ -212,7 +224,7 @@ await boss.work(DISCOVER_COMPANIES, async () => {
 });
 
 console.log(
-  `Worker started: "${DISPATCH_JOB_SYNCS}" at 2am nightly, then syncs -> "${TAG_JOB_TITLES}" -> "${CLEANSE_DATA}" -> "${DISPATCH_MATCH_SCORING}"; "${PARSE_RESUME}" on upload; "${DISCOVER_COMPANIES}" Saturdays at 10am (Australia/Sydney)`,
+  `Worker started: "${DISPATCH_JOB_SYNCS}" at 2am nightly, then syncs -> "${TAG_JOB_TITLES}" -> "${CLEANSE_DATA}" -> "${EMBED_MISSING}" -> "${DISPATCH_MATCH_SCORING}"; "${PARSE_RESUME}" on upload; "${DISCOVER_COMPANIES}" Saturdays at 10am (Australia/Sydney)`,
 );
 
 function isLastAttempt(job: JobWithMetadata<unknown>): boolean {

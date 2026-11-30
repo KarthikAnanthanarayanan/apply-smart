@@ -10,7 +10,6 @@ import {
   type JobBoard,
 } from "../../services/ats/index.js";
 import { PAGE_INTERVAL_MS } from "../../services/ats/shared/http.js";
-import { embedNewJobs } from "../../embeddings/embeddings.js";
 import { linkKnownTitles } from "../titles/standardiseTitles.js";
 
 const PAGE_SIZE = 1_000; // how many companies are read from db at once.
@@ -143,15 +142,6 @@ export async function ingestCompany(
   const linkError = await linkKnownTitles(company.id);
   if (linkError)
     console.error(`${label}: linking known titles failed: ${linkError}`);
-
-  // New jobs only: a job keeps its embedding when it's saved again.
-  try {
-    const embedded = await embedNewJobs(company.id);
-    for (const error of embedded.errors)
-      console.error(`${label}: embedding jobs failed: ${error}`);
-  } catch (err) {
-    console.error(`${label}: embedding jobs failed: ${err instanceof Error ? err.message : String(err)}`);
-  }
 
   return errors;
 }
