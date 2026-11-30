@@ -220,8 +220,9 @@ async function insertSynonyms(
         batch.map(({ title, standard_title }) => ({
           title,
           standard_title_id: standardTitleIds.get(standard_title),
+          source: "esco",
         })),
-        { onConflict: "title,standard_title_id", ignoreDuplicates: true },
+        { onConflict: "title,standard_title_id" },
       )
       .select("title");
 

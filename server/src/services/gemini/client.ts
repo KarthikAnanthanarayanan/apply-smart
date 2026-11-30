@@ -1,8 +1,10 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import {
   GoogleGenAI,
+  type BatchJob,
   type GenerateContentParameters,
   type GenerateContentResponse,
+  type InlinedRequest,
 } from "@google/genai";
 import { withGeminiSlot } from "./priority.js";
 
@@ -11,25 +13,90 @@ const BASE_DELAY_MS = 2_000; // expo backoff doubled after each failed attempt: 
 const MAX_DELAY_MS = 5 * 60_000;
 const RETRYABLE_STATUSES = new Set([429, 503]);
 
+const DEFAULT_EMBEDDING_MODEL = "gemini-embedding-2";
+export const EMBEDDING_DIMENSIONS = 768; // the vector(768) columns; gemini-embedding-2 returns these unit length
+export const MAX_EMBED_TEXTS = 100; // the most contents one embedContent request accepts
+
 let client: GoogleGenAI | undefined;
 
 // Gemini is overloaded (503) or we're over quota (429).
 class GeminiBusyError extends Error {
+  readonly daily: boolean; // a per-day quota, which no backoff within the run will clear
   constructor(
     readonly status: number,
     readonly retryAfterMs: number | null,
     body: string,
   ) {
     super(`Gemini returned HTTP ${status}: ${body.slice(0, 300)}`);
+    this.daily = /PerDay/i.test(body);
   }
+}
+
+export function isDailyQuotaError(err: unknown): boolean {
+  return err instanceof GeminiBusyError && err.daily;
 }
 
 // facilitates every gemini req: a 429 or 503 is retried with exponential backoff
 export async function generateContent(
   params: Omit<GenerateContentParameters, "model">,
 ): Promise<GenerateContentResponse> {
-  const { GEMINI_API_KEY, GEMINI_MODEL } = process.env;
-  if (!GEMINI_API_KEY || !GEMINI_MODEL) {
+  const model = generationModel();
+  return withRetries((ai) => ai.models.generateContent({ ...params, model }));
+}
+
+// One embedding per text, in order. texts are already prefixed for their task (see embeddings.ts).
+export async function embedContent(texts: string[]): Promise<number[][]> {
+  if (texts.length > MAX_EMBED_TEXTS)
+    throw new Error(`At most ${MAX_EMBED_TEXTS} texts per embedding request`);
+  const model = process.env.GEMINI_EMBEDDING_MODEL || DEFAULT_EMBEDDING_MODEL;
+  // Each text is its own Content: gemini-embedding-2 merges the parts of one Content into a single embedding.
+  const response = await withRetries((ai) =>
+    ai.models.embedContent({
+      model,
+      contents: texts.map((text) => ({ role: "user", parts: [{ text }] })),
+      config: { outputDimensionality: EMBEDDING_DIMENSIONS },
+    }),
+  );
+  const vectors = (response.embeddings ?? []).map((e) => e.values ?? []);
+  if (
+    vectors.length !== texts.length ||
+    vectors.some((v) => v.length !== EMBEDDING_DIMENSIONS)
+  ) {
+    throw new Error(
+      `Gemini returned ${vectors.length} embeddings for ${texts.length} texts`,
+    );
+  }
+  return vectors;
+}
+
+// Batch API: half price, finished within 24 hours (usually much sooner). Requests share the model in GEMINI_MODEL.
+export function createBatch(
+  requests: InlinedRequest[],
+  displayName: string,
+): Promise<BatchJob> {
+  const model = generationModel();
+  return withRetries((ai) =>
+    ai.batches.create({ model, src: requests, config: { displayName } }),
+  );
+}
+
+export function getBatch(name: string): Promise<BatchJob> {
+  return withRetries((ai) => ai.batches.get({ name }));
+}
+
+export function cancelBatch(name: string): Promise<void> {
+  return withRetries((ai) => ai.batches.cancel({ name }));
+}
+
+function generationModel(): string {
+  const { GEMINI_MODEL } = process.env;
+  if (!GEMINI_MODEL) throw new Error("GEMINI_API_KEY and GEMINI_MODEL must be set");
+  return GEMINI_MODEL;
+}
+
+async function withRetries<T>(call: (ai: GoogleGenAI) => Promise<T>): Promise<T> {
+  const { GEMINI_API_KEY } = process.env;
+  if (!GEMINI_API_KEY) {
     throw new Error("GEMINI_API_KEY and GEMINI_MODEL must be set");
   }
   client ??= new GoogleGenAI({
@@ -40,11 +107,13 @@ export async function generateContent(
   for (let attempt = 1; ; attempt++) {
     try {
       // The slot is held for the request only, not the backoff, so a waiting request doesn't block others.
-      return await withGeminiSlot(() =>
-        client!.models.generateContent({ ...params, model: GEMINI_MODEL }),
-      );
+      return await withGeminiSlot(() => call(client!));
     } catch (err) {
-      if (!(err instanceof GeminiBusyError) || attempt === MAX_ATTEMPTS)
+      if (
+        !(err instanceof GeminiBusyError) ||
+        err.daily ||
+        attempt === MAX_ATTEMPTS
+      )
         throw err;
       await sleep(retryDelayMs(attempt, err.retryAfterMs));
     }

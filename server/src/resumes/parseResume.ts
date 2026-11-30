@@ -1,6 +1,7 @@
 import type { PgBoss } from "pg-boss";
 import { supabase } from "../../../database/queries/client.js";
 import { RESUME_PARSING_INSTRUCTION } from "../prompts/resumeParsing.js";
+import { embedResume } from "../embeddings/embeddings.js";
 import { generateStructured } from "../services/gemini/structured.js";
 import { detectFormat, extractText } from "../services/resume/extractText.js";
 import { ResumeProfileSchema } from "../services/resume/profile.js";
@@ -74,6 +75,13 @@ export async function parseResume(
   }
   await deleteOlderResumes(resume);
   console.log(`user ${userId}: resume ${resume.id} parsed`);
+
+  // The parse already succeeded, so a failed embedding is left for scoring to retry.
+  try {
+    await embedResume(resume.id, profile);
+  } catch (err) {
+    console.error(`resume ${resume.id}: embedding failed: ${err instanceof Error ? err.message : String(err)}`);
+  }
 }
 
 async function readResume(resume: ResumeRow): Promise<string> {
