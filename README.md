@@ -9,7 +9,7 @@ Every endpoint is under `/api/v1`, one route file per resource in `server/src/ap
 account), all mounted in `server/src/api/app.ts`. Every request needs the user's Supabase access token as
 `Authorization: Bearer <token>`; without a valid one the answer is 401 `{ "error": "Sign in to continue." }`. The user
 is always the one the token belongs to; a user ID in the request is ignored. Errors are JSON: `{ "error": "<message>" }`,
-and an unexpected failure is a 500 that never includes the underlying error.
+and an unexpected failure is a 500 that never includes the underlying error. Response fields are camelCase.
 
 | Endpoint | What it does |
 | --- | --- |
@@ -23,7 +23,7 @@ and an unexpected failure is a 500 that never includes the underlying error.
 
 Uploads the user's resume as `multipart/form-data`, the file in the `file` field. The file must be a PDF or Word
 (.docx) file of at most 10 MB, judged by its contents, not its name. It is parsed in the background: poll
-`GET /api/v1/resume` until `parse_status` is `ready` (or `failed`).
+`GET /api/v1/resume` until `status` is `ready` (or `failed`).
 
 | Status | Body |
 | --- | --- |
@@ -37,7 +37,7 @@ The signed-in user's latest upload.
 
 | Status | Body |
 | --- | --- |
-| 200 | `{ "id": "<resume id>", "parse_status": "parsing" \| "ready" \| "failed", "parse_error"?: string, "gemini_profile"?: object }`. `parse_error` is present only when `failed`, `gemini_profile` only when `ready`. |
+| 200 | `{ "resumeId": "<resume id>", "status": "parsing" \| "ready" \| "failed", "parseError"?: string, "profile"?: object }`. `parseError` is present only when `failed`, `profile` (Gemini's reading of the resume) only when `ready`. |
 | 401 | Missing or invalid token. |
 | 404 | The user has no resume. |
 

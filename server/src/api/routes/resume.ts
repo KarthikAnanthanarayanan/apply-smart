@@ -17,12 +17,10 @@ export function resumeRoutes(deps: ApiDeps): Hono<ApiEnv> {
     const resume = await deps.loadResumeStatus(c.get("userId"));
     if (!resume) return c.json({ error: "No resume uploaded yet." }, 404);
     return c.json({
-      id: resume.resumeId,
-      parse_status: resume.status,
-      ...(resume.status === "failed" ? { parse_error: resume.error } : {}),
-      ...(resume.status === "ready"
-        ? { gemini_profile: resume.profile }
-        : {}),
+      resumeId: resume.resumeId,
+      status: resume.status,
+      ...(resume.status === "failed" ? { parseError: resume.error } : {}),
+      ...(resume.status === "ready" ? { profile: resume.profile } : {}),
     });
   });
 

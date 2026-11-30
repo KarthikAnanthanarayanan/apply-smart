@@ -57,7 +57,7 @@ describe("GET /api/v1/resume", () => {
   it("returns the signed-in user's resume", async () => {
     const res = await app().request("/api/v1/resume", { headers: auth("alice-token") });
     assert.equal(res.status, 200);
-    assert.deepEqual(await res.json(), { id: "r-alice", parse_status: "ready", gemini_profile: null });
+    assert.deepEqual(await res.json(), { resumeId: "r-alice", status: "ready", profile: null });
   });
 
   it("can't read another user's resume", async () => {
@@ -72,12 +72,12 @@ describe("GET /api/v1/resume", () => {
       headers: { ...auth("alice-token"), "x-user-id": "bob" },
     });
     assert.deepEqual(asked, ["alice"]);
-    assert.equal(((await res.json()) as { id: string }).id, "r-alice");
+    assert.equal(((await res.json()) as { resumeId: string }).resumeId, "r-alice");
   });
 
-  it("includes parse_error only when parsing failed", async () => {
+  it("includes parseError only when parsing failed", async () => {
     const res = await app().request("/api/v1/resume", { headers: auth("bob-token") });
-    assert.deepEqual(await res.json(), { id: "r-bob", parse_status: "failed", parse_error: "No text was found" });
+    assert.deepEqual(await res.json(), { resumeId: "r-bob", status: "failed", parseError: "No text was found" });
   });
 
   it("returns 404 when the user has no resume", async () => {
