@@ -300,7 +300,15 @@ describe("GET /api/v1/matches", () => {
     ]);
   });
 
-  for (const query of ["limit=0", "limit=101", "limit=ten", "status=archived", "cursor=nope"]) {
+  const cursor = (value: unknown) => `cursor=${Buffer.from(JSON.stringify(value)).toString("base64url")}`;
+  const job = "00000000-0000-4000-8000-000000000001";
+  for (const query of [
+    "limit=0", "limit=101", "limit=ten", "status=archived", "cursor=nope",
+    // Forged cursors Postgres would reject: a score past smallint, and dates V8 reads but Postgres doesn't.
+    cursor([999999, "2026-11-30T00:00:00+00:00", job]),
+    cursor([50, "1", job]),
+    cursor([50, "Tue Dec 01 2026", job]),
+  ]) {
     it(`returns 400 for ${query}`, async () => {
       const res = await matchesApp().request(`/api/v1/matches?${query}`, { headers: auth("alice-token") });
       assert.equal(res.status, 400);

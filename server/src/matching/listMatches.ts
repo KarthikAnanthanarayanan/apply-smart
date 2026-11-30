@@ -19,7 +19,8 @@ const MatchQuerySchema = z.object({
 });
 
 // Where the next page starts: the last row of this one.
-const CursorSchema = z.tuple([z.number().int(), z.string().min(1), z.uuid()]);
+// Bounded like job_matches' columns, so a forged cursor is refused here rather than failing in Postgres.
+const CursorSchema = z.tuple([z.number().int().min(0).max(100), z.iso.datetime({ offset: true }), z.uuid()]);
 type Cursor = z.infer<typeof CursorSchema>;
 
 interface Match {
@@ -103,7 +104,7 @@ function encodeCursor(cursor: Cursor): string {
 function decodeCursor(cursor: string): Cursor | null {
   try {
     const parsed = CursorSchema.safeParse(JSON.parse(Buffer.from(cursor, "base64url").toString()));
-    return parsed.success && !Number.isNaN(Date.parse(parsed.data[1])) ? parsed.data : null;
+    return parsed.success ? parsed.data : null;
   } catch {
     return null;
   }
