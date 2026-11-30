@@ -4,7 +4,7 @@ import {
   type GenerateContentParameters,
   type GenerateContentResponse,
 } from "@google/genai";
-import { withGeminiSlot } from "./priority.js";
+import { isOnDemand, withGeminiSlot } from "./priority.js";
 
 const MAX_ATTEMPTS = 4;
 const BASE_DELAY_MS = 2_000; // expo backoff doubled after each failed attempt: 2s, 4s, 8s
@@ -15,7 +15,9 @@ const DEFAULT_EMBEDDING_MODEL = "gemini-embedding-2";
 const EMBEDDING_DIMENSIONS = 768; // the vector(768) columns; gemini-embedding-2 returns these unit length
 export const MAX_EMBED_TEXTS = 100; // the most contents one embedContent request accepts
 const DEFAULT_EMBED_TEXTS_PER_MINUTE = 100; // the free tier's limit; each text counts as a request
-const EMBED_WINDOW_MS = 60_000;
+const DEFAULT_GENERATE_REQUESTS_PER_MINUTE = 15; // the free tier's limit for Flash-Lite models
+const RATE_WINDOW_MS = 60_000;
+const ON_DEMAND_SHARE = 0.2; // of each per-minute limit, kept for requests a user is waiting on
 const QUOTA_TIME_ZONE = "America/Los_Angeles"; // Gemini's daily quotas reset at midnight Pacific time
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -108,8 +110,11 @@ export async function generateContent(
 ): Promise<GenerateContentResponse> {
   const { GEMINI_MODEL } = process.env;
   if (!GEMINI_MODEL) throw new Error("GEMINI_API_KEY and GEMINI_MODEL must be set");
-  return withRetries("generation", (ai) =>
-    ai.models.generateContent({ ...params, model: GEMINI_MODEL }),
+  return withRetries(
+    "generation",
+    (ai) => ai.models.generateContent({ ...params, model: GEMINI_MODEL }),
+    // A generation 429 says how long to wait (retryDelay), which the retry honours.
+    { pace: () => waitForRoom("generation", 1) },
   );
 }
 
@@ -128,9 +133,8 @@ export async function embedContent(texts: string[]): Promise<number[][]> {
         config: { outputDimensionality: EMBEDDING_DIMENSIONS },
       }),
     {
-      pace: () => waitForEmbedBudget(texts.length),
-      // Rejected requests seem to count against the limit too, so after one the whole window is left to clear.
-      onBusy: () => sentTexts.push({ at: Date.now(), count: embedTextsPerMinute() }),
+      pace: () => waitForRoom("embedding", texts.length),
+      onBusy: fillEmbeddingWindow,
     },
   );
   const vectors = (response.embeddings ?? []).map((e) => e.values ?? []);
@@ -145,30 +149,45 @@ export async function embedContent(texts: string[]): Promise<number[][]> {
   return vectors;
 }
 
-// Texts sent for embedding in the last minute, oldest first. Embedding waits for room under the per-minute limit
-// instead of being rejected, because retrying rejected requests kept the limit full.
-const sentTexts: { at: number; count: number }[] = [];
+// What was sent in the last minute for each kind of work, oldest first: requests for generation, texts for embeddings.
+// Calls wait for room under the per-minute limit instead of being rejected, because retrying rejected requests kept the
+// limit full. Background work leaves ON_DEMAND_SHARE of the limit free, so a user's request never waits behind it.
+const sent: Record<GeminiWork, { at: number; count: number }[]> = { generation: [], embedding: [] };
 
-function embedTextsPerMinute(): number {
-  return (
-    Number(process.env.GEMINI_EMBED_TEXTS_PER_MINUTE) ||
-    DEFAULT_EMBED_TEXTS_PER_MINUTE
-  );
+function perMinuteLimit(work: GeminiWork): number {
+  return work === "embedding"
+    ? Number(process.env.GEMINI_EMBED_TEXTS_PER_MINUTE) || DEFAULT_EMBED_TEXTS_PER_MINUTE
+    : Number(process.env.GEMINI_GENERATE_REQUESTS_PER_MINUTE) || DEFAULT_GENERATE_REQUESTS_PER_MINUTE;
 }
 
-async function waitForEmbedBudget(count: number): Promise<void> {
-  const limit = embedTextsPerMinute();
+// How much of a per-minute limit a caller may use: all of it on demand, the rest of it in the background.
+export function usableLimit(limit: number, onDemand: boolean): number {
+  return onDemand ? limit : Math.max(1, limit - Math.ceil(limit * ON_DEMAND_SHARE));
+}
+
+// Whether count more fits in the window. An empty window always has room, so a request bigger than the limit still goes.
+export function hasRoom(window: { at: number; count: number }[], now: number, count: number, limit: number): boolean {
+  const used = window.filter((entry) => entry.at > now - RATE_WINDOW_MS).reduce((sum, entry) => sum + entry.count, 0);
+  return used === 0 || used + count <= limit;
+}
+
+async function waitForRoom(work: GeminiWork, count: number): Promise<void> {
+  const window = sent[work];
+  const limit = usableLimit(perMinuteLimit(work), isOnDemand());
   for (;;) {
     const now = Date.now();
-    while (sentTexts.length > 0 && sentTexts[0]!.at <= now - EMBED_WINDOW_MS)
-      sentTexts.shift();
-    const used = sentTexts.reduce((sum, sent) => sum + sent.count, 0);
-    if (used + count <= limit || sentTexts.length === 0) {
-      sentTexts.push({ at: now, count });
+    while (window.length > 0 && window[0]!.at <= now - RATE_WINDOW_MS) window.shift();
+    if (hasRoom(window, now, count, limit)) {
+      window.push({ at: now, count });
       return;
     }
-    await sleep(sentTexts[0]!.at + EMBED_WINDOW_MS - now + 100);
+    await sleep(window[0]!.at + RATE_WINDOW_MS - now + 100);
   }
+}
+
+// Rejected requests seem to count against the limit too, so after one the whole window is left to clear.
+function fillEmbeddingWindow(): void {
+  sent.embedding.push({ at: Date.now(), count: perMinuteLimit("embedding") });
 }
 
 // A per-minute 429 or a 503 is retried with backoff. A daily 429 isn't: it throws GeminiDailyQuotaError, and so does
