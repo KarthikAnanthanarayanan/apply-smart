@@ -11,6 +11,10 @@ import { SYNC_JOBS_QUEUES } from "../queues.js";
 const NO_AU_JOBS_DAYS = 30; // a company listing no Australian job for this long is deleted
 const MAX_FAILED_NIGHTS = 7; // a company whose fetch failed this many nights in a row is deleted
 const TOTAL_DROP_WARNING = 0.25; // warn when the total falls by more than this since the last report
+// Ingestion deletes a company's jobs once they're past MAX_JOB_AGE_DAYS on its board, so expiry here is for companies
+// that couldn't be fetched. It waits a day longer: a job ingested at exactly the limit ("Posted 20 Days Ago") would
+// otherwise be deleted an hour later, then fetched and saved again the next night.
+const EXPIRY_GRACE_DAYS = 1;
 const UNMATCHED_TITLE_DAYS = 30; // an unmatched title not tried for this long is forgotten
 
 const BOARDS = Object.keys(SYNC_JOBS_QUEUES) as JobBoard[];
@@ -74,7 +78,7 @@ export async function cleanseData(): Promise<CleanseResult> {
   // Delete jobs over 20 days old.
   const expiredJobs = await deleteExpiredJobs();
   console.log(
-    `Deleted ${expiredJobs} jobs not updated in ${MAX_JOB_AGE_DAYS}+ days`,
+    `Deleted ${expiredJobs} jobs not updated in ${MAX_JOB_AGE_DAYS + EXPIRY_GRACE_DAYS}+ days`,
   );
 
   const staleUnmatchedTitles = await deleteStaleUnmatchedTitles();
@@ -107,10 +111,13 @@ async function deleteCompanies(
   return data as DeletedCompany[];
 }
 
+// Jobs last updated before this are deleted.
+export function expiryCutoff(now: number): string {
+  return new Date(now - (MAX_JOB_AGE_DAYS + EXPIRY_GRACE_DAYS) * 24 * 60 * 60 * 1000).toISOString();
+}
+
 async function deleteExpiredJobs(): Promise<number> {
-  const cutoff = new Date(
-    Date.now() - MAX_JOB_AGE_DAYS * 24 * 60 * 60 * 1000,
-  ).toISOString();
+  const cutoff = expiryCutoff(Date.now());
   const { count: deleted, error } = await supabase
     .from("jobs")
     .delete({ count: "exact" })
