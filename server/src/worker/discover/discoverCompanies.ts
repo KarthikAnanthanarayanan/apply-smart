@@ -118,6 +118,7 @@ const CC_MAX_ATTEMPTS = 5; // a failed block loses every board in it.
 const CC_TIMEOUT_MS = 120_000; // cluster.idx is about 100MB
 const VERIFY_DELAY_MS = 1_000;
 const UPSERT_BATCH_SIZE = 50;
+const PAGE_SIZE = 1_000; // companies read per page
 
 type CcResult =
   | { ok: true; body: Buffer }
@@ -402,18 +403,18 @@ async function verifyCandidates(candidates: CompanyCandidate[]) {
 // "job_board:company_board_id" of every saved company, so discovery doesn't verify them again.
 async function loadSavedBoards(): Promise<Set<string>> {
   const saved = new Set<string>();
-  for (let from = 0; ; from += 1_000) {
+  for (let from = 0; ; from += PAGE_SIZE) {
     const { data, error } = await supabase
       .from("companies")
       .select("job_board, company_board_id")
       .order("id")
-      .range(from, from + 999);
+      .range(from, from + PAGE_SIZE - 1);
     if (error) throw new Error(`Could not load companies: ${error.message}`);
     for (const row of data)
       saved.add(
         `${row.job_board}:${String(row.company_board_id).toLowerCase()}`,
       );
-    if (data.length < 1_000) break;
+    if (data.length < PAGE_SIZE) break;
   }
   return saved;
 }
