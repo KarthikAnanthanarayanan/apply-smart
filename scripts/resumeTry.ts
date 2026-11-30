@@ -1,12 +1,11 @@
 import { readFile } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
-import type { PgBoss } from "pg-boss";
-import { supabase } from "../../db/queries/client.js";
-import { lookupStandardSynonyms } from "../../db/queries/titleSynonyms.js";
-import { confirmProfile, scoringKey } from "../src/resumes/confirmProfile.js";
-import { loadResumeStatus, type ResumeStatus } from "../src/resumes/resumes.js";
-import { uploadResume } from "../src/resumes/uploadResume.js";
-import { SCORE_MATCHES, startBoss } from "../src/worker/queues.js";
+import { supabase } from "../db/queries/client.js";
+import { lookupStandardSynonyms } from "../db/queries/titleSynonyms.js";
+import { confirmProfile, scoringKey } from "../backend/src/resumes/confirmProfile.js";
+import { loadResumeStatus, type ResumeStatus } from "../backend/src/resumes/resumes.js";
+import { uploadResume } from "../backend/src/resumes/uploadResume.js";
+import { SCORE_MATCHES, startBoss, type PgBoss } from "../backend/src/worker/queues.js";
 
 // Runs the resume flow through the real queues, so the worker (npm run worker) has to be running:
 //   npm run resume:try -- <userId> <file> [state]

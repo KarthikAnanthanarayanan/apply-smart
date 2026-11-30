@@ -3,6 +3,8 @@ import dotenv from "dotenv";
 import { PgBoss, type Queue } from "pg-boss";
 import type { JobBoard } from "../services/ats/index.js";
 
+export type { PgBoss };
+
 dotenv.config({ path: path.resolve(import.meta.dirname, "../../.env") });
 
 // The nightly chain, each step queued when the one before it finishes:

@@ -4,10 +4,10 @@
   "type": "module",
   "scripts": {
     "worker": "tsx src/worker/index.ts",
-    "pipeline:run": "tsx scripts/queue-run.ts pipeline",
-    "discover:run": "tsx scripts/queue-run.ts discover",
-    "esco:titles": "tsx scripts/escoTitles.ts",
-    "resume:try": "tsx scripts/resumeTry.ts",
+    "pipeline:run": "tsx ../scripts/queue-run.ts pipeline",
+    "discover:run": "tsx ../scripts/queue-run.ts discover",
+    "esco:titles": "tsx ../scripts/escoTitles.ts",
+    "resume:try": "tsx ../scripts/resumeTry.ts",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test 'src/**/*.test.ts'"
   },
