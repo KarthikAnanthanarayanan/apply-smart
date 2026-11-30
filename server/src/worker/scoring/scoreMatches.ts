@@ -31,25 +31,7 @@ export interface Candidate {
   best_rank: number; // closest synonym rank linking the job to one of the user's roles
 }
 
-// Loads up to limit unscored candidates linked through synonyms of rank maxRank or closer.
-type FetchCandidates = (
-  maxRank: number,
-  limit: number,
-) => Promise<Candidate[]>;
-
-// Starts with each role's closest standard titles (rank 1) and widens one rank at a time, up to MAX_SYNONYM_RANK.
-export async function selectCandidates(
-  fetchCandidates: FetchCandidates,
-  limit = CANDIDATE_LIMIT,
-): Promise<{ jobs: Candidate[]; maxRank: number }> {
-  let jobs: Candidate[] = [];
-  for (let maxRank = 1; maxRank <= MAX_SYNONYM_RANK; maxRank++) {
-    jobs = await fetchCandidates(maxRank, limit);
-    if (jobs.length >= limit) return { jobs, maxRank };
-  }
-  return { jobs, maxRank: MAX_SYNONYM_RANK };
-}
-
+// Gemini structure for output
 const ScoreSchema = z.object({
   job: z.number().int().min(0),
   score: z.number().int().min(0).max(100),
@@ -58,6 +40,7 @@ const ScoreSchema = z.object({
 });
 export type Score = z.infer<typeof ScoreSchema>;
 
+// Job matches structure that is saved to job_matches
 interface MatchRow {
   user_id: string;
   job_id: string;
@@ -67,6 +50,7 @@ interface MatchRow {
   scored_at: string;
 }
 
+// User's profile (zod is for anything we didn't create and any data that needs validation)
 const ProfileSchema = z.object({
   wanted_roles: z.array(z.string()).min(1),
   city: z.string().nullable(),
@@ -90,7 +74,7 @@ export async function scoreMatches(userId: string): Promise<string[]> {
     return errors;
   }
 
-  // Confirming so this is normally a lookup only (gemini would have ran when saving profile).
+  // Confirming so this is normally a lookup only (gemini would have ran when saving profile)
   const mapping = await mapRolesToStandardTitles(profile.wanted_roles, errors);
   if (mapping.size === 0) {
     console.log(
@@ -99,7 +83,7 @@ export async function scoreMatches(userId: string): Promise<string[]> {
     return errors;
   }
 
-  const titles = [...mapping.keys()];
+  const titles = [...mapping.keys()]; // customTitles used to search for jobs indirectly
   let jobs: Candidate[];
   let maxRank: number;
   try {
@@ -151,8 +135,7 @@ export async function scoreMatches(userId: string): Promise<string[]> {
           `${label}: dropped ${dropped} of ${answer.length} invalid scores`,
         );
 
-      // The user changed their roles, state or level while Gemini was scoring, so the run stops and the run that change
-      // queued takes over.
+      // The user changed their roles, state or level while Gemini was scoring so the run stops and that run takes over.
       const current = await loadProfile(userId);
       if (!current || matchedFieldsChanged(profile, current)) {
         console.log(`${label}: profile changed during scoring, stopping`);
@@ -178,7 +161,24 @@ export async function scoreMatches(userId: string): Promise<string[]> {
   return errors;
 }
 
-// Users with a confirmed profile and a parsed resume, the ones the nightly run queues a scoring run for.
+// HELPER FUNCTIONS.
+
+// Starts with each role's closest standard titles (rank 1) and widens up to 5 until jobs is at least 50
+
+type FetchCandidates = (maxRank: number, limit: number) => Promise<Candidate[]>;
+
+export async function selectCandidates(
+  fetchCandidates: FetchCandidates,
+  limit = CANDIDATE_LIMIT,
+): Promise<{ jobs: Candidate[]; maxRank: number }> {
+  let jobs: Candidate[] = [];
+  for (let maxRank = 1; maxRank <= MAX_SYNONYM_RANK; maxRank++) {
+    jobs = await fetchCandidates(maxRank, limit);
+    if (jobs.length >= limit) return { jobs, maxRank };
+  }
+  return { jobs, maxRank: MAX_SYNONYM_RANK };
+}
+
 export async function loadScorableUserIds(): Promise<string[]> {
   const ids: string[] = [];
   for (let from = 0; ; from += PAGE_SIZE) {
@@ -222,7 +222,6 @@ function toScoringJob(job: Candidate) {
   };
 }
 
-// Each item of Gemini's answer checked on its own: valid scores are kept and only invalid items are dropped.
 export function validScores(answer: unknown[]): {
   scores: Score[];
   dropped: number;
