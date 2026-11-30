@@ -108,6 +108,8 @@ async function requestJson(
     return { ok: false, reason: `network error: ${errorMessage(err)}` };
   }
 
+  // An unread body holds its connection until it's garbage collected.
+  if (!res.ok) await res.body?.cancel();
   if (res.status === 404)
     return { ok: false, reason: "board not found (404)", status: 404 };
   if (!res.ok)

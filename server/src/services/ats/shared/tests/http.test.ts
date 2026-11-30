@@ -32,3 +32,15 @@ describe("getJsonRetrying", () => {
     assert.ok(Date.now() - started >= 1_900); // the 2s backoff, which is longer than the 1s asked for
   });
 });
+
+describe("getJson", () => {
+  it("releases the body of a failed response", async () => {
+    let cancelled = false;
+    const body = new ReadableStream({ cancel: () => void (cancelled = true) });
+    globalThis.fetch = (async () => new Response(body, { status: 500 })) as typeof fetch;
+    const { getJson } = await import("../http.js");
+    const res = await getJson("https://board.example/jobs");
+    assert.equal(res.ok, false);
+    assert.equal(cancelled, true);
+  });
+});
