@@ -80,9 +80,7 @@ async function readResume(resume: ResumeRow): Promise<string> {
   try {
     text = await extractTextIsolated(bytes, format);
   } catch (err) {
-    throw new UnparseableResume(
-      `The file couldn't be read: ${errorMessage(err)}`,
-    );
+    throw new UnparseableResume(unreadableFileReason(err));
   }
   if (text.length < MIN_TEXT_CHARS) throw new UnparseableResume(SCANNED_FILE);
   return text;
@@ -105,4 +103,13 @@ async function supersede(
       resumeId: latest.id,
     });
   return true;
+}
+
+const READER_REASONS = [/^reading it took longer than/, /^it needed too much memory$/, /^the reader stopped/, /^The file/];
+
+export function unreadableFileReason(err: unknown): string {
+  const reason = errorMessage(err);
+  if (READER_REASONS.some((pattern) => pattern.test(reason))) return `The file couldn't be read: ${reason}`;
+  console.warn(`resume text extraction failed: ${reason}`);
+  return "The file couldn't be read.";
 }
