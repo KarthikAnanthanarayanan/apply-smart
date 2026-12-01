@@ -55,7 +55,7 @@ export async function fetchJobs(
         {
           locations: [
             {
-              address: detailAddress ?? joinAddress(ats.city, ats.state ?? ats.province, ats.country),
+              address: detailAddress ?? joinAddress(ats.city, stringOrNull(ats.state) ?? ats.province, ats.country),
               text: detailAddress ? null : joinAddress(location.city, location.state),
             },
           ],
