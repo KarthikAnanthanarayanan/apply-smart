@@ -141,6 +141,13 @@ describe("boardIdsIn", () => {
     assert.deepEqual(boardIdsIn("teamtailor", ["https://bellroy.teamtailor.com/jobs/1", "https://www.teamtailor.com/"]), ["bellroy"]);
   });
 
+  it("reads a Recruitee company from its subdomain", () => {
+    assert.deepEqual(
+      boardIdsIn("recruitee", ["https://11bitstudios.recruitee.com/o/expert", "https://www.recruitee.com/", "https://api.recruitee.com/x"]),
+      ["11bitstudios"],
+    );
+  });
+
   it("leaves out referral and internal boards", () => {
     assert.deepEqual(boardIdsIn("lever", ["https://jobs.lever.co/acme-referrals/1"]), []);
   });

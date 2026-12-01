@@ -67,11 +67,13 @@ async function waitForBoardSlot(board: JobBoard): Promise<void> {
   if (slot > now) await sleep(slot - now);
 }
 
+const OWN_HOST_BOARDS = new Set<JobBoard>(["bamboohr", "teamtailor", "recruitee"]);
+
 // The host a company's requests go to. A Workday tenant's sites share one ("cba.wd3"), and Greenhouse, Lever, Ashby and
 // Workable boards all share their board's API host; BambooHR and Teamtailor give each company its own.
 export function companyHost(jobBoard: JobBoard, companyBoardId: string): string {
   if (jobBoard === "workday") return `workday:${companyBoardId.split("/")[0]!.toLowerCase()}`;
-  if (jobBoard === "bamboohr" || jobBoard === "teamtailor") return `${jobBoard}:${companyBoardId.toLowerCase()}`;
+  if (OWN_HOST_BOARDS.has(jobBoard)) return `${jobBoard}:${companyBoardId.toLowerCase()}`;
   return jobBoard;
 }
 

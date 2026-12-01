@@ -206,6 +206,7 @@ describe("companyHost", () => {
     assert.equal(companyHost("workday", "CBA.wd3/Private_Ad"), companyHost("workday", "cba.wd3/CommBank_Careers"));
     assert.notEqual(companyHost("workday", "cba.wd3/a"), companyHost("workday", "uq.wd3/a"));
     assert.notEqual(companyHost("bamboohr", "acme"), companyHost("bamboohr", "other"));
+    assert.notEqual(companyHost("recruitee", "acme"), companyHost("recruitee", "other"));
     assert.equal(companyHost("greenhouse", "acme"), companyHost("greenhouse", "other"));
   });
 });

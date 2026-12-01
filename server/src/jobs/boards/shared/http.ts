@@ -11,6 +11,7 @@ const JOB_BOARDS = [
   "workable",
   "teamtailor",
   "bamboohr",
+  "recruitee",
 ] as const;
 export type JobBoard = (typeof JOB_BOARDS)[number];
 
