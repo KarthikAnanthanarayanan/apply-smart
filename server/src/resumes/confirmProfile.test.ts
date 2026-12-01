@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { mapRolesToStandardTitles, matchedFieldsChanged, type RoleMappingDeps } from "./confirmProfile.js";
+import {
+  confirmProfile,
+  mapRolesToStandardTitles,
+  matchedFieldsChanged,
+  type ProfileStore,
+  type RoleMappingDeps,
+} from "./confirmProfile.js";
+import { normaliseTitle } from "../../../database/queries/titleSynonyms.js";
 import { ConfirmedProfileSchema } from "./profile.js";
 
 const PROFILE = { wanted_roles: ["Software Engineer", "Backend Engineer"], state: "New South Wales", level: "mid" as const };
@@ -120,5 +127,59 @@ describe("mapRolesToStandardTitles", () => {
     assert.deepEqual(calls.similarity, []);
     assert.deepEqual(calls.gemini, [["rn", "ward helper"]]);
     assert.deepEqual([...mapping], [["ward helper", ["s-assistant"]]]);
+  });
+});
+
+describe("confirmProfile", () => {
+  // A profile and its unacted matches, in memory. failClearAfterSave: the first clear once the new profile is saved
+  // fails, as a request to Supabase can.
+  function fakeStore(failClearAfterSave = false) {
+    const db = {
+      profile: { wanted_roles: ["Software Engineer"], state: "New South Wales", level: "mid" } as { wanted_roles: string[] },
+      newMatches: ["old-1", "old-2"],
+    };
+    let fail = failClearAfterSave;
+    const store: ProfileStore = {
+      loadMatchedFields: async () => db.profile,
+      saveProfile: async (_userId, profile) => {
+        db.profile = profile;
+      },
+      clearNewMatches: async () => {
+        if (fail && db.profile.wanted_roles[0] === "Accountant") {
+          fail = false;
+          throw new Error("Could not clear old matches: 503");
+        }
+        db.newMatches = [];
+      },
+      mapRoles: async (roles) => new Map(roles.map((role) => [normaliseTitle(role), ["s-1"]])),
+    };
+    return { db, store };
+  }
+  const ACCOUNTANT = { wanted_roles: ["Accountant"], city: null, state: "NSW", level: "mid" };
+
+  it("clears the old roles' matches when the roles change", async () => {
+    const { db, store } = fakeStore();
+    const result = await confirmProfile(async () => {}, "u1", ACCOUNTANT, store);
+    assert.equal(result.ok, true);
+    assert.deepEqual(db.newMatches, []);
+  });
+
+  it("leaves no old matches when a confirm failed after saving the profile and is tried again", async () => {
+    const { db, store } = fakeStore(true);
+    await assert.rejects(confirmProfile(async () => {}, "u1", ACCOUNTANT, store), /503/);
+    // The retry finds the profile already saved, so it sees no change to clear for.
+    assert.equal((await confirmProfile(async () => {}, "u1", ACCOUNTANT, store)).ok, true);
+    assert.deepEqual(db.newMatches, []);
+  });
+
+  it("clears matches a scoring run for the old profile saved while the new one was being saved", async () => {
+    const { db, store } = fakeStore();
+    const save = store.saveProfile;
+    store.saveProfile = async (userId, profile) => {
+      db.newMatches.push("scored-for-old-profile");
+      await save(userId, profile);
+    };
+    await confirmProfile(async () => {}, "u1", ACCOUNTANT, store);
+    assert.deepEqual(db.newMatches, []);
   });
 });

@@ -21,6 +21,7 @@ export async function confirmProfile(
   queueScoring: (userId: string) => Promise<void>,
   userId: string,
   input: unknown,
+  store: ProfileStore = profileStore,
 ): Promise<ConfirmResult> {
   const parsed = ConfirmedProfileSchema.safeParse(input); // checks user input (mostly Gemini suggestions + their edits)
   if (!parsed.success)
@@ -30,17 +31,19 @@ export async function confirmProfile(
     };
   const confirmed = parsed.data;
 
-  const previous = await loadMatchedFields(userId);
+  const previous = await store.loadMatchedFields(userId);
 
-  await saveProfile(userId, confirmed);
-
-  // If profile was already created and now being edited, delete all previous matches so we can replace with new ones!
-  if (previous && matchedFieldsChanged(previous as MatchedFields, confirmed)) {
-    await clearNewMatches(userId);
-  }
+  // When the roles, state or level change, the matches the user hasn't acted on are for the old ones, so they go.
+  // They're cleared before the profile is saved as well as after: if saving or the clearing after it failed, a
+  // retried confirm would find the profile already saved, see no change and leave them. The clearing after removes
+  // any a scoring run for the old profile saved meanwhile.
+  const changed = previous !== null && matchedFieldsChanged(previous as MatchedFields, confirmed);
+  if (changed) await store.clearNewMatches(userId);
+  await store.saveProfile(userId, confirmed);
+  if (changed) await store.clearNewMatches(userId);
 
   const errors: string[] = [];
-  const mapping = await mapRolesToStandardTitles(
+  const mapping = await store.mapRoles(
     // customTitle: [standardTitleId1, standardTitleId2...] AND is saved to synoyms mapped to userId for queue to look up jobs
     confirmed.wanted_roles,
     errors,
@@ -52,6 +55,21 @@ export async function confirmProfile(
   if (mapping.size > 0) await queueScoring(userId);
   return { ok: true, unmappedRoles, errors };
 }
+
+// Database calls, and the role mapping, passed in so tests can run without them.
+export interface ProfileStore {
+  loadMatchedFields: (userId: string) => Promise<unknown>;
+  saveProfile: (userId: string, profile: ConfirmedProfile) => Promise<void>;
+  clearNewMatches: (userId: string) => Promise<void>;
+  mapRoles: (roles: string[], errors: string[]) => Promise<Map<string, string[]>>;
+}
+
+const profileStore: ProfileStore = {
+  loadMatchedFields,
+  saveProfile,
+  clearNewMatches,
+  mapRoles: (roles, errors) => mapRolesToStandardTitles(roles, errors),
+};
 
 // See if previous roles were edited, only then do you delete them as they become redundant!
 export function matchedFieldsChanged(
