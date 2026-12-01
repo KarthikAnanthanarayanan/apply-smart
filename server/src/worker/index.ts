@@ -189,7 +189,7 @@ const scoreMatchesJob = async ([job]: JobWithMetadata<{
   userId: string;
 }>[]) => {
   const run = async () => {
-    const errors = await scoreMatches(job!.data.userId);
+    const { errors } = await scoreMatches(job!.data.userId);
     if (errors.length > 0) throw new Error(errors.join("\n"));
   };
   await logFailure(job!.name, () =>

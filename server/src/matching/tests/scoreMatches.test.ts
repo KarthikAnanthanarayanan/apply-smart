@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { GeminiDailyQuotaError } from "../../ai/gemini/client/errors.js";
+import type { ResumeProfile } from "../../resumes/profile.js";
 import {
+  scoreMatches,
   selectCandidates,
   toMatchRows,
   validScores,
   type Candidate,
+  type ScoringDeps,
 } from "../scoreMatches.js";
 
 const AT = "2026-11-30T00:00:00.000Z";
@@ -106,5 +110,86 @@ describe("selectCandidates", () => {
     assert.deepEqual(ranksAsked, [1, 2, 3, 4, 5]);
     assert.equal(maxRank, 5);
     assert.equal(jobs.length, 7);
+  });
+});
+
+describe("scoreMatches", () => {
+  const PROFILE = { wanted_roles: ["Engineer"], city: "Melbourne", state: "Victoria", level: "mid" };
+  const RESUME: ResumeProfile = {
+    full_name: null,
+    summary: "Builds things",
+    city: "Melbourne",
+    state: "Victoria",
+    level: "mid",
+    years_experience: 4,
+    suggested_roles: ["Engineer"],
+    skills: ["TypeScript"],
+    experience: [],
+    education: [],
+  };
+  const job = (id: string): Candidate => ({
+    id,
+    title: "Engineer",
+    company_name: "Acme",
+    city: "Melbourne",
+    state: "Victoria",
+    remote: false,
+    raw_data: {},
+    best_rank: 1,
+  });
+
+  // Fake database and Gemini calls; requests counts what would have gone to Gemini.
+  function fakes(candidates: Candidate[], overrides: Partial<ScoringDeps> = {}) {
+    const calls = { requests: 0, candidateLoads: 0, saved: [] as object[] };
+    const deps: ScoringDeps = {
+      loadProfile: async () => PROFILE,
+      loadLatestResumeProfile: async () => RESUME,
+      mapRoles: async (roles) => new Map(roles.map((role) => [role.toLowerCase(), ["standard-id"]])),
+      loadMatchCandidates: async (_userId, _titles, _state, _rank, limit) => {
+        calls.candidateLoads++;
+        return candidates.slice(0, limit);
+      },
+      saveMatches: async (rows) => {
+        calls.saved.push(...rows);
+        return null;
+      },
+      generateStructured: (async () => {
+        calls.requests++;
+        return candidates.map((_, i) => ({ job: i, score: 50, matches: [], checks: [] }));
+      }) as ScoringDeps["generateStructured"],
+      ...overrides,
+    };
+    return { deps, calls };
+  }
+
+  it("sends no Gemini request when match_candidates returns nothing", async () => {
+    const { deps, calls } = fakes([]);
+    assert.deepEqual(await scoreMatches("user", deps), { outcome: "nothing new", errors: [] });
+    assert.equal(calls.requests, 0);
+    assert.equal(calls.candidateLoads, 5); // widened through every synonym rank first
+    assert.deepEqual(calls.saved, []);
+  });
+
+  it("sends no Gemini request for a user without a confirmed profile", async () => {
+    const { deps, calls } = fakes([job("a")], { loadProfile: async () => null });
+    assert.equal((await scoreMatches("user", deps)).outcome, "nothing to score");
+    assert.equal(calls.requests, 0);
+  });
+
+  it("scores new candidates in one request and saves them", async () => {
+    const { deps, calls } = fakes([job("a"), job("b")]);
+    assert.deepEqual(await scoreMatches("user", deps), { outcome: "scored", errors: [] });
+    assert.equal(calls.requests, 1);
+    assert.equal(calls.saved.length, 2);
+  });
+
+  it("stops without an error when the day's generation quota is used up", async () => {
+    const { deps, calls } = fakes([job("a")], {
+      generateStructured: async () => {
+        throw new GeminiDailyQuotaError("generation", Date.now() + 60_000);
+      },
+    });
+    assert.deepEqual((await scoreMatches("user", deps)).errors, []);
+    assert.deepEqual(calls.saved, []);
   });
 });

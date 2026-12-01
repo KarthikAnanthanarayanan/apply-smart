@@ -61,11 +61,42 @@ const ProfileSchema = z.object({
 });
 type Profile = z.infer<typeof ProfileSchema>;
 
+// Database and Gemini calls, passed in so tests can run without them.
+export interface ScoringDeps {
+  loadProfile: (userId: string) => Promise<unknown>;
+  loadLatestResumeProfile: typeof loadLatestResumeProfile;
+  mapRoles: (roles: string[], errors: string[]) => Promise<Map<string, string[]>>;
+  loadMatchCandidates: typeof loadMatchCandidates;
+  saveMatches: typeof saveMatches;
+  generateStructured: typeof generateStructured;
+}
+
+const scoringDeps: ScoringDeps = {
+  loadProfile: loadProfileRow,
+  loadLatestResumeProfile,
+  mapRoles: (roles, errors) => mapRolesToStandardTitles(roles, errors),
+  loadMatchCandidates,
+  saveMatches,
+  generateStructured,
+};
+
+// How a run ended, for the nightly log: "nothing to score" is a user not ready to score (no confirmed profile, parsed
+// resume or mapped role), "nothing new" one whose candidates have all been scored.
+export type ScoringOutcome = "scored" | "nothing to score" | "nothing new" | "profile changed";
+
+export interface ScoringResult {
+  outcome: ScoringOutcome;
+  errors: string[];
+}
+
 // Scores the user's next candidate jobs and saves them to job_matches, which Realtime pushes to their feed.
-export async function scoreMatches(userId: string): Promise<string[]> {
+export async function scoreMatches(
+  userId: string,
+  deps: ScoringDeps = scoringDeps,
+): Promise<ScoringResult> {
   const errors: string[] = [];
-  const prepared = await prepareScoring(userId, errors);
-  if (!prepared) return errors;
+  const prepared = await prepareScoring(userId, errors, deps);
+  if (typeof prepared === "string") return { outcome: prepared, errors };
   const { profile, jobs, instruction } = prepared;
 
   let saved = 0;
@@ -74,18 +105,18 @@ export async function scoreMatches(userId: string): Promise<string[]> {
     const label = `user ${userId}: scoring batch ${start / SCORING_BATCH_SIZE + 1}`;
     if (start > 0) await sleep(GEMINI_REQUEST_INTERVAL_MS);
     try {
-      if (await profileChanged(userId, profile)) {
+      if (await profileChanged(userId, profile, deps)) {
         console.log(`${label}: profile changed before scoring, stopping`);
-        return errors;
+        return { outcome: "profile changed", errors };
       }
-      const answer = await generateStructured(
+      const answer = await deps.generateStructured(
         z.array(z.unknown()),
         instruction,
         buildScoringRequest(batch.map(toScoringJob)),
         z.array(ScoreSchema),
       );
-      const outcome = await saveScores(userId, profile, batch, answer, label);
-      if (outcome === "profile changed") return errors;
+      const outcome = await saveScores(userId, profile, batch, answer, label, deps);
+      if (outcome === "profile changed") return { outcome, errors };
       if (typeof outcome === "string") errors.push(outcome);
       else saved += outcome;
     } catch (err) {
@@ -99,7 +130,7 @@ export async function scoreMatches(userId: string): Promise<string[]> {
   console.log(
     `user ${userId}: scored ${saved}/${jobs.length} candidate jobs, ${prepared.summary}`,
   );
-  return errors;
+  return { outcome: "scored", errors };
 }
 
 interface PreparedScoring {
@@ -109,29 +140,30 @@ interface PreparedScoring {
   summary: string; // how the candidates were found, for the log
 }
 
-// Loads what a run scores with and picks its candidate jobs. Null when there's nothing to score.
+// Loads what a run scores with and picks its candidate jobs, or says why there's nothing to send Gemini.
 async function prepareScoring(
   userId: string,
   errors: string[],
-): Promise<PreparedScoring | null> {
-  const profile = await loadProfile(userId);
+  deps: ScoringDeps,
+): Promise<PreparedScoring | "nothing to score" | "nothing new"> {
+  const profile = await loadProfile(userId, deps);
   if (!profile) {
     console.log(`user ${userId}: no confirmed profile, nothing to score`);
-    return null;
+    return "nothing to score";
   }
-  const resume = await loadLatestResumeProfile(userId);
+  const resume = await deps.loadLatestResumeProfile(userId);
   if (!resume) {
     console.log(`user ${userId}: no parsed resume, nothing to score`);
-    return null;
+    return "nothing to score";
   }
 
   // Confirming so this is normally a lookup only (gemini would have ran when saving profile)
-  const mapping = await mapRolesToStandardTitles(profile.wanted_roles, errors);
+  const mapping = await deps.mapRoles(profile.wanted_roles, errors);
   if (mapping.size === 0) {
     console.log(
       `user ${userId}: no wanted role has a standard title, nothing to score`,
     );
-    return null;
+    return "nothing to score";
   }
 
   const titles = [...mapping.keys()]; // customTitles used to search for jobs indirectly
@@ -140,18 +172,19 @@ async function prepareScoring(
   try {
     ({ jobs, maxRank } = await selectCandidates(
       async (rank, limit) =>
-        (await loadMatchCandidates(userId, titles, profile.state, rank, limit)) as Candidate[],
+        (await deps.loadMatchCandidates(userId, titles, profile.state, rank, limit)) as Candidate[],
     ));
   } catch (err) {
     errors.push(
       `loading candidates failed: ${errorMessage(err)}`,
     );
-    return null;
+    return "nothing to score";
   }
 
+  // match_candidates leaves out jobs already in job_matches, so a user with none left costs no Gemini request.
   if (jobs.length === 0) {
     console.log(`user ${userId}: no new candidate jobs`);
-    return null;
+    return "nothing new";
   }
 
   const instruction = buildScoringInstruction({
@@ -176,6 +209,7 @@ async function saveScores(
   batch: Candidate[],
   answer: unknown[],
   label: string,
+  deps: ScoringDeps,
 ): Promise<number | string> {
   const { scores, dropped } = validScores(answer);
   if (dropped > 0)
@@ -184,13 +218,13 @@ async function saveScores(
     );
 
   // The user changed their roles, state or level while Gemini was scoring so the run stops and that run takes over.
-  if (await profileChanged(userId, profile)) {
+  if (await profileChanged(userId, profile, deps)) {
     console.log(`${label}: profile changed during scoring, stopping`);
     return "profile changed";
   }
 
   const rows = toMatchRows(userId, batch, scores, new Date().toISOString());
-  const saveError = await saveMatches(rows);
+  const saveError = await deps.saveMatches(rows);
   if (saveError) return `${label}: saving matches failed: ${saveError}`;
   return rows.length;
 }
@@ -213,16 +247,17 @@ export async function selectCandidates(
   return { jobs, maxRank: MAX_SYNONYM_RANK };
 }
 
-async function loadProfile(userId: string): Promise<Profile | null> {
-  const parsed = ProfileSchema.safeParse(await loadProfileRow(userId));
+async function loadProfile(userId: string, deps: ScoringDeps): Promise<Profile | null> {
+  const parsed = ProfileSchema.safeParse(await deps.loadProfile(userId));
   return parsed.success ? parsed.data : null;
 }
 
 async function profileChanged(
   userId: string,
   scoredFor: Profile,
+  deps: ScoringDeps,
 ): Promise<boolean> {
-  const current = await loadProfile(userId);
+  const current = await loadProfile(userId, deps);
   return !current || matchedFieldsChanged(scoredFor, current);
 }
 
