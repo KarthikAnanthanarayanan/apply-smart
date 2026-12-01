@@ -16,16 +16,8 @@ const MAX_FAILED_NIGHTS = 7; // a company whose fetch failed this many nights in
 const EXPIRY_GRACE_DAYS = 1;
 const UNMATCHED_TITLE_DAYS = 30; // an unmatched title not tried for this long is forgotten
 
-interface CleanseResult {
-  noAustralianJobs: DeletedCompany[];
-  failingFetches: DeletedCompany[];
-  expiredJobs: number;
-  closedJobs: number;
-  staleUnmatchedTitles: number;
-}
-
 // clean the db after the ingestion and right before the analysis (to save costs)
-export async function cleanseData(): Promise<CleanseResult> {
+export async function cleanseData(): Promise<void> {
   // delete companies with last job 30 days agao
   const cutoff = new Date(
     daysBefore(Date.now(), NO_AU_JOBS_DAYS),
@@ -44,7 +36,7 @@ export async function cleanseData(): Promise<CleanseResult> {
   );
 
   // Delete the jobs of companies that couldn't be fetched once they're past the age limit.
-  const expiredJobs = await deleteExpiredJobs();
+  const expiredJobs = await deleteJobsOfFailingCompaniesUpdatedBefore(expiryCutoff(Date.now()));
   console.log(
     `Deleted ${expiredJobs} jobs of companies that failed their last fetch, not updated in ${MAX_JOB_AGE_DAYS + EXPIRY_GRACE_DAYS}+ days`,
   );
@@ -52,34 +44,18 @@ export async function cleanseData(): Promise<CleanseResult> {
   const closedJobs = await deleteClosedJobs();
   console.log(`Deleted ${closedJobs} jobs no board lists any more`);
 
-  const staleUnmatchedTitles = await deleteStaleUnmatchedTitles();
+  const staleUnmatchedTitles = await forgetUnmatchedBefore(
+    new Date(daysBefore(Date.now(), UNMATCHED_TITLE_DAYS)).toISOString(),
+  );
   console.log(
     `Forgot ${staleUnmatchedTitles} unmatched titles last tried ${UNMATCHED_TITLE_DAYS}+ days ago`,
   );
-  return {
-    noAustralianJobs,
-    failingFetches,
-    expiredJobs,
-    closedJobs,
-    staleUnmatchedTitles,
-  };
 }
 
 // Jobs last updated before this are deleted.
 export function expiryCutoff(now: number): string {
   // To the day, like ingestion's own limit, so a job it kept is never past this an hour later.
   return new Date(Math.floor(daysBefore(now, MAX_JOB_AGE_DAYS + EXPIRY_GRACE_DAYS) / DAY_MS) * DAY_MS).toISOString();
-}
-
-async function deleteExpiredJobs(): Promise<number> {
-  return deleteJobsOfFailingCompaniesUpdatedBefore(expiryCutoff(Date.now()));
-}
-
-async function deleteStaleUnmatchedTitles(): Promise<number> {
-  const cutoff = new Date(
-    daysBefore(Date.now(), UNMATCHED_TITLE_DAYS),
-  ).toISOString();
-  return forgetUnmatchedBefore(cutoff);
 }
 
 function logDeleted(reason: string, companies: DeletedCompany[]): void {
