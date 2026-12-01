@@ -1,5 +1,4 @@
 import { supabase } from "../client.js";
-import { count } from "./jobs.js";
 
 const PAGE_SIZE = 1_000;
 const UPSERT_BATCH_SIZE = 50;
@@ -133,22 +132,4 @@ async function deleted(
   const { data, error } = await query.select("job_board, company_board_id");
   if (error) throw new Error(`Could not delete companies: ${error.message}`);
   return data as DeletedCompany[];
-}
-
-export async function countCompaniesOnBoard(board: string): Promise<number> {
-  return count(
-    supabase
-      .from("companies")
-      .select("id", { count: "exact", head: true })
-      .eq("job_board", board),
-  );
-}
-
-export async function countFailedCompanies(): Promise<number> {
-  return count(
-    supabase
-      .from("companies")
-      .select("id", { count: "exact", head: true })
-      .gt("fetch_failures", 0),
-  );
 }

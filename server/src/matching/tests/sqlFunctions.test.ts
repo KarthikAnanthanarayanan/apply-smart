@@ -121,17 +121,4 @@ describe("matching SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn't 
       await client.query("rollback to savepoint untagged");
     }
   });
-
-  it("counts the jobs whose title has a standard title", async () => {
-    await client.query("savepoint linked");
-    try {
-      const count = async () => Number((await client.query("select count_linked_jobs() as n")).rows[0].n);
-      const before = await count();
-      await addJob(title.toUpperCase());
-      await addJob(`untagged ${alice}`);
-      assert.equal(await count(), before + 1);
-    } finally {
-      await client.query("rollback to savepoint linked");
-    }
-  });
 });
