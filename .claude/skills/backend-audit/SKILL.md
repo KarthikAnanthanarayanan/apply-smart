@@ -123,7 +123,7 @@ select count(*) from resumes r where not exists (select 1 from storage.objects o
 select count(*) from jobs j join companies c on c.id = j.company_id where j.company_name is distinct from c.name;
 select count(*) from titles t where unmatched_at is not null and exists (select 1 from title_synonyms s where s.title = t.title);
 select count(*) from resumes where parse_status = 'parsing' and uploaded_at < now() - interval '1 hour';
-select count(*) from jobs where closed_at is not null;   -- should be 0 after the nightly cleanse
+select count(*) from jobs where closed_at < now() - interval '1 day';   -- closed jobs get one night's grace; older ones should be gone
 -- leftovers
 select name, policy from pgboss.queue;                    -- only the queues in QUEUE_SETTINGS, and __pgboss__send-it
 select name, cron, timezone from pgboss.schedule;          -- dispatch-job-syncs and discover-companies only
