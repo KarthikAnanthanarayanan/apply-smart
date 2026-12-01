@@ -8,6 +8,7 @@ import { fetchDescription as fetchBambooHrDescription, fetchJobs as fetchBambooH
 import { fetchJobs as fetchRecruiteeJobs } from './recruitee.js';
 import { fetchDescription as fetchBreezyDescription, fetchJobs as fetchBreezyJobs } from './breezy.js';
 import { fetchJobs as fetchPinpointJobs } from './pinpoint.js';
+import { fetchJobs as fetchPersonioJobs } from './personio.js';
 import type { FetchDescriptionResult, FetchJobsResult, JobBoard } from './shared/http.js';
 
 export function fetchJobs(
@@ -35,6 +36,8 @@ export function fetchJobs(
       return fetchBreezyJobs(companyBoardId);
     case 'pinpoint':
       return fetchPinpointJobs(companyBoardId);
+    case 'personio':
+      return fetchPersonioJobs(companyBoardId);
     default: {
       const unknownBoard: never = jobBoard;
       return Promise.resolve({ ok: false, reason: `unsupported job board: ${String(unknownBoard)}` });

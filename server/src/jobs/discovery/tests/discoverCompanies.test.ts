@@ -156,6 +156,18 @@ describe("boardIdsIn", () => {
     assert.deepEqual(boardIdsIn("pinpoint", ["https://nccgroup.pinpointhq.com/en/postings/4706d777", "https://www.pinpointhq.com/"]), ["nccgroup"]);
   });
 
+  it("reads a Personio company from either domain, once", () => {
+    assert.deepEqual(
+      boardIdsIn("personio", [
+        "https://1komma5grad.jobs.personio.com/job/2901011",
+        "https://1komma5grad.jobs.personio.de/",
+        "https://acme.jobs.personio.de/",
+        "https://www.personio.com/",
+      ]),
+      ["1komma5grad", "acme"],
+    );
+  });
+
   it("leaves out referral and internal boards", () => {
     assert.deepEqual(boardIdsIn("lever", ["https://jobs.lever.co/acme-referrals/1"]), []);
   });

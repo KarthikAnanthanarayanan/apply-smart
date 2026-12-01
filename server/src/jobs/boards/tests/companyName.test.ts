@@ -353,6 +353,10 @@ describe("withoutPageAffixes", () => {
     assert.equal(withoutPageAffixes("Acme | Workday"), "Acme");
     assert.equal(withoutPageAffixes("ApexFocusGroup - Current Openings"), "ApexFocusGroup");
     assert.equal(withoutPageAffixes("Join the ALS Team!"), "ALS");
+    assert.equal(withoutPageAffixes("Jobs bei 1KOMMA5°"), "1KOMMA5°");
+    assert.equal(withoutPageAffixes("Trabajos en Aciturri Aeroengines"), "Aciturri Aeroengines");
+    assert.equal(withoutPageAffixes("Vacatures bij Acme"), "Acme");
+    assert.equal(withoutPageAffixes("Jobs bei"), "");
   });
 });
 
@@ -378,6 +382,12 @@ describe("cleanName", () => {
     assert.equal(cleanName("  Johnson &amp; Johnson\n "), "Johnson & Johnson");
     assert.equal(cleanName("Levi Strauss &amp;amp; Co."), "Levi Strauss & Co.");
     assert.equal(cleanName("‎ConnectWise"), "ConnectWise");
+    assert.equal(cleanName("aam2core Holding AG"), "aam2core Holding");
+    assert.equal(cleanName("3devo B.V."), "3devo");
+    assert.equal(cleanName("Zalando SE"), "Zalando");
+    assert.equal(cleanName("Acme GmbH & Co. KG"), "Acme");
+    assert.equal(cleanName("BankSA"), "BankSA");
+    assert.equal(cleanName("Bank SA"), "Bank SA");
     assert.equal(cleanName("Wiz, Inc."), "Wiz");
     assert.equal(cleanName("Zip Co Limited"), "Zip Co");
     assert.equal(cleanName("Zhejiang Dingli Machinery Co.,ltd"), "Zhejiang Dingli Machinery");

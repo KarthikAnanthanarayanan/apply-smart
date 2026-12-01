@@ -87,8 +87,8 @@ export function acceptName(value: unknown): string | null {
 
 // What a careers page's title adds to the company's name, at the start or the end.
 const PAGE_AFFIXES = [
-  /\s*[|–—:-]\s*(workday|greenhouse|lever|ashby|bamboohr|teamtailor|workable|recruitee|breezy|pinpoint|careers?|jobs?|current openings)\s*$/i,
-  /^(careers?|jobs?|current openings|job openings|open (positions|roles)|vacancies|opportunities|work|life)\s+(at|with|@)\s+/i,
+  /\s*[|–—:-]\s*(workday|greenhouse|lever|ashby|bamboohr|teamtailor|workable|recruitee|breezy|pinpoint|personio|careers?|jobs?|current openings)\s*$/i,
+  /^(careers?|jobs?|current openings|job openings|open (positions|roles)|vacancies|opportunities|work|life|trabajos|empleos|vacatures|karriere|stellenangebote|offres d'emploi)\s+(at|with|@|bei|bij|chez|en)(\s+|$)/i,
   /\s+(careers?|jobs?|job board|careers? (site|page|portal)|jobs portal|job openings|current openings)\s*$/i,
 ];
 
@@ -133,7 +133,7 @@ export function hiringOrganization(html: string): string | null {
 }
 
 // A legal form ending a name: "Wiz, Inc.", "Zip Co Limited", "EWOR GmbH", "Acme Pty Ltd", "Dingli Machinery Co.,ltd".
-const LEGAL_SUFFIX = /,?\s+(inc|llc|gmbh|ltd|limited|pty\.?\s+ltd|pty\.?\s+limited|plc|co\.?,?\s*ltd)\.?$/i;
+const LEGAL_SUFFIX = /,?\s+(inc|llc|gmbh|ltd|limited|pty\.?\s+ltd|pty\.?\s+limited|plc|co\.?,?\s*ltd|ag|se|kg|gmbh\s*&\s*co\.?\s*kg|b\.\s?v|bv|n\.\s?v|s\.\s?l|s\.\s?r\.\s?l|sas|sarl|a\/s|oy)\.?$/i;
 
 // A name as one trimmed line with HTML entities decoded and no legal form, or null when nothing's left. Entities are
 // decoded twice, as Workday encodes them twice ("Levi Strauss &amp;amp; Co."), invisible format characters (a

@@ -62,6 +62,8 @@ const SOURCES: {
   { query: "*.recruitee.com", jobBoard: "recruitee", extract: subdomain }, // {token}.recruitee.com
   { query: "*.breezy.hr", jobBoard: "breezy", extract: subdomain }, // {token}.breezy.hr
   { query: "*.pinpointhq.com", jobBoard: "pinpoint", extract: subdomain }, // {token}.pinpointhq.com
+  { query: "*.jobs.personio.com", jobBoard: "personio", extract: personioBoard }, // {token}.jobs.personio.com
+  { query: "*.jobs.personio.de", jobBoard: "personio", extract: personioBoard }, // {token}.jobs.personio.de
   { query: "*.myworkdayjobs.com", jobBoard: "workday", extract: workdayBoard }, // {host}.wdN.myworkdayjobs.com/{site}
 ];
 
@@ -321,6 +323,12 @@ function subdomain(url: URL): string | null {
   return /^[a-z0-9][a-z0-9-]*$/.test(id) && !NON_COMPANY_SUBDOMAINS.has(id)
     ? id
     : null;
+}
+
+// acme.jobs.personio.com -> "acme"
+function personioBoard(url: URL): string | null {
+  const [, id] = url.hostname.toLowerCase().match(/^([a-z0-9][a-z0-9-]*)\.jobs\.personio\.(com|de)$/) ?? [];
+  return id && !NON_COMPANY_SUBDOMAINS.has(id) ? id : null;
 }
 
 // nvidia.wd5.myworkdayjobs.com/en-US/NVIDIAExternalCareerSite/job/... -> "nvidia.wd5/NVIDIAExternalCareerSite"
