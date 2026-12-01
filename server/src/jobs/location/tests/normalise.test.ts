@@ -275,7 +275,11 @@ describe("placeJob with a US state or Canadian province", () => {
     it(`${text} is in that state, not the Australian place of the same name`, () => assert.equal(isAustralian(text), false));
   }
 
-  for (const text of ["AUS Sydney NSW", "Canada Bay", "Jordan Springs", "Hong Kong, Sydney", "ST LEONARDS, NSW", "MT GRAVATT, QLD"]) {
+  for (const text of ["NZ Auckland", "US Seattle", "GB London"]) {
+    it(`${text} is abroad`, () => assert.equal(place(text).country, null));
+  }
+
+  for (const text of ["AUS Sydney NSW", "Canada Bay", "Jordan Springs", "Hong Kong, Sydney", "ST LEONARDS, NSW", "MT GRAVATT, QLD", "AU Sydney", "AU Melbourne, VIC"]) {
     it(`${text} stays Australian`, () => assert.equal(isAustralian(text), true));
   }
 });

@@ -254,9 +254,13 @@ function splitParts(
     if (code) postcode ??= code;
     if (!rest) continue;
 
-    const [, countryCode, afterCode] = rest.match(/^([A-Z]{3})\s+(\S.*)$/) ?? [];
+    const [, countryCode, afterCode] = rest.match(/^([A-Z]{2,3})\s+(\S.*)$/) ?? [];
     const leadingCountry =
-      countryCode && afterCode && regionOf(countryCode) !== null && !AMBIGUOUS_STATES.has(toKey(countryCode));
+      countryCode &&
+      afterCode &&
+      !PLACE_ABBREVIATIONS.has(countryCode) &&
+      regionOf(countryCode) !== null &&
+      !AMBIGUOUS_STATES.has(toKey(countryCode));
     if (leadingCountry) result.push(countryCode);
     const unprefixed = leadingCountry ? afterCode! : rest;
     const [, beforeCountry] = unprefixed.match(/^(.+)\s+australia$/i) ?? []; // "Richmond VIC Australia"
@@ -386,6 +390,8 @@ const POSTCODES: Record<string, RegExp> = {
   Tasmania: /^7\d{3}$/,
   Victoria: /^[38]\d{3}$/,
 };
+
+const PLACE_ABBREVIATIONS = new Set(["ST", "MT", "PT"]);
 
 const UK_NATIONS = new Set([
   "england",
