@@ -9,17 +9,9 @@ export interface DeletedCompany {
   company_board_id: string;
 }
 
-interface CompanyRow {
-  id: string;
-  name: string;
-  job_board: string;
-  company_board_id: string;
-  nameOverride: string | null; // name_overrides.name
-}
-
 // Up to limit companies (all when null), by id.
-export async function loadCompanies(limit: number | null): Promise<CompanyRow[]> {
-  const companies: CompanyRow[] = [];
+export async function loadCompanies<T>(limit: number | null): Promise<T[]> {
+  const companies: T[] = [];
   for (let from = 0; ; from += PAGE_SIZE) {
     const pageSize = limit
       ? Math.min(PAGE_SIZE, limit - companies.length)
@@ -28,15 +20,12 @@ export async function loadCompanies(limit: number | null): Promise<CompanyRow[]>
 
     const { data, error } = await supabase
       .from("companies")
-      .select("id, name, job_board, company_board_id, name_overrides(name)")
+      .select("id, name, job_board, company_board_id")
       .order("id")
       .range(from, from + pageSize - 1);
     if (error) throw new Error(`Could not load companies: ${error.message}`);
 
-    for (const { name_overrides, ...row } of data as unknown as (Omit<CompanyRow, "nameOverride"> & {
-      name_overrides: { name: string } | null;
-    })[])
-      companies.push({ ...row, nameOverride: name_overrides?.name ?? null });
+    companies.push(...(data as T[]));
     if (data.length < pageSize) break;
   }
   return companies;

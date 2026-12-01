@@ -37,7 +37,6 @@ export interface Company {
   name: string;
   job_board: JobBoard;
   company_board_id: string;
-  nameOverride?: string | null; // name_overrides.name
 }
 
 interface JobRow {
@@ -193,7 +192,8 @@ async function ingestOneCompany(
 
 // HELPERS
 
-// The company's name after this fetch. A board that now gives a different name renames the company and its jobs.
+// The company's name after this fetch. A company still named with a placeholder is renamed, with its jobs, to the name
+// its board gives.
 export async function syncCompanyName(
   company: Company,
   fetched: FetchJobsResult,
@@ -431,5 +431,5 @@ async function deleteClosedJobs(
 }
 
 export async function loadCompanies(): Promise<Company[]> {
-  return (await loadCompanyRows(numberSettings.ingestLimit())) as Company[];
+  return loadCompanyRows<Company>(numberSettings.ingestLimit());
 }

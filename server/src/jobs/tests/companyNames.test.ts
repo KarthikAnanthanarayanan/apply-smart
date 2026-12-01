@@ -9,12 +9,8 @@ const failed = { ok: false as const, reason: "board not found (404)", status: 40
 describe("companyNameFor", () => {
   const board = { job_board: "workday" as const, company_board_id: "fultonhogan.wd3/Fultonhogan" };
 
-  it("uses the override first", () => {
-    assert.equal(companyNameFor({ ...board, nameOverride: "Fulton Hogan Group" }, withName), "Fulton Hogan Group");
-  });
-
-  it("then the board's own name", () => {
-    assert.equal(companyNameFor({ ...board, nameOverride: null }, withName), "Fulton Hogan");
+  it("uses the board's own name first", () => {
+    assert.equal(companyNameFor(board, withName), "Fulton Hogan");
   });
 
   it("then the tidied board id", () => {
@@ -34,19 +30,23 @@ describe("tidyName", () => {
 
 describe("renamedTo", () => {
   const company = { job_board: "greenhouse" as const, company_board_id: "bellroy", name: "bellroy" };
+  const bellroy = { ...withName, companyName: "Bellroy" };
 
-  it("renames to a different name from the board", () => {
-    assert.equal(renamedTo(company, { ...withName, companyName: "Bellroy" }), "Bellroy");
+  it("replaces a placeholder name, the board id or its tidied form, with the board's name", () => {
+    assert.equal(renamedTo(company, bellroy), "Bellroy");
+    const workday = { job_board: "workday" as const, company_board_id: "heinz.wd1/KraftHeinz_Careers" };
+    assert.equal(renamedTo({ ...workday, name: "Heinz" }, { ...withName, companyName: "Kraft Heinz" }), "Kraft Heinz");
+    assert.equal(renamedTo({ ...workday, name: "heinz.wd1/KraftHeinz_Careers" }, { ...withName, companyName: "Kraft Heinz" }), "Kraft Heinz");
   });
 
-  it("keeps the name when the board gives the same one or none", () => {
-    assert.equal(renamedTo({ ...company, name: "Bellroy" }, { ...withName, companyName: "Bellroy" }), null);
-    assert.equal(renamedTo({ ...company, name: "Bellroy Pty" }, withoutName), null);
-    assert.equal(renamedTo({ ...company, name: "Bellroy Pty" }, failed), null);
+  it("leaves a name that's been set properly, whatever the board now says", () => {
+    const corrected = { job_board: "workday" as const, company_board_id: "ghr.wd1/lateral-apac", name: "Bank of America" };
+    assert.equal(renamedTo(corrected, { ...withName, companyName: "Lateral" }), null);
+    assert.equal(renamedTo({ ...company, name: "Bellroy Australia" }, bellroy), null);
   });
 
-  it("keeps an override over the board's name", () => {
-    assert.equal(renamedTo({ ...company, name: "bellroy", nameOverride: "Bellroy" }, { ...withName, companyName: "Careers" }), "Bellroy");
-    assert.equal(renamedTo({ ...company, name: "Bellroy", nameOverride: "Bellroy" }, { ...withName, companyName: "Careers" }), null);
+  it("keeps a placeholder when the board gives no name", () => {
+    assert.equal(renamedTo(company, withoutName), null);
+    assert.equal(renamedTo(company, failed), null);
   });
 });

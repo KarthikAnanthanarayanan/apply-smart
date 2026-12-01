@@ -252,7 +252,7 @@ describe("syncCompanyName", () => {
   const company = { id: "c1", name: "bellroy", job_board: "greenhouse" as const, company_board_id: "bellroy" };
   const fetched = (companyName?: string) => ({ ok: true as const, jobs: [], ...(companyName ? { companyName } : {}) });
 
-  it("renames the company and its jobs when the board's name has changed", async () => {
+  it("replaces a placeholder name with the board's, on the company and its jobs", async () => {
     const renames: [string, string][] = [];
     const result = await syncCompanyName(company, fetched("Bellroy"), async (id, name) => {
       renames.push([id, name]);
@@ -260,6 +260,13 @@ describe("syncCompanyName", () => {
     });
     assert.deepEqual(result, { name: "Bellroy", error: null });
     assert.deepEqual(renames, [["c1", "Bellroy"]]);
+  });
+
+  it("leaves a corrected name alone", async () => {
+    const result = await syncCompanyName({ ...company, name: "Bellroy Australia" }, fetched("Bellroy"), async () =>
+      assert.fail("renamed"),
+    );
+    assert.deepEqual(result, { name: "Bellroy Australia", error: null });
   });
 
   it("leaves the name alone when the board gives the same name or none", async () => {
