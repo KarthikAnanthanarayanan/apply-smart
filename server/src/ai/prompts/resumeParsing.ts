@@ -26,13 +26,8 @@ EXPERIENCE AND PROJECTS
     Good: "Managed a team of 12 across two hospital wards"
     Bad: "Responsible for various duties" / "Developed software solutions"
 
-EDUCATION AND WORK RIGHTS
+EDUCATION
 12. education lists each qualification as "Qualification, Institution (year completed or expected)", most recent first, including degrees, diplomas, trade certificates and professional certifications.
-13. work_rights, only when the resume says which:
-    "citizen" for an Australian (or New Zealand) citizen.
-    "permanent_resident" for an Australian permanent resident.
-    "visa" only when a visa is named ("485 visa", "working holiday visa", "student visa").
-    null in every other case, including "full working rights" or "eligible to work in Australia" without saying which. Never guess from names, education or anything else.
 
 SUMMARY
-14. summary is two sentences in the third person: what they do, and what they're strongest at, naming a specific skill, project or result.`;
+13. summary is two sentences in the third person: what they do, and what they're strongest at, naming a specific skill, project or result.`;

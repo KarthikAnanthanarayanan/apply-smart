@@ -53,7 +53,7 @@ describe("validScores", () => {
       { job: 1, score: 101, matches: [], checks: [] },
       { job: 2, score: 50, matches: ["a", "b", "c", "d"], checks: [] },
       "not an object",
-      { job: 3, score: 10, matches: [], checks: ["Needs a clearance"] },
+      { job: 3, score: 10, matches: [], checks: ["Needs a forklift licence"] },
     ]);
     assert.deepEqual(scores.map((score) => score.job), [0, 3]);
     assert.equal(dropped, 3);
@@ -127,7 +127,6 @@ describe("scoreMatches", () => {
     experience: [],
     education: [],
     projects: [],
-    work_rights: null,
   };
   const job = (id: string): Candidate => ({
     id,

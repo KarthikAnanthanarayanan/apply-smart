@@ -19,10 +19,13 @@ const OLDER_PROFILE = {
 };
 
 describe("ResumeProfileSchema", () => {
-  it("reads a profile parsed before projects and work rights were asked for", () => {
-    const parsed = ResumeProfileSchema.parse(OLDER_PROFILE);
-    assert.deepEqual(parsed.projects, []);
-    assert.equal(parsed.work_rights, null);
+  it("reads a profile parsed before projects were asked for", () => {
+    assert.deepEqual(ResumeProfileSchema.parse(OLDER_PROFILE).projects, []);
+  });
+
+  it("reads a profile parsed when work rights were asked for, dropping them", () => {
+    const parsed = ResumeProfileSchema.parse({ ...OLDER_PROFILE, projects: [], work_rights: "visa" });
+    assert.equal("work_rights" in parsed, false);
   });
 
   it("never keeps the candidate's name, which the parsing rules forbid returning", () => {
@@ -31,21 +34,22 @@ describe("ResumeProfileSchema", () => {
 });
 
 describe("ParsedResumeSchema", () => {
-  it("asks Gemini for every field the parsing rules describe, projects and work rights included", () => {
+  it("asks Gemini for every field the parsing rules describe, projects included, and never for work rights", () => {
     const schema = z.toJSONSchema(ParsedResumeSchema, { target: "draft-2020-12" }) as {
       required: string[];
       properties: Record<string, { default?: unknown }>;
     };
-    for (const field of ["projects", "work_rights", "experience", "education", "skills", "suggested_roles", "summary"]) {
+    for (const field of ["projects", "experience", "education", "skills", "suggested_roles", "summary"]) {
       assert.ok(schema.required.includes(field), `${field} isn't required`);
       assert.ok(RESUME_PARSING_INSTRUCTION.includes(field), `the rules don't mention ${field}`);
     }
     assert.equal(schema.properties.full_name, undefined);
     assert.equal(schema.properties.projects!.default, undefined);
-    assert.equal(schema.properties.work_rights!.default, undefined);
+    assert.equal(schema.properties.work_rights, undefined);
+    assert.doesNotMatch(RESUME_PARSING_INSTRUCTION, /work_rights|citizen|visa/i);
   });
 
-  it("refuses an answer without projects or work rights", () => {
+  it("refuses an answer without projects", () => {
     assert.equal(ParsedResumeSchema.safeParse(OLDER_PROFILE).success, false);
   });
 });
@@ -57,15 +61,20 @@ describe("buildScoringInstruction", () => {
     level: "junior",
   });
 
-  it("describes the candidate's projects and work rights", () => {
+  it("describes the candidate's projects", () => {
     const instruction = buildScoringInstruction(
       candidate({
         projects: [{ name: "Job scraper", description: "Collects 5,000 listings nightly", tools: ["Node.js", "Postgres"] }],
-        work_rights: "permanent_resident",
       }),
     );
     assert.match(instruction, /- Projects:\n {2}- Job scraper: Collects 5,000 listings nightly \(Node\.js, Postgres\)/);
-    assert.match(instruction, /- Work rights: Australian permanent resident/);
+  });
+
+  it("never passes work rights, even from an older profile that has them, and forbids notes about them", () => {
+    const instruction = buildScoringInstruction(candidate({ work_rights: "permanent_resident" }));
+    assert.doesNotMatch(instruction, /Work rights:|permanent resident/i);
+    assert.doesNotMatch(instruction, /Good: "They need Australian citizenship/);
+    assert.match(instruction, /Never write a note about citizenship, permanent residency, visas, work rights or security clearance/);
   });
 
   it("gives today's date in Sydney so year-of-study rules can be worked out", () => {
@@ -81,9 +90,8 @@ describe("buildScoringInstruction", () => {
     assert.match(instruction, /Where a job is doesn't matter: never lower a score, add a check or mention moving/);
   });
 
-  it("says when there are no projects or work rights to go on", () => {
+  it("says when there are no projects to go on", () => {
     const instruction = buildScoringInstruction(candidate({}));
     assert.match(instruction, /- Projects:\n {2}- none stated/);
-    assert.match(instruction, /- Work rights: not stated/);
   });
 });

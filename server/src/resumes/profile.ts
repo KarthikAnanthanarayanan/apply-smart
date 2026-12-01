@@ -3,9 +3,9 @@ import { australianStateName } from "../jobs/location/normalise.js";
 import { oneLine } from "../ai/prompts/promptText.js";
 
 export const LEVELS = ["entry", "junior", "mid", "senior", "lead", "executive"] as const;
-const WORK_RIGHTS = ["citizen", "permanent_resident", "visa"] as const;
 
 // Gemini's reading of a resume, saved to resumes.gemini_profile. The user confirms roles, city, state and level.
+// Keys it doesn't name, such as work_rights in older profiles, are dropped when it loads.
 export const ResumeProfileSchema = z.object({
   summary: z.string(),
   city: z.string().nullable(),
@@ -36,14 +36,12 @@ export const ResumeProfileSchema = z.object({
     )
     .max(6)
     .default([]),
-  work_rights: z.enum(WORK_RIGHTS).nullable().default(null),
 });
 
 export type ResumeProfile = z.infer<typeof ResumeProfileSchema>;
 
 export const ParsedResumeSchema = ResumeProfileSchema.extend({
   projects: ResumeProfileSchema.shape.projects.unwrap(),
-  work_rights: ResumeProfileSchema.shape.work_rights.unwrap(),
 });
 
 // What the user confirms on the confirm page, saved to profiles.
