@@ -66,6 +66,7 @@ const SOURCES: {
   { query: "*.jobs.personio.de", jobBoard: "personio", extract: personioBoard }, // {token}.jobs.personio.de
   { query: "jobs.smartrecruiters.com/*", jobBoard: "smartrecruiters", extract: firstPathSegment }, // jobs.smartrecruiters.com/{company}
   { query: "careers.smartrecruiters.com/*", jobBoard: "smartrecruiters", extract: firstPathSegment }, // careers.smartrecruiters.com/{company}
+  { query: "ats.rippling.com/*", jobBoard: "rippling", extract: ripplingBoard }, // ats.rippling.com/{locale}/{board}/jobs
   { query: "*.myworkdayjobs.com", jobBoard: "workday", extract: workdayBoard }, // {host}.wdN.myworkdayjobs.com/{site}
 ];
 
@@ -326,6 +327,14 @@ function subdomain(url: URL): string | null {
   return /^[a-z0-9][a-z0-9-]*$/.test(id) && !NON_COMPANY_SUBDOMAINS.has(id)
     ? id
     : null;
+}
+
+// ats.rippling.com/en-AU/acme/jobs/123 -> "acme": the first path segment after any locale.
+function ripplingBoard(url: URL): string | null {
+  const segments = url.pathname.split("/").filter((s) => s !== "");
+  const first = /^[a-z]{2}(-[a-z0-9]{2,3})?$/i.test(segments[0] ?? "") ? segments[1] : segments[0];
+  if (!first) return null;
+  return firstPathSegment(new URL(`https://ats.rippling.com/${first}`));
 }
 
 // acme.jobs.personio.com -> "acme"

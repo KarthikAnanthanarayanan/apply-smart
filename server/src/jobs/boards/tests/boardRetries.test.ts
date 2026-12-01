@@ -16,6 +16,7 @@ const BOARDS: [JobBoard, string][] = [
   ["pinpoint", "acme"],
   ["personio", "acme"],
   ["smartrecruiters", "acme"],
+  ["rippling", "acme"],
 ];
 
 const realFetch = globalThis.fetch;

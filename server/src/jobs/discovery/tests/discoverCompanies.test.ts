@@ -182,6 +182,18 @@ describe("boardIdsIn", () => {
     );
   });
 
+  it("reads a Rippling board after any locale in the path", () => {
+    assert.deepEqual(
+      boardIdsIn("rippling", [
+        "https://ats.rippling.com/advanced-navigation/jobs/12021cb0",
+        "https://ats.rippling.com/en-AU/arkeuscareer/jobs",
+        "https://ats.rippling.com/es-419/advanced-navigation/jobs",
+        "https://ats.rippling.com/robots.txt",
+      ]),
+      ["advanced-navigation", "arkeuscareer"],
+    );
+  });
+
   it("leaves out referral and internal boards", () => {
     assert.deepEqual(boardIdsIn("lever", ["https://jobs.lever.co/acme-referrals/1"]), []);
   });

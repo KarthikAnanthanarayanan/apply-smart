@@ -16,6 +16,7 @@ const JOB_BOARDS = [
   "pinpoint",
   "personio",
   "smartrecruiters",
+  "rippling",
 ] as const;
 export type JobBoard = (typeof JOB_BOARDS)[number];
 
