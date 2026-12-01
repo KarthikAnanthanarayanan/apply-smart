@@ -45,7 +45,7 @@ import {
   scoringKey,
   startBoss,
 } from "./queues.js";
-import type { JobBoard } from "../jobs/boards/index.js";
+import type { JobBoard } from "../jobs/boards/shared/http.js";
 import { checkSettings, numberSettings } from "../shared/env.js";
 
 const INSERT_BATCH_SIZE = 500; // messages per pg-boss insert

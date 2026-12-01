@@ -5,7 +5,8 @@ import { listMatches, type LoadMatchRows } from "../../matching/listMatches.js";
 import type { ResumeStatus } from "../../resumes/resumes.js";
 import { uploadResume } from "../../resumes/uploadResume.js";
 import { isOnDemand } from "../../ai/llm/client/gate.js";
-import { createApp, readApiPort, type ApiDeps } from "../app.js";
+import { createApp, readApiPort } from "../app.js";
+import type { ApiDeps } from "../types.js";
 
 const TOKENS: Record<string, string> = { "alice-token": "alice", "bob-token": "bob" };
 const RESUMES: Record<string, ResumeStatus> = {

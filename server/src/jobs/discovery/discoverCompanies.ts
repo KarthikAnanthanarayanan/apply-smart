@@ -6,7 +6,8 @@ import {
   LAST_CC_INDEX,
   setSetting,
 } from "../../../../database/queries/settings.js";
-import { fetchJobs, type JobBoard } from "../boards/index.js";
+import { fetchJobs } from "../boards/index.js";
+import type { JobBoard } from "../boards/shared/http.js";
 import { isTransientFailure, type FetchJobsResult } from "../boards/shared/http.js";
 import { companyHost, withHostLock } from "../ingest/ingestJobs.js";
 import { errorMessage } from "../../shared/errors.js";

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { AtsJob } from "../../boards/index.js";
+import type { AtsJob } from "../../boards/shared/http.js";
 import { companyHost, filterJobs, rowsToSave, syncCompanyName, withHostLock } from "../ingestJobs.js";
 
 const NOW = Date.parse("2026-11-29T00:00:00Z");

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { decideLink, linkBySimilarity, type Neighbour, type SimilarityDeps } from "../similarity.js";
+import type { Neighbour } from "../../../../database/queries/standardTitles.js";
+import { decideLink, linkBySimilarity, similarityDeps } from "../similarity.js";
 
 const THRESHOLDS = { minSimilarity: 0.8, minMargin: 0.03 };
 const n = (standard_title_id: string, similarity: number): Neighbour => ({ standard_title_id, similarity });
@@ -35,10 +36,10 @@ describe("linkBySimilarity", () => {
     const saved: Record<string, string | number>[] = [];
     const recorded: number[] = []; // rows saved when recordLinked was called
     const embedded: string[][] = [];
-    const fake: SimilarityDeps = {
+    const fake: typeof similarityDeps = {
       embedTitles: async (titles) => {
         embedded.push(titles);
-        return { errors: [] };
+        return { embedded: titles.length, errors: [], quotaReached: false };
       },
       nearest: async (titles) => new Map(titles.flatMap((t) => (nearest[t] ? [[t, nearest[t]]] : []))),
       save: async (rows) => {
@@ -98,7 +99,7 @@ describe("linkBySimilarity", () => {
 
   it("reports saving failures, and only warns about embedding ones, without losing the links", async () => {
     const { fake } = deps({ nurse: [n("nurse", 0.97)] });
-    fake.embedTitles = async () => ({ errors: ["quota"] });
+    fake.embedTitles = async () => ({ embedded: 0, errors: ["quota"], quotaReached: true });
     fake.save = async () => "db down";
     const errors: string[] = [];
     const { linked } = await linkBySimilarity(["nurse"], errors, fake, THRESHOLDS);

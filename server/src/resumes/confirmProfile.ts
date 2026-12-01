@@ -1,6 +1,6 @@
 import { clearNewMatches } from "../../../database/queries/matches.js";
 import { loadMatchedFields, saveProfile } from "../../../database/queries/profiles.js";
-import { linkingDeps, linkNewTitles, UNMATCHED_RETRY_DAYS, type LinkingDeps } from "../titles/standardiseTitles.js";
+import { linkingDeps, linkNewTitles, UNMATCHED_RETRY_DAYS } from "../titles/standardiseTitles.js";
 import { daysBefore } from "../shared/time.js";
 import { loadUnmatchedTitles } from "../../../database/queries/titles.js";
 import {
@@ -89,7 +89,7 @@ export function matchedFieldsChanged(
 export async function mapRolesToStandardTitles(
   roles: string[],
   errors: string[],
-  deps: RoleMappingDeps = roleMappingDeps,
+  deps = roleMappingDeps,
   now = Date.now(),
 ): Promise<Map<string, string[]>> {
   const titles = [...new Set(roles.map(normaliseTitle).filter(Boolean))];
@@ -111,13 +111,8 @@ export async function mapRolesToStandardTitles(
 }
 
 // Database calls on top of the linking steps, passed in so tests can run without them.
-export interface RoleMappingDeps extends LinkingDeps {
-  lookupStandardSynonyms: (titles: string[]) => Promise<TitleMapping>;
-  loadUnmatchedTitles: (titles: string[]) => Promise<Map<string, string>>; // title -> when Gemini last found nothing
-}
-
-const roleMappingDeps: RoleMappingDeps = {
+export const roleMappingDeps = {
   ...linkingDeps,
   lookupStandardSynonyms,
-  loadUnmatchedTitles,
+  loadUnmatchedTitles, // title -> when Gemini last found nothing
 };

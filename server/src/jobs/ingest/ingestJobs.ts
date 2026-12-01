@@ -18,11 +18,15 @@ import {
   fetchDescription,
   fetchJobs,
   hasSeparateDescriptions,
-  type AtsJob,
   type DescriptionBoard,
-  type JobBoard,
 } from "../boards/index.js";
-import { PAGE_INTERVAL_MS, webUrlOrNull, type FetchJobsResult } from "../boards/shared/http.js";
+import {
+  PAGE_INTERVAL_MS,
+  webUrlOrNull,
+  type AtsJob,
+  type FetchJobsResult,
+  type JobBoard,
+} from "../boards/shared/http.js";
 import { errorMessage } from "../../shared/errors.js";
 import { renamedTo } from "../companyNames.js";
 import { DAY_MS, daysBefore } from "../../shared/time.js";

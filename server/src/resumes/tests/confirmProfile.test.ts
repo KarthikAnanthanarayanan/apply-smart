@@ -5,7 +5,7 @@ import {
   mapRolesToStandardTitles,
   matchedFieldsChanged,
   type ProfileStore,
-  type RoleMappingDeps,
+  roleMappingDeps,
 } from "../confirmProfile.js";
 import { normaliseTitle } from "../../../../database/queries/titleSynonyms.js";
 import { ConfirmedProfileSchema } from "../profile.js";
@@ -73,7 +73,7 @@ describe("mapRolesToStandardTitles", () => {
   const NOW = Date.parse("2026-12-01T00:00:00Z");
   function fakeDeps(unembeddedStandardTitles = 0) {
     const calls = { similarity: [] as string[][], gemini: [] as string[][] };
-    const deps: RoleMappingDeps = {
+    const deps: typeof roleMappingDeps = {
       lookupStandardSynonyms: async (titles) => new Map(titles.filter((t) => t === "nurse").map((t) => [t, ["s-nurse"]])),
       loadUnmatchedTitles: async (titles) =>
         new Map(

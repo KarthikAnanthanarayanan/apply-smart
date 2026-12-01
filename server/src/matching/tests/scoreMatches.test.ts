@@ -8,7 +8,7 @@ import {
   toMatchRows,
   validScores,
   type Candidate,
-  type ScoringDeps,
+  scoringDeps,
 } from "../scoreMatches.js";
 
 const AT = "2026-11-30T00:00:00.000Z";
@@ -139,9 +139,9 @@ describe("scoreMatches", () => {
   });
 
   // Fake database and Gemini calls; requests counts what would have gone to Gemini.
-  function fakes(candidates: Candidate[], overrides: Partial<ScoringDeps> = {}) {
+  function fakes(candidates: Candidate[], overrides: Partial<typeof scoringDeps> = {}) {
     const calls = { requests: 0, candidateLoads: 0, saved: [] as object[] };
-    const deps: ScoringDeps = {
+    const deps: typeof scoringDeps = {
       loadProfile: async () => PROFILE,
       loadLatestResumeProfile: async () => RESUME,
       mapRoles: async (roles) => new Map(roles.map((role) => [role.toLowerCase(), ["standard-id"]])),
@@ -156,7 +156,7 @@ describe("scoreMatches", () => {
       generateStructured: (async () => {
         calls.requests++;
         return candidates.map((_, i) => ({ job: i, score: 50, matches: [], checks: [] }));
-      }) as ScoringDeps["generateStructured"],
+      }) as (typeof scoringDeps)["generateStructured"],
       generationPausedUntil: () => null,
       ...overrides,
     };

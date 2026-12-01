@@ -63,20 +63,10 @@ const ProfileSchema = z.object({
 type Profile = z.infer<typeof ProfileSchema>;
 
 // Database and Gemini calls, passed in so tests can run without them.
-export interface ScoringDeps {
-  loadProfile: (userId: string) => Promise<unknown>;
-  loadLatestResumeProfile: typeof loadLatestResumeProfile;
-  mapRoles: (roles: string[], errors: string[]) => Promise<Map<string, string[]>>;
-  loadMatchCandidates: typeof loadMatchCandidates;
-  saveMatches: typeof saveMatches;
-  generateStructured: typeof generateStructured;
-  generationPausedUntil: typeof generationPausedUntil;
-}
-
-const scoringDeps: ScoringDeps = {
+export const scoringDeps = {
   loadProfile: loadProfileRow,
   loadLatestResumeProfile,
-  mapRoles: (roles, errors) => mapRolesToStandardTitles(roles, errors),
+  mapRoles: (roles: string[], errors: string[]) => mapRolesToStandardTitles(roles, errors),
   loadMatchCandidates,
   saveMatches,
   generateStructured,
@@ -101,7 +91,7 @@ export interface ScoringResult {
 // Scores the user's next candidate jobs and saves them to job_matches, which Realtime pushes to their feed.
 export async function scoreMatches(
   userId: string,
-  deps: ScoringDeps = scoringDeps,
+  deps = scoringDeps,
 ): Promise<ScoringResult> {
   const errors: string[] = [];
   if (deps.generationPausedUntil() !== null) {
@@ -161,7 +151,7 @@ interface PreparedScoring {
 async function prepareScoring(
   userId: string,
   errors: string[],
-  deps: ScoringDeps,
+  deps: typeof scoringDeps,
 ): Promise<PreparedScoring | "nothing to score" | "nothing new"> {
   const profile = await loadProfile(userId, deps);
   if (!profile) {
@@ -226,7 +216,7 @@ async function saveScores(
   batch: Candidate[],
   answer: unknown[],
   label: string,
-  deps: ScoringDeps,
+  deps: typeof scoringDeps,
 ): Promise<number | string> {
   const { scores, dropped } = validScores(answer);
   if (dropped > 0)
@@ -264,7 +254,7 @@ export async function selectCandidates(
   return { jobs, maxRank: MAX_SYNONYM_RANK };
 }
 
-async function loadProfile(userId: string, deps: ScoringDeps): Promise<Profile | null> {
+async function loadProfile(userId: string, deps: typeof scoringDeps): Promise<Profile | null> {
   const parsed = ProfileSchema.safeParse(await deps.loadProfile(userId));
   return parsed.success ? parsed.data : null;
 }
@@ -272,7 +262,7 @@ async function loadProfile(userId: string, deps: ScoringDeps): Promise<Profile |
 async function profileChanged(
   userId: string,
   scoredFor: Profile,
-  deps: ScoringDeps,
+  deps: typeof scoringDeps,
 ): Promise<boolean> {
   const current = await loadProfile(userId, deps);
   return !current || matchedFieldsChanged(scoredFor, current);

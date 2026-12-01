@@ -1,23 +1,26 @@
-import { loadNearestStandardTitles, type Neighbour } from "../../../database/queries/standardTitles.js";
+import {
+  loadNearestStandardTitles,
+  type Neighbour,
+} from "../../../database/queries/standardTitles.js";
 import { saveRows } from "../../../database/queries/saveRows.js";
-import { getSetting, setSetting, SIMILARITY_LINKED_AT } from "../../../database/queries/settings.js";
+import {
+  getSetting,
+  setSetting,
+  SIMILARITY_LINKED_AT,
+} from "../../../database/queries/settings.js";
 import type { TitleMapping } from "../../../database/queries/titleSynonyms.js";
 import { embedTitles } from "../ai/embeddings/embeddings.js";
 import { errorMessage } from "../shared/errors.js";
 
-const MAX_STANDARD_TITLES = 5; // as many as Gemini may give a title
+const MAX_STANDARD_TITLES = 5; // max titles mapped to each customTitle
 
-// Conservative starting values, not yet tuned: npm run titles:tune compares them with Gemini's answers once every
-// standard title is embedded (see the README's "Title tagging" section).
+// Thresholds that will change based on calibration
 const SIMILARITY_THRESHOLDS = {
   minSimilarity: 0.8, // the closest standard title must be at least this similar
   minMargin: 0.03, // and this far ahead of the runner-up
 };
 
-export type { Neighbour };
-
-// The standard title ids to link a title to, closest first, or null when the closest isn't clearly right. Later ones are
-// added while they're as similar as a confident link needs.
+// Decides if at least one standard title is enough to link to a custom one
 export function decideLink(
   neighbours: Neighbour[],
   thresholds = SIMILARITY_THRESHOLDS,
@@ -25,7 +28,8 @@ export function decideLink(
   const sorted = [...neighbours].sort((a, b) => b.similarity - a.similarity);
   const [best, runnerUp] = sorted;
   if (!best || best.similarity < thresholds.minSimilarity) return null;
-  if (runnerUp && best.similarity - runnerUp.similarity < thresholds.minMargin) return null;
+  if (runnerUp && best.similarity - runnerUp.similarity < thresholds.minMargin)
+    return null;
   return sorted
     .filter((n) => n.similarity >= thresholds.minSimilarity)
     .slice(0, MAX_STANDARD_TITLES)
@@ -33,18 +37,11 @@ export function decideLink(
 }
 
 // Embedding and database calls, passed in so tests can run without Gemini or the database.
-export interface SimilarityDeps {
-  embedTitles: (titles: string[]) => Promise<{ errors: string[] }>;
-  nearest: (titles: string[]) => Promise<Map<string, Neighbour[]>>;
-  save: (rows: Record<string, string | number>[]) => Promise<string | null>;
-  recordLinked: () => Promise<void>;
-}
-
-const databaseDeps: SimilarityDeps = {
+export const similarityDeps = {
   embedTitles,
   nearest: loadNearest,
-  save: (rows) => saveRows("title_synonyms", rows, "title,standard_title_id"),
-  recordLinked: async () => {
+  save: (rows: Record<string, string | number>[]) => saveRows("title_synonyms", rows, "title,standard_title_id"),
+  recordLinked: async (): Promise<void> => {
     if ((await getSetting(SIMILARITY_LINKED_AT)) === null)
       await setSetting(SIMILARITY_LINKED_AT, new Date().toISOString());
   },
@@ -55,7 +52,7 @@ const databaseDeps: SimilarityDeps = {
 export async function linkBySimilarity(
   titles: string[],
   errors: string[],
-  deps: SimilarityDeps = databaseDeps,
+  deps = similarityDeps,
   thresholds = SIMILARITY_THRESHOLDS,
 ): Promise<{ linked: TitleMapping; uncertain: string[] }> {
   const linked: TitleMapping = new Map();
@@ -96,6 +93,8 @@ export async function linkBySimilarity(
 }
 
 // title -> its closest standard titles, closest first. One more than we'd link, so the runner-up is known.
-export function loadNearest(titles: string[]): Promise<Map<string, Neighbour[]>> {
+export function loadNearest(
+  titles: string[],
+): Promise<Map<string, Neighbour[]>> {
   return loadNearestStandardTitles(titles, MAX_STANDARD_TITLES + 1);
 }

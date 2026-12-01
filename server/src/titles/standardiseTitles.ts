@@ -8,18 +8,9 @@ import { daysBefore } from "../shared/time.js";
 export const UNMATCHED_RETRY_DAYS = 7; // a title Gemini found nothing for is sent again after this long.
 
 // Embedding, Gemini and database calls, passed in so tests can run without them.
-export interface LinkingDeps {
-  countUnembeddedStandardTitles: () => Promise<number>;
-  linkBySimilarity: (
-    titles: string[],
-    errors: string[],
-  ) => Promise<{ linked: TitleMapping; uncertain: string[] }>;
-  classifyWithGemini: (titles: string[], errors: string[]) => Promise<TitleMapping>;
-}
-
-export const linkingDeps: LinkingDeps = {
+export const linkingDeps = {
   countUnembeddedStandardTitles,
-  linkBySimilarity: (titles, errors) => linkBySimilarity(titles, errors),
+  linkBySimilarity: (titles: string[], errors: string[]) => linkBySimilarity(titles, errors),
   classifyWithGemini,
 };
 
@@ -29,7 +20,7 @@ export async function linkNewTitles(
   untried: string[],
   triedBefore: string[],
   errors: string[],
-  deps: LinkingDeps = linkingDeps,
+  deps: typeof linkingDeps = linkingDeps,
 ): Promise<{ bySimilarity: TitleMapping; byGemini: TitleMapping; sentToGemini: number }> {
   // Standard titles are embedded by the nightly embed-missing step, which runs after this one.
   const unembeddedStandardTitles = await deps.countUnembeddedStandardTitles();

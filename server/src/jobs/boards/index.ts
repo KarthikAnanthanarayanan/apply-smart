@@ -7,8 +7,6 @@ import { fetchJobs as fetchTeamtailorJobs } from './teamtailor.js';
 import { fetchDescription as fetchBambooHrDescription, fetchJobs as fetchBambooHrJobs } from './bamboohr.js';
 import type { FetchDescriptionResult, FetchJobsResult, JobBoard } from './shared/http.js';
 
-export type { AtsJob, JobBoard } from './shared/http.js';
-
 export function fetchJobs(
   jobBoard: JobBoard,
   companyBoardId: string,

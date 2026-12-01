@@ -6,8 +6,6 @@ import { profileRoutes } from "./routes/profile.js";
 import { resumeRoutes } from "./routes/resume.js";
 import type { ApiDeps, ApiEnv } from "./types.js";
 
-export type { ApiDeps } from "./types.js";
-
 export const API_PREFIX = "/api/v1";
 const DEFAULT_PORT = 3001;
 

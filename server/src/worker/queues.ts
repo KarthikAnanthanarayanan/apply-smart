@@ -1,13 +1,11 @@
 import path from "node:path";
 import dotenv from "dotenv";
 import { PgBoss, type ConstructorOptions, type Queue } from "pg-boss";
-import type { JobBoard } from "../jobs/boards/index.js";
+import type { JobBoard } from "../jobs/boards/shared/http.js";
 import type { ParseResumeData } from "../resumes/resumes.js";
 import { countUnfinishedJobs, deleteQueuedJobsForUser } from "../../../database/queries/pgboss.js";
 import { errorMessage } from "../shared/errors.js";
 import { requireEnv } from "../shared/env.js";
-
-export type { PgBoss };
 
 dotenv.config({ path: path.resolve(import.meta.dirname, "../../.env") });
 
