@@ -1,8 +1,9 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { retryAfterHeaderMs } from "../../../shared/retryAfter.js";
 import { errorMessage } from "../../../shared/errors.js";
+import { oneLine } from "../../../ai/prompts/promptText.js";
 
-export const JOB_BOARDS = [
+const JOB_BOARDS = [
   "greenhouse",
   "lever",
   "ashby",
@@ -198,7 +199,7 @@ export function validJob(
       ? String(id)
       : stringOrNull(id);
   // On one line: a title is one line of the prompt that classifies it (see promptText.ts).
-  const validTitle = stringOrNull(title)?.replace(/[\r\n\v\f\u0085\u2028\u2029]+/g, " ").trim();
+  const validTitle = oneLine(stringOrNull(title) ?? "").trim();
   return validId && validTitle && !hidden
     ? { id: validId, title: validTitle }
     : null;

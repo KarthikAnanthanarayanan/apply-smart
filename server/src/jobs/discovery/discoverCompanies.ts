@@ -204,7 +204,7 @@ async function getNewestIndexId(): Promise<string> {
 }
 
 // A snapshot's URL info to be saved
-export interface Block {
+interface Block {
   key: string;
   file: string;
   offset: number;

@@ -28,7 +28,7 @@ export const pacing = { wait: (ms: number): Promise<unknown> => sleep(ms) };
 
 type Found = string | null | undefined;
 // The kind of source, and a name the board already gave or a request for one. A request may say its own kind.
-export type NameSource = [NameKind, Found | (() => Promise<Found | { name: Found; kind: NameKind }>)];
+type NameSource = [NameKind, Found | (() => Promise<Found | { name: Found; kind: NameKind }>)];
 
 // The jobs with the first acceptable name from sources, tried in order. A request waits PAGE_INTERVAL_MS first, so the
 // host still gets at most one a second, and is only sent while no earlier source gave a name. Only for a board with an
