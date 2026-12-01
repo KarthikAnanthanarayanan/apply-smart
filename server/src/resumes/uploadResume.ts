@@ -5,6 +5,7 @@ import {
   insertResume,
   loadLatestResume,
   loadResume,
+  removeResumeFiles,
   updateResume,
   uploadResumeFile,
   type ResumeRow,
@@ -28,6 +29,7 @@ export interface ResumeStore {
   createProfileIfMissing: typeof createProfileIfMissing;
   uploadResumeFile: typeof uploadResumeFile;
   insertResume: typeof insertResume;
+  removeResumeFiles: typeof removeResumeFiles;
   updateResume: typeof updateResume;
   deleteOlderResumes: typeof deleteOlderResumes;
 }
@@ -38,6 +40,7 @@ const resumeStore: ResumeStore = {
   createProfileIfMissing,
   uploadResumeFile,
   insertResume,
+  removeResumeFiles,
   updateResume,
   deleteOlderResumes,
 };
@@ -67,7 +70,13 @@ export async function uploadResume(
   await store.uploadResumeFile(filePath, bytes, format.mime);
 
   // Two uploads of the same file at once both reach here, and the unique (user_id, file_hash) keeps one row
-  await store.insertResume(userId, filePath, fileHash);
+  try {
+    await store.insertResume(userId, filePath, fileHash);
+  } catch (err) {
+    const saved = await store.loadResume({ user_id: userId, file_hash: fileHash }).catch(() => undefined);
+    if (saved === null) await store.removeResumeFiles([filePath]).catch(() => {});
+    throw err;
+  }
   const row = await store.loadResume({ user_id: userId, file_hash: fileHash });
   if (!row) throw new Error("Saved resume could not be read back");
 
