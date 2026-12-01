@@ -4,7 +4,7 @@ import { loadStandardTitles } from "../../../database/queries/standardTitles.js"
 import { clearUnmatched } from "../../../database/queries/titles.js";
 import { saveRows } from "../../../database/queries/saveRows.js";
 import {
-  lookupStandardSynonyms,
+  lookupStandardTitleIds,
   normaliseTitle,
   type TitleMapping,
 } from "../../../database/queries/titleSynonyms.js";
@@ -52,7 +52,7 @@ export async function classifyWithGemini(
         .flat()
         .map(normaliseTitle)
         .filter((name) => name !== "" && !idsByName.has(name)); // standard_titles returned that aren't standard titles
-      const synonymIds = await lookupStandardSynonyms([...new Set(offList)]); // fallback to lookup non-standard titles -> map them to standard_title
+      const standardIdsByOffListName = await lookupStandardTitleIds([...new Set(offList)]); // fallback to lookup non-standard titles -> map them to standard_title
       const batchMapping: TitleMapping = new Map();
       for (const [titleIndex, labelNames] of answers) {
         const title = batch[titleIndex]; // title = custom_title
@@ -62,7 +62,7 @@ export async function classifyWithGemini(
             labelNames.flatMap((name) => {
               const key = normaliseTitle(name);
               const exact = idsByName.get(key);
-              return exact ? [exact] : (synonymIds.get(key) ?? []); // if its an exact standard_title, use it or use the mapping path
+              return exact ? [exact] : (standardIdsByOffListName.get(key) ?? []); // if its an exact standard_title, use it or use the mapping path
             }),
           ),
         ].slice(0, MAX_STANDARD_TITLES);

@@ -7,7 +7,7 @@ import {
   ConfirmedProfileSchema,
   type ConfirmedProfile,
 } from "./profile.js";
-import { lookupStandardSynonyms, normaliseTitle, type TitleMapping } from "../../../database/queries/titleSynonyms.js";
+import { lookupStandardTitleIds, normaliseTitle, type TitleMapping } from "../../../database/queries/titleSynonyms.js";
 import { validationMessage } from "../shared/errors.js";
 
 export type ConfirmResult =
@@ -93,7 +93,7 @@ export async function mapRolesToStandardTitles(
   now = Date.now(),
 ): Promise<Map<string, string[]>> {
   const titles = [...new Set(roles.map(normaliseTitle).filter(Boolean))];
-  const mapping = await deps.lookupStandardSynonyms(titles);
+  const mapping = await deps.lookupStandardTitleIds(titles);
   const misses = titles.filter((title) => !mapping.has(title));
   if (misses.length > 0) {
     // As for job titles, a role Gemini found nothing for goes back to Gemini, not to similarity, and not until
@@ -113,6 +113,6 @@ export async function mapRolesToStandardTitles(
 // Database calls on top of the linking steps, passed in so tests can run without them.
 export const roleMappingDeps = {
   ...linkingDeps,
-  lookupStandardSynonyms,
+  lookupStandardTitleIds,
   loadUnmatchedTitles, // title -> when Gemini last found nothing
 };

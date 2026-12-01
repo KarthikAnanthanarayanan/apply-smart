@@ -74,7 +74,7 @@ describe("mapRolesToStandardTitles", () => {
   function fakeDeps(unembeddedStandardTitles = 0) {
     const calls = { similarity: [] as string[][], gemini: [] as string[][] };
     const deps: typeof roleMappingDeps = {
-      lookupStandardSynonyms: async (titles) => new Map(titles.filter((t) => t === "nurse").map((t) => [t, ["s-nurse"]])),
+      lookupStandardTitleIds: async (titles) => new Map(titles.filter((t) => t === "nurse").map((t) => [t, ["s-nurse"]])),
       loadUnmatchedTitles: async (titles) =>
         new Map(
           titles.flatMap((t): [string, string][] =>

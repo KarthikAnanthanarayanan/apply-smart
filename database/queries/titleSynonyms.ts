@@ -10,7 +10,7 @@ export function normaliseTitle(title: string): string {
 export type TitleMapping = Map<string, string[]>; // customTitle -> standardTitle ids
 
 // Populates above map for customTitles entered
-export async function lookupStandardSynonyms(
+export async function lookupStandardTitleIds(
   titles: string[],
 ): Promise<TitleMapping> {
   const ranked = new Map<string, { id: string; rank: number }[]>();
