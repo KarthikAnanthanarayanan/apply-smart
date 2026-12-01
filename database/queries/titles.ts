@@ -15,6 +15,22 @@ export async function loadUntaggedTitles(since: string): Promise<UntaggedTitle[]
   );
 }
 
+// Which of titles Gemini has found no standard title for (and cleansing hasn't forgotten yet).
+export async function loadUnmatchedTitles(titles: string[]): Promise<Set<string>> {
+  const unmatched = new Set<string>();
+  for (let start = 0; start < titles.length; start += LOOKUP_BATCH_SIZE) {
+    const { data, error } = await supabase
+      .from("titles")
+      .select("title")
+      .in("title", titles.slice(start, start + LOOKUP_BATCH_SIZE))
+      .not("unmatched_at", "is", null);
+    if (error)
+      throw new Error(`Could not load unmatched titles: ${error.message}`);
+    for (const row of data) unmatched.add(row.title as string);
+  }
+  return unmatched;
+}
+
 // Which of titles already have an embedding.
 export async function loadEmbeddedTitles(titles: string[]): Promise<Set<string>> {
   const known = new Set<string>();

@@ -1,11 +1,12 @@
 import { clearNewMatches } from "../../../database/queries/matches.js";
 import { loadMatchedFields, saveProfile } from "../../../database/queries/profiles.js";
-import { classifyWithGemini } from "../titles/classifyTitles.js";
+import { linkingDeps, linkNewTitles, type LinkingDeps } from "../titles/standardiseTitles.js";
+import { loadUnmatchedTitles } from "../../../database/queries/titles.js";
 import {
   ConfirmedProfileSchema,
   type ConfirmedProfile,
 } from "./profile.js";
-import { lookupStandardSynonyms, normaliseTitle } from "../../../database/queries/titleSynonyms.js";
+import { lookupStandardSynonyms, normaliseTitle, type TitleMapping } from "../../../database/queries/titleSynonyms.js";
 import { validationMessage } from "../shared/errors.js";
 
 export type ConfirmResult =
@@ -69,13 +70,33 @@ export function matchedFieldsChanged(
 export async function mapRolesToStandardTitles(
   roles: string[],
   errors: string[],
+  deps: RoleMappingDeps = roleMappingDeps,
 ): Promise<Map<string, string[]>> {
   const titles = [...new Set(roles.map(normaliseTitle).filter(Boolean))];
-  const mapping = await lookupStandardSynonyms(titles);
+  const mapping = await deps.lookupStandardSynonyms(titles);
   const misses = titles.filter((title) => !mapping.has(title));
   if (misses.length > 0) {
-    for (const [title, ids] of await classifyWithGemini(misses, errors))
-      mapping.set(title, ids);
+    // As for job titles, a role Gemini found nothing for before goes back to Gemini, not to similarity.
+    const unmatched = await deps.loadUnmatchedTitles(misses);
+    const { bySimilarity, byGemini } = await linkNewTitles(
+      misses.filter((title) => !unmatched.has(title)),
+      misses.filter((title) => unmatched.has(title)),
+      errors,
+      deps,
+    );
+    for (const [title, ids] of [...bySimilarity, ...byGemini]) mapping.set(title, ids);
   }
   return mapping;
 }
+
+// Database calls on top of the linking steps, passed in so tests can run without them.
+export interface RoleMappingDeps extends LinkingDeps {
+  lookupStandardSynonyms: (titles: string[]) => Promise<TitleMapping>;
+  loadUnmatchedTitles: (titles: string[]) => Promise<Set<string>>;
+}
+
+const roleMappingDeps: RoleMappingDeps = {
+  ...linkingDeps,
+  lookupStandardSynonyms,
+  loadUnmatchedTitles,
+};

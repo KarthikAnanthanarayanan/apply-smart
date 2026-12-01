@@ -72,7 +72,7 @@ export async function embedStandardTitles(): Promise<EmbedResult> {
   );
 }
 
-// Embeds each normalised title that has no embedding in titles yet, so a title is embedded once ever.
+// Embeds the free-text titles to be tagged (job titles and user roles) that don't have an embedding yet, once each.
 export async function embedTitles(titles: string[]): Promise<EmbedResult> {
   const known = await loadEmbeddedTitles(titles);
   const missing = [...new Set(titles)].filter((t) => !known.has(t));
