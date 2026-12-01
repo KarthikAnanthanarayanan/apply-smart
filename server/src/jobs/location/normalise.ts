@@ -149,6 +149,7 @@ function parseOneLocation(
   let ambiguousState: (State & { kind: AmbiguityKind }) | undefined;
   let namesAustralia = false;
   let namesElsewhere = false;
+  let namesForeignRegion = false;
   let namesForeignState = false;
   const cityKeys: string[] = [];
 
@@ -158,6 +159,7 @@ function parseOneLocation(
     if (regions[i] === "AU") namesAustralia = true;
     else if (regions[i]) {
       namesElsewhere = true;
+      namesForeignRegion = true;
       if (foreignRegions.has(key)) namesForeignState = true;
     }
     else if (next && next !== "AU")
@@ -195,7 +197,7 @@ function parseOneLocation(
     });
     const statePostcode =
       postcode !== null && POSTCODES[ambiguousState.name]!.test(postcode);
-    if (namesElsewhere || !(namesAustralia || statePostcode || inState))
+    if (namesForeignRegion || (namesElsewhere && !namesAustralia) || !(namesAustralia || statePostcode || inState))
       return UNCONFIRMED;
     state ??= ambiguousState;
     namesAustralia = true;

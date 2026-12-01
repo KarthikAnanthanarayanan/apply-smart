@@ -335,3 +335,24 @@ describe("explicitlyAustralian", () => {
     assert.equal(explicitlyAustralian(null), false);
   });
 });
+
+describe("placeJob with a town that's also overseas and a short state that's also a code", () => {
+  for (const [text, state] of [
+    ["Montague, TAS, Australia", "Tasmania"],
+    ["Denison, VIC, AU", "Victoria"],
+    ["Malaga, WA, Australia", "Western Australia"],
+    ["Wingfield SA Australia", "South Australia"],
+    ["AU - VIC - Collins", "Victoria"],
+  ]) {
+    it(`places ${text} in ${state}, as it names Australia`, () => {
+      assert.equal(place(text).country, "Australia");
+      assert.equal(place(text).state, state);
+    });
+  }
+
+  for (const text of ["Montague, TAS", "Denison, VIC", "Bellevue, WA", "Victoria, BC, Canada", "Richmond, VIC, United States"]) {
+    it(`still leaves ${text} unplaced, as nothing says Australia or a foreign region does`, () => {
+      assert.equal(isAustralian(text), false);
+    });
+  }
+});
