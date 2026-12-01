@@ -3,7 +3,7 @@ import { australianStateName } from "../jobs/location/normalise.js";
 import { oneLine } from "../ai/prompts/promptText.js";
 
 export const LEVELS = ["entry", "junior", "mid", "senior", "lead", "executive"] as const;
-export const WORK_RIGHTS = ["citizen", "permanent_resident", "visa"] as const;
+const WORK_RIGHTS = ["citizen", "permanent_resident", "visa"] as const;
 
 // Gemini's reading of a resume, saved to resumes.gemini_profile. The user confirms roles, city, state and level.
 export const ResumeProfileSchema = z.object({

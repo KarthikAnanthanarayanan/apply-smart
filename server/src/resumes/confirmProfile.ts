@@ -7,7 +7,7 @@ import {
   ConfirmedProfileSchema,
   type ConfirmedProfile,
 } from "./profile.js";
-import { lookupStandardTitleIds, normaliseTitle, type TitleMapping } from "../../../database/queries/titleSynonyms.js";
+import { lookupStandardTitleIds, normaliseTitle } from "../../../database/queries/titleSynonyms.js";
 import { validationMessage } from "../shared/errors.js";
 
 export type ConfirmResult =
