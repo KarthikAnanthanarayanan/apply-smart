@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { loadMatchCandidates, saveMatches } from "../../../database/queries/matches.js";
+import { loadExistingJobIds } from "../../../database/queries/jobs.js";
 import { loadProfile as loadProfileRow } from "../../../database/queries/profiles.js";
 import {
   buildScoringInstruction,
@@ -68,6 +69,7 @@ export const scoringDeps = {
   mapRoles: (roles: string[], errors: string[]) => mapRolesToStandardTitles(roles, errors),
   loadMatchCandidates,
   saveMatches,
+  loadExistingJobIds,
   generateStructured,
   generationPausedUntil,
 };
@@ -228,8 +230,13 @@ async function saveScores(
     return "profile changed";
   }
 
-  const rows = toMatchRows(userId, batch, scores, new Date().toISOString());
-  const saveError = await retrySave(() => deps.saveMatches(rows), saveFailed);
+  let rows = toMatchRows(userId, batch, scores, new Date().toISOString());
+  let saveError = await retrySave(() => deps.saveMatches(rows), saveFailed);
+  if (saveError && /foreign key/i.test(saveError)) {
+    const existing = await deps.loadExistingJobIds(rows.map((row) => row.job_id));
+    rows = rows.filter((row) => existing.has(row.job_id));
+    saveError = rows.length > 0 ? await retrySave(() => deps.saveMatches(rows), saveFailed) : null;
+  }
   if (saveError) return `${label}: saving matches failed: ${saveError}`;
   return rows.length;
 }

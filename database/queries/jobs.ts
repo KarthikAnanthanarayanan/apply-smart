@@ -117,3 +117,9 @@ export async function deleteJobsOfFailingCompaniesUpdatedBefore(
   }
   return deleted;
 }
+
+export async function loadExistingJobIds(ids: string[]): Promise<Set<string>> {
+  const { data, error } = await supabase.from("jobs").select("id").in("id", ids);
+  if (error) throw new Error(`Could not look up jobs: ${error.message}`);
+  return new Set(data.map((row) => row.id as string));
+}

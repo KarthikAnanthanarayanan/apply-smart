@@ -155,6 +155,7 @@ describe("scoreMatches", () => {
         calls.saved.push(...rows);
         return null;
       },
+      loadExistingJobIds: async (ids) => new Set(ids),
       generateStructured: (async () => {
         calls.requests++;
         return candidates.map((_, i) => ({ job: i, score: 50, matches: [], checks: [] }));
@@ -201,6 +202,27 @@ describe("scoreMatches", () => {
     assert.deepEqual(await scoreMatches("user", deps), { outcome: "generation used up", errors: [] });
     assert.equal(calls.candidateLoads, 0);
     assert.equal(calls.requests, 0);
+  });
+
+  it("saves the rest of a batch when one of its jobs was deleted while Gemini scored it", async () => {
+    const saved: { job_id: string }[] = [];
+    const { deps } = fakes([job("a"), job("gone"), job("b")], {
+      saveMatches: async (rows) => {
+        if ((rows as { job_id: string }[]).some((row) => row.job_id === "gone"))
+          return 'insert or update on table "job_matches" violates foreign key constraint "job_matches_job_id_fkey"';
+        saved.push(...(rows as { job_id: string }[]));
+        return null;
+      },
+      loadExistingJobIds: async (ids) => new Set(ids.filter((id) => id !== "gone")),
+    });
+    const realWait = saveRetryPacing.wait;
+    saveRetryPacing.wait = async () => {};
+    try {
+      assert.deepEqual(await scoreMatches("user", deps), { outcome: "scored", errors: [] });
+    } finally {
+      saveRetryPacing.wait = realWait;
+    }
+    assert.deepEqual(saved.map((row) => row.job_id).sort(), ["a", "b"]);
   });
 
   it("saves scores whose first save failed instead of losing the Gemini request", async () => {
