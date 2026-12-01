@@ -24,9 +24,16 @@ export interface ResumeStatus {
 // What the frontend polls after an upload: the newest upload's status, with the profile once it's ready.
 export async function loadResumeStatus(
   userId: string,
+  now = Date.now(),
+  loadLatest: typeof loadLatestResume = loadLatestResume,
 ): Promise<ResumeStatus | null> {
-  const latest = await loadLatestResume(userId);
+  const latest = await loadLatest(userId);
   if (!latest) return null;
+  // Every attempt at a parse is over well within this. One still parsing after it lost its queued parse (the worker
+  // stopped during its last attempt), and would otherwise be polled forever; uploading the file again queues it again.
+  if (latest.parse_status === "parsing" && now - Date.parse(latest.uploaded_at) > STALE_PARSE_MS) {
+    return { resumeId: latest.id, status: "failed", error: PARSE_LOST, profile: null };
+  }
   const profile =
     latest.parse_status === "ready" ? await loadParsedProfile(latest.id) : null;
   return {
@@ -36,6 +43,9 @@ export async function loadResumeStatus(
     profile,
   };
 }
+
+const STALE_PARSE_MS = 60 * 60_000;
+export const PARSE_LOST = "We couldn't read your resume just now. Please upload it again.";
 
 // The newest parsed resume. While a newer upload is still parsing, or failed, this is the one before it.
 export async function loadLatestResumeProfile(
