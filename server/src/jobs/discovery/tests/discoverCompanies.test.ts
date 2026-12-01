@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { gzipSync } from "node:zlib";
-import { isBusy, readBlock, verifyCandidates } from "../discoverCompanies.js";
+import { isBusy, isPrivateBoard, readBlock, verifyCandidates } from "../discoverCompanies.js";
 import { withHostLock } from "../../ingest/ingestJobs.js";
 
 describe("isBusy", () => {
@@ -92,5 +92,42 @@ describe("readBlock", () => {
     respond(gzipSync("com,lever,jobs)/acme 2026 {}\n").subarray(0, 12)); // cut short
     assert.equal(await readBlock("CC-MAIN-2026-44", block, "com,lever,jobs)/"), null);
     globalThis.fetch = realFetch;
+  });
+});
+
+describe("isPrivateBoard", () => {
+  it("rejects Workday sites for internal, private, confidential, referral and redeployment hiring", () => {
+    for (const id of [
+      "spgi.wd5/spgi_internal",
+      "ms.wd5/private",
+      "bpinternational.wd3/bpprivateexternalcareerssite",
+      "gevernova.wd5/Only_Confidential_Executive_Recruiting",
+      "jj.wd5/DisplacedEmployees",
+      "jj.wd5/NonCompetetiveHiring",
+      "medtronic.wd1/RedeploymentMedtronicCareers",
+      "pwc.wd3/NonPublic_Postings",
+      "lgt.wd3/linkonly",
+      "westernunion.wd5/hiddenwujobs",
+      "acme.wd3/Employee_Referrals",
+    ])
+      assert.equal(isPrivateBoard("workday", id), true, id);
+  });
+
+  it("keeps public Workday sites, whatever their tenant is called", () => {
+    for (const id of [
+      "bpinternational.wd3/bpCareers",
+      "fastretailing.wd3/store_staff_au_Uniqlo",
+      "acciona.wd3/ACCIONA_Employment_Channel",
+      "cba.wd3/Private_Ad",
+      "TRowePrice.wd5/TRowePriceInternational",
+    ])
+      assert.equal(isPrivateBoard("workday", id), false, id);
+  });
+
+  it("rejects other boards for referral-only or internal hiring, not companies with private in their name", () => {
+    assert.equal(isPrivateBoard("greenhouse", "referralsuseonly"), true);
+    assert.equal(isPrivateBoard("lever", "acme-internal"), true);
+    assert.equal(isPrivateBoard("greenhouse", "privatehealthcareaustralia"), false);
+    assert.equal(isPrivateBoard("greenhouse", "elastic"), false);
   });
 });

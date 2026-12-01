@@ -115,6 +115,17 @@ const NON_COMPANY_SEGMENTS = new Set([
   "privacy",
   "terms",
 ]);
+const PRIVATE_WORKDAY_SITE =
+  /internal|private|confidential|referral|redeploy|displaced|employee|non-?compet|non-?public|hidden|link-?only/i;
+const PRIVATE_BOARD = /internal|confidential|referral|redeploy|displaced|employees-?only/i;
+const PUBLIC_DESPITE_NAME = new Set(["workday:cba.wd3/private_ad"]);
+
+export function isPrivateBoard(jobBoard: JobBoard, boardId: string): boolean {
+  if (PUBLIC_DESPITE_NAME.has(`${jobBoard}:${boardId.toLowerCase()}`)) return false;
+  if (jobBoard === "workday") return PRIVATE_WORKDAY_SITE.test(boardId.split("/")[1] ?? "");
+  return PRIVATE_BOARD.test(boardId);
+}
+
 const VALID_SEGMENT = /^[a-z0-9][a-z0-9 ._-]*$/;
 const FILE_EXTENSION =
   /\.(txt|xml|ico|js|css|map|png|jpe?g|gif|svg|webp|json|html?|php)$/;
@@ -344,7 +355,7 @@ async function discoverCandidates(
       } catch {
         continue;
       }
-      if (!boardId) continue;
+      if (!boardId || isPrivateBoard(jobBoard, boardId)) continue;
 
       const key = `${jobBoard}:${boardId.toLowerCase()}`;
       if (seen.has(key)) continue;
