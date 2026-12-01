@@ -88,6 +88,18 @@ describe("docxSizeProblem", () => {
     assert.match(docxSizeProblem(new Uint8Array(shifted)) ?? "", /isn't one/);
   });
 
+  it("checks every directory header the zip library reads, not just as many as the end record counts", () => {
+    const bomb = Buffer.from(zip([{ name: "word/document.xml", content: big, declaredSize: 10 }]));
+    for (const count of [0, 1]) {
+      const lying = Buffer.from(bomb);
+      lying.writeUInt16LE(count, lying.length - 22 + 8);
+      lying.writeUInt16LE(count, lying.length - 22 + 10);
+      const twoHeaders = count === 1 ? zip([{ name: "a.xml", content: Buffer.from("x") }, { name: "word/document.xml", content: big, declaredSize: 10 }]) : null;
+      if (twoHeaders) Buffer.from(twoHeaders.buffer).writeUInt16LE(1, twoHeaders.byteLength - 22 + 10);
+      assert.match(docxSizeProblem(new Uint8Array(twoHeaders ?? lying)) ?? "", /too large/, `count ${count}`);
+    }
+  });
+
   it("refuses parts that together unzip to more than the limit", () => {
     const parts = Array.from({ length: 6 }, (_, i) => ({ name: `word/part${i}.xml`, content: big.subarray(0, 18 * 1024 * 1024) }));
     assert.match(docxSizeProblem(zip(parts)) ?? "", /too large/);
