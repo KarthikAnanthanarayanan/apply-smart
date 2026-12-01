@@ -12,13 +12,17 @@ interface LocationCandidate {
   text?: string | null; // free text
 }
 
+export const MAX_LISTED_PLACES = 50;
+
 export function placeJob(
   {
-    locations,
+    locations: listed,
     offices = [],
-  }: { locations: LocationCandidate[]; offices?: LocationCandidate[] },
+    listedPlaces = listed.length,
+  }: { locations: LocationCandidate[]; offices?: LocationCandidate[]; listedPlaces?: number },
   companyName?: string,
 ): Place {
+  const locations = listedPlaces > MAX_LISTED_PLACES ? listed.slice(0, 1) : listed;
   const parse = (candidate: LocationCandidate) =>
     parseLocation(candidate.address ?? null, companyName) ?? // address first
     parseLocation(candidate.text ?? null, companyName); // text only if the address says nothing
@@ -43,6 +47,11 @@ export function placeJob(
     : { city: null, state: null, country: null };
 }
 
+export function explicitlyAustralian(text: string | null): boolean {
+  const parsed = parseLocation(text);
+  return typeof parsed === "object" && parsed !== null && parsed.named;
+}
+
 export function australianStateName(value: string): string | null {
   return statesByName.get(toKey(value))?.name ?? null; // "nsw" -> "New South Wales"
 }
@@ -60,6 +69,7 @@ interface AustralianPlace {
   city: string | null;
   state: string | null;
   bareSuburb: boolean; // only a small place name: weak evidence
+  named: boolean;
 }
 
 const ELSEWHERE = "elsewhere"; // clearly outside Australia
@@ -139,13 +149,17 @@ function parseOneLocation(
   let ambiguousState: (State & { kind: AmbiguityKind }) | undefined;
   let namesAustralia = false;
   let namesElsewhere = false;
+  let namesForeignState = false;
   const cityKeys: string[] = [];
 
   parts.forEach((part, i) => {
     const key = toKey(part);
     const next = regions[i + 1];
     if (regions[i] === "AU") namesAustralia = true;
-    else if (regions[i]) namesElsewhere = true;
+    else if (regions[i]) {
+      namesElsewhere = true;
+      if (foreignRegions.has(key)) namesForeignState = true;
+    }
     else if (next && next !== "AU")
       return; // belongs to the foreign region after it
     else if (AMBIGUOUS_STATES.has(key))
@@ -163,6 +177,8 @@ function parseOneLocation(
       cityKeys.push(withoutCompass(key)); // "Dandenong South"
     else if (/\baustralia\b/i.test(part)) namesAustralia = true;
   });
+
+  if (namesForeignState && !namesAustralia) return ELSEWHERE;
 
   if (ambiguousState) {
     const { kind } = ambiguousState;
@@ -199,6 +215,7 @@ function parseOneLocation(
     state:
       (state ?? (city && statesByAdminCode.get(city.adminCode)))?.name ?? null,
     bareSuburb,
+    named: namesAustralia,
   };
 }
 
@@ -237,8 +254,13 @@ function splitParts(
     if (code) postcode ??= code;
     if (!rest) continue;
 
-    const [, beforeCountry] = rest.match(/^(.+)\s+australia$/i) ?? []; // "Richmond VIC Australia"
-    const local = beforeCountry ?? rest;
+    const [, countryCode, afterCode] = rest.match(/^([A-Z]{2,3})\s+(\S.*)$/) ?? [];
+    const leadingCountry =
+      countryCode && afterCode && regionOf(countryCode) !== null && !AMBIGUOUS_STATES.has(toKey(countryCode));
+    if (leadingCountry) result.push(countryCode);
+    const unprefixed = leadingCountry ? afterCode! : rest;
+    const [, beforeCountry] = unprefixed.match(/^(.+)\s+australia$/i) ?? []; // "Richmond VIC Australia"
+    const local = beforeCountry ?? unprefixed;
     const [, place, lastWord] = local.match(/^(.+)\s+(\S+)$/) ?? []; // "Sydney NSW"
     const splitsState =
       place !== undefined &&

@@ -177,3 +177,89 @@ describe("workday paging", () => {
     assert.equal(requests, 100);
   });
 });
+
+describe("workday jobs outside Australia under a look-alike location facet", () => {
+  function serveSite(
+    locations: string[],
+    postings: { locationsText: string; externalPath: string }[],
+    countries: Record<string, string>,
+  ): string[] {
+    const details: string[] = [];
+    globalThis.fetch = (async (url: string, init?: RequestInit) => {
+      if (init?.method !== "POST") {
+        const path = new URL(url).pathname.replace(/^\/wday\/cxs\/[^/]+\/[^/]+/, "");
+        if (!(path in countries)) return new Response("", { status: 404 });
+        details.push(path);
+        return json({ jobPostingInfo: { jobDescription: `<p>${path}</p>`, country: { descriptor: countries[path] } } });
+      }
+      const filtered = Object.keys(JSON.parse(String(init.body)).appliedFacets).length > 0;
+      return json({
+        total: filtered ? postings.length : 1,
+        facets: [{ facetParameter: "locations", values: locations.map((descriptor, i) => ({ descriptor, id: `l${i}` })) }],
+        jobPostings: (filtered ? postings : postings.slice(0, 1)).map((p) => ({ title: "Banker", postedOn: "Posted Today", ...p })),
+      });
+    }) as typeof fetch;
+    return details;
+  }
+
+  it("drops a job its detail places in another country (Bank of America's Melbourne, Florida)", async () => {
+    const details = serveSite(
+      ["Charlotte", "New York, NY", "Dallas, TX", "Melbourne", "Montville"],
+      [{ locationsText: "Melbourne", externalPath: "/job/Melbourne/Relationship-Banker_1" }],
+      { "/job/Melbourne/Relationship-Banker_1": "United States of America" },
+    );
+    const res = await fetchJobs("ghr.wd1/us-emplsv", async () => {});
+    assert.ok(res.ok);
+    assert.deepEqual(details, ["/job/Melbourne/Relationship-Banker_1"]);
+    assert.deepEqual(res.jobs, []);
+  });
+
+  it("keeps a job its detail places in Australia, with the detail's description", async () => {
+    serveSite(
+      ["Vancouver", "Toronto", "Dublin", "Sydney"],
+      [{ locationsText: "Sydney", externalPath: "/job/Sydney/Engineer_1" }],
+      { "/job/Sydney/Engineer_1": "Australia" },
+    );
+    const res = await fetchJobs("clio.wd3/ClioCareerSite", async () => {});
+    assert.ok(res.ok);
+    assert.equal(res.jobs[0]!.country, "Australia");
+    assert.equal(res.jobs[0]!.raw.description, "<p>/job/Sydney/Engineer_1</p>");
+  });
+
+  it("checks no detail for a job that names Australia, or on a mostly Australian site", async () => {
+    let details = serveSite(
+      ["Charlotte", "New York, NY", "Sydney, Australia"],
+      [{ locationsText: "Sydney, Australia", externalPath: "/job/Sydney-Australia/Engineer_1" }],
+      {},
+    );
+    let res = await fetchJobs("acme.wd1/External", async () => {});
+    assert.ok(res.ok);
+    assert.equal(res.jobs[0]!.country, "Australia");
+    assert.deepEqual(details, []);
+
+    details = serveSite(["Angle Vale", "Albany Creek", "Artarmon", "Charlotte"], [{ locationsText: "Angle Vale", externalPath: "/job/Angle-Vale/Groomer_1" }], {});
+    res = await fetchJobs("petstock.wd105/Petstock", async () => {});
+    assert.ok(res.ok);
+    assert.equal(res.jobs[0]!.city, "Angle Vale");
+    assert.deepEqual(details, []);
+  });
+});
+
+describe("workday jobs listed in more places than any one country has", () => {
+  it("are placed by their primary location only, not by the Australian facet", async () => {
+    globalThis.fetch = (async (_: string, init?: RequestInit) => {
+      if (init?.method !== "POST") return new Response("", { status: 404 });
+      return json({
+        total: 2,
+        facets: [{ facetParameter: "locationCountry", values: [{ descriptor: "Australia", id: "au" }] }],
+        jobPostings: [
+          { title: "Quality Leader", externalPath: "/job/Wemding/Quality-Leader_REQ1", locationsText: "216 Locations", postedOn: "Posted Today" },
+          { title: "Groomer", externalPath: "/job/Angle-Vale/Groomer_JR2", locationsText: "60 Locations", postedOn: "Posted Today" },
+        ],
+      });
+    }) as typeof fetch;
+    const res = await fetchJobs("valeo.wd3/valeo_jobs", async () => {});
+    assert.ok(res.ok);
+    assert.deepEqual(res.jobs.map((job) => job.country), [null, "Australia"]);
+  });
+});

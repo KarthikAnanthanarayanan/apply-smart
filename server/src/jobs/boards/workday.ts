@@ -28,7 +28,7 @@ import {
   withCompanyName,
   wordKey,
 } from "./shared/names.js";
-import { placeJob } from "../location/normalise.js";
+import { explicitlyAustralian, MAX_LISTED_PLACES, placeJob } from "../location/normalise.js";
 import { DAY_MS } from "../../shared/time.js";
 
 const PAGE_SIZE = 20; // Workday rejects a larger limit with 400.
@@ -58,7 +58,8 @@ export async function fetchJobs(
   // total stops at 2,000 and many postings only say "3 Locations", so when the site has an Australian location
   // facet, fetch just the jobs under it. A site with location facets but no Australian one has no Australian jobs,
   // whatever its postings say ("Aldgate" is a Pret in London, not Aldgate SA).
-  const australia = australianFacets(first.facets);
+  const facet = australianFacets(first.facets);
+  const australia = facet?.facets ?? null;
   const hasLocationFacets = first.facets.some((facet) => /location|country/i.test(String(facet.facetParameter)));
   if (!australia && hasLocationFacets) return { ok: true, jobs: [] };
   const all = await fetchAll(url, australia ?? {}, wait, australia ? undefined : first);
@@ -67,6 +68,7 @@ export async function fetchJobs(
   const jobs = all.postings.flatMap((posting): AtsJob[] => {
     const valid = validJob(posting.externalPath, posting.title);
     if (!valid) return [];
+    const listedPlaces = Number(/^(\d+) Locations$/i.exec(stringOrNull(posting.locationsText) ?? "")?.[1] ?? 1);
     return [
       {
         boardJobId: valid.id,
@@ -75,12 +77,15 @@ export async function fetchJobs(
         // every job has a location in Australia, even when the text doesn't say which.
         ...placeJob(
           {
-            locations: [
-              { text: stringOrNull(posting.locationsText) },
-              // The posting's path names its primary location when the text only counts them: /job/Melbourne/...
-              { text: pathPlace(valid.id) },
-              ...(australia ? [{ address: "Australia" }] : []),
-            ],
+            locations:
+              listedPlaces > MAX_LISTED_PLACES
+                ? [{ text: pathPlace(valid.id) }]
+                : [
+                    { text: stringOrNull(posting.locationsText) },
+                    // The posting's path names its primary location when the text only counts them: /job/Melbourne/...
+                    { text: pathPlace(valid.id) },
+                    ...(australia ? [{ address: "Australia" }] : []),
+                  ],
           },
           host,
         ),
@@ -95,7 +100,39 @@ export async function fetchJobs(
       },
     ];
   });
-  return withCompanyName(jobs, [["page", () => fetchCompanyName(jobs, origin, host, site)]]);
+  const confirmed = facet && !facet.confirmed ? await confirmInAustralia(jobs, companyBoardId, wait) : jobs;
+  return withCompanyName(confirmed, [["page", () => fetchCompanyName(confirmed, origin, host, site)]]);
+}
+
+async function confirmInAustralia(
+  jobs: AtsJob[],
+  companyBoardId: string,
+  wait: (ms: number) => Promise<unknown>,
+): Promise<AtsJob[]> {
+  const confirmed: AtsJob[] = [];
+  for (const job of jobs) {
+    if (job.country === null || explicitlyAustralian(job.locationText ?? null) || explicitlyAustralian(pathPlace(job.boardJobId))) {
+      confirmed.push(job);
+      continue;
+    }
+    await wait(PAGE_INTERVAL_MS);
+    const detail = await fetchPostingInfo(companyBoardId, job.boardJobId);
+    if (!detail.ok) {
+      confirmed.push(job);
+      continue;
+    }
+    if (!postedInAustralia(detail.info)) continue;
+    const description = stringOrNull(detail.info.jobDescription);
+    confirmed.push(description ? { ...job, raw: { ...job.raw, description } } : job);
+  }
+  return confirmed;
+}
+
+function postedInAustralia(info: Record<string, unknown>): boolean {
+  const requisition = isRecord(info.jobRequisitionLocation) ? info.jobRequisitionLocation : {};
+  const country = isRecord(info.country) ? info.country : isRecord(requisition.country) ? requisition.country : {};
+  if (country.alpha2Code === undefined && country.descriptor === undefined) return true;
+  return country.alpha2Code === "AU" || country.descriptor === "Australia";
 }
 
 // A job page's hiring organisation, as the site's page confirms it, else the site page's words that spell the board.
@@ -319,12 +356,21 @@ export function nameMatchingBoard(texts: (string | null)[], host: string, site: 
 
 // The listing has no descriptions; each job's detail is at the same path as its posting under /wday/cxs.
 export async function fetchDescription(companyBoardId: string, externalPath: string): Promise<FetchDescriptionResult> {
+  const detail = await fetchPostingInfo(companyBoardId, externalPath);
+  if (!detail.ok) return detail;
+  return { ok: true, description: stringOrNull(detail.info.jobDescription) };
+}
+
+async function fetchPostingInfo(
+  companyBoardId: string,
+  externalPath: string,
+): Promise<{ ok: true; info: Record<string, unknown> } | { ok: false; reason: string; status?: number }> {
   const board = parseBoardId(companyBoardId);
   if (!board.ok) return board;
   const res = await getJsonRetrying(`${board.origin}/wday/cxs/${board.host}/${board.site}${externalPath}`);
   if (!res.ok) return res.status === 404 ? { ok: false, reason: "job not found (404)", status: 404 } : res;
   if (!isRecord(res.body) || !isRecord(res.body.jobPostingInfo)) return unexpectedShape("{ jobPostingInfo: {...} }");
-  return { ok: true, description: stringOrNull(res.body.jobPostingInfo.jobDescription) };
+  return { ok: true, info: res.body.jobPostingInfo };
 }
 
 function parseBoardId(
@@ -393,7 +439,7 @@ const AUSTRALIAN_STATE_NAME =
 
 // The facet to filter by for Australian jobs: a country value "Australia", otherwise the site values that are in
 // Australia ("Australia, Sydney", "Melbourne, VIC"). Facets nest: { facetParameter, values: [{ id, descriptor } | facet] }.
-function australianFacets(facets: Record<string, unknown>[]): Facets | null {
+function australianFacets(facets: Record<string, unknown>[]): { facets: Facets; confirmed: boolean } | null {
   const values: { parameter: string; id: string; descriptor: string }[] = [];
   const walk = (parameter: string, list: unknown) => {
     for (const value of records(list)) {
@@ -405,7 +451,7 @@ function australianFacets(facets: Record<string, unknown>[]): Facets | null {
   for (const facet of facets) walk(String(facet.facetParameter), facet.values);
 
   const country = values.find((value) => value.descriptor.trim().toLowerCase() === "australia");
-  if (country) return { [country.parameter]: [country.id] };
+  if (country) return { facets: { [country.parameter]: [country.id] }, confirmed: true };
   // A site that lists its countries and not Australia has no Australian jobs, whatever its site names look like
   // ("0257 - Spokane East, WA" is a Petco store in Washington).
   if (values.some((value) => /country/i.test(value.parameter))) return null;
@@ -426,7 +472,10 @@ function australianFacets(facets: Record<string, unknown>[]): Facets | null {
     : [];
   if (sites.length === 0) return null;
   const parameter = sites[0]!.parameter;
-  return { [parameter]: sites.filter((site) => site.parameter === parameter).map((site) => site.id) };
+  return {
+    facets: { [parameter]: sites.filter((site) => site.parameter === parameter).map((site) => site.id) },
+    confirmed: australian.length * 2 >= locations.length,
+  };
 }
 
 // "Posted Today" -> now, "Posted Yesterday" -> 1 day ago, "Posted 3 Days Ago" -> 3 days ago,

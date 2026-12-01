@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { placeJob } from "../normalise.js";
+import { explicitlyAustralian, placeJob } from "../normalise.js";
 
 const place = (text: string, company?: string) => placeJob({ locations: [{ text }] }, company);
 const isAustralian = (text: string, company?: string) => place(text, company).country === "Australia";
@@ -262,5 +262,51 @@ describe("placeJob on very long text", () => {
       assert.ok(performance.now() - started < 1_000, `took ${performance.now() - started}ms for ${text.slice(0, 12)}...`);
     }
     assert.equal(placeJob({ locations: [{ text: "Sydney NSW" + " ".repeat(100_000) + "x" }] }).state, "New South Wales");
+  });
+});
+
+describe("placeJob with a US state or Canadian province", () => {
+  for (const text of [
+    "Orlando, FL (Maitland)",
+    "1107 Pompano Beach, FL - Melbourne",
+    "USA FL - Maitland",
+    "USA CA - Brisbane",
+  ]) {
+    it(`${text} is in that state, not the Australian place of the same name`, () => assert.equal(isAustralian(text), false));
+  }
+
+  for (const text of ["AUS Sydney NSW", "Canada Bay", "Jordan Springs", "Hong Kong, Sydney"]) {
+    it(`${text} stays Australian`, () => assert.equal(isAustralian(text), true));
+  }
+});
+
+describe("placeJob with a job listed in more places than any one country has", () => {
+  const capitals = ["Ottawa", "Vienna", "Port of Spain", "Tallinn", "Canberra", "Pretoria", "Warsaw", "Bern", "Cairo", "Brussels"];
+  const worldwide = Array.from({ length: 15 }, () => capitals).flat();
+
+  it("places it by its primary location only (The Flex's London job in 145 capitals)", () => {
+    const locations = ["London, United Kingdom", ...worldwide].map((text) => ({ text }));
+    assert.equal(placeJob({ locations }).country, null);
+  });
+
+  it("still places one whose primary location is Australian", () => {
+    const locations = ["Canberra, ACT", ...worldwide].map((text) => ({ text }));
+    assert.equal(placeJob({ locations }).country, "Australia");
+  });
+
+  it("keeps a job open in a handful of countries, Australia among them", () => {
+    const locations = ["Singapore", "Philippines", "Indonesia", "Australia", "Thailand"].map((text) => ({ text }));
+    assert.equal(placeJob({ locations }).country, "Australia");
+  });
+});
+
+describe("explicitlyAustralian", () => {
+  it("is true only when the text names Australia, a state or territory", () => {
+    assert.equal(explicitlyAustralian("Sydney, Australia"), true);
+    assert.equal(explicitlyAustralian("Angle Vale, SA 5117"), true);
+    assert.equal(explicitlyAustralian("Brisbane, Queensland"), true);
+    assert.equal(explicitlyAustralian("Melbourne"), false);
+    assert.equal(explicitlyAustralian("Riverwood"), false);
+    assert.equal(explicitlyAustralian(null), false);
   });
 });
