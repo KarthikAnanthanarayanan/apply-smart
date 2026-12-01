@@ -3,7 +3,7 @@ import dotenv from "dotenv";
 import { PgBoss, type ConstructorOptions, type Queue } from "pg-boss";
 import type { JobBoard } from "../jobs/boards/shared/http.js";
 import type { ParseResumeData } from "../resumes/resumes.js";
-import { countUnfinishedJobs, deleteQueuedJobsForUser } from "../../../database/queries/pgboss.js";
+import { countUnfinishedJobs, deleteQueuedJobsForUser, raiseQueuedPriority } from "../../../database/queries/pgboss.js";
 import { errorMessage } from "../shared/errors.js";
 import { requireEnv } from "../shared/env.js";
 
@@ -183,12 +183,13 @@ export async function queueResumeParse(
 }
 
 // Puts 1 message per user in the queue and has greater priorty over scheduled runs!
-export async function queueMatchScoring(boss: PgBoss, userId: string): Promise<void> {
-  await boss.send(
-    SCORE_MATCHES,
+export async function queueMatchScoring(boss: PgBoss, userId: string, queue = SCORE_MATCHES): Promise<void> {
+  const id = await boss.send(
+    queue,
     { userId },
     { singletonKey: scoringKey(userId), priority: ON_DEMAND_PRIORITY },
   );
+  if (id === null) await raiseQueuedPriority(boss.getDb(), queue, scoringKey(userId), ON_DEMAND_PRIORITY);
 }
 
 export function scoringKey(userId: string): string {

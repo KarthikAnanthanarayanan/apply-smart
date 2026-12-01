@@ -10,6 +10,7 @@ import {
   QUEUE_SETTINGS,
   SCHEDULE_TIME_ZONE,
   WEEKLY_DISCOVERY_CRON,
+  queueMatchScoring,
   queueTaggingIfSyncsDone,
 } from "../queues.js";
 
@@ -109,5 +110,29 @@ describe("queueTaggingIfSyncsDone", { skip: !process.env.DATABASE_URL && "DATABA
     const [[first]] = [await bosses[0]!.fetch(sync)];
     assert.equal(await queueTaggingIfSyncsDone(bosses[0]!, { ...first!, name: sync }, null, [sync], tag), false);
     assert.equal(await tagJobs(), 0);
+  });
+});
+
+describe("queueMatchScoring", { skip: !process.env.DATABASE_URL && "DATABASE_URL isn't set" }, () => {
+  const queue = `test-score-${randomUUID().slice(0, 8)}`;
+  let boss: PgBoss;
+
+  before(async () => {
+    boss = new PgBoss({ connectionString: process.env.DATABASE_URL!, max: 2, supervise: false, schedule: false });
+    boss.on("error", () => {});
+    await boss.start();
+    await boss.createQueue(queue, { policy: "stately" });
+  });
+
+  after(async () => {
+    await boss.deleteQueue(queue);
+    await boss.stop({ graceful: false });
+  });
+
+  it("moves a user's nightly scoring job ahead when they confirm while it's still queued", async () => {
+    await boss.send(queue, { userId: "u1" }, { singletonKey: "user:u1" });
+    await queueMatchScoring(boss, "u1", queue);
+    const { rows } = await boss.getDb().executeSql("select priority from pgboss.job where name = $1", [queue]);
+    assert.deepEqual(rows, [{ priority: 10 }]);
   });
 });
