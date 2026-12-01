@@ -227,7 +227,7 @@ function splitParts(
   const parts = text
     .replace(/\(\s*[A-Z]{3}(?:-\d+)?\s*\)/g, "") // airport/office codes: "(AUS)"
     .replace(/#\s*\d+/g, "") // store numbers: "#0126"
-    .split(/[,():]|\s+[-–]\s*|\s*[-–]\s+/)
+    .split(/[,():>]|\s+[-–]\s*|\s*[-–]\s+/)
     .map((part) =>
       part
         .trim()
