@@ -34,6 +34,7 @@ import {
   NIGHTLY_CRON,
   SCHEDULE_TIME_ZONE,
   WEEKLY_DISCOVERY_CRON,
+  queueNext,
   queueResumeParse,
   queueTaggingIfSyncsDone,
   scoringKey,
@@ -63,40 +64,42 @@ await boss.schedule(
 );
 
 // Reads the triggered message above and gets companies and puts them in job-specific queues.
-await boss.work(DISPATCH_JOB_SYNCS, async () => {
-  const companies = await loadCompanies();
+await boss.work(DISPATCH_JOB_SYNCS, () =>
+  logFailure(DISPATCH_JOB_SYNCS, async () => {
+    const companies = await loadCompanies();
 
-  const byBoard = new Map<JobBoard, Company[]>();
-  for (const company of companies) {
-    const boardCompanies = byBoard.get(company.job_board) ?? [];
-    boardCompanies.push(company);
-    byBoard.set(company.job_board, boardCompanies);
-  }
-
-  // Queues each company in the required board queue in batches.
-  let queued = 0;
-  for (const [board, boardCompanies] of byBoard) {
-    for (
-      let start = 0;
-      start < boardCompanies.length;
-      start += INSERT_BATCH_SIZE
-    ) {
-      const ids = await boss.insert(
-        SYNC_JOBS_QUEUES[board],
-        boardCompanies
-          .slice(start, start + INSERT_BATCH_SIZE)
-          .map((company) => ({
-            data: company,
-            singletonKey: `company:${company.id}`, // per-company/board singleton key so same one isn't repeated concurrently.
-          })),
-        { returnId: true }, // without it insert resolves to null and the count below reads 0.
-      );
-      queued += ids?.length ?? 0;
+    const byBoard = new Map<JobBoard, Company[]>();
+    for (const company of companies) {
+      const boardCompanies = byBoard.get(company.job_board) ?? [];
+      boardCompanies.push(company);
+      byBoard.set(company.job_board, boardCompanies);
     }
-  }
-  console.log(`Queued ${queued}/${companies.length} companies to sync`);
-  if (queued === 0) await queueNext(TAG_JOB_TITLES, TAG_SINGLETON_KEY);
-});
+
+    // Queues each company in the required board queue in batches.
+    let queued = 0;
+    for (const [board, boardCompanies] of byBoard) {
+      for (
+        let start = 0;
+        start < boardCompanies.length;
+        start += INSERT_BATCH_SIZE
+      ) {
+        const ids = await boss.insert(
+          SYNC_JOBS_QUEUES[board],
+          boardCompanies
+            .slice(start, start + INSERT_BATCH_SIZE)
+            .map((company) => ({
+              data: company,
+              singletonKey: `company:${company.id}`, // per-company/board singleton key so same one isn't repeated concurrently.
+            })),
+          { returnId: true }, // without it insert resolves to null and the count below reads 0.
+        );
+        queued += ids?.length ?? 0;
+      }
+    }
+    console.log(`Queued ${queued}/${companies.length} companies to sync`);
+    if (queued === 0) await queueNext(boss, TAG_JOB_TITLES, TAG_SINGLETON_KEY);
+  }),
+);
 
 // Workers per board queue as SYNC_CONCURRENCY says!
 for (const [board, queue] of Object.entries(SYNC_JOBS_QUEUES) as [
@@ -134,7 +137,7 @@ await boss.work(TAG_JOB_TITLES, { includeMetadata: true }, async ([job]) => {
       const errors = await standardiseTitles();
       if (errors.length > 0) throw new Error(errors.join("\n"));
     },
-    () => queueNext(CLEANSE_DATA, CLEANSE_SINGLETON_KEY),
+    () => queueNext(boss, CLEANSE_DATA, CLEANSE_SINGLETON_KEY),
   );
 });
 
@@ -145,7 +148,7 @@ await boss.work(CLEANSE_DATA, { includeMetadata: true }, async ([job]) => {
     async () => {
       await cleanseData();
     },
-    () => queueNext(EMBED_MISSING, EMBED_SINGLETON_KEY),
+    () => queueNext(boss, EMBED_MISSING, EMBED_SINGLETON_KEY),
   );
 });
 
@@ -154,27 +157,29 @@ await boss.work(EMBED_MISSING, { includeMetadata: true }, async ([job]) => {
   await runStep(
     job!,
     () => embedMissing(),
-    () => queueNext(DISPATCH_MATCH_SCORING, DISPATCH_SCORING_SINGLETON_KEY),
+    () => queueNext(boss, DISPATCH_MATCH_SCORING, DISPATCH_SCORING_SINGLETON_KEY),
   );
 });
 
 // Queues one scoring run per user by fanning out after dispatch message
-await boss.work(DISPATCH_MATCH_SCORING, async () => {
-  const userIds = await loadScorableUserIds();
-  let queued = 0;
-  for (let start = 0; start < userIds.length; start += INSERT_BATCH_SIZE) {
-    const ids = await boss.insert(
-      SCORE_MATCHES,
-      userIds.slice(start, start + INSERT_BATCH_SIZE).map((userId) => ({
-        data: { userId },
-        singletonKey: scoringKey(userId),
-      })),
-      { returnId: true },
-    );
-    queued += ids?.length ?? 0;
-  }
-  console.log(`Queued ${queued}/${userIds.length} users in ${SCORE_MATCHES}`);
-});
+await boss.work(DISPATCH_MATCH_SCORING, () =>
+  logFailure(DISPATCH_MATCH_SCORING, async () => {
+    const userIds = await loadScorableUserIds();
+    let queued = 0;
+    for (let start = 0; start < userIds.length; start += INSERT_BATCH_SIZE) {
+      const ids = await boss.insert(
+        SCORE_MATCHES,
+        userIds.slice(start, start + INSERT_BATCH_SIZE).map((userId) => ({
+          data: { userId },
+          singletonKey: scoringKey(userId),
+        })),
+        { returnId: true },
+      );
+      queued += ids?.length ?? 0;
+    }
+    console.log(`Queued ${queued}/${userIds.length} users in ${SCORE_MATCHES}`);
+  }),
+);
 
 // On demand queue connection (user facing, whole differnet pipeline)
 const scoreMatchesJob = async ([job]: JobWithMetadata<{
@@ -226,7 +231,7 @@ await boss.work(DISCOVER_COMPANIES, () =>
 );
 
 console.log(
-  `Worker started: "${DISPATCH_JOB_SYNCS}" at 3am nightly, then syncs -> "${TAG_JOB_TITLES}" -> "${CLEANSE_DATA}" -> "${EMBED_MISSING}" -> "${DISPATCH_MATCH_SCORING}"; "${PARSE_RESUME}" on upload; "${DISCOVER_COMPANIES}" Saturdays at 10am (Australia/Sydney)`,
+  `Worker started: "${DISPATCH_JOB_SYNCS}" at 3am nightly, then syncs -> "${TAG_JOB_TITLES}" -> "${CLEANSE_DATA}" -> "${EMBED_MISSING}" -> "${DISPATCH_MATCH_SCORING}"; "${PARSE_RESUME}" on upload; "${DISCOVER_COMPANIES}" Saturdays at 10am (${SCHEDULE_TIME_ZONE})`,
 );
 
 function isLastAttempt(job: JobWithMetadata<unknown>): boolean {
@@ -238,7 +243,7 @@ function isLastAttempt(job: JobWithMetadata<unknown>): boolean {
 async function runStep(
   job: JobWithMetadata<unknown>,
   step: () => Promise<void>,
-  queueFollowing: (error: unknown) => Promise<void>,
+  queueFollowing: (error: unknown) => Promise<unknown>,
 ): Promise<void> {
   let error: unknown = null;
   try {
@@ -265,11 +270,6 @@ async function logFailure(name: string, run: () => Promise<void>): Promise<void>
     console.error(`${name} failed:`, err);
     throw err;
   }
-}
-
-async function queueNext(queue: string, singletonKey: string): Promise<void> {
-  const id = await boss.send(queue, {}, { singletonKey });
-  console.log(id ? `Queued ${queue}` : `${queue} is already queued or running`);
 }
 
 let stopping = false;

@@ -7,7 +7,7 @@ import {
 } from "../server/src/worker/queues.js";
 
 // Queues a run now instead of waiting for its schedule. The worker (npm run worker) does the work.
-//   npm run pipeline:run   the nightly chain: syncs -> tagging -> cleansing -> scoring
+//   npm run pipeline:run   the nightly chain: syncs -> tagging -> cleansing -> embedding -> scoring
 //   npm run discover:run   the weekly discovery of new companies
 const RUNS = {
   pipeline: { queue: DISPATCH_JOB_SYNCS, singletonKey: DISPATCH_SINGLETON_KEY },

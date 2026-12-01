@@ -217,7 +217,12 @@ export async function queueTaggingIfSyncsDone(
   if (error === null) await boss.complete(job.name, attempt);
   else await boss.fail(job.name, attempt, { message: errorMessage(error) });
   if ((await countUnfinishedJobs(boss.getDb(), syncQueues)) > 0) return false;
-  const id = await boss.send(tagQueue, {}, { singletonKey: TAG_SINGLETON_KEY });
-  console.log(id ? `Queued ${tagQueue}` : `${tagQueue} is already queued or running`);
+  return queueNext(boss, tagQueue, TAG_SINGLETON_KEY);
+}
+
+// Queues a step of the nightly chain unless it is already queued or running. Returns whether it was queued.
+export async function queueNext(boss: PgBoss, queue: string, singletonKey: string): Promise<boolean> {
+  const id = await boss.send(queue, {}, { singletonKey });
+  console.log(id ? `Queued ${queue}` : `${queue} is already queued or running`);
   return id !== null;
 }
