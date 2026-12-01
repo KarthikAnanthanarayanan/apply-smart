@@ -40,15 +40,16 @@ export function decideLink(
 export const similarityDeps = {
   embedTitles,
   nearest: loadNearest,
-  save: (rows: Record<string, string | number>[]) => saveRows("title_synonyms", rows, "title,standard_title_id"),
+  save: (rows: Record<string, string | number>[]) =>
+    saveRows("title_synonyms", rows, "title,standard_title_id"),
   recordLinked: async (): Promise<void> => {
     if ((await getSetting(SIMILARITY_LINKED_AT)) === null)
       await setSetting(SIMILARITY_LINKED_AT, new Date().toISOString());
   },
 };
 
-// Links the titles whose embedding is confidently closest to a standard title, saving them to title_synonyms so later
-// lookups are free. The rest, and any that couldn't be embedded, are returned as uncertain for Gemini.
+// links customTitles with standardTitles that are really close in similarlity
+// use scrap table and then match them in link_table
 export async function linkBySimilarity(
   titles: string[],
   errors: string[],
@@ -58,17 +59,16 @@ export async function linkBySimilarity(
   const linked: TitleMapping = new Map();
   if (titles.length === 0) return { linked, uncertain: [] };
 
-  // Not fatal: a title that couldn't be embedded goes to Gemini.
-  const embedded = await deps.embedTitles(titles);
+  const embedded = await deps.embedTitles(titles); // saves mappings to scrap table titles
   for (const warning of embedded.errors) console.warn(warning);
-  const nearest = await deps.nearest(titles);
+  const nearest = await deps.nearest(titles); // does the math by taking the difference of customTitle and standardTitles in Neighbour objs
 
   for (const title of titles) {
     const ids = decideLink(nearest.get(title) ?? [], thresholds);
-    if (ids) linked.set(title, ids);
+    if (ids) linked.set(title, ids); // custom_id : standard_id_1, ... IF CONFIDENT
   }
 
-  // Recorded before the links are saved, so no similarity link is ever saved unrecorded.
+  // Settings table bs
   if (linked.size > 0) {
     try {
       await deps.recordLinked();
@@ -78,6 +78,7 @@ export async function linkBySimilarity(
     }
   }
 
+  // Save the mappings to synoyms table!
   const saveError = await deps.save(
     [...linked].flatMap(([title, ids]) =>
       ids.map((standard_title_id, i) => ({
