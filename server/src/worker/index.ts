@@ -112,7 +112,7 @@ await boss.work(DISPATCH_JOB_SYNCS, () =>
   }),
 );
 
-// Workers per board queue as SYNC_CONCURRENCY says!
+// Workers per board queue as SYNC_CONCURRENCY says! (per company per board)
 for (const [board, queue] of Object.entries(SYNC_JOBS_QUEUES) as [
   JobBoard,
   string,
@@ -168,7 +168,8 @@ await boss.work(EMBED_MISSING, { includeMetadata: true }, async ([job]) => {
   await runStep(
     job!,
     () => embedMissing(),
-    () => queueNext(boss, DISPATCH_MATCH_SCORING, DISPATCH_SCORING_SINGLETON_KEY),
+    () =>
+      queueNext(boss, DISPATCH_MATCH_SCORING, DISPATCH_SCORING_SINGLETON_KEY),
   );
 });
 
@@ -184,8 +185,13 @@ await boss.work(DISPATCH_MATCH_SCORING, () =>
       return;
     }
     const days = numberSettings.activeUserDays();
-    const { active: userIds, inactive } = pickActiveUsers(await loadScorableUsers(), days);
-    console.log(`Skipping ${inactive} users who haven't used the API in ${days} days`);
+    const { active: userIds, inactive } = pickActiveUsers(
+      await loadScorableUsers(),
+      days,
+    );
+    console.log(
+      `Skipping ${inactive} users who haven't used the API in ${days} days`,
+    );
     let queued = 0;
     for (let start = 0; start < userIds.length; start += INSERT_BATCH_SIZE) {
       const ids = await boss.insert(
@@ -215,8 +221,9 @@ const scoreMatchesJob = async ([job]: JobWithMetadata<{
     settled = outcome;
   };
   try {
-    await logFailure(job!.name, () =>
-      onDemand ? runOnDemand(run) : runAsStep(SCORE_MATCHES, run), // set it to on-demand so its on the frontlines
+    await logFailure(
+      job!.name,
+      () => (onDemand ? runOnDemand(run) : runAsStep(SCORE_MATCHES, run)), // set it to on-demand so its on the frontlines
     );
   } finally {
     // A nightly run that failed and will be retried isn't counted until its retry settles.
@@ -294,7 +301,10 @@ async function runStep(
 }
 
 // Logs a failed job under its queue's name, then rethrows it so pg-boss retries it.
-async function logFailure(name: string, run: () => Promise<void>): Promise<void> {
+async function logFailure(
+  name: string,
+  run: () => Promise<void>,
+): Promise<void> {
   try {
     await run();
   } catch (err) {
