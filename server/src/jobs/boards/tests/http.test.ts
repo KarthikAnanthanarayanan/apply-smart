@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { getJson, getJsonRetrying, isTransientFailure, retryWaitMs, webUrlOrNull } from "../http.js";
+import { getJson, getJsonRetrying, isTransientFailure, retryWaitMs, webUrlOrNull } from "../shared/http.js";
 
 const realFetch = globalThis.fetch;
 afterEach(() => {
@@ -38,7 +38,7 @@ describe("getJson", () => {
     let cancelled = false;
     const body = new ReadableStream({ cancel: () => void (cancelled = true) });
     globalThis.fetch = (async () => new Response(body, { status: 500 })) as typeof fetch;
-    const { getJson } = await import("../http.js");
+    const { getJson } = await import("../shared/http.js");
     const res = await getJson("https://board.example/jobs");
     assert.equal(res.ok, false);
     assert.equal(cancelled, true);
@@ -53,7 +53,7 @@ describe("getJson timeouts", () => {
       });
       return new Response(body, { headers: { "content-type": "application/json" } });
     }) as typeof fetch;
-    const { getJson } = await import("../http.js");
+    const { getJson } = await import("../shared/http.js");
     const res = await getJson("https://board.example/jobs");
     assert.equal(res.ok, false);
     assert.match((res as { reason: string }).reason, /^timed out after 15s reading the response$/);

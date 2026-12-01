@@ -10,7 +10,7 @@ import {
   validJob,
   type AtsJob,
   type FetchJobsResult,
-} from "./http.js";
+} from "./shared/http.js";
 import { joinAddress, placeJob } from "../location/normalise.js";
 
 // A page of postings: the whole list of a big board (Jobgether's is 55MB) took longer than the request timeout.

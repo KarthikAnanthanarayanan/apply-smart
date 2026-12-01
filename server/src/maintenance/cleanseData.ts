@@ -18,7 +18,7 @@ import {
   LAST_HEALTH_REPORT,
   setSetting,
 } from "../../../database/queries/settings.js";
-import { JOB_BOARDS } from "../jobs/boards/http.js";
+import { JOB_BOARDS } from "../jobs/boards/shared/http.js";
 import { MAX_JOB_AGE_DAYS } from "../jobs/ingest/ingestJobs.js";
 import { DAY_MS, daysBefore } from "../shared/time.js";
 

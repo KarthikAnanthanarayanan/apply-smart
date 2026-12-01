@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import { retryAfterHeaderMs } from "../../shared/retryAfter.js";
-import { errorMessage } from "../../shared/errors.js";
+import { retryAfterHeaderMs } from "../../../shared/retryAfter.js";
+import { errorMessage } from "../../../shared/errors.js";
 
 export const JOB_BOARDS = [
   "greenhouse",

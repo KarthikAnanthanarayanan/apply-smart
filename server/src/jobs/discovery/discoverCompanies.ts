@@ -7,7 +7,7 @@ import {
   setSetting,
 } from "../../../../database/queries/settings.js";
 import { fetchJobs, type JobBoard } from "../boards/index.js";
-import { isTransientFailure } from "../boards/http.js";
+import { isTransientFailure } from "../boards/shared/http.js";
 import { companyHost, withHostLock } from "../ingest/ingestJobs.js";
 import { errorMessage } from "../../shared/errors.js";
 

@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import { buildScoringRequest } from "../jobScoring.js";
 import { buildClassificationRequest } from "../titleClassification.js";
 import { ConfirmedProfileSchema } from "../../../resumes/profile.js";
-import { validJob } from "../../../jobs/boards/http.js";
+import { validJob } from "../../../jobs/boards/shared/http.js";
 
 describe("prompt requests", () => {
   it("keep each title to classify on its own numbered line, so a line break can't add one", () => {

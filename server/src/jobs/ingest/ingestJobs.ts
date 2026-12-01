@@ -21,7 +21,7 @@ import {
   type DescriptionBoard,
   type JobBoard,
 } from "../boards/index.js";
-import { PAGE_INTERVAL_MS, webUrlOrNull } from "../boards/http.js";
+import { PAGE_INTERVAL_MS, webUrlOrNull } from "../boards/shared/http.js";
 import { errorMessage } from "../../shared/errors.js";
 import { DAY_MS, daysBefore } from "../../shared/time.js";
 import { numberSettings } from "../../shared/env.js";

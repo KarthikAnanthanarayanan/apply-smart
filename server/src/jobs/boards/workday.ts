@@ -12,7 +12,7 @@ import {
   type AtsJob,
   type FetchDescriptionResult,
   type FetchJobsResult,
-} from "./http.js";
+} from "./shared/http.js";
 import { placeJob } from "../location/normalise.js";
 import { DAY_MS } from "../../shared/time.js";
 

@@ -11,7 +11,7 @@ import {
   type AtsJob,
   type FetchDescriptionResult,
   type FetchJobsResult,
-} from "./http.js";
+} from "./shared/http.js";
 import { joinAddress, placeJob } from "../location/normalise.js";
 
 const careersUrl = (companyBoardId: string) => `https://${encodeURIComponent(companyBoardId)}.bamboohr.com/careers`;
