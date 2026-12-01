@@ -42,12 +42,15 @@ describe("uploadResume of a file already uploaded", () => {
     assert.deepEqual(queued, [{ userId: "u1", resumeId: "r1" }]);
   });
 
-  it("parses a failed one again", async () => {
+  it("parses a failed one again, timed from now so it isn't reported as a lost parse", async () => {
     const row = stored("failed");
+    row.uploaded_at = "2026-01-01T00:00:00Z";
+    const before = Date.now();
     const queued: ParseResumeData[] = [];
     const result = await uploadResume(async (data) => void queued.push(data), "u1", PDF, fakeStore(row));
     assert.deepEqual(result, { ok: true, resumeId: "r1", status: "parsing" });
     assert.equal(row.parse_status, "parsing");
+    assert.ok(Date.parse(row.uploaded_at) >= before);
     assert.equal(queued.length, 1);
   });
 

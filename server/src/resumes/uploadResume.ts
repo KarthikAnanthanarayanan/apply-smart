@@ -94,21 +94,17 @@ async function reuploaded(
     return { ok: true, resumeId: existing.id, status: "ready" };
 
   // if it isn't the latest but its saved as a prior resume which failed parsing, update status
-  const update: Partial<ResumeRow> = {};
-  if (!isLatest) update.uploaded_at = new Date().toISOString();
+  // It's the newest upload now, and a parse queued again below is timed from now (loadResumeStatus reports one still
+  // parsing an hour after upload as failed). There's always a column to update: an empty update matched no row, which
+  // read as the resume being deleted.
+  const update: Partial<ResumeRow> = { uploaded_at: new Date().toISOString() };
   if (existing.parse_status === "failed") {
     update.parse_status = "parsing";
     update.parse_error = null;
   }
-  // Nothing to update when it's the latest and still parsing: its parse is queued again below. (An empty update matched
-  // no row, which read as the resume being deleted, so its parse, if lost, could never be queued again.)
-  let uploadedAt = existing.uploaded_at;
-  if (Object.keys(update).length > 0) {
-    const updated = await store.updateResume(existing.id, update); // update uploaded at to match above date change
-    if (updated === null)
-      throw new Error("This resume was deleted while it was being uploaded");
-    uploadedAt = updated;
-  }
+  const uploadedAt = await store.updateResume(existing.id, update);
+  if (uploadedAt === null)
+    throw new Error("This resume was deleted while it was being uploaded");
   const row = {
     ...existing,
     ...update,
