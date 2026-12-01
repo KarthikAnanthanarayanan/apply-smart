@@ -1,9 +1,7 @@
 import { supabase } from "../client.js";
 import { inList, inListBatches } from "./inList.js";
-import { allPages } from "./pages.js";
 
 const PAGE_SIZE = 1_000;
-const ID_BATCH_SIZE = 100; // ids per request, keeping its URL short
 
 export type StoredJobs = Map<
   string,
@@ -86,36 +84,6 @@ export async function deleteCompanyJobsById(
       .filter("board_job_id", "in", inList(batch));
     if (error) throw new Error(`Could not delete closed jobs: ${error.message}`);
   }
-}
-
-// Jobs last updated before cutoff at companies whose last fetch failed. Every other company's jobs were checked against
-// its board tonight, which keeps the jobs it still lists even when it gives them no date.
-export async function deleteJobsOfFailingCompaniesUpdatedBefore(
-  cutoff: string,
-  boardsWithoutDates: readonly string[],
-): Promise<number> {
-  const companyIds = (
-    await allPages("failing companies", (from, to) =>
-      supabase
-        .from("companies")
-        .select("id")
-        .gt("fetch_failures", 0)
-        .not("job_board", "in", inList(boardsWithoutDates))
-        .order("id")
-        .range(from, to),
-    )
-  ).map((row) => row.id as string);
-  let deleted = 0;
-  for (let start = 0; start < companyIds.length; start += ID_BATCH_SIZE) {
-    const { count, error } = await supabase
-      .from("jobs")
-      .delete({ count: "exact" })
-      .in("company_id", companyIds.slice(start, start + ID_BATCH_SIZE))
-      .lt("last_updated", cutoff);
-    if (error) throw new Error(`Could not delete expired jobs: ${error.message}`);
-    deleted += count ?? 0;
-  }
-  return deleted;
 }
 
 export async function loadExistingJobIds(ids: string[]): Promise<Set<string>> {

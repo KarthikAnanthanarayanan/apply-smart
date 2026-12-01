@@ -479,7 +479,7 @@ function australianFacets(facets: Record<string, unknown>[]): { facets: Facets; 
 }
 
 // "Posted Today" -> now, "Posted Yesterday" -> 1 day ago, "Posted 3 Days Ago" -> 3 days ago,
-// "Posted 30+ Days Ago" -> 31 days ago (it's at least that old, so past the 20-day cutoff). Unknown text -> null.
+// "Posted 30+ Days Ago" -> 31 days ago (it's at least that old). Unknown text -> null.
 function postedOnToDate(text: string | null, now: number): string | null {
   if (!text) return null;
   let days: number | null = null;

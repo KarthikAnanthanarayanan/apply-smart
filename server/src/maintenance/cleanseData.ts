@@ -3,18 +3,13 @@ import {
   deleteCompaniesWithoutJobsSince,
   type DeletedCompany,
 } from "../../../database/queries/companies.js";
-import { deleteJobsOfFailingCompaniesUpdatedBefore } from "../../../database/queries/jobs.js";
 import { forgetUnmatchedBefore } from "../../../database/queries/titles.js";
-import { BOARDS_WITHOUT_DATES } from "../jobs/boards/index.js";
-import { MAX_JOB_AGE_DAYS } from "../jobs/ingest/ingestJobs.js";
-import { DAY_MS, daysBefore } from "../shared/time.js";
+import { daysBefore } from "../shared/time.js";
 
 const NO_AU_JOBS_DAYS = 30; // a company listing no Australian job for this long is deleted
-const MAX_FAILED_NIGHTS = 7; // a company whose fetch failed this many nights in a row is deleted
-// Ingestion deletes a company's jobs once they're past MAX_JOB_AGE_DAYS on its board, so expiry here is for companies
-// that couldn't be fetched. It waits a day longer: a job ingested at exactly the limit ("Posted 20 Days Ago") would
-// otherwise be deleted an hour later, then fetched and saved again the next night.
-const EXPIRY_GRACE_DAYS = 1;
+// A company whose fetch failed this many nights in a row is deleted with its jobs. Until then its jobs are kept,
+// however old: ingestion keeps every job a board still lists.
+const MAX_FAILED_NIGHTS = 7;
 const UNMATCHED_TITLE_DAYS = 30; // an unmatched title not tried for this long is forgotten
 
 // clean the db after the ingestion and right before the analysis (to save costs)
@@ -36,24 +31,12 @@ export async function cleanseData(): Promise<void> {
     failingFetches,
   );
 
-  // Delete the jobs of companies that couldn't be fetched once they're past the age limit.
-  const expiredJobs = await deleteJobsOfFailingCompaniesUpdatedBefore(expiryCutoff(Date.now()), BOARDS_WITHOUT_DATES);
-  console.log(
-    `Deleted ${expiredJobs} jobs of companies that failed their last fetch, not updated in ${MAX_JOB_AGE_DAYS + EXPIRY_GRACE_DAYS}+ days`,
-  );
-
   const staleUnmatchedTitles = await forgetUnmatchedBefore(
     new Date(daysBefore(Date.now(), UNMATCHED_TITLE_DAYS)).toISOString(),
   );
   console.log(
     `Forgot ${staleUnmatchedTitles} unmatched titles last tried ${UNMATCHED_TITLE_DAYS}+ days ago`,
   );
-}
-
-// Jobs last updated before this are deleted.
-export function expiryCutoff(now: number): string {
-  // To the day, like ingestion's own limit, so a job it kept is never past this an hour later.
-  return new Date(Math.floor(daysBefore(now, MAX_JOB_AGE_DAYS + EXPIRY_GRACE_DAYS) / DAY_MS) * DAY_MS).toISOString();
 }
 
 function logDeleted(reason: string, companies: DeletedCompany[]): void {

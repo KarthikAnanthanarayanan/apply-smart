@@ -29,12 +29,10 @@ import {
 } from "../boards/shared/http.js";
 import { errorMessage } from "../../shared/errors.js";
 import { renamedTo } from "../companyNames.js";
-import { DAY_MS, daysBefore } from "../../shared/time.js";
 import { numberSettings } from "../../shared/env.js";
 
 const REQUEST_INTERVAL_MS = 1_000; // 1s gap b/w requests so we don't get rate-limited.
 const SAVE_BATCH_SIZE = 50; // how many jobs are saved at one time in the table.
-export const MAX_JOB_AGE_DAYS = 20; // jobs the board dates more than this many days ago are deleted.
 
 export interface Company {
   id: string;
@@ -289,16 +287,12 @@ export function filterJobs(
   storedDates: Map<string, string> = new Map(),
   storedDescriptions: Map<string, string> = new Map(),
 ): JobRow[] {
-  // From the start of that day: Workday dates jobs to the day, so one posted 20 days ago is dated that day's midnight.
-  const cutoff = Math.floor(daysBefore(now, MAX_JOB_AGE_DAYS) / DAY_MS) * DAY_MS;
   const seenKeys = new Set<string>();
   const rows: JobRow[] = [];
   for (const job of jobs) {
     if (job.country === null) continue;
-    // Only the board's own date ages a job out. One it gives no date for (BambooHR lists none) is dated when first
-    // stored and kept while it's listed: dropped at 20 days, it was saved again the next night as a new job, losing
-    // its matches and the user's statuses on them.
-    if (job.updatedAt !== null && Date.parse(job.updatedAt) < cutoff) continue;
+    // Every job still listed is kept, however old. One the board gives no date for (BambooHR lists none) is dated
+    // when first stored, so its date stays the same while it's listed.
     const lastUpdated =
       job.updatedAt ??
       storedDates.get(job.boardJobId) ??

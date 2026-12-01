@@ -21,7 +21,7 @@ function job(overrides: Partial<AtsJob>): AtsJob {
 }
 
 describe("filterJobs", () => {
-  it("keeps only located, recent, unique jobs", () => {
+  it("keeps only located, unique jobs, old ones included", () => {
     const rows = filterJobs(
       "company",
       [
@@ -32,7 +32,7 @@ describe("filterJobs", () => {
       ],
       NOW,
     );
-    assert.deepEqual(rows.map((row) => row.board_job_id), ["1"]);
+    assert.deepEqual(rows.map((row) => row.board_job_id), ["1", "3"]);
   });
 
   it("keeps postings in different states apart when neither has a city", () => {
@@ -105,7 +105,7 @@ describe("filterJobs", () => {
   });
 
   it("keeps a job the board gives no date for while it's listed, dated when first stored", () => {
-    // BambooHR's list has no dates. Dropping such a job at 20 days only had it saved again the next night as a new job.
+    // BambooHR's list has no dates.
     const day = 24 * 60 * 60 * 1000;
     const rows = filterJobs(
       "company",
@@ -144,17 +144,19 @@ describe("filterJobs", () => {
     assert.deepEqual(rows.map((row) => row.board_job_id), ["1"]);
   });
 
-  it("keeps a job exactly 20 days old and drops one older", () => {
+  it("keeps every listed job however old the board dates it", () => {
     const day = 24 * 60 * 60 * 1000;
     const rows = filterJobs(
       "company",
       [
         job({ boardJobId: "1", city: "Laverton", updatedAt: new Date(NOW - 20 * day).toISOString() }),
         job({ boardJobId: "2", city: "Laverton", title: "Other", updatedAt: new Date(NOW - 21 * day).toISOString() }),
+        job({ boardJobId: "3", city: "Laverton", title: "Ancient", updatedAt: new Date(NOW - 400 * day).toISOString() }),
       ],
       NOW,
     );
-    assert.deepEqual(rows.map((row) => row.board_job_id), ["1"]);
+    assert.deepEqual(rows.map((row) => row.board_job_id), ["1", "2", "3"]);
+    assert.equal(rows[2]!.last_updated, new Date(NOW - 400 * day).toISOString());
   });
 
   it("keeps the stored description of a job whose listing has none", () => {
@@ -234,17 +236,6 @@ describe("withHostLock", () => {
     const next = withHostLock("c", async () => "ok");
     await assert.rejects(failed, /boom/);
     assert.equal(await next, "ok");
-  });
-});
-
-describe("filterJobs age limit", () => {
-  it("keeps a job dated the day 20 days ago, whatever the time of the run", () => {
-    const now = Date.parse("2026-11-30T16:00:00Z");
-    const rows = filterJobs("company", [
-      job({ boardJobId: "1", updatedAt: "2026-11-10T00:00:00.000Z" }),
-      job({ boardJobId: "2", updatedAt: "2026-11-09T23:59:59.000Z", title: "Older" }),
-    ], now);
-    assert.deepEqual(rows.map((r) => r.board_job_id), ["1"]);
   });
 });
 
