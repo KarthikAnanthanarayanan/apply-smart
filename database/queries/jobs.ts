@@ -70,7 +70,7 @@ export async function deleteCompanyJobs(companyId: string): Promise<void> {
     .from("jobs")
     .delete()
     .eq("company_id", companyId);
-  if (error) throw new Error(error.message);
+  if (error) throw new Error(`Could not delete jobs: ${error.message}`);
 }
 
 export async function deleteCompanyJobsById(
@@ -83,7 +83,7 @@ export async function deleteCompanyJobsById(
       .delete()
       .eq("company_id", companyId)
       .filter("board_job_id", "in", inList(batch));
-    if (error) throw new Error(error.message);
+    if (error) throw new Error(`Could not delete closed jobs: ${error.message}`);
   }
 }
 

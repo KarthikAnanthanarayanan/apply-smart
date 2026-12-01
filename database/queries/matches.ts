@@ -54,7 +54,7 @@ export async function loadMatchCandidates(
     p_max_rank: maxRank,
     p_limit: limit,
   });
-  if (error) throw new Error(error.message);
+  if (error) throw new Error(`Could not load match candidates: ${error.message}`);
   return data as unknown[];
 }
 

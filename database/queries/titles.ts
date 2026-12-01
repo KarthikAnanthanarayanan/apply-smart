@@ -9,8 +9,8 @@ export interface UntaggedTitle {
 
 // The distinct job titles with no title_synonyms row, leaving out those Gemini found no standard title for since since.
 export async function loadUntaggedTitles(since: string): Promise<UntaggedTitle[]> {
-  return allPages<UntaggedTitle>((from) =>
-    supabase.rpc("untagged_titles", { p_unmatched_since: since }).range(from, from + 999),
+  return allPages<UntaggedTitle>("untagged titles", (from, to) =>
+    supabase.rpc("untagged_titles", { p_unmatched_since: since }).range(from, to),
   );
 }
 
@@ -93,8 +93,8 @@ export async function forgetUnmatchedBefore(cutoff: string): Promise<number> {
 
 export async function loadAllUnmatched(): Promise<string[]> {
   return (
-    await allPages<{ title: string }>((from) =>
-      supabase.from("titles").select("title").not("unmatched_at", "is", null).order("title").range(from, from + 999),
+    await allPages<{ title: string }>("unmatched titles", (from, to) =>
+      supabase.from("titles").select("title").not("unmatched_at", "is", null).order("title").range(from, to),
     )
   ).map((r) => r.title);
 }

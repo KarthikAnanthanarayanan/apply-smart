@@ -1,7 +1,6 @@
 import { supabase } from "../client.js";
 import { allPages } from "./pages.js";
 
-const PAGE_SIZE = 1_000;
 const UNEMBEDDED_PAGE_SIZE = 500; // rows read per page while looking for ones to embed
 const LOOKUP_BATCH_SIZE = 100; // values per .in() filter, keeps the request URL short
 
@@ -17,25 +16,14 @@ export interface Neighbour {
 
 // Loads all standard title from standard_titles lib
 export async function loadStandardTitles(): Promise<StandardTitle[]> {
-  const titles: StandardTitle[] = [];
-  for (let from = 0; ; from += PAGE_SIZE) {
-    const { data, error } = await supabase
-      .from("standard_titles")
-      .select("id, name")
-      .order("name")
-      .range(from, from + PAGE_SIZE - 1);
-    if (error)
-      throw new Error(`Could not load standard titles: ${error.message}`);
-
-    titles.push(...(data as StandardTitle[]));
-    if (data.length < PAGE_SIZE) break;
-  }
-  return titles;
+  return allPages<StandardTitle>("standard titles", (from, to) =>
+    supabase.from("standard_titles").select("id, name").order("name").range(from, to),
+  );
 }
 
 export async function loadAllStandardTitles() {
-  return allPages<{ id: string; name: string; esco_synonyms: string[]; embedded: boolean }>((from) =>
-    supabase.from("standard_titles").select("id, name, esco_synonyms, embedded:embedding").order("id").range(from, from + 999),
+  return allPages<{ id: string; name: string; esco_synonyms: string[]; embedded: boolean }>("standard titles", (from, to) =>
+    supabase.from("standard_titles").select("id, name, esco_synonyms, embedded:embedding").order("id").range(from, to),
   );
 }
 
