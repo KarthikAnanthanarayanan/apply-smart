@@ -233,7 +233,7 @@ async function saveScores(
   let rows = toMatchRows(userId, batch, scores, new Date().toISOString());
   let saveError = await retrySave(() => deps.saveMatches(rows), saveFailed);
   if (saveError && /foreign key/i.test(saveError)) {
-    const existing = await deps.loadExistingJobIds(rows.map((row) => row.job_id));
+    const existing = await retrySave(() => deps.loadExistingJobIds(rows.map((row) => row.job_id)));
     rows = rows.filter((row) => existing.has(row.job_id));
     saveError = rows.length > 0 ? await retrySave(() => deps.saveMatches(rows), saveFailed) : null;
   }

@@ -205,6 +205,7 @@ describe("scoreMatches", () => {
   });
 
   it("saves the rest of a batch when one of its jobs was deleted while Gemini scored it", async () => {
+    let lookups = 0;
     const saved: { job_id: string }[] = [];
     const { deps } = fakes([job("a"), job("gone"), job("b")], {
       saveMatches: async (rows) => {
@@ -213,7 +214,10 @@ describe("scoreMatches", () => {
         saved.push(...(rows as { job_id: string }[]));
         return null;
       },
-      loadExistingJobIds: async (ids) => new Set(ids.filter((id) => id !== "gone")),
+      loadExistingJobIds: async (ids) => {
+        if (++lookups === 1) throw new Error("Could not look up jobs: fetch failed");
+        return new Set(ids.filter((id) => id !== "gone"));
+      },
     });
     const realWait = saveRetryPacing.wait;
     saveRetryPacing.wait = async () => {};
