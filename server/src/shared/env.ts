@@ -33,6 +33,7 @@ export const numberSettings = {
   geminiEmbedTextsPerMinute: () => readPositiveInt("GEMINI_EMBED_TEXTS_PER_MINUTE") ?? 100,
   geminiEmbedBackgroundTextsPerDay: () => readPositiveInt("GEMINI_EMBED_BACKGROUND_TEXTS_PER_DAY") ?? 800,
   ingestLimit: () => readPositiveInt("INGEST_LIMIT"),
+  activeUserDays: () => readPositiveInt("ACTIVE_USER_DAYS") ?? 14,
 };
 
 const DEFAULT_EMBEDDING_MODEL = "gemini-embedding-2";

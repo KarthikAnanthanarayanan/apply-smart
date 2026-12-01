@@ -1,5 +1,6 @@
 import type { JobWithMetadata } from "pg-boss";
-import { loadScorableUserIds } from "../../../database/queries/profiles.js";
+import { loadScorableUsers } from "../../../database/queries/profiles.js";
+import { pickActiveUsers } from "../matching/activeUsers.js";
 import {
   ingestCompany,
   loadCompanies,
@@ -41,7 +42,7 @@ import {
   startBoss,
 } from "./queues.js";
 import type { JobBoard } from "../jobs/boards/index.js";
-import { checkSettings } from "../shared/env.js";
+import { checkSettings, numberSettings } from "../shared/env.js";
 
 const INSERT_BATCH_SIZE = 500; // messages per pg-boss insert
 const PARSE_CONCURRENCY = 3; // resumes parsed at once, each a different user's
@@ -161,10 +162,12 @@ await boss.work(EMBED_MISSING, { includeMetadata: true }, async ([job]) => {
   );
 });
 
-// Queues one scoring run per user by fanning out after dispatch message
+// Queues one scoring run per active user by fanning out after dispatch message
 await boss.work(DISPATCH_MATCH_SCORING, () =>
   logFailure(DISPATCH_MATCH_SCORING, async () => {
-    const userIds = await loadScorableUserIds();
+    const days = numberSettings.activeUserDays();
+    const { active: userIds, inactive } = pickActiveUsers(await loadScorableUsers(), days);
+    console.log(`Skipping ${inactive} users who haven't used the API in ${days} days`);
     let queued = 0;
     for (let start = 0; start < userIds.length; start += INSERT_BATCH_SIZE) {
       const ids = await boss.insert(

@@ -49,12 +49,13 @@ export async function saveProfile(
   if (error) throw new Error(`Could not save profile: ${error.message}`);
 }
 
-export async function loadScorableUserIds(): Promise<string[]> {
-  const ids: string[] = [];
+// Users with a confirmed profile and a parsed resume, with when each last used the API.
+export async function loadScorableUsers(): Promise<{ id: string; last_active_at: string | null }[]> {
+  const users: { id: string; last_active_at: string | null }[] = [];
   for (let from = 0; ; from += PAGE_SIZE) {
     const { data, error } = await supabase
       .from("profiles")
-      .select("id, resumes!inner(id)")
+      .select("id, last_active_at, resumes!inner(id)")
       .neq("wanted_roles", "{}")
       .not("state", "is", null)
       .not("level", "is", null)
@@ -63,8 +64,13 @@ export async function loadScorableUserIds(): Promise<string[]> {
       .range(from, from + PAGE_SIZE - 1);
     if (error)
       throw new Error(`Could not load profiles to score: ${error.message}`);
-    ids.push(...data.map((row) => row.id as string));
+    users.push(
+      ...data.map((row) => ({
+        id: row.id as string,
+        last_active_at: row.last_active_at as string | null,
+      })),
+    );
     if (data.length < PAGE_SIZE) break;
   }
-  return ids;
+  return users;
 }

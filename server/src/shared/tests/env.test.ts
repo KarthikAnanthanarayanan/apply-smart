@@ -77,7 +77,7 @@ describe("checkSettings", () => {
 });
 
 describe("numberSettings", () => {
-  const names = ["GEMINI_GENERATE_REQUESTS_PER_MINUTE", "GEMINI_GENERATE_BACKGROUND_REQUESTS_PER_DAY"] as const;
+  const names = ["GEMINI_GENERATE_REQUESTS_PER_MINUTE", "GEMINI_GENERATE_BACKGROUND_REQUESTS_PER_DAY", "ACTIVE_USER_DAYS"] as const;
   const saved = Object.fromEntries(names.map((name) => [name, process.env[name]]));
   afterEach(() => {
     for (const name of names) {
@@ -90,5 +90,12 @@ describe("numberSettings", () => {
     for (const name of names) delete process.env[name];
     assert.equal(numberSettings.geminiGenerateRequestsPerMinute(), 10);
     assert.equal(numberSettings.geminiGenerateBackgroundRequestsPerDay(), 300);
+  });
+
+  it("scores users nightly who used the API in the last 14 days, unless ACTIVE_USER_DAYS says otherwise", () => {
+    delete process.env.ACTIVE_USER_DAYS;
+    assert.equal(numberSettings.activeUserDays(), 14);
+    process.env.ACTIVE_USER_DAYS = "30";
+    assert.equal(numberSettings.activeUserDays(), 30);
   });
 });
