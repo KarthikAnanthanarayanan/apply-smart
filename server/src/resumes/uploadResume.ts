@@ -11,6 +11,7 @@ import {
   type ResumeRow,
 } from "../../../database/queries/resumes.js";
 import { detectFormat } from "./extractText.js";
+import { errorMessage } from "../shared/errors.js";
 import type { ParseResumeData } from "./resumes.js";
 
 export const MAX_FILE_BYTES = 10 * 1024 * 1024; // the bucket's file_size_limit
@@ -73,7 +74,8 @@ export async function uploadResume(
   try {
     await store.insertResume(userId, filePath, fileHash);
   } catch (err) {
-    const saved = await store.loadResume({ user_id: userId, file_hash: fileHash }).catch(() => undefined);
+    const accountGone = /foreign key/i.test(errorMessage(err));
+    const saved = accountGone ? await store.loadResume({ user_id: userId, file_hash: fileHash }).catch(() => undefined) : undefined;
     if (saved === null) await store.removeResumeFiles([filePath]).catch(() => {});
     throw err;
   }

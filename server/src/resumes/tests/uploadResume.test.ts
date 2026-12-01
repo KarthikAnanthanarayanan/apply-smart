@@ -77,6 +77,18 @@ describe("uploadResume racing the account's deletion", () => {
     assert.match(removed[0]![0]!, /^u1\/[0-9a-f]{64}\.pdf$/);
   });
 
+  it("keeps the file after a passing error, which a concurrent upload of the same file may be about to point at", async () => {
+    const removed: string[][] = [];
+    const store = fakeStore({} as ResumeRow);
+    store.loadResume = async () => null;
+    store.insertResume = async () => {
+      throw new Error("Could not save resume: fetch failed");
+    };
+    store.removeResumeFiles = async (paths) => void removed.push(paths);
+    await assert.rejects(uploadResume(async () => {}, "u1", PDF, store), /fetch failed/);
+    assert.deepEqual(removed, []);
+  });
+
   it("keeps the file when another upload of it saved its row", async () => {
     const removed: string[][] = [];
     let lookups = 0;
@@ -84,10 +96,10 @@ describe("uploadResume racing the account's deletion", () => {
     const store = fakeStore(row);
     store.loadResume = async () => (lookups++ === 0 ? null : row);
     store.insertResume = async () => {
-      throw new Error("timeout");
+      throw new Error("violates foreign key constraint");
     };
     store.removeResumeFiles = async (paths) => void removed.push(paths);
-    await assert.rejects(uploadResume(async () => {}, "u1", PDF, store), /timeout/);
+    await assert.rejects(uploadResume(async () => {}, "u1", PDF, store), /foreign key/);
     assert.deepEqual(removed, []);
   });
 });
