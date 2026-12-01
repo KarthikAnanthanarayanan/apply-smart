@@ -37,6 +37,9 @@ describe("placeJob keeps Australian locations", () => {
     ["Burleigh Heads QLD Australia", "Burleigh Heads", "Queensland"],
     ["Geelong Victoria", "Geelong", "Victoria"],
     ["AU Queensland Remote", null, "Queensland"],
+    ["Western Australia", null, "Western Australia"],
+    ["Western Australia, Australia", null, "Western Australia"],
+    ["Remote, South Australia", null, "South Australia"],
   ] as const) {
     it(text, () => assert.deepEqual(place(text), { city, state, country: "Australia" }));
   }

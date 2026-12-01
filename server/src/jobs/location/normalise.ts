@@ -280,7 +280,7 @@ function splitParts(
       !AMBIGUOUS_STATES.has(toKey(countryCode));
     if (leadingCountry) result.push(countryCode);
     const unprefixed = leadingCountry ? afterCode! : rest;
-    const [, beforeCountry] = unprefixed.match(/^(.+)\s+australia$/i) ?? []; // "Richmond VIC Australia"
+    const [, beforeCountry] = (statesByName.has(toKey(unprefixed)) ? null : unprefixed.match(/^(.+)\s+australia$/i)) ?? []; // "Richmond VIC Australia"
     const local = beforeCountry ?? unprefixed;
     const [, place, lastWord] = local.match(/^(.+)\s+(\S+)$/) ?? []; // "Sydney NSW"
     const splitsState =
