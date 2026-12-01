@@ -40,6 +40,9 @@ describe("placeJob keeps Australian locations", () => {
     ["Western Australia", null, "Western Australia"],
     ["Western Australia, Australia", null, "Western Australia"],
     ["Remote, South Australia", null, "South Australia"],
+    ["Sydney New South Wales Australia", "Sydney", "New South Wales"],
+    ["Perth Western Australia", "Perth", "Western Australia"],
+    ["Darwin Northern Territory", "Darwin", "Northern Territory"],
   ] as const) {
     it(text, () => assert.deepEqual(place(text), { city, state, country: "Australia" }));
   }

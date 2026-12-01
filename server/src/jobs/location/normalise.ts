@@ -280,6 +280,11 @@ function splitParts(
       !AMBIGUOUS_STATES.has(toKey(countryCode));
     if (leadingCountry) result.push(countryCode);
     const unprefixed = leadingCountry ? afterCode! : rest;
+    const [, cityBeforeState, fullState, countryAfterState] = unprefixed.match(MULTIWORD_STATE_AFTER) ?? [];
+    if (cityBeforeState && australianCities.has(toKey(cityBeforeState))) {
+      result.push(cityBeforeState, fullState!, ...(countryAfterState ? ["Australia"] : []));
+      continue;
+    }
     const [, beforeCountry] = (statesByName.has(toKey(unprefixed)) ? null : unprefixed.match(/^(.+)\s+australia$/i)) ?? []; // "Richmond VIC Australia"
     const local = beforeCountry ?? unprefixed;
     const [, place, lastWord] = local.match(/^(.+)\s+(\S+)$/) ?? []; // "Sydney NSW"
@@ -409,6 +414,8 @@ const POSTCODES: Record<string, RegExp> = {
 };
 
 const PLACE_ABBREVIATIONS = new Set(["ST", "MT", "PT"]);
+const MULTIWORD_STATE_AFTER =
+  /^(.+?)\s+(new south wales|western australia|south australia|northern territory|australian capital territory)(\s+australia)?$/i;
 
 const UK_NATIONS = new Set([
   "england",
