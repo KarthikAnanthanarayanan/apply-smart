@@ -3,7 +3,7 @@ import {
   deleteCompaniesWithoutJobsSince,
   type DeletedCompany,
 } from "../../../database/queries/companies.js";
-import { deleteClosedJobs, deleteJobsOfFailingCompaniesUpdatedBefore } from "../../../database/queries/jobs.js";
+import { deleteJobsClosedBefore, deleteJobsOfFailingCompaniesUpdatedBefore } from "../../../database/queries/jobs.js";
 import { forgetUnmatchedBefore } from "../../../database/queries/titles.js";
 import { BOARDS_WITHOUT_DATES } from "../jobs/boards/index.js";
 import { MAX_JOB_AGE_DAYS } from "../jobs/ingest/ingestJobs.js";
@@ -15,6 +15,7 @@ const MAX_FAILED_NIGHTS = 7; // a company whose fetch failed this many nights in
 // that couldn't be fetched. It waits a day longer: a job ingested at exactly the limit ("Posted 20 Days Ago") would
 // otherwise be deleted an hour later, then fetched and saved again the next night.
 const EXPIRY_GRACE_DAYS = 1;
+const CLOSED_GRACE_MS = 12 * 60 * 60 * 1000;
 const UNMATCHED_TITLE_DAYS = 30; // an unmatched title not tried for this long is forgotten
 
 // clean the db after the ingestion and right before the analysis (to save costs)
@@ -42,8 +43,8 @@ export async function cleanseData(): Promise<void> {
     `Deleted ${expiredJobs} jobs of companies that failed their last fetch, not updated in ${MAX_JOB_AGE_DAYS + EXPIRY_GRACE_DAYS}+ days`,
   );
 
-  const closedJobs = await deleteClosedJobs();
-  console.log(`Deleted ${closedJobs} jobs no board lists any more`);
+  const closedJobs = await deleteJobsClosedBefore(new Date(Date.now() - CLOSED_GRACE_MS).toISOString());
+  console.log(`Deleted ${closedJobs} jobs no board has listed since the night before`);
 
   const staleUnmatchedTitles = await forgetUnmatchedBefore(
     new Date(daysBefore(Date.now(), UNMATCHED_TITLE_DAYS)).toISOString(),

@@ -92,11 +92,11 @@ export async function closeCompanyJobsById(
   }
 }
 
-export async function deleteClosedJobs(): Promise<number> {
+export async function deleteJobsClosedBefore(cutoff: string): Promise<number> {
   const { count, error } = await supabase
     .from("jobs")
     .delete({ count: "exact" })
-    .not("closed_at", "is", null);
+    .lt("closed_at", cutoff);
   if (error) throw new Error(`Could not delete closed jobs: ${error.message}`);
   return count ?? 0;
 }
