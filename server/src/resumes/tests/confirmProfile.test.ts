@@ -183,6 +183,15 @@ describe("confirmProfile", () => {
     await confirmProfile(async () => {}, "u1", ACCOUNTANT, store);
     assert.deepEqual(db.newMatches, []);
   });
+
+  it("queues scoring even when no role has a standard title, since jobs with the same title still match", async () => {
+    const { store } = fakeStore();
+    store.mapRoles = async () => new Map();
+    const queued: string[] = [];
+    const result = await confirmProfile(async (userId) => void queued.push(userId), "u1", ACCOUNTANT, store);
+    assert.equal(result.ok, true);
+    assert.deepEqual(queued, ["u1"]);
+  });
 });
 
 describe("ConfirmedProfileSchema text", () => {

@@ -5,7 +5,6 @@ import { GeminiDailyQuotaError } from "../../ai/llm/client/errors.js";
 import type { ResumeProfile } from "../../resumes/profile.js";
 import {
   scoreMatches,
-  selectCandidates,
   toMatchRows,
   validScores,
   type Candidate,
@@ -60,60 +59,6 @@ describe("validScores", () => {
   });
 });
 
-// Unscored jobs available at each rank, served like match_candidates: rank <= maxRank, closest first, capped at limit.
-function fakeCandidates(jobsPerRank: Record<number, number>) {
-  const pool: Candidate[] = Object.entries(jobsPerRank).flatMap(([rank, count]) =>
-    Array.from({ length: count }, (_, i) => ({
-      id: `r${rank}-${i}`,
-      title: "Software Engineer",
-      company_name: "Acme",
-      city: null,
-      state: "New South Wales",
-      remote: false,
-      raw_data: {},
-      best_rank: Number(rank),
-    })),
-  );
-  const ranksAsked: number[] = [];
-  const fetch = async (maxRank: number, limit: number) => {
-    ranksAsked.push(maxRank);
-    return pool
-      .filter((job) => job.best_rank <= maxRank)
-      .sort((a, b) => a.best_rank - b.best_rank)
-      .slice(0, limit);
-  };
-  return { fetch, ranksAsked };
-}
-
-describe("selectCandidates", () => {
-  it("never widens when rank 1 has enough jobs", async () => {
-    const { fetch, ranksAsked } = fakeCandidates({ 1: 80, 2: 30 });
-    const { jobs, maxRank } = await selectCandidates(fetch, 50);
-    assert.deepEqual(ranksAsked, [1]);
-    assert.equal(maxRank, 1);
-    assert.equal(jobs.length, 50);
-    assert.ok(jobs.every((job) => job.best_rank === 1));
-  });
-
-  it("widens one rank at a time and stops once the limit is reached", async () => {
-    const { fetch, ranksAsked } = fakeCandidates({ 1: 10, 2: 15, 3: 40, 4: 40 });
-    const { jobs, maxRank } = await selectCandidates(fetch, 50);
-    assert.deepEqual(ranksAsked, [1, 2, 3]);
-    assert.equal(maxRank, 3);
-    assert.equal(jobs.length, 50);
-    // Every closer job is kept: widening only fills the rest.
-    assert.equal(jobs.filter((job) => job.best_rank <= 2).length, 25);
-  });
-
-  it("stops at rank 5 with what there is", async () => {
-    const { fetch, ranksAsked } = fakeCandidates({ 1: 3, 5: 4, 6: 100 });
-    const { jobs, maxRank } = await selectCandidates(fetch, 50);
-    assert.deepEqual(ranksAsked, [1, 2, 3, 4, 5]);
-    assert.equal(maxRank, 5);
-    assert.equal(jobs.length, 7);
-  });
-});
-
 describe("scoreMatches", () => {
   const PROFILE = { wanted_roles: ["Engineer"], city: "Melbourne", state: "Victoria", level: "mid" };
   const RESUME: ResumeProfile = {
@@ -141,13 +86,15 @@ describe("scoreMatches", () => {
 
   // Fake database and Gemini calls; requests counts what would have gone to Gemini.
   function fakes(candidates: Candidate[], overrides: Partial<typeof scoringDeps> = {}) {
-    const calls = { requests: 0, candidateLoads: 0, saved: [] as object[] };
+    const calls = { requests: 0, candidateLoads: 0, saved: [] as object[], titles: [] as string[], limit: 0 };
     const deps: typeof scoringDeps = {
       loadProfile: async () => PROFILE,
       loadLatestResumeProfile: async () => RESUME,
       mapRoles: async (roles) => new Map(roles.map((role) => [role.toLowerCase(), ["standard-id"]])),
-      loadMatchCandidates: async (_userId, _titles, _rank, limit) => {
+      loadMatchCandidates: async (_userId, titles, limit) => {
         calls.candidateLoads++;
+        calls.titles = titles;
+        calls.limit = limit;
         return candidates.slice(0, limit);
       },
       saveMatches: async (rows) => {
@@ -169,8 +116,57 @@ describe("scoreMatches", () => {
     const { deps, calls } = fakes([]);
     assert.deepEqual(await scoreMatches("user", deps), { outcome: "nothing new", errors: [] });
     assert.equal(calls.requests, 0);
-    assert.equal(calls.candidateLoads, 5); // widened through every synonym rank first
+    assert.equal(calls.candidateLoads, 1);
     assert.deepEqual(calls.saved, []);
+  });
+
+  it("loads up to 250 candidates at once, for every role, mapped to a standard title or not", async () => {
+    const { deps, calls } = fakes([job("a")], {
+      loadProfile: async () => ({ ...PROFILE, wanted_roles: ["Engineer", " Graduate Nurse "] }),
+      mapRoles: async () => new Map([["engineer", ["standard-id"]]]),
+    });
+    assert.equal((await scoreMatches("user", deps)).outcome, "scored");
+    assert.equal(calls.candidateLoads, 1);
+    assert.equal(calls.limit, 250);
+    assert.deepEqual(calls.titles, ["engineer", "graduate nurse"]);
+  });
+
+  it("still looks for jobs when no role has a standard title", async () => {
+    const { deps, calls } = fakes([job("a")], { mapRoles: async () => new Map() });
+    assert.equal((await scoreMatches("user", deps)).outcome, "scored");
+    assert.deepEqual(calls.titles, ["engineer"]);
+    assert.equal(calls.requests, 1);
+  });
+
+  // Answers each request for exactly the jobs it was sent, and records which.
+  const batchAnswers = (sent: string[][], failFrom = Infinity) =>
+    (async (_schema: unknown, _instruction: string, request: string) => {
+      if (sent.length >= failFrom) throw new GeminiDailyQuotaError("generation", Date.now() + 60_000);
+      const titles = [...request.matchAll(/^Job (\d+): (\S+) at/gm)];
+      sent.push(titles.map((m) => m[2]!));
+      return titles.map((m) => ({ job: Number(m[1]), score: 50, matches: [], checks: [] }));
+    }) as unknown as (typeof scoringDeps)["generateStructured"];
+  const many = (count: number) =>
+    Array.from({ length: count }, (_, i) => ({ ...job(`j${i}`), title: `t${i}` }));
+
+  it("scores 250 candidates in 5 requests of 50, closest first, saving each batch", async () => {
+    const sent: string[][] = [];
+    const { deps, calls } = fakes(many(260), { generateStructured: batchAnswers(sent) });
+    assert.deepEqual(await scoreMatches("user", deps), { outcome: "scored", errors: [] });
+    assert.deepEqual(sent.map((batch) => batch.length), [50, 50, 50, 50, 50]);
+    assert.deepEqual(sent[0], Array.from({ length: 50 }, (_, i) => `t${i}`));
+    assert.equal(calls.saved.length, 250);
+  });
+
+  it("keeps the batches it scored and leaves the rest for the next night when the budget runs out", async () => {
+    const sent: string[][] = [];
+    const { deps, calls } = fakes(many(120), { generateStructured: batchAnswers(sent, 1) });
+    assert.deepEqual(await scoreMatches("user", deps), { outcome: "generation used up", errors: [] });
+    assert.equal(sent.length, 1);
+    assert.deepEqual(
+      (calls.saved as { job_id: string }[]).map((row) => row.job_id),
+      Array.from({ length: 50 }, (_, i) => `j${i}`),
+    );
   });
 
   it("sends no Gemini request for a user without a confirmed profile", async () => {

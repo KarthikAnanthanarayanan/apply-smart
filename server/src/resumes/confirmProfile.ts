@@ -52,7 +52,7 @@ export async function confirmProfile(
     (role) => !mapping.has(normaliseTitle(role)),
   );
 
-  if (mapping.size > 0) await queueScoring(userId);
+  await queueScoring(userId);
   return { ok: true, unmappedRoles, errors };
 }
 

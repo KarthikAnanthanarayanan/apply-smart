@@ -90,10 +90,76 @@ describe("matching SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn't 
       for (const [i, id] of order.entries()) {
         await client.query("update jobs set last_updated = $2 where id = $1", [id, `2026-11-2${i}`]);
       }
-      const { rows } = await client.query<{ id: string }>("select id from match_candidates($1, $2, 1, 10)", [alice, [title]]);
+      const { rows } = await client.query<{ id: string }>("select id from match_candidates($1, $2, 10)", [alice, [title]]);
       assert.deepEqual(rows.map((r) => r.id), order.reverse());
     } finally {
       await client.query("rollback to savepoint candidates");
+    }
+  });
+
+  // A 768-dimension vector pointing mostly along one axis, so cosine similarity is easy to set.
+  const vector = (axis: number, lean = 0) =>
+    `[${Array.from({ length: 768 }, (_, i) => (i === axis ? 1 : i === 767 ? lean : 0)).join(",")}]`;
+
+  it("offers every rank, the same title unmapped, and similar unmapped titles, closest first", async () => {
+    await client.query("savepoint wider");
+    try {
+      await client.query("delete from job_matches where user_id = $1", [alice]);
+      await client.query("delete from jobs where normalised_title = $1", [title]);
+      const role = `wanted role ${alice}`;
+      const other = (await client.query("insert into standard_titles (name) values ($1) returning id", [`other ${alice}`])).rows[0].id;
+      await client.query(
+        `insert into title_synonyms (title, standard_title_id, rank) values
+         ($1, $3, 4), ($2, $3, 1)`,
+        [role, `rank four job ${alice}`, other],
+      );
+      await client.query(
+        "insert into titles (title, embedding) values ($1, $3), ($2, $4), ($5, $6), ($7, $8)",
+        [role, `similar job ${alice}`, vector(0), vector(0, 0.3), `different job ${alice}`, vector(1), `mapped similar ${alice}`, vector(0, 0.2)],
+      );
+      await client.query(
+        "insert into title_synonyms (title, standard_title_id, rank) values ($1, (select id from standard_titles where name = $2), 1)",
+        [`mapped similar ${alice}`, title],
+      );
+      const add = async (jobTitle: string, updated: string) =>
+        (
+          await client.query(
+            `insert into jobs (company_id, company_name, board_job_id, duplicate_key, title, raw_data, last_updated)
+             values ($1, 'Acme', $2, $2, $3, '{}', $4) returning id`,
+            [company, randomUUID(), jobTitle, updated],
+          )
+        ).rows[0].id as string;
+      const sameOld = await add(role, "2026-11-01");
+      const sameNew = await add(role, "2026-11-20");
+      const rankFour = await add(`rank four job ${alice}`, "2026-11-25");
+      const similar = await add(`similar job ${alice}`, "2026-11-26");
+      await add(`different job ${alice}`, "2026-11-27");
+      await add(`mapped similar ${alice}`, "2026-11-28");
+
+      const { rows } = await client.query<{ id: string; best_rank: number }>(
+        "select id, best_rank from match_candidates($1, $2, 10)",
+        [alice, [role]],
+      );
+      assert.deepEqual(
+        rows.map((r) => [r.id, r.best_rank]),
+        [[sameNew, 1], [sameOld, 1], [similar, 3], [rankFour, 4]],
+      );
+      const limited = await client.query("select id from match_candidates($1, $2, 2)", [alice, [role]]);
+      assert.deepEqual(limited.rows.map((r) => r.id), [sameNew, sameOld]);
+    } finally {
+      await client.query("rollback to savepoint wider");
+    }
+  });
+
+  it("lists every scored match, a score of 0 included", async () => {
+    await client.query("savepoint zero");
+    try {
+      await client.query("update job_matches set match_score = 0 where user_id = $1 and job_id = $2", [alice, jobs.unknown]);
+      const all = await list(alice, null, 10);
+      assert.equal(all.length, 3);
+      assert.equal(all.at(-1)!.job_id, jobs.unknown);
+    } finally {
+      await client.query("rollback to savepoint zero");
     }
   });
 

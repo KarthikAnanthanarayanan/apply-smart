@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { loadMatchCandidates, saveMatches } from "../../../database/queries/matches.js";
 import { loadExistingJobIds } from "../../../database/queries/jobs.js";
+import { normaliseTitle } from "../../../database/queries/titleSynonyms.js";
 import { loadProfile as loadProfileRow } from "../../../database/queries/profiles.js";
 import {
   buildScoringInstruction,
@@ -19,8 +20,7 @@ import { LEVELS } from "../resumes/profile.js";
 import { errorMessage } from "../shared/errors.js";
 import { retrySave, saveFailed } from "../shared/retrySave.js";
 
-const CANDIDATE_LIMIT = 50; // jobs scored per run
-const MAX_SYNONYM_RANK = 5; // the most standard titles a title is classified into
+const CANDIDATE_LIMIT = 250; // jobs scored per run
 const SCORING_BATCH_SIZE = 50; // jobs per Gemini request
 
 export interface Candidate {
@@ -166,21 +166,10 @@ async function prepareScoring(
 
   // Confirming so this is normally a lookup only (gemini would have ran when saving profile)
   const mapping = await deps.mapRoles(profile.wanted_roles, errors);
-  if (mapping.size === 0) {
-    console.log(
-      `user ${userId}: no wanted role has a standard title, nothing to score`,
-    );
-    return "nothing to score";
-  }
-
-  const titles = [...mapping.keys()]; // customTitles used to search for jobs indirectly
+  const titles = [...new Set([...mapping.keys(), ...profile.wanted_roles.map(normaliseTitle).filter(Boolean)])];
   let jobs: Candidate[];
-  let maxRank: number;
   try {
-    ({ jobs, maxRank } = await selectCandidates(
-      async (rank, limit) =>
-        (await deps.loadMatchCandidates(userId, titles, rank, limit)) as Candidate[],
-    ));
+    jobs = (await deps.loadMatchCandidates(userId, titles, CANDIDATE_LIMIT)) as Candidate[];
   } catch (err) {
     errors.push(
       `loading candidates failed: ${errorMessage(err)}`,
@@ -203,7 +192,7 @@ async function prepareScoring(
     profile,
     jobs,
     instruction,
-    summary: `widest synonym rank ${maxRank}`,
+    summary: `${mapping.size}/${titles.length} roles with standard titles`,
   };
 }
 
@@ -240,22 +229,6 @@ async function saveScores(
 }
 
 // HELPER FUNCTIONS.
-
-// Starts with each role's closest standard titles (rank 1) and widens up to 5 until jobs is at least 50
-
-type FetchCandidates = (maxRank: number, limit: number) => Promise<Candidate[]>;
-
-export async function selectCandidates(
-  fetchCandidates: FetchCandidates,
-  limit = CANDIDATE_LIMIT,
-): Promise<{ jobs: Candidate[]; maxRank: number }> {
-  let jobs: Candidate[] = [];
-  for (let maxRank = 1; maxRank <= MAX_SYNONYM_RANK; maxRank++) {
-    jobs = await fetchCandidates(maxRank, limit);
-    if (jobs.length >= limit) return { jobs, maxRank };
-  }
-  return { jobs, maxRank: MAX_SYNONYM_RANK };
-}
 
 async function loadProfile(userId: string, deps: typeof scoringDeps): Promise<Profile | null> {
   const parsed = ProfileSchema.safeParse(await deps.loadProfile(userId));
