@@ -61,7 +61,13 @@ export function docxSizeProblem(bytes: Uint8Array): string | null {
   const end = zip.lastIndexOf(Buffer.from("PK\x05\x06", "latin1"));
   if (end < 0 || end + 22 > zip.length) return null; // not a readable zip: mammoth says so
   const entries = zip.readUInt16LE(end + 10);
+  const directorySize = zip.readUInt32LE(end + 12);
   let at = zip.readUInt32LE(end + 16);
+  // mammoth's zip library reads a different directory from the one checked here when these say to look for a zip64
+  // one, or when the directory doesn't end where the end record starts (it then shifts every offset by the gap). No
+  // resume needs either.
+  const zip64 = [4, 6, 8, 10].some((field) => zip.readUInt16LE(end + field) === 0xffff) || directorySize === 0xffffffff || at === 0xffffffff;
+  if (zip64 || at + directorySize !== end) return "The file's zip directory isn't one we can read.";
   let total = 0;
   for (let i = 0; i < entries; i++) {
     if (at + 46 > zip.length || zip.readUInt32LE(at) !== 0x02014b50) return "The file's zip directory is damaged.";

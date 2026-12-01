@@ -76,6 +76,18 @@ describe("docxSizeProblem", () => {
     assert.match(docxSizeProblem(bomb) ?? "", /too large/);
   });
 
+  it("refuses a zip whose end record points the zip library at another directory than the one checked", () => {
+    const ok = Buffer.from(zip([{ name: "word/document.xml", content: Buffer.from("<w:document/>") }]));
+    const end = ok.length - 22;
+    // A zip64 marker: the library would read the zip64 directory instead.
+    const zip64 = Buffer.from(ok);
+    zip64.writeUInt16LE(0xffff, end + 10);
+    assert.match(docxSizeProblem(new Uint8Array(zip64)) ?? "", /can't read|isn't one/);
+    // Bytes between the directory and the end record: the library would shift every offset by them.
+    const shifted = Buffer.concat([ok.subarray(0, end), Buffer.alloc(64), ok.subarray(end)]);
+    assert.match(docxSizeProblem(new Uint8Array(shifted)) ?? "", /isn't one/);
+  });
+
   it("refuses parts that together unzip to more than the limit", () => {
     const parts = Array.from({ length: 6 }, (_, i) => ({ name: `word/part${i}.xml`, content: big.subarray(0, 18 * 1024 * 1024) }));
     assert.match(docxSizeProblem(zip(parts)) ?? "", /too large/);
