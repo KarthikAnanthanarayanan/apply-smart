@@ -15,6 +15,9 @@ import { parseResume } from "../resumes/parseResume.js";
 import type { ParseResumeData } from "../resumes/resumes.js";
 import { runOnDemand } from "../ai/gemini/client/gate.js";
 import { generationPausedUntil } from "../ai/gemini/client/generate.js";
+import { backgroundUsedToday } from "../ai/gemini/client/dailyQuota.js";
+import { generationRequestsByStep, runAsStep } from "../ai/gemini/client/usage.js";
+import { NightlyReport, type SettledScoring } from "./nightlyReport.js";
 import {
   SYNC_JOBS_QUEUES,
   SYNC_CONCURRENCY,
@@ -50,6 +53,11 @@ const PARSE_CONCURRENCY = 3; // resumes parsed at once, each a different user's
 
 checkSettings();
 const boss = await startBoss();
+const nightlyReport = new NightlyReport(
+  generationRequestsByStep,
+  () => backgroundUsedToday("generation"),
+  () => numberSettings.geminiGenerateBackgroundRequestsPerDay(),
+);
 
 // The nightly chain starts at 3am; every later step is queued by the one before it.
 await boss.schedule(
@@ -68,6 +76,7 @@ await boss.schedule(
 // Reads the triggered message above and gets companies and puts them in job-specific queues.
 await boss.work(DISPATCH_JOB_SYNCS, () =>
   logFailure(DISPATCH_JOB_SYNCS, async () => {
+    nightlyReport.start();
     const companies = await loadCompanies();
 
     const byBoard = new Map<JobBoard, Company[]>();
@@ -136,7 +145,7 @@ await boss.work(TAG_JOB_TITLES, { includeMetadata: true }, async ([job]) => {
   await runStep(
     job!,
     async () => {
-      const errors = await standardiseTitles();
+      const errors = await runAsStep(TAG_JOB_TITLES, standardiseTitles);
       if (errors.length > 0) throw new Error(errors.join("\n"));
     },
     () => queueNext(boss, CLEANSE_DATA, CLEANSE_SINGLETON_KEY),
@@ -171,6 +180,7 @@ await boss.work(DISPATCH_MATCH_SCORING, () =>
       console.log(
         `Generation is used up for the day: nightly scoring waits for the next run (${new Date(pausedUntil).toISOString()})`,
       );
+      nightlyReport.scoringPaused();
       return;
     }
     const days = numberSettings.activeUserDays();
@@ -189,6 +199,7 @@ await boss.work(DISPATCH_MATCH_SCORING, () =>
       queued += ids?.length ?? 0;
     }
     console.log(`Queued ${queued}/${userIds.length} users in ${SCORE_MATCHES}`);
+    nightlyReport.scoringDispatched(queued, inactive);
   }),
 );
 
@@ -196,13 +207,22 @@ await boss.work(DISPATCH_MATCH_SCORING, () =>
 const scoreMatchesJob = async ([job]: JobWithMetadata<{
   userId: string;
 }>[]) => {
+  const onDemand = job!.priority >= ON_DEMAND_PRIORITY;
+  let settled: SettledScoring = "failed";
   const run = async () => {
-    const { errors } = await scoreMatches(job!.data.userId);
+    const { outcome, errors } = await scoreMatches(job!.data.userId);
     if (errors.length > 0) throw new Error(errors.join("\n"));
+    settled = outcome;
   };
-  await logFailure(job!.name, () =>
-    job!.priority >= ON_DEMAND_PRIORITY ? runOnDemand(run) : run(), // set it to on-demand so its on the frontlines
-  );
+  try {
+    await logFailure(job!.name, () =>
+      onDemand ? runOnDemand(run) : runAsStep(SCORE_MATCHES, run), // set it to on-demand so its on the frontlines
+    );
+  } finally {
+    // A nightly run that failed and will be retried isn't counted until its retry settles.
+    if (!onDemand && (settled !== "failed" || isLastAttempt(job!)))
+      nightlyReport.scoringSettled(settled);
+  }
 };
 
 // HELPERS

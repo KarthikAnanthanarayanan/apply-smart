@@ -59,6 +59,12 @@ export function dailyLimitResetsAt(
   return null;
 }
 
+// What background work has used of its daily budget since the quota last reset.
+export function backgroundUsedToday(work: GeminiWork): number {
+  const used = backgroundUsed[work];
+  return used.resetsAt > Date.now() ? used.count : 0;
+}
+
 // Records a daily 429: this work is skipped until the quota resets (logged once).
 export function useUpDailyQuota(work: GeminiWork): GeminiDailyQuotaError {
   const now = Date.now();

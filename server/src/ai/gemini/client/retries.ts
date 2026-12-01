@@ -10,6 +10,7 @@ import {
 import { GeminiBusyError, type GeminiWork } from "./errors.js";
 import { isOnDemand, withGeminiSlot } from "./gate.js";
 import { fillWindow, usableLimit, waitForRoom } from "./pacing.js";
+import { countGenerationRequest } from "./usage.js";
 
 const MAX_ATTEMPTS = 4;
 const BASE_DELAY_MS = 2_000; // expo backoff, doubled after each failed attempt: 2s, 4s, 8s
@@ -36,7 +37,10 @@ export async function withRetries<T>(
     try {
       await waitForRoom(work, count, usableLimit(limits.perMinute, onDemand));
       // The slot is held for the request only, not the backoff, so a waiting request doesn't block others.
-      return await withGeminiSlot(() => call(ai)); // ai has the busyAware fetch error handling embedded so catch can be triggered !
+      return await withGeminiSlot(() => {
+        if (work === "generation") countGenerationRequest(onDemand);
+        return call(ai); // ai has the busyAware fetch error handling embedded so catch can be triggered !
+      });
     } catch (err) {
       if (!(err instanceof GeminiBusyError)) throw err;
       if (limits.fillWindowOnBusy) fillWindow(work, limits.perMinute);
