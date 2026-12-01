@@ -11,20 +11,16 @@ import {
   isDailyQuotaError,
   embedBatchSize,
 } from "../gemini/client.js";
-import {
-  standardTitleText,
-  titleText,
-  toVector,
-} from "./texts.js";
+import { standardTitleText, titleText, toVector } from "./texts.js";
 import { errorMessage } from "../../shared/errors.js";
 
 interface EmbedResult {
   embedded: number; // vector
   errors: string[];
-  quotaReached: boolean; // Gemini's daily quota ran out and the rest will be embedded tmrw
+  quotaReached: boolean; // Gemini's daily quota ran out and the rest will be embedded tmrw (429)
 }
 
-// Embeds items MAX_EMBED_TEXTS at a time and saves each batch. A failed batch is reported and the rest carry on.
+// Generics function that can embed anything in batches (just gotto pass in items and function to save, convert ot right format and embed connection)
 async function embedInBatches<T>(
   items: T[],
   toText: (item: T) => string,
@@ -40,7 +36,7 @@ async function embedInBatches<T>(
       await save(batch, await embed(batch.map(toText)));
       result.embedded += batch.length;
     } catch (err) {
-      // Not an error: the client has logged it, and the rest are embedded on a later run.
+      // avoids error being saved over and over again to errors across batches
       if (isDailyQuotaError(err)) {
         result.quotaReached = true;
         break;
@@ -53,13 +49,18 @@ async function embedInBatches<T>(
   return result;
 }
 
-// Every standard title without an embedding, with its ESCO synonyms as context.
+// For standard_titles (i.e ESCO) in standard_titles (so customTitles in titles can map to it), runs every night
 export async function embedStandardTitles(): Promise<EmbedResult> {
   type StandardTitle = { id: string; name: string; esco_synonyms: string[] };
   const titles: StandardTitle[] = [];
-  await forEachUnembedded("standard_titles", "id, name, esco_synonyms", (rows) => {
-    titles.push(...(rows as StandardTitle[]));
-  });
+  await forEachUnembedded(
+    // gets all the unembedded titles are stores in titles table
+    "standard_titles",
+    "id, name, esco_synonyms",
+    (rows) => {
+      titles.push(...(rows as StandardTitle[]));
+    },
+  );
   return embedInBatches(
     titles,
     (t) => standardTitleText(t.name, t.esco_synonyms),
@@ -72,7 +73,7 @@ export async function embedStandardTitles(): Promise<EmbedResult> {
   );
 }
 
-// Embeds the free-text titles to be tagged (job titles and user roles) that don't have an embedding yet, once each.
+// Embeds customTitle in titles so we can map customTitles to it, runs whenever new title found in job or user added
 export async function embedTitles(titles: string[]): Promise<EmbedResult> {
   const known = await loadEmbeddedTitles(titles);
   const missing = [...new Set(titles)].filter((t) => !known.has(t));
