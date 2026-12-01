@@ -188,7 +188,7 @@ async function getNewestIndexId(): Promise<string> {
 }
 
 // A snapshot's URL info to be saved
-interface Block {
+export interface Block {
   key: string;
   file: string;
   offset: number;
@@ -233,7 +233,7 @@ function blocksFor(blocks: Block[], prefix: string): Block[] {
 }
 
 // The captured URLs in a block whose keys start with prefix, or null when the block couldn't be read.
-async function readBlock(
+export async function readBlock(
   indexId: string,
   block: Block,
   prefix: string,
@@ -249,9 +249,19 @@ async function readBlock(
     return null;
   }
 
+  // A cut-short or garbled block fails like an unreachable one, and is tried again at the end, instead of failing the
+  // whole run.
+  let lines: string[];
+  try {
+    lines = gunzipSync(res.body).toString().split("\n");
+  } catch (err) {
+    console.warn(`${indexId} ${block.file}@${block.offset}: ${errorMessage(err)}, skipped`);
+    return null;
+  }
+
   // Each line: "<key> <timestamp> {json with url}"
   const urls: string[] = [];
-  for (const line of gunzipSync(res.body).toString().split("\n")) {
+  for (const line of lines) {
     if (!line.startsWith(prefix)) continue;
     try {
       const url: unknown = JSON.parse(line.slice(line.indexOf("{"))).url;

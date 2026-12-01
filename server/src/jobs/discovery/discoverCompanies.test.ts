@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { isBusy, verifyCandidates } from "./discoverCompanies.js";
+import { gzipSync } from "node:zlib";
+import { isBusy, readBlock, verifyCandidates } from "./discoverCompanies.js";
 import { withHostLock } from "../ingest/ingestJobs.js";
 
 describe("isBusy", () => {
@@ -59,5 +60,27 @@ describe("verifyCandidates", () => {
     finishSync();
     await Promise.all([sync, verifying]);
     assert.deepEqual(events, ["sync started", "sync finished", "discovery fetched"]);
+  });
+});
+
+describe("readBlock", () => {
+  const block = { key: "com,lever,jobs)/", file: "cdx-00001.gz", offset: 0, length: 10 };
+  const respond = (body: Buffer) => {
+    globalThis.fetch = (async () => new Response(new Uint8Array(body), { status: 206 })) as typeof fetch;
+  };
+  const realFetch = globalThis.fetch;
+
+  it("reads the urls under the prefix", async () => {
+    respond(gzipSync('com,lever,jobs)/acme 2026 {"url": "https://jobs.lever.co/acme"}\norg,other)/x 2026 {"url": "x"}\n'));
+    assert.deepEqual(await readBlock("CC-MAIN-2026-44", block, "com,lever,jobs)/"), ["https://jobs.lever.co/acme"]);
+    globalThis.fetch = realFetch;
+  });
+
+  it("says a block that isn't valid gzip couldn't be read, instead of throwing", async () => {
+    respond(Buffer.from("<html>Slow Down</html>"));
+    assert.equal(await readBlock("CC-MAIN-2026-44", block, "com,lever,jobs)/"), null);
+    respond(gzipSync("com,lever,jobs)/acme 2026 {}\n").subarray(0, 12)); // cut short
+    assert.equal(await readBlock("CC-MAIN-2026-44", block, "com,lever,jobs)/"), null);
+    globalThis.fetch = realFetch;
   });
 });
