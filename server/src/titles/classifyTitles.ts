@@ -8,7 +8,7 @@ import {
   normaliseTitle,
   type TitleMapping,
 } from "../../../database/queries/titleSynonyms.js";
-import { buildClassificationInstruction } from "../ai/prompts/titleClassification.js";
+import { buildClassificationInstruction, buildClassificationRequest } from "../ai/prompts/titleClassification.js";
 import { generateContent, isDailyQuotaError } from "../ai/gemini/client.js";
 import { errorMessage } from "../shared/errors.js";
 
@@ -130,7 +130,7 @@ async function requestClassification(
   titles: string[],
 ): Promise<Map<number, string[]>> {
   const response = await generateContent({
-    contents: `Job titles:\n${titles.map((title, i) => `${i}: ${title}`).join("\n")}`,
+    contents: buildClassificationRequest(titles),
     config: {
       systemInstruction,
       temperature: 0,

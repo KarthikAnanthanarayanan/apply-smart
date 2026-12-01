@@ -1,3 +1,4 @@
+import { oneLine, withoutBlockMarkers } from "./promptText.js";
 import type { ResumeProfile } from "../../resumes/profile.js";
 
 interface CandidateContext {
@@ -51,7 +52,7 @@ export function buildScoringRequest(jobs: ScoringJob[]): string {
   return jobs
     .map(
       (job, i) =>
-        `Job ${i}: ${job.title} at ${job.company} (${job.location})\n${job.description || "No description."}`,
+        `Job ${i}: ${oneLine(job.title)} at ${oneLine(job.company)} (${oneLine(job.location)})\n${withoutBlockMarkers(job.description) || "No description."}`,
     )
     .join("\n\n---\n\n");
 }

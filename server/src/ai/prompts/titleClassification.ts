@@ -1,3 +1,5 @@
+import { oneLine } from "./promptText.js";
+
 // Builds a half of the instruction for mapping unknown titles to standard ones
 const classificationRules = (
   maxStandardTitles: number,
@@ -30,4 +32,9 @@ export function buildClassificationInstruction(
     `ESCO occupations:\n${labels.map((label) => label.name).join("\n")}\n\n` +
     classificationRules(maxStandardTitles)
   );
+}
+
+// The numbered titles to classify, one per line.
+export function buildClassificationRequest(titles: string[]): string {
+  return `Job titles:\n${titles.map((title, i) => `${i}: ${oneLine(title)}`).join("\n")}`;
 }

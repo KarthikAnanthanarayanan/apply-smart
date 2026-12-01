@@ -192,7 +192,8 @@ export function validJob(
     typeof id === "number" && Number.isFinite(id)
       ? String(id)
       : stringOrNull(id);
-  const validTitle = stringOrNull(title)?.trim();
+  // On one line: a title is one line of the prompt that classifies it (see promptText.ts).
+  const validTitle = stringOrNull(title)?.replace(/[\r\n\v\f\u0085\u2028\u2029]+/g, " ").trim();
   return validId && validTitle && !hidden
     ? { id: validId, title: validTitle }
     : null;

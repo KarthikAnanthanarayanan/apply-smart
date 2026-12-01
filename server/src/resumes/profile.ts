@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { australianStateName } from "../jobs/location/normalise.js";
+import { oneLine } from "../ai/prompts/promptText.js";
 
 export const LEVELS = ["entry", "junior", "mid", "senior", "lead", "executive"] as const;
 
@@ -36,11 +37,13 @@ export const ConfirmedProfileSchema = z.object(
       .array(
         z
           .string({ message: "Each wanted role must be text." })
+          .transform(oneLine) // a role is one line of the prompt that classifies it
+          .pipe(z.string()
           .trim()
           .min(1, { message: "A wanted role can't be empty." })
           .max(100, {
             message: "A wanted role can be at most 100 characters.",
-          }),
+          })),
         { message: "wanted_roles must be a list of roles." },
       )
       .min(1, { message: "Choose at least 1 wanted role." })
