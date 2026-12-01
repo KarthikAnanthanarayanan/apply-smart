@@ -6,11 +6,8 @@ import {
   loadEmbeddedTitles,
   saveTitleEmbeddings,
 } from "../../../../database/queries/titles.js";
-import {
-  embedContent,
-  isDailyQuotaError,
-  embedBatchSize,
-} from "../gemini/client.js";
+import { embedBatchSize, embedContent } from "../gemini/client/embed.js";
+import { GeminiDailyQuotaError } from "../gemini/client/shared.js";
 import { queryText, standardTitleText, toVector } from "./texts.js";
 import { errorMessage } from "../../shared/errors.js";
 
@@ -37,7 +34,7 @@ async function embedInBatches<T>(
       result.embedded += batch.length;
     } catch (err) {
       // avoids error being saved over and over again to errors across batches
-      if (isDailyQuotaError(err)) {
+      if (err instanceof GeminiDailyQuotaError) {
         result.quotaReached = true;
         break;
       }

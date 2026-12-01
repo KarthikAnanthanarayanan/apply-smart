@@ -1,6 +1,6 @@
 import { ThinkingLevel } from "@google/genai";
 import { z } from "zod";
-import { generateContent } from "./client.js";
+import { generateContent } from "./client/generate.js";
 
 // Asks Gemini to output JSON matching whatever schema we input.
 export async function generateStructured<T extends z.ZodType>(

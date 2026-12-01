@@ -9,7 +9,8 @@ import {
   type TitleMapping,
 } from "../../../database/queries/titleSynonyms.js";
 import { buildClassificationInstruction, buildClassificationRequest } from "../ai/prompts/titleClassification.js";
-import { generateContent, isDailyQuotaError } from "../ai/gemini/client.js";
+import { generateContent } from "../ai/gemini/client/generate.js";
+import { GeminiDailyQuotaError } from "../ai/gemini/client/shared.js";
 import { errorMessage } from "../shared/errors.js";
 
 const GEMINI_BATCH_SIZE = 150; // titles classified per Gemini request.
@@ -105,7 +106,7 @@ export async function classifyWithGemini(
         errors.push(`saving unmatched titles failed: ${unmatchedError}`);
     } catch (err) {
       // The rest are tried again on a later run, once the quota resets.
-      if (isDailyQuotaError(err)) break;
+      if (err instanceof GeminiDailyQuotaError) break;
       errors.push(
         `Gemini batch ${start / GEMINI_BATCH_SIZE + 1}: ${errorMessage(err)}`,
       );

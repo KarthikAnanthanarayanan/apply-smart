@@ -11,7 +11,7 @@ import {
   matchedFieldsChanged,
 } from "../resumes/confirmProfile.js";
 import { loadLatestResumeProfile } from "../resumes/resumes.js";
-import { isDailyQuotaError } from "../ai/gemini/client.js";
+import { GeminiDailyQuotaError } from "../ai/gemini/client/shared.js";
 import { generateStructured } from "../ai/gemini/structured.js";
 import { jobDescription } from "../jobs/ingest/jobDescription.js";
 import { LEVELS } from "../resumes/profile.js";
@@ -90,7 +90,7 @@ export async function scoreMatches(userId: string): Promise<string[]> {
       else saved += outcome;
     } catch (err) {
       // The rest are scored on a later run, once the quota resets.
-      if (isDailyQuotaError(err)) break;
+      if (err instanceof GeminiDailyQuotaError) break;
       errors.push(
         `${label}: ${errorMessage(err)}`,
       );

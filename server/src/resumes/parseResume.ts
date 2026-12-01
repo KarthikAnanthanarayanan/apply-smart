@@ -8,7 +8,7 @@ import {
   type ResumeRow,
 } from "../../../database/queries/resumes.js";
 import { RESUME_PARSING_INSTRUCTION } from "../ai/prompts/resumeParsing.js";
-import { isDailyQuotaError } from "../ai/gemini/client.js";
+import { GeminiDailyQuotaError } from "../ai/gemini/client/shared.js";
 import { generateStructured } from "../ai/gemini/structured.js";
 import { detectFormat, extractTextIsolated } from "./extractText.js";
 import { ResumeProfileSchema } from "./profile.js";
@@ -54,8 +54,8 @@ export async function parseResume(
       return;
     }
     // No retry gets past the daily quota, so the user is told now instead of after every retry fails.
-    if (lastAttempt || isDailyQuotaError(err)) await markResumeFailed(resume.id, GEMINI_FAILED);
-    if (isDailyQuotaError(err)) return;
+    if (lastAttempt || err instanceof GeminiDailyQuotaError) await markResumeFailed(resume.id, GEMINI_FAILED);
+    if (err instanceof GeminiDailyQuotaError) return;
     throw err;
   }
 
