@@ -139,6 +139,8 @@ async function ingestOneCompany(
     errors.push(
       `${label}: ${errorMessage(err)}`,
     );
+    const countError = lastAttempt ? await countFailedNight(company.id) : null;
+    if (countError) errors.push(`${label}: counting the failure failed: ${countError}`);
     return errors;
   }
   const storedDates = new Map(
