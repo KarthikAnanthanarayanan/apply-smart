@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { afterEach, describe, it } from "node:test";
+import { runOnDemand } from "../../ai/llm/client/gate.js";
 import { checkBackgroundBudget } from "../../ai/llm/client/dailyQuota.js";
 import { numberSettings } from "../../shared/env.js";
-import { classifyWithGemini, unmatchedTitles } from "../classifyTitles.js";
+import { classifyWithGemini, requestClassification, unmatchedTitles } from "../classifyTitles.js";
 
 describe("unmatchedTitles", () => {
   const batch = ["chef", "nurse", "zookeeper", "barista"];
@@ -37,5 +38,21 @@ describe("classifyWithGemini", () => {
     }
     assert.deepEqual(errors, []);
     assert.deepEqual(logged, ["Generation is used up for the day: 2 titles wait for Gemini until the next run"]);
+  });
+});
+
+describe("requestClassification", () => {
+  const realFetch = globalThis.fetch;
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+  });
+
+  it("keeps the titles Gemini answered properly when another item in its answer is malformed", async () => {
+    process.env.GEMINI_API_KEY ||= "test-key";
+    process.env.GEMINI_MODEL ||= "test-model";
+    const text = JSON.stringify([{ t: 0, l: ["chef"] }, { t: 1 }, { t: "2", l: ["nurse"] }, { t: 3, l: [] }]);
+    globalThis.fetch = (async () => Response.json({ candidates: [{ content: { parts: [{ text }] } }] })) as typeof fetch;
+    const answers = await runOnDemand(() => requestClassification("rules", ["Chef de Partie", "Nurse", "RN", "Associate"]));
+    assert.deepEqual([...answers], [[0, ["chef"]], [3, []]]);
   });
 });

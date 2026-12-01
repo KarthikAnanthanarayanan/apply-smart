@@ -1,4 +1,4 @@
-import { ThinkingLevel, Type } from "@google/genai";
+import { z } from "zod";
 import { loadStandardTitles } from "../../../database/queries/standardTitles.js";
 import { clearUnmatched } from "../../../database/queries/titles.js";
 import { saveRows } from "../../../database/queries/saveRows.js";
@@ -11,10 +11,8 @@ import {
   buildClassificationInstruction,
   buildClassificationRequest,
 } from "../ai/prompts/titleClassification.js";
-import {
-  generateContent,
-  generationPausedUntil,
-} from "../ai/llm/client/generate.js";
+import { generationPausedUntil } from "../ai/llm/client/generate.js";
+import { generateStructured } from "../ai/llm/structured.js";
 import { GeminiDailyQuotaError } from "../ai/llm/client/errors.js";
 import { errorMessage } from "../shared/errors.js";
 import { retrySave, saveFailed } from "../shared/retrySave.js";
@@ -137,34 +135,25 @@ export function unmatchedTitles(
 }
 
 // { job_title_index_in_batch: ["standard title name 1", "standard title name 2"...] ...}
-async function requestClassification(
+const ClassificationSchema = z.object({
+  t: z.number().int().min(0),
+  l: z.array(z.string()),
+});
+
+export async function requestClassification(
   systemInstruction: string,
   titles: string[],
 ): Promise<Map<number, string[]>> {
-  const response = await generateContent({
-    contents: buildClassificationRequest(titles),
-    config: {
-      systemInstruction,
-      temperature: 0,
-      thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
-      responseMimeType: "application/json",
-      responseSchema: {
-        type: Type.ARRAY,
-        items: {
-          type: Type.OBJECT,
-          properties: {
-            t: { type: Type.INTEGER },
-            l: { type: Type.ARRAY, items: { type: Type.STRING } },
-          },
-          required: ["t", "l"],
-        },
-      },
-    },
-  });
-
-  const parsed = JSON.parse(response.text ?? "") as {
-    t: number;
-    l: string[];
-  }[];
-  return new Map(parsed.map(({ t, l }) => [t, l]));
+  const answer = await generateStructured(
+    z.array(z.unknown()),
+    systemInstruction,
+    buildClassificationRequest(titles),
+    z.array(ClassificationSchema),
+  );
+  const answers = new Map<number, string[]>();
+  for (const item of answer) {
+    const parsed = ClassificationSchema.safeParse(item);
+    if (parsed.success) answers.set(parsed.data.t, parsed.data.l);
+  }
+  return answers;
 }
