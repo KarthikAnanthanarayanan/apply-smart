@@ -116,7 +116,6 @@ describe("selectCandidates", () => {
 describe("scoreMatches", () => {
   const PROFILE = { wanted_roles: ["Engineer"], city: "Melbourne", state: "Victoria", level: "mid" };
   const RESUME: ResumeProfile = {
-    full_name: null,
     summary: "Builds things",
     city: "Melbourne",
     state: "Victoria",
@@ -126,6 +125,8 @@ describe("scoreMatches", () => {
     skills: ["TypeScript"],
     experience: [],
     education: [],
+    projects: [],
+    work_rights: null,
   };
   const job = (id: string): Candidate => ({
     id,

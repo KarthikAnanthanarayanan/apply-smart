@@ -15,6 +15,12 @@ const line = (text: string | null | undefined): string =>
 const list = (items: string[], separator = ", "): string =>
   items.map(line).filter(Boolean).join(separator);
 
+const WORK_RIGHTS_TEXT: Record<NonNullable<ResumeProfile["work_rights"]>, string> = {
+  citizen: "Australian or New Zealand citizen",
+  permanent_resident: "Australian permanent resident",
+  visa: "on a visa",
+};
+
 function describeCandidate(candidate: CandidateContext): string {
   const { resume } = candidate;
   const years =
@@ -30,6 +36,12 @@ function describeCandidate(candidate: CandidateContext): string {
       return `  - ${line(role.title)}${company} ${dates}${highlights}`;
     })
     .join("\n");
+  const projects = resume.projects
+    .map((project) => {
+      const tools = project.tools.length > 0 ? ` (${list(project.tools)})` : "";
+      return `  - ${line(project.name)}: ${line(project.description)}${tools}`;
+    })
+    .join("\n");
 
   return [
     `- Wants: ${list(candidate.wantedRoles)}`,
@@ -38,7 +50,9 @@ function describeCandidate(candidate: CandidateContext): string {
     `- Summary: ${line(resume.summary)}`,
     `- Skills: ${list(resume.skills)}`,
     `- Experience:\n${experience || "  - none stated"}`,
+    `- Projects:\n${projects || "  - none stated"}`,
     `- Education: ${list(resume.education, "; ") || "not stated"}`,
+    `- Work rights: ${resume.work_rights ? WORK_RIGHTS_TEXT[resume.work_rights] : "not stated"}`,
   ].join("\n");
 }
 

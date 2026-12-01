@@ -11,7 +11,7 @@ import { RESUME_PARSING_INSTRUCTION } from "../ai/prompts/resumeParsing.js";
 import { GeminiDailyQuotaError } from "../ai/llm/client/errors.js";
 import { generateStructured } from "../ai/llm/structured.js";
 import { detectFormat, extractTextIsolated } from "./extractText.js";
-import { ResumeProfileSchema } from "./profile.js";
+import { ParsedResumeSchema, ResumeProfileSchema } from "./profile.js";
 import type { ParseResumeData } from "./resumes.js";
 import { UNSUPPORTED_FILE } from "./uploadResume.js";
 import { errorMessage } from "../shared/errors.js";
@@ -47,6 +47,7 @@ export async function parseResume(
       ResumeProfileSchema,
       RESUME_PARSING_INSTRUCTION,
       `Resume:\n${text.slice(0, MAX_TEXT_CHARS)}`,
+      ParsedResumeSchema,
     );
   } catch (err) {
     if (err instanceof UnparseableResume) {

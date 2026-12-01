@@ -36,7 +36,7 @@ Examples:
 - "Registered Nurse - Emergency Department": specialist nurse
 - "Sparky wanted ASAP - Western Sydney": electrician
 - "Chef de Partie": chef
-- "Customer Success Manager (SaaS)": customer relationship manager
+- "Customer Success Manager (SaaS)": client relations manager
 - "Associate": empty list
 - "Join our Talent Community": empty list`;
 
