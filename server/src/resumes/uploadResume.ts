@@ -62,7 +62,7 @@ export async function uploadResume(
 
   const fileHash = createHash("sha256").update(bytes).digest("hex"); // based on bytes (content)
   const existing = await store.loadResume({ user_id: userId, file_hash: fileHash });
-  if (existing) return reuploaded(queueParse, existing, store);
+  if (existing) return reuploaded(queueParse, existing, store, bytes, format.mime);
 
   // resumes.user_id references profiles, so create profile first
   await store.createProfileIfMissing(userId);
@@ -96,6 +96,8 @@ async function reuploaded(
   queueParse: (data: ParseResumeData) => Promise<void>,
   existing: ResumeRow,
   store: ResumeStore,
+  bytes: Uint8Array,
+  mime: string,
 ): Promise<UploadResult> {
   const latest = await store.loadLatestResume(existing.user_id);
   const isLatest = latest?.id === existing.id;
@@ -103,6 +105,8 @@ async function reuploaded(
   // so if the current file has already been stored and is latest, just return as no parsing etc. is needed
   if (existing.parse_status === "ready" && isLatest)
     return { ok: true, resumeId: existing.id, status: "ready" };
+
+  await store.uploadResumeFile(existing.file_path, bytes, mime);
 
   // if it isn't the latest but its saved as a prior resume which failed parsing, update status
   // It's the newest upload now, and a parse queued again below is timed from now (loadResumeStatus reports one still

@@ -55,6 +55,14 @@ describe("uploadResume of a file already uploaded", () => {
     assert.equal(queued.length, 1);
   });
 
+  it("stores the file again, as deleting an older resume may have removed it from under its row", async () => {
+    const stored_: string[] = [];
+    const store = fakeStore(stored("failed"));
+    store.uploadResumeFile = async (path) => void stored_.push(path);
+    await uploadResume(async () => {}, "u1", PDF, store);
+    assert.deepEqual(stored_, ["u1/hash.pdf"]);
+  });
+
   it("answers ready for the latest parsed one without parsing it again", async () => {
     const queued: ParseResumeData[] = [];
     const result = await uploadResume(async (data) => void queued.push(data), "u1", PDF, fakeStore(stored("ready")));
