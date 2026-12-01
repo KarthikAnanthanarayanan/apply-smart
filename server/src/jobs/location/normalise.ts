@@ -241,15 +241,12 @@ function splitParts(
   let postcode: string | null = null;
   const result: string[] = [];
   const postcodes = text.match(/\b\d{4}\b/g) ?? [];
-  const confirmsState = (key: string) =>
-    !AMBIGUOUS_STATES.has(key) ||
-    /\baustralia\b/i.test(text) ||
-    postcodes.some((code) => POSTCODES[statesByName.get(key)!.name]!.test(code));
-  const namesAustralianState = parts.some(
-    (part) =>
-      statesByName.has(toKey(part)) ||
-      part.split(/\s+/).some((word) => /^[A-Z]{2,3}$/.test(word) && statesByName.has(toKey(word)) && confirmsState(toKey(word))),
+  const stateWords = parts.flatMap((part) =>
+    statesByName.has(toKey(part)) ? [toKey(part)] : part.split(/\s+/).filter((word) => /^[A-Z]{2,3}$/.test(word) && statesByName.has(toKey(word))).map(toKey),
   );
+  const namesStateFirmly =
+    /\baustralia\b/i.test(text) || stateWords.some((key) => !AMBIGUOUS_STATES.has(key) || key.length > 3);
+  const stateByPostcode = stateWords.some((key) => postcodes.some((code) => POSTCODES[statesByName.get(key)!.name]?.test(code)));
 
   for (const [i, part] of parts.entries()) {
     if (i === 0 && parts.length > 1 && /^\d+$/.test(part)) continue; // leading store/site code
@@ -271,9 +268,15 @@ function splitParts(
       !PLACE_ABBREVIATIONS.has(countryCode) &&
       /^[A-Z]{2}$/.test(regionOf(countryCode) ?? "") &&
       (regionOf(countryCode) === "AU" ||
-        (!namesAustralianState &&
+        (!namesStateFirmly &&
           !australianCities.has(toKey(rest)) &&
-          !australianCities.has(toKey(rest.replace(/\s+\S+$/, ""))))) &&
+          !australianCities.has(toKey(rest.replace(/\s+\S+$/, ""))) &&
+          (!stateByPostcode ||
+            [afterCode, afterCode.replace(/\s+\S+$/, "")].some(
+              (place) =>
+                (regionOf(place) !== null && regionOf(place) !== "AU") ||
+                (biggestElsewhere.has(toKey(place)) && !australianCities.has(toKey(place))),
+            )))) &&
       !AMBIGUOUS_STATES.has(toKey(countryCode));
     if (leadingCountry) result.push(countryCode);
     const unprefixed = leadingCountry ? afterCode! : rest;

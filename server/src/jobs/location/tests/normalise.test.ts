@@ -275,7 +275,7 @@ describe("placeJob with a US state or Canadian province", () => {
     it(`${text} is in that state, not the Australian place of the same name`, () => assert.equal(isAustralian(text), false));
   }
 
-  for (const text of ["NZ Auckland", "US Seattle", "GB London"]) {
+  for (const text of ["NZ Auckland", "US Seattle", "GB London", "ZA East London, SA 5201", "PE Lima, WA 6000", "MX Monterrey, NT 0800"]) {
     it(`${text} is abroad`, () => assert.equal(place(text).country, null));
   }
 
