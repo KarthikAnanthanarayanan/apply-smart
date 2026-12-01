@@ -38,7 +38,7 @@ export const numberSettings = {
 
 const DEFAULT_EMBEDDING_MODEL = "gemini-embedding-2";
 
-export interface GeminiSettings {
+interface GeminiSettings {
   apiKey: string;
   model: string;
   embeddingModel: string;
