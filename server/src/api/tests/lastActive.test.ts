@@ -49,13 +49,13 @@ describe("touch_last_active", { skip }, () => {
     assert.ok(await lastActive());
   });
 
-  it("writes at most once a day", async () => {
-    await setLastActive("now() - interval '23 hours'");
+  it("writes at most once every 20 hours, so a touch the API sends a day after its last is never ignored", async () => {
+    await setLastActive("now() - interval '19 hours'");
     const before = await lastActive();
     await client.query("select touch_last_active($1)", [user]);
     assert.deepEqual(await lastActive(), before);
 
-    await setLastActive("now() - interval '25 hours'");
+    await setLastActive("now() - interval '23 hours'");
     await client.query("select touch_last_active($1)", [user]);
     const { rows } = await client.query("select last_active_at > now() - interval '1 minute' as fresh from profiles where id = $1", [
       user,
