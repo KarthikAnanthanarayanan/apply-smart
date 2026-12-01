@@ -62,11 +62,16 @@ describe("htmlToText", () => {
 
 describe("htmlToText on hostile HTML", () => {
   it("strips a long run of unclosed tags quickly", () => {
-    for (const html of ["<".repeat(100_000), "<li".repeat(33_000), "<br".repeat(33_000)]) {
+    for (const html of ["<".repeat(100_000), "<li".repeat(33_000), "<br".repeat(33_000), "<script>".repeat(100_000), "<style x>".repeat(100_000)]) {
       const started = performance.now();
       htmlToText(html);
       assert.ok(performance.now() - started < 500, `took ${performance.now() - started}ms for ${html.slice(0, 6)}...`);
     }
+  });
+
+  it("drops whole scripts and styles, and keeps the text around an unclosed one", () => {
+    assert.equal(htmlToText("A<script>x()</script>B<STYLE>p{}</style>C"), "A B C");
+    assert.equal(htmlToText("<script>x</script>A<script>B"), "A B");
   });
 
   it("still strips tags and keeps entity names that aren't entities", () => {

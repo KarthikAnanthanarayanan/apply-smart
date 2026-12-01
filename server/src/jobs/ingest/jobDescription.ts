@@ -28,8 +28,7 @@ function leverLists(lists: unknown): string[] {
 // A tag ends at its ">" or, unclosed, before the next "<". Matching up to any later ">" scanned the rest of the text from
 // every "<", taking seconds on a long description with unclosed ones ("<<<<...").
 export function htmlToText(html: string): string {
-  const text = html
-    .replace(/<(script|style)[^<>]*>[\s\S]*?<\/\1>/gi, " ")
+  const text = dropScriptsAndStyles(html)
     .replace(/<li[^<>]*>/gi, "\n- ")
     .replace(/<(br|\/p|\/div|\/h\d|\/li|\/ul|\/ol)[^<>]*>/gi, "\n")
     .replace(/<[^<>]+>/g, " ");
@@ -37,6 +36,29 @@ export function htmlToText(html: string): string {
     .replace(/[ \t ]+/g, " ")
     .replace(/ *\n[ \n]*/g, "\n")
     .trim();
+}
+
+// Removes each <script> or <style> element. An opening tag with no closing one is left for the tag stripping. Searching
+// for a missing closing tag from every opening tag ("<script><script>...") was quadratic: a few MB took minutes.
+function dropScriptsAndStyles(html: string): string {
+  const open = /<(script|style)[^<>]*>/gi;
+  const unclosed = new Set<string>(); // no closing tag after the last search, so none after any later opening tag
+  let text = "";
+  let kept = 0;
+  for (let match; (match = open.exec(html)); ) {
+    const tag = match[1]!.toLowerCase();
+    if (unclosed.has(tag)) continue;
+    const close = new RegExp(`</${tag}>`, "gi");
+    close.lastIndex = open.lastIndex;
+    const end = close.exec(html);
+    if (!end) {
+      unclosed.add(tag);
+      continue;
+    }
+    text += `${html.slice(kept, match.index)} `;
+    kept = open.lastIndex = end.index + end[0].length;
+  }
+  return text + html.slice(kept);
 }
 
 const NAMED_ENTITIES: Record<string, string> = {
