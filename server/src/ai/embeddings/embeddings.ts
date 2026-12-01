@@ -11,7 +11,7 @@ import {
   isDailyQuotaError,
   embedBatchSize,
 } from "../gemini/client.js";
-import { standardTitleText, titleText, toVector } from "./texts.js";
+import { queryText, standardTitleText, toVector } from "./texts.js";
 import { errorMessage } from "../../shared/errors.js";
 
 interface EmbedResult {
@@ -79,7 +79,7 @@ export async function embedTitles(titles: string[]): Promise<EmbedResult> {
   const missing = [...new Set(titles)].filter((t) => !known.has(t));
   return embedInBatches(
     missing,
-    titleText,
+    queryText,
     (batch, vectors) =>
       saveTitleEmbeddings(
         batch.map((title, i) => ({ title, embedding: toVector(vectors[i]!) })),
