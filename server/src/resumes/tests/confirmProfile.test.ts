@@ -199,6 +199,7 @@ describe("ConfirmedProfileSchema text", () => {
 
   it("keeps a city to one line and 100 characters", () => {
     assert.equal(confirm({ city: "Surry\nHills" }).data?.city, "Surry Hills");
+    assert.deepEqual(confirm({ wanted_roles: ["Nurse\tICU"] }).data?.wanted_roles, ["Nurse ICU"]);
     assert.equal(confirm({ city: "x".repeat(101) }).success, false);
     assert.equal(confirm({ wanted_roles: ["Café manager 👩‍🍳"] }).success, true);
   });

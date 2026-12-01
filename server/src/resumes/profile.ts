@@ -53,7 +53,7 @@ export const ConfirmedProfileSchema = z.object(
       .array(
         z
           .string({ message: "Each wanted role must be text." })
-          .transform(oneLine) // a role is one line of the prompt that classifies it
+          .transform(toOneLine) // a role is one line of the prompt that classifies it
           .pipe(z.string()
           .trim()
           .min(1, { message: "A wanted role can't be empty." })
@@ -68,7 +68,7 @@ export const ConfirmedProfileSchema = z.object(
       .transform((roles) => [...new Set(roles)]),
     city: z
       .string({ message: "city must be text or null." })
-      .transform(oneLine)
+      .transform(toOneLine)
       .pipe(
         z
           .string()
@@ -98,6 +98,10 @@ export const ConfirmedProfileSchema = z.object(
 );
 
 export type ConfirmedProfile = z.infer<typeof ConfirmedProfileSchema>;
+
+function toOneLine(text: string): string {
+  return oneLine(text).replace(/\t/g, " ");
+}
 
 function isPrintable(text: string): boolean {
   return !/[\u0000-\u001f\u007f]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/.test(text);
