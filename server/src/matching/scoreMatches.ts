@@ -1,4 +1,3 @@
-import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
 import { loadMatchCandidates, saveMatches } from "../../../database/queries/matches.js";
 import { loadProfile as loadProfileRow } from "../../../database/queries/profiles.js";
@@ -21,7 +20,6 @@ import { errorMessage } from "../shared/errors.js";
 const CANDIDATE_LIMIT = 50; // jobs scored per run
 const MAX_SYNONYM_RANK = 5; // the most standard titles a title is classified into
 const SCORING_BATCH_SIZE = 50; // jobs per Gemini request
-const GEMINI_REQUEST_INTERVAL_MS = 1_000;
 
 export interface Candidate {
   id: string;
@@ -107,7 +105,6 @@ export async function scoreMatches(
   for (let start = 0; start < jobs.length; start += SCORING_BATCH_SIZE) {
     const batch = jobs.slice(start, start + SCORING_BATCH_SIZE);
     const label = `user ${userId}: scoring batch ${start / SCORING_BATCH_SIZE + 1}`;
-    if (start > 0) await sleep(GEMINI_REQUEST_INTERVAL_MS);
     try {
       if (await profileChanged(userId, profile, deps)) {
         console.log(`${label}: profile changed before scoring, stopping`);

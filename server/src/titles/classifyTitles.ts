@@ -1,4 +1,3 @@
-import { setTimeout as sleep } from "node:timers/promises";
 import { ThinkingLevel, Type } from "@google/genai";
 import { loadStandardTitles } from "../../../database/queries/standardTitles.js";
 import { clearUnmatched } from "../../../database/queries/titles.js";
@@ -20,7 +19,6 @@ import { GeminiDailyQuotaError } from "../ai/llm/client/errors.js";
 import { errorMessage } from "../shared/errors.js";
 
 const GEMINI_BATCH_SIZE = 150; // titles attributed per Gemini request.
-const GEMINI_REQUEST_INTERVAL_MS = 1_000;
 const MAX_STANDARD_TITLES = 5;
 
 // custom_title -> [standard_title_id, ...].
