@@ -75,14 +75,14 @@ export const scoringDeps = {
 // How a run ended, for the nightly log: "nothing to score" is a user not ready to score (no confirmed profile, parsed
 // resume or mapped role), "nothing new" one whose candidates have all been scored, "generation used up" one left for
 // the next run because the day's generation quota or budget ran out.
-export type ScoringOutcome =
+type ScoringOutcome =
   | "scored"
   | "nothing to score"
   | "nothing new"
   | "profile changed"
   | "generation used up";
 
-export interface ScoringResult {
+interface ScoringResult {
   outcome: ScoringOutcome;
   errors: string[];
 }

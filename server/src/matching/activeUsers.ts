@@ -1,6 +1,6 @@
 import { daysBefore } from "../shared/time.js";
 
-export interface ScorableUser {
+interface ScorableUser {
   id: string;
   last_active_at: string | null; // when they last used the API, null if never since it was recorded
 }
