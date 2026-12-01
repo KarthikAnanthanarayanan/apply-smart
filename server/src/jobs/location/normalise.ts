@@ -254,7 +254,7 @@ function splitParts(
     if (code) postcode ??= code;
     if (!rest) continue;
 
-    const [, countryCode, afterCode] = rest.match(/^([A-Z]{2,3})\s+(\S.*)$/) ?? [];
+    const [, countryCode, afterCode] = rest.match(/^([A-Z]{3})\s+(\S.*)$/) ?? [];
     const leadingCountry =
       countryCode && afterCode && regionOf(countryCode) !== null && !AMBIGUOUS_STATES.has(toKey(countryCode));
     if (leadingCountry) result.push(countryCode);
