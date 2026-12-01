@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { checkSettings, readGeminiSettings, readPositiveInt, requireEnv } from "../env.js";
+import { checkSettings, numberSettings, readGeminiSettings, readPositiveInt, requireEnv } from "../env.js";
 
 describe("readPositiveInt", () => {
   it("reads a positive integer, and null when unset or blank", () => {
@@ -73,5 +73,22 @@ describe("checkSettings", () => {
       delete process.env.GEMINI_REQUEST_TIMEOUT_MS;
     }
     checkSettings();
+  });
+});
+
+describe("numberSettings", () => {
+  const names = ["GEMINI_GENERATE_REQUESTS_PER_MINUTE", "GEMINI_GENERATE_BACKGROUND_REQUESTS_PER_DAY"] as const;
+  const saved = Object.fromEntries(names.map((name) => [name, process.env[name]]));
+  afterEach(() => {
+    for (const name of names) {
+      if (saved[name] === undefined) delete process.env[name];
+      else process.env[name] = saved[name];
+    }
+  });
+
+  it("defaults generation to the free tier: 10 a minute, and 300 of the 500 a day for background work", () => {
+    for (const name of names) delete process.env[name];
+    assert.equal(numberSettings.geminiGenerateRequestsPerMinute(), 10);
+    assert.equal(numberSettings.geminiGenerateBackgroundRequestsPerDay(), 300);
   });
 });

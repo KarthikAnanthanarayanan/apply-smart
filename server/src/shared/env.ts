@@ -22,10 +22,14 @@ export function requireEnv<const Names extends readonly string[]>(...names: Name
 }
 
 // Optional number settings with their defaults (documented in .env.example). Read on every use, so a test can change one.
+// The Gemini defaults are the free tier's limits for Flash-Lite: 10 generation requests a minute and 500 a day.
+// Each process counts only its own requests against them, so run one worker. The API is a second process, so the
+// requests it sends when users confirm a profile come on top of the worker's.
 export const numberSettings = {
   geminiRequestTimeoutMs: () => readPositiveInt("GEMINI_REQUEST_TIMEOUT_MS") ?? 120_000,
   geminiGenerateRequestsPerMinute: () => readPositiveInt("GEMINI_GENERATE_REQUESTS_PER_MINUTE") ?? 10,
-  geminiGenerateBackgroundRequestsPerDay: () => readPositiveInt("GEMINI_GENERATE_BACKGROUND_REQUESTS_PER_DAY") ?? 400,
+  // 300 of the 500 a day, leaving 200 for users: uploads, confirms and first scoring runs.
+  geminiGenerateBackgroundRequestsPerDay: () => readPositiveInt("GEMINI_GENERATE_BACKGROUND_REQUESTS_PER_DAY") ?? 300,
   geminiEmbedTextsPerMinute: () => readPositiveInt("GEMINI_EMBED_TEXTS_PER_MINUTE") ?? 100,
   geminiEmbedBackgroundTextsPerDay: () => readPositiveInt("GEMINI_EMBED_BACKGROUND_TEXTS_PER_DAY") ?? 800,
   ingestLimit: () => readPositiveInt("INGEST_LIMIT"),
