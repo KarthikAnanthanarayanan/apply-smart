@@ -43,12 +43,18 @@ export function hasSeparateDescriptions(jobBoard: JobBoard): jobBoard is Descrip
   return (DESCRIPTION_BOARDS as readonly JobBoard[]).includes(jobBoard);
 }
 
+const DESCRIPTION_FETCHERS: Record<
+  DescriptionBoard,
+  (companyBoardId: string, boardJobId: string) => Promise<FetchDescriptionResult>
+> = {
+  workday: fetchWorkdayDescription,
+  bamboohr: fetchBambooHrDescription,
+};
+
 export function fetchDescription(
   jobBoard: DescriptionBoard,
   companyBoardId: string,
   boardJobId: string,
 ): Promise<FetchDescriptionResult> {
-  return jobBoard === 'workday'
-    ? fetchWorkdayDescription(companyBoardId, boardJobId)
-    : fetchBambooHrDescription(companyBoardId, boardJobId);
+  return DESCRIPTION_FETCHERS[jobBoard](companyBoardId, boardJobId);
 }
