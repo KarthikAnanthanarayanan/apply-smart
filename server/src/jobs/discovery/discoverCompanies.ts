@@ -339,6 +339,7 @@ function workdayBoard(url: URL): string | null {
 // The boards captured in the snapshot, on every job board. verifyCandidates names the ones it keeps.
 async function discoverCandidates(
   indexId: string,
+  sources = SOURCES,
 ): Promise<CompanyCandidate[]> {
   const seen = new Set<string>();
   const candidates: CompanyCandidate[] = [];
@@ -369,7 +370,7 @@ async function discoverCandidates(
   };
 
   const blocks = await loadBlocks(indexId);
-  for (const source of SOURCES) {
+  for (const source of sources) {
     const prefix = surtPrefix(source.query);
     for (const block of blocksFor(blocks, prefix)) {
       const urls = await readBlock(indexId, block, prefix);
@@ -515,4 +516,49 @@ export async function discoverCompanies(): Promise<DiscoveryResult> {
     skipped,
     inserted,
   };
+}
+
+// The board ids in urls captured from jobBoard's sources, as discovery reads them.
+export function boardIdsIn(jobBoard: JobBoard, urls: string[]): string[] {
+  const ids = new Set<string>();
+  for (const source of SOURCES.filter((s) => s.jobBoard === jobBoard)) {
+    for (const url of urls) {
+      let parsed: URL;
+      try {
+        parsed = new URL(url);
+      } catch {
+        continue;
+      }
+      if (!matchesQuery(parsed, source.query)) continue;
+      const id = source.extract(parsed);
+      if (id && !isPrivateBoard(jobBoard, id)) ids.add(id);
+    }
+  }
+  return [...ids];
+}
+
+function matchesQuery(url: URL, query: string): boolean {
+  const host = url.hostname.toLowerCase();
+  if (query.startsWith("*.")) return host.endsWith(query.slice(1));
+  const [queryHost, ...path] = query.replace(/\/\*$/, "").split("/");
+  return host === queryHost && url.pathname.startsWith(`/${path.join("/")}`);
+}
+
+// Searches Common Crawl's newest snapshot for the given boards only, whether or not the snapshot was processed, and
+// saves those with an Australian job. For a newly added board, whose companies the weekly run already passed over.
+export async function discoverBoards(jobBoards: JobBoard[]): Promise<DiscoveryResult> {
+  const indexId = await getNewestIndexId();
+  const saved = await loadSavedBoards();
+  const sources = SOURCES.filter((source) => jobBoards.includes(source.jobBoard));
+  const candidates = (await discoverCandidates(indexId, sources)).filter(
+    (c) => !saved.has(`${c.job_board}:${c.company_board_id.toLowerCase()}`),
+  );
+  console.log(`${indexId}: ${candidates.length} ${jobBoards.join(", ")} boards not in companies yet, verifying`);
+  const { kept, skipped } = await verifyCandidates(candidates);
+  const { inserted, failedBatches, failedRows } = await upsertCompanies(kept);
+  if (failedBatches > 0) throw new Error(`${indexId}: ${failedRows} of ${kept.length} verified boards failed to save`);
+  console.log(
+    `${indexId}: ${candidates.length} discovered, ${kept.length} with an Australian job, ${skipped} skipped, ${inserted} new`,
+  );
+  return { indexId, skippedAsProcessed: false, discovered: candidates.length, kept: kept.length, skipped, inserted };
 }

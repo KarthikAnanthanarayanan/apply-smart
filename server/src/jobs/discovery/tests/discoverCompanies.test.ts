@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { gzipSync } from "node:zlib";
-import { isBusy, isPrivateBoard, readBlock, verifyCandidates } from "../discoverCompanies.js";
+import { boardIdsIn, isBusy, isPrivateBoard, readBlock, verifyCandidates } from "../discoverCompanies.js";
 import { withHostLock } from "../../ingest/ingestJobs.js";
 
 describe("isBusy", () => {
@@ -129,5 +129,19 @@ describe("isPrivateBoard", () => {
     assert.equal(isPrivateBoard("lever", "acme-internal"), true);
     assert.equal(isPrivateBoard("greenhouse", "privatehealthcareaustralia"), false);
     assert.equal(isPrivateBoard("greenhouse", "elastic"), false);
+  });
+});
+
+describe("boardIdsIn", () => {
+  it("reads ids only from the board's own sources, as discovery does", () => {
+    assert.deepEqual(
+      boardIdsIn("lever", ["https://jobs.lever.co/Acme/123", "https://jobs.lever.co/robots.txt", "https://boards.greenhouse.io/other"]),
+      ["acme"],
+    );
+    assert.deepEqual(boardIdsIn("teamtailor", ["https://bellroy.teamtailor.com/jobs/1", "https://www.teamtailor.com/"]), ["bellroy"]);
+  });
+
+  it("leaves out referral and internal boards", () => {
+    assert.deepEqual(boardIdsIn("lever", ["https://jobs.lever.co/acme-referrals/1"]), []);
   });
 });
