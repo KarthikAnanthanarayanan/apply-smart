@@ -2,8 +2,11 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import { PgBoss } from "pg-boss";
+import { numberSettings } from "../../shared/env.js";
 import {
   NIGHTLY_CRON,
+  PARSE_RESUME,
+  SCORE_MATCHES,
   QUEUE_SETTINGS,
   SCHEDULE_TIME_ZONE,
   WEEKLY_DISCOVERY_CRON,
@@ -17,6 +20,15 @@ describe("QUEUE_SETTINGS", () => {
       assert.ok(settings.heartbeatSeconds >= 10, `${name}: pg-boss needs at least 10s`);
       assert.ok(settings.heartbeatSeconds < settings.expireInSeconds!, `${name}: heartbeat not shorter than expiry`);
     }
+  });
+});
+
+describe("Gemini steps' expiry", () => {
+  it("outlasts a step's worst case, so pg-boss never starts it again while it's still running", () => {
+    const geminiWorstMs = 4 * numberSettings.geminiRequestTimeoutMs() + (2_000 + 4_000 + 8_000) * 1.25;
+    const extractionMs = 30_000;
+    assert.ok(QUEUE_SETTINGS[PARSE_RESUME]!.expireInSeconds! * 1000 > geminiWorstMs + extractionMs);
+    assert.ok(QUEUE_SETTINGS[SCORE_MATCHES]!.expireInSeconds! * 1000 > geminiWorstMs);
   });
 });
 

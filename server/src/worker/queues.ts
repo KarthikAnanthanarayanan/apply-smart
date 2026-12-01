@@ -131,7 +131,7 @@ export const QUEUE_SETTINGS: Record<string, QueueSettings> = {
     policy: "stately",
     retryLimit: 2,
     retryDelay: 20,
-    expireInSeconds: 5 * 60,
+    expireInSeconds: 15 * 60,
     heartbeatSeconds: HEARTBEAT_SECONDS,
   },
   [DISCOVER_COMPANIES]: {
