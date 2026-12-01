@@ -70,6 +70,13 @@ describe("buildScoringInstruction", () => {
     assert.match(instruction, /- Work rights: Australian permanent resident/);
   });
 
+  it("gives today's date in Sydney so year-of-study rules can be worked out", () => {
+    // 1 Dec 2026 14:00 UTC is already 2 December in Sydney.
+    const instruction = buildScoringInstruction(candidate({}), new Date("2026-12-01T14:00:00Z"));
+    assert.match(instruction, /Today is 2 December 2026\./);
+    assert.match(instruction, /Eligibility is a check only when their details show they don't meet it, or don't say/);
+  });
+
   it("says when there are no projects or work rights to go on", () => {
     const instruction = buildScoringInstruction(candidate({}));
     assert.match(instruction, /- Projects:\n {2}- none stated/);
