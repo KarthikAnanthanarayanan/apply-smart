@@ -24,7 +24,7 @@ export async function fetchJobs(
   wait: (ms: number) => Promise<unknown> = sleep,
 ): Promise<FetchJobsResult> {
   const base = careersUrl(companyBoardId);
-  const res = await getJson(`${base}/list`);
+  const res = await getJsonRetrying(`${base}/list`);
   // A tenant that doesn't exist redirects to bamboohr.com's home page, an HTML page with status 200.
   if (!res.ok) return res.reason === NOT_JSON ? { ok: false, reason: "board not found (not JSON)" } : res;
   if (!isRecord(res.body) || !Array.isArray(res.body.result)) return unexpectedShape("{ result: [...] }");

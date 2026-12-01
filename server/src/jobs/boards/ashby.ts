@@ -1,5 +1,5 @@
 import {
-  getJson,
+  getJsonRetrying,
   postJson,
   isRecord,
   jobDate,
@@ -14,7 +14,7 @@ import { getText, hiringOrganization, jobPageOn, pageName, withCompanyName } fro
 import { joinAddress, placeJob } from "../location/normalise.js";
 
 export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult> {
-  const res = await getJson(
+  const res = await getJsonRetrying(
     `https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(companyBoardId)}`,
   );
   if (!res.ok) return res;

@@ -1,5 +1,5 @@
 import {
-  getJson,
+  getJsonRetrying,
   isRecord,
   jobDate,
   records,
@@ -13,7 +13,7 @@ import { getText, pageName, withCompanyName } from "./shared/names.js";
 import { joinAddress, placeJob } from "../location/normalise.js";
 
 export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult> {
-  const res = await getJson(
+  const res = await getJsonRetrying(
     `https://apply.workable.com/api/v1/widget/accounts/${encodeURIComponent(companyBoardId)}?details=true`,
   );
   if (!res.ok) return res;

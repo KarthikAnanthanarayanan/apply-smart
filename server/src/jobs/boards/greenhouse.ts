@@ -1,5 +1,6 @@
 import {
   getJson,
+  getJsonRetrying,
   isRecord,
   jobDate,
   records,
@@ -14,7 +15,7 @@ import { placeJob } from "../location/normalise.js";
 
 export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult> {
   const boardUrl = `https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(companyBoardId)}`;
-  const res = await getJson(`${boardUrl}/jobs?content=true`);
+  const res = await getJsonRetrying(`${boardUrl}/jobs?content=true`);
   if (!res.ok) return res;
   if (!isRecord(res.body) || !Array.isArray(res.body.jobs)) return unexpectedShape("{ jobs: [...] }");
 
