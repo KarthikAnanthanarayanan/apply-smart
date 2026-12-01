@@ -11,6 +11,7 @@ export type StoredJobs = Map<
     lastUpdated: string;
     description?: string | null;
     contentHash: string | null;
+    closed: boolean;
   }
 >;
 
@@ -19,7 +20,7 @@ export async function loadStoredJobs(
   withDescriptions = false,
 ): Promise<StoredJobs> {
   const jobs: StoredJobs = new Map();
-  const columns = `board_job_id, duplicate_key, last_updated, content_hash${withDescriptions ? ", description:raw_data->>description" : ""}`;
+  const columns = `board_job_id, duplicate_key, last_updated, content_hash, closed_at${withDescriptions ? ", description:raw_data->>description" : ""}`;
   for (let from = 0; ; from += PAGE_SIZE) {
     const { data, error } = await supabase
       .from("jobs")
@@ -35,6 +36,7 @@ export async function loadStoredJobs(
         lastUpdated: row.last_updated!,
         description: row.description,
         contentHash: row.content_hash,
+        closed: row.closed_at !== null,
       });
     if (data.length < PAGE_SIZE) break;
   }
@@ -65,26 +67,37 @@ export async function upsertJobRows(
   return error ? error.message : null;
 }
 
-export async function deleteCompanyJobs(companyId: string): Promise<void> {
+export async function closeCompanyJobs(companyId: string): Promise<void> {
   const { error } = await supabase
     .from("jobs")
-    .delete()
-    .eq("company_id", companyId);
-  if (error) throw new Error(`Could not delete jobs: ${error.message}`);
+    .update({ closed_at: new Date().toISOString() })
+    .eq("company_id", companyId)
+    .is("closed_at", null);
+  if (error) throw new Error(`Could not close jobs: ${error.message}`);
 }
 
-export async function deleteCompanyJobsById(
+export async function closeCompanyJobsById(
   companyId: string,
   boardJobIds: string[],
 ): Promise<void> {
   for (const batch of inListBatches(boardJobIds)) {
     const { error } = await supabase
       .from("jobs")
-      .delete()
+      .update({ closed_at: new Date().toISOString() })
       .eq("company_id", companyId)
+      .is("closed_at", null)
       .filter("board_job_id", "in", inList(batch));
-    if (error) throw new Error(`Could not delete closed jobs: ${error.message}`);
+    if (error) throw new Error(`Could not close jobs: ${error.message}`);
   }
+}
+
+export async function deleteClosedJobs(): Promise<number> {
+  const { count, error } = await supabase
+    .from("jobs")
+    .delete({ count: "exact" })
+    .not("closed_at", "is", null);
+  if (error) throw new Error(`Could not delete closed jobs: ${error.message}`);
+  return count ?? 0;
 }
 
 // Jobs last updated before cutoff at companies whose last fetch failed. Every other company's jobs were checked against

@@ -3,7 +3,7 @@ import {
   deleteCompaniesWithoutJobsSince,
   type DeletedCompany,
 } from "../../../database/queries/companies.js";
-import { deleteJobsOfFailingCompaniesUpdatedBefore } from "../../../database/queries/jobs.js";
+import { deleteClosedJobs, deleteJobsOfFailingCompaniesUpdatedBefore } from "../../../database/queries/jobs.js";
 import { forgetUnmatchedBefore } from "../../../database/queries/titles.js";
 import { MAX_JOB_AGE_DAYS } from "../jobs/ingest/ingestJobs.js";
 import { DAY_MS, daysBefore } from "../shared/time.js";
@@ -20,6 +20,7 @@ interface CleanseResult {
   noAustralianJobs: DeletedCompany[];
   failingFetches: DeletedCompany[];
   expiredJobs: number;
+  closedJobs: number;
   staleUnmatchedTitles: number;
 }
 
@@ -48,6 +49,9 @@ export async function cleanseData(): Promise<CleanseResult> {
     `Deleted ${expiredJobs} jobs of companies that failed their last fetch, not updated in ${MAX_JOB_AGE_DAYS + EXPIRY_GRACE_DAYS}+ days`,
   );
 
+  const closedJobs = await deleteClosedJobs();
+  console.log(`Deleted ${closedJobs} jobs no board lists any more`);
+
   const staleUnmatchedTitles = await deleteStaleUnmatchedTitles();
   console.log(
     `Forgot ${staleUnmatchedTitles} unmatched titles last tried ${UNMATCHED_TITLE_DAYS}+ days ago`,
@@ -56,6 +60,7 @@ export async function cleanseData(): Promise<CleanseResult> {
     noAustralianJobs,
     failingFetches,
     expiredJobs,
+    closedJobs,
     staleUnmatchedTitles,
   };
 }
