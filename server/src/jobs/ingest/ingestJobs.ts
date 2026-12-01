@@ -9,7 +9,9 @@ import {
 import {
   deleteCompanyJobs,
   deleteCompanyJobsById,
+  loadOwnPostingKeys,
   loadStoredJobs,
+  postingKey,
   rekeyJob,
   upsertJobRows,
   type StoredJobs,
@@ -28,6 +30,7 @@ import {
   type JobBoard,
 } from "../boards/shared/http.js";
 import { errorMessage } from "../../shared/errors.js";
+import { normaliseTitle } from "../../../../database/queries/titleSynonyms.js";
 import { renamedTo } from "../companyNames.js";
 import { numberSettings } from "../../shared/env.js";
 
@@ -153,7 +156,7 @@ async function ingestOneCompany(
   );
 
   // Filter old jobs
-  const rows = filterJobs(
+  let rows = filterJobs(
     company.id,
     fetched.jobs,
     Date.parse(ingestedAt),
@@ -161,6 +164,17 @@ async function ingestOneCompany(
     storedDescriptions,
   );
   for (const row of rows) row.company_name = name;
+
+  if (THIRD_PARTY_BOARDS.has(company.job_board)) {
+    try {
+      const own = await loadOwnPostingKeys(name, [...THIRD_PARTY_BOARDS]);
+      const before = rows.length;
+      rows = withoutOwnPostings(rows, own);
+      if (rows.length < before) console.log(`${label}: skipped ${before - rows.length} jobs the company lists on its own board`);
+    } catch (err) {
+      errors.push(`${label}: ${errorMessage(err)}`);
+    }
+  }
 
   // Log per company health for loggin
   const statusError = await recordFetched(
@@ -198,6 +212,14 @@ async function ingestOneCompany(
 }
 
 // HELPERS
+
+// Boards that list jobs a company may also post on its own board: a job there that the company already lists, the same
+// title in the same place, is left to the company's own posting.
+const THIRD_PARTY_BOARDS = new Set<JobBoard>(["jobadder"]);
+
+export function withoutOwnPostings(rows: JobRow[], own: Set<string>): JobRow[] {
+  return rows.filter((row) => !own.has(postingKey(normaliseTitle(row.title), row.city, row.state)));
+}
 
 // The company's name after this fetch. A company still named with a placeholder is renamed, with its jobs, to the name
 // its board gives.

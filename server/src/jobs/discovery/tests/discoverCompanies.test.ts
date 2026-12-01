@@ -194,6 +194,19 @@ describe("boardIdsIn", () => {
     );
   });
 
+  it("reads a JobAdder client's id and page name", () => {
+    assert.deepEqual(
+      boardIdsIn("jobadder", [
+        "https://clientapps.jobadder.com/10107/team-rehab-solutions/1136391/speech-pathologist",
+        "https://clientapps.jobadder.com/10107/team-rehab-solutions",
+        "https://clientapps.jobadder.com/41217/cardno/3802196",
+        "https://clientapps.jobadder.com/",
+        "https://clientapps.jobadder.com/robots.txt",
+      ]),
+      ["10107/team-rehab-solutions", "41217/cardno"],
+    );
+  });
+
   it("leaves out referral and internal boards", () => {
     assert.deepEqual(boardIdsIn("lever", ["https://jobs.lever.co/acme-referrals/1"]), []);
   });

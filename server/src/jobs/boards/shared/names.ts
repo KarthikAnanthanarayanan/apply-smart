@@ -87,7 +87,7 @@ export function acceptName(value: unknown): string | null {
 
 // What a careers page's title adds to the company's name, at the start or the end.
 const PAGE_AFFIXES = [
-  /\s*[|–—:-]\s*(workday|greenhouse|lever|ashby|bamboohr|teamtailor|workable|recruitee|breezy|pinpoint|personio|smartrecruiters|rippling|careers?|jobs?|current openings)\s*$/i,
+  /\s*[|–—:-]\s*(workday|greenhouse|lever|ashby|bamboohr|teamtailor|workable|recruitee|breezy|pinpoint|personio|smartrecruiters|rippling|jobadder|careers?|jobs?|current openings)\s*$/i,
   /^(careers?|jobs?|current openings|job openings|open (positions|roles)|vacancies|opportunities|work|life|trabajos|empleos|vacatures|karriere|stellenangebote|offres d'emploi)\s+(at|with|@|bei|bij|chez|en)(\s+|$)/i,
   /\s+(careers?|jobs?|job board|careers? (site|page|portal)|jobs portal|job openings|current openings)\s*$/i,
 ];

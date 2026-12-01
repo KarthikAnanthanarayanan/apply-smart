@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { AtsJob } from "../../boards/shared/http.js";
-import { companyHost, filterJobs, rowsToSave, syncCompanyName, withHostLock } from "../ingestJobs.js";
+import { companyHost, filterJobs, rowsToSave, syncCompanyName, withHostLock, withoutOwnPostings } from "../ingestJobs.js";
+import { postingKey } from "../../../../../database/queries/jobs.js";
 
 const NOW = Date.parse("2026-11-29T00:00:00Z");
 
@@ -201,6 +202,18 @@ describe("rowsToSave", () => {
   });
 });
 
+describe("withoutOwnPostings", () => {
+  it("drops a job the company already lists, the same title in the same place, and keeps the rest", () => {
+    const row = (title: string, city: string | null, state: string | null) => ({ title, city, state }) as never;
+    const own = new Set([postingKey("registered nurse", "Sydney", "New South Wales")]);
+    const kept = withoutOwnPostings(
+      [row(" Registered Nurse", "sydney", "New South Wales"), row("Registered Nurse", "Perth", "Western Australia"), row("Enrolled Nurse", "Sydney", "New South Wales")],
+      own,
+    );
+    assert.deepEqual(kept.map((r) => `${r.title.trim()} ${r.city}`), ["Registered Nurse Perth", "Enrolled Nurse Sydney"]);
+  });
+});
+
 describe("companyHost", () => {
   it("gives a Workday tenant's sites one host, and BambooHR and Teamtailor companies their own", () => {
     assert.equal(companyHost("workday", "CBA.wd3/Private_Ad"), companyHost("workday", "cba.wd3/CommBank_Careers"));
@@ -212,6 +225,7 @@ describe("companyHost", () => {
     assert.notEqual(companyHost("personio", "acme"), companyHost("personio", "other"));
     assert.equal(companyHost("smartrecruiters", "acme"), companyHost("smartrecruiters", "other"));
     assert.equal(companyHost("rippling", "acme"), companyHost("rippling", "other"));
+    assert.equal(companyHost("jobadder", "1/acme"), companyHost("jobadder", "2/other"));
     assert.equal(companyHost("greenhouse", "acme"), companyHost("greenhouse", "other"));
   });
 });

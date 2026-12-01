@@ -67,6 +67,7 @@ const SOURCES: {
   { query: "jobs.smartrecruiters.com/*", jobBoard: "smartrecruiters", extract: firstPathSegment }, // jobs.smartrecruiters.com/{company}
   { query: "careers.smartrecruiters.com/*", jobBoard: "smartrecruiters", extract: firstPathSegment }, // careers.smartrecruiters.com/{company}
   { query: "ats.rippling.com/*", jobBoard: "rippling", extract: ripplingBoard }, // ats.rippling.com/{locale}/{board}/jobs
+  { query: "clientapps.jobadder.com/*", jobBoard: "jobadder", extract: jobAdderBoard }, // clientapps.jobadder.com/{client}/{name}
   { query: "*.myworkdayjobs.com", jobBoard: "workday", extract: workdayBoard }, // {host}.wdN.myworkdayjobs.com/{site}
 ];
 
@@ -335,6 +336,14 @@ function ripplingBoard(url: URL): string | null {
   const first = /^[a-z]{2}(-[a-z0-9]{2,3})?$/i.test(segments[0] ?? "") ? segments[1] : segments[0];
   if (!first) return null;
   return firstPathSegment(new URL(`https://ats.rippling.com/${first}`));
+}
+
+// clientapps.jobadder.com/10107/team-rehab-solutions/1136391/speech-pathologist -> "10107/team-rehab-solutions"
+function jobAdderBoard(url: URL): string | null {
+  const [client, name] = url.pathname.split("/").filter((s) => s !== "");
+  if (!client || !/^\d+$/.test(client) || !name) return null;
+  const id = firstPathSegment(new URL(`https://clientapps.jobadder.com/${name}`));
+  return id && !/^\d+$/.test(id) ? `${client}/${id}` : null;
 }
 
 // acme.jobs.personio.com -> "acme"

@@ -91,3 +91,25 @@ export async function loadExistingJobIds(ids: string[]): Promise<Set<string>> {
   if (error) throw new Error(`Could not look up jobs: ${error.message}`);
   return new Set(data.map((row) => row.id as string));
 }
+
+// Where a company named companyName already lists each title on boards other than excludedBoards, as
+// "normalised title|city|state": its own postings, which a job board listing its jobs again shouldn't repeat.
+export async function loadOwnPostingKeys(companyName: string, excludedBoards: readonly string[]): Promise<Set<string>> {
+  const pattern = companyName.trim().replace(/[\\%_]/g, (c) => `\\${c}`);
+  const { data, error } = await supabase
+    .from("jobs")
+    .select("normalised_title, city, state, companies!inner(job_board)")
+    .ilike("company_name", pattern)
+    .not("companies.job_board", "in", inList(excludedBoards))
+    .limit(10_000);
+  if (error) throw new Error(`Could not load the company's own postings: ${error.message}`);
+  return new Set(
+    (data as { normalised_title: string; city: string | null; state: string | null }[]).map(
+      (row) => postingKey(row.normalised_title, row.city, row.state),
+    ),
+  );
+}
+
+export function postingKey(normalisedTitle: string, city: string | null, state: string | null): string {
+  return `${normalisedTitle}|${(city ?? "").toLowerCase()}|${(state ?? "").toLowerCase()}`;
+}

@@ -58,6 +58,7 @@ export const SYNC_JOBS_QUEUES: Record<JobBoard, string> = {
   personio: "sync-personio-jobs",
   smartrecruiters: "sync-smartrecruiters-jobs",
   rippling: "sync-rippling-jobs",
+  jobadder: "sync-jobadder-jobs",
 };
 
 // Workers per sync queue to improve speed
