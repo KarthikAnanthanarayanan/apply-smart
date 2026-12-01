@@ -10,7 +10,7 @@ import {
 import { RESUME_PARSING_INSTRUCTION } from "../ai/prompts/resumeParsing.js";
 import { isDailyQuotaError } from "../ai/gemini/client.js";
 import { generateStructured } from "../ai/gemini/structured.js";
-import { detectFormat, extractText } from "./extractText.js";
+import { detectFormat, extractTextIsolated } from "./extractText.js";
 import { ResumeProfileSchema } from "./profile.js";
 import type { ParseResumeData } from "./resumes.js";
 import { UNSUPPORTED_FILE } from "./uploadResume.js";
@@ -76,7 +76,7 @@ async function readResume(resume: ResumeRow): Promise<string> {
   if (!format) throw new UnparseableResume(UNSUPPORTED_FILE);
   let text: string;
   try {
-    text = await extractText(bytes, format);
+    text = await extractTextIsolated(bytes, format);
   } catch (err) {
     throw new UnparseableResume(
       `The file couldn't be read: ${errorMessage(err)}`,
