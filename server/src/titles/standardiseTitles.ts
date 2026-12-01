@@ -10,19 +10,23 @@ export const UNMATCHED_RETRY_DAYS = 7; // a title Gemini found nothing for is se
 // Embedding, Gemini and database calls, passed in so tests can run without them.
 export const linkingDeps = {
   countUnembeddedStandardTitles,
-  linkBySimilarity: (titles: string[], errors: string[]) => linkBySimilarity(titles, errors),
+  linkBySimilarity: (titles: string[], errors: string[]) =>
+    linkBySimilarity(titles, errors),
   classifyWithGemini,
 };
 
-// Links titles with no title_synonyms row, job titles and user roles alike: by similarity where it's sure, the rest by
-// Gemini. triedBefore are those Gemini found no standard title for before, untried the others.
+// links customTitles that are unlinked to standardTitles using vector embedding
 export async function linkNewTitles(
   untried: string[],
   triedBefore: string[],
   errors: string[],
   deps: typeof linkingDeps = linkingDeps,
-): Promise<{ bySimilarity: TitleMapping; byGemini: TitleMapping; sentToGemini: number }> {
-  // Standard titles are embedded by the nightly embed-missing step, which runs after this one.
+): Promise<{
+  bySimilarity: TitleMapping;
+  byGemini: TitleMapping;
+  sentToGemini: number;
+}> {
+  // Standard titles are embedded by the nightly embed-missing step, which runs after this one SO we need it to check and not compare to these
   const unembeddedStandardTitles = await deps.countUnembeddedStandardTitles();
 
   // With some standard titles unembedded the closest one found could be the wrong one, so Gemini takes them all.
@@ -33,7 +37,9 @@ export async function linkNewTitles(
   const forGemini = [...uncertain, ...triedBefore];
 
   const byGemini =
-    forGemini.length > 0 ? await deps.classifyWithGemini(forGemini, errors) : new Map<string, string[]>();
+    forGemini.length > 0
+      ? await deps.classifyWithGemini(forGemini, errors)
+      : new Map<string, string[]>();
   return { bySimilarity: linked, byGemini, sentToGemini: forGemini.length };
 }
 
@@ -49,9 +55,17 @@ export async function standardiseTitles(): Promise<string[]> {
   if (untagged.length === 0) return errors;
 
   // Titles Gemini found nothing for before go back to Gemini, so similarity never overrules its "no match".
-  const triedBefore = untagged.filter((t) => t.unmatched_at !== null).map((t) => t.title);
-  const untried = untagged.filter((t) => t.unmatched_at === null).map((t) => t.title);
-  const { bySimilarity, byGemini, sentToGemini } = await linkNewTitles(untried, triedBefore, errors);
+  const triedBefore = untagged
+    .filter((t) => t.unmatched_at !== null)
+    .map((t) => t.title);
+  const untried = untagged
+    .filter((t) => t.unmatched_at === null)
+    .map((t) => t.title);
+  const { bySimilarity, byGemini, sentToGemini } = await linkNewTitles(
+    untried,
+    triedBefore,
+    errors,
+  );
 
   console.log(
     `Tagged ${bySimilarity.size + byGemini.size}/${untagged.length} untagged titles: ${bySimilarity.size}/${untried.length} by similarity, ${byGemini.size}/${sentToGemini} by Gemini`,
