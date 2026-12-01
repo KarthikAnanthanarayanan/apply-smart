@@ -93,7 +93,7 @@ export async function fetchJobs(
 }
 
 // Words a site id adds to the company's name: "Estia_Health_Careers", "Parexel_External_Careers".
-const SITE_WORDS = /^(careers?|external|ext|jobs?|site|portal|global|en|us|recruiting|opportunities|search|page)$/i;
+const SITE_WORDS = /^(careers?|external|ext|jobs?|site|portal|global|en|us|recruiting|opportunities|search|page|at|apac|anz|aus?)$/i;
 const MAX_NAME_WORDS = 6;
 
 // The words in the site's title or description that spell its host or site id ("Shell Energy" for "shellenergy",
@@ -106,18 +106,25 @@ export function nameMatchingBoard(texts: (string | null)[], host: string, site: 
     .filter((word) => !SITE_WORDS.test(word))
     .map(wordKey)
     .join("");
-  const keys = [...new Set([wordKey(host), siteKey])].filter((key) => key.length >= 3);
-  for (const key of keys) {
-    for (const text of texts) {
-      const words = (cleanName(text) ?? "").split(" ");
-      for (let start = 0; start < words.length; start++) {
-        if (wordKey(words[start]!) === "") continue;
-        let spelled = "";
-        for (let end = start; end < words.length && end < start + MAX_NAME_WORDS; end++) {
-          spelled += wordKey(words[end]!);
-          if (spelled === key) return trimPunctuation(words.slice(start, end + 1).join(" "));
-          if (!key.startsWith(spelled)) break;
-        }
+  const hostKey = wordKey(host);
+  const find = (key: string) => (key.length >= 3 ? findSpelled(texts, key) : null);
+  // The site's name when it adds to the host's ("Kraft Heinz" for "KraftHeinz_Careers" on the host "heinz"), else the
+  // host's: a site named otherwise is often a slogan or a team ("bettertogether", "Job_On_Campus").
+  const fuller = siteKey !== hostKey && siteKey.includes(hostKey) ? find(siteKey) : null;
+  return fuller ?? find(hostKey) ?? find(siteKey);
+}
+
+// The first run of words in texts that spells key, or null.
+function findSpelled(texts: (string | null)[], key: string): string | null {
+  for (const text of texts) {
+    const words = (cleanName(text) ?? "").split(" ");
+    for (let start = 0; start < words.length; start++) {
+      if (wordKey(words[start]!) === "") continue;
+      let spelled = "";
+      for (let end = start; end < words.length && end < start + MAX_NAME_WORDS; end++) {
+        spelled += wordKey(words[end]!);
+        if (spelled === key) return trimPunctuation(words.slice(start, end + 1).join(" "));
+        if (!key.startsWith(spelled)) break;
       }
     }
   }

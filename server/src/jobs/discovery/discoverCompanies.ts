@@ -324,7 +324,7 @@ function workdayBoard(url: URL): string | null {
   return `${host}.${dataCentre}/${site}`;
 }
 
-// Get the company name and details across different job boards.
+// The boards captured in the snapshot, on every job board. verifyCandidates names the ones it keeps.
 async function discoverCandidates(
   indexId: string,
 ): Promise<CompanyCandidate[]> {

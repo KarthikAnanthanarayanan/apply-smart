@@ -9,7 +9,7 @@ export interface DeletedCompany {
   company_board_id: string;
 }
 
-export interface CompanyRow {
+interface CompanyRow {
   id: string;
   name: string;
   job_board: string;

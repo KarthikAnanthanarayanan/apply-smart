@@ -2,9 +2,9 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { PAGE_INTERVAL_MS, stringOrNull, TIMEOUT_MS, type AtsJob, type FetchJobsResult } from "./http.js";
 
 // Fetches a page's text, or null when it can't. For a board's name, which no fetch fails over.
-export async function getText(url: string, timeoutMs = TIMEOUT_MS): Promise<string | null> {
+export async function getText(url: string): Promise<string | null> {
   try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
+    const res = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
     if (!res.ok) {
       await res.body?.cancel();
       return null;
@@ -30,11 +30,20 @@ export async function withCompanyName(
   return companyName ? { ok: true, jobs, companyName } : { ok: true, jobs };
 }
 
-// A name as one trimmed line with HTML entities decoded, or null when nothing's left.
+// A legal form ending a name: "Wiz, Inc.", "Zip Co Limited", "EWOR GmbH", "Acme Pty Ltd".
+const LEGAL_SUFFIX = /,?\s+(inc|llc|gmbh|ltd|limited|pty\.?\s+ltd|pty\.?\s+limited|plc)\.?$/i;
+
+// A name as one trimmed line with HTML entities decoded and no legal form, or null when nothing's left. Entities are
+// decoded twice, as Workday encodes them twice ("Levi Strauss &amp;amp; Co."), and invisible format characters (a
+// left-to-right mark before "ConnectWise") are dropped.
 export function cleanName(value: unknown): string | null {
   const text = stringOrNull(value);
   if (!text) return null;
-  const name = decodeEntities(text).replace(/\s+/g, " ").trim();
+  const name = decodeEntities(decodeEntities(text))
+    .replace(/\p{Cf}/gu, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(LEGAL_SUFFIX, "");
   return name === "" ? null : name;
 }
 

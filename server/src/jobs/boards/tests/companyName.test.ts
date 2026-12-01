@@ -162,6 +162,8 @@ describe("workday nameMatchingBoard", () => {
     assert.equal(nameMatchingBoard(["Careers", null, "Welcome to Simpro! Together with AroFlo"], "simpro", "Simpro_External_Careers"), "Simpro");
     assert.equal(nameMatchingBoard(["Careers at Estia Health"], "estiahealth2", "Estia_Health_Careers"), "Estia Health");
     assert.equal(nameMatchingBoard(["Join Abbott's team"], "abbott", "abbottcareers"), "Abbott");
+    assert.equal(nameMatchingBoard(["Careers at Kraft Heinz", "Heinz"], "heinz", "KraftHeinz_Careers"), "Kraft Heinz");
+    assert.equal(nameMatchingBoard(["Better Together", "Mars careers"], "mars", "bettertogether"), "Mars");
   });
 
   it("gives null when nothing spells the board", () => {
@@ -174,6 +176,12 @@ describe("cleanName", () => {
   it("decodes entities and keeps the name to one trimmed line", () => {
     assert.equal(cleanName("  Johnson &amp; Johnson\n "), "Johnson & Johnson");
     assert.equal(cleanName("We&#39;re &#x41;"), "We're A");
+    assert.equal(cleanName("Levi Strauss &amp;amp; Co."), "Levi Strauss & Co.");
+    assert.equal(cleanName("\u200eConnectWise"), "ConnectWise");
+    assert.equal(cleanName("Wiz, Inc."), "Wiz");
+    assert.equal(cleanName("Zip Co Limited"), "Zip Co");
+    assert.equal(cleanName("Acme Pty Ltd"), "Acme");
+    assert.equal(cleanName("Inc"), "Inc");
     assert.equal(cleanName("   "), null);
     assert.equal(cleanName(42), null);
   });

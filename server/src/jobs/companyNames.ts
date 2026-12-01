@@ -1,7 +1,7 @@
 import type { JobBoard } from "./boards/index.js";
 import type { FetchJobsResult } from "./boards/shared/http.js";
 
-export interface NamedBoard {
+interface NamedBoard {
   job_board: JobBoard;
   company_board_id: string;
   nameOverride?: string | null; // from name_overrides, for a saved company whose board gives no usable name
