@@ -1,5 +1,6 @@
 import { supabase } from "../client.js";
 import { inList, inListBatches } from "./inList.js";
+import { allPages } from "./pages.js";
 
 const PAGE_SIZE = 1_000;
 const ID_BATCH_SIZE = 100; // ids per request, keeping its URL short
@@ -103,18 +104,11 @@ export async function deleteClosedJobs(): Promise<number> {
 // Jobs last updated before cutoff at companies whose last fetch failed. Every other company's jobs were checked against
 // its board tonight, which keeps the jobs it still lists even when it gives them no date.
 export async function deleteJobsOfFailingCompaniesUpdatedBefore(cutoff: string): Promise<number> {
-  const companyIds: string[] = [];
-  for (let from = 0; ; from += PAGE_SIZE) {
-    const { data, error } = await supabase
-      .from("companies")
-      .select("id")
-      .gt("fetch_failures", 0)
-      .order("id")
-      .range(from, from + PAGE_SIZE - 1);
-    if (error) throw new Error(`Could not load failing companies: ${error.message}`);
-    companyIds.push(...data.map((row) => row.id as string));
-    if (data.length < PAGE_SIZE) break;
-  }
+  const companyIds = (
+    await allPages("failing companies", (from, to) =>
+      supabase.from("companies").select("id").gt("fetch_failures", 0).order("id").range(from, to),
+    )
+  ).map((row) => row.id as string);
   let deleted = 0;
   for (let start = 0; start < companyIds.length; start += ID_BATCH_SIZE) {
     const { count, error } = await supabase

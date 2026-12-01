@@ -2,7 +2,7 @@ import { supabase } from "../client.js";
 import { inList, inListBatches } from "./inList.js";
 import { allPages } from "./pages.js";
 
-export interface UntaggedTitle {
+interface UntaggedTitle {
   title: string;
   unmatched_at: string | null; // when Gemini last found no standard title for it, null if never
 }

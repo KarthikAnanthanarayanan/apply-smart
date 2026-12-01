@@ -1,6 +1,6 @@
 import { supabase } from "../client.js";
 
-export const BUCKET = "resumes";
+const BUCKET = "resumes";
 
 export type ParseStatus = "parsing" | "ready" | "failed";
 

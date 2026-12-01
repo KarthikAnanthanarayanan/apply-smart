@@ -1,4 +1,5 @@
 import { supabase } from "../client.js";
+import { allPages } from "./pages.js";
 
 const PAGE_SIZE = 1_000;
 const UPSERT_BATCH_SIZE = 50;
@@ -32,21 +33,10 @@ export async function loadCompanies<T>(limit: number | null): Promise<T[]> {
 
 // "job_board:company_board_id" of every saved company, so discovery doesn't verify them again.
 export async function loadSavedBoards(): Promise<Set<string>> {
-  const saved = new Set<string>();
-  for (let from = 0; ; from += PAGE_SIZE) {
-    const { data, error } = await supabase
-      .from("companies")
-      .select("job_board, company_board_id")
-      .order("id")
-      .range(from, from + PAGE_SIZE - 1);
-    if (error) throw new Error(`Could not load companies: ${error.message}`);
-    for (const row of data)
-      saved.add(
-        `${row.job_board}:${String(row.company_board_id).toLowerCase()}`,
-      );
-    if (data.length < PAGE_SIZE) break;
-  }
-  return saved;
+  const rows = await allPages("companies", (from, to) =>
+    supabase.from("companies").select("job_board, company_board_id").order("id").range(from, to),
+  );
+  return new Set(rows.map((row) => `${row.job_board}:${String(row.company_board_id).toLowerCase()}`));
 }
 
 // Persist to the db in batches.
