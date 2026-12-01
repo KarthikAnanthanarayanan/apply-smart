@@ -9,7 +9,7 @@ import {
   type AtsJob,
   type FetchJobsResult,
 } from "./shared/http.js";
-import { cleanName } from "./shared/names.js";
+import { getText, pageName, withCompanyName } from "./shared/names.js";
 import { joinAddress, placeJob } from "../location/normalise.js";
 
 export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult> {
@@ -52,7 +52,13 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
       raw: job,
     };
   });
-  // The account's name is in the same response: { name: "Acme", jobs: [...] }.
-  const companyName = cleanName(res.body.name);
-  return companyName ? { ok: true, jobs, companyName } : { ok: true, jobs };
+  // Workable's job pages have no JSON-LD. The account's name is in the same response ({ name: "Acme", jobs: [...] }),
+  // and its careers page is titled "Acme - Current Openings".
+  return withCompanyName(jobs, [
+    ["board", stringOrNull(res.body.name)],
+    ["page", async () => {
+      const html = await getText(`https://apply.workable.com/${encodeURIComponent(companyBoardId)}/`);
+      return html && pageName(html);
+    }],
+  ]);
 }

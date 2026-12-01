@@ -9,7 +9,7 @@ import {
   type AtsJob,
   type FetchJobsResult,
 } from "./shared/http.js";
-import { withCompanyName } from "./shared/names.js";
+import { cleanName, getText, pageName, spelledName, withCompanyName, wordKey } from "./shared/names.js";
 import { placeJob } from "../location/normalise.js";
 
 export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult> {
@@ -52,9 +52,33 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
       },
     ];
   });
-  // The board's info: { name: "Bellroy", content: "..." }.
-  return withCompanyName(jobs, async () => {
-    const info = await getJson(boardUrl);
-    return info.ok && isRecord(info.body) ? stringOrNull(info.body.name) : null;
-  });
+  // Greenhouse's job pages have no JSON-LD. Each job gives the board's company_name; the board's info has it too
+  // ({ name: "Bellroy" }), and its hosted page is titled "Jobs at Bellroy".
+  return withCompanyName(jobs, [
+    ["board", records(res.body.jobs).map((job) => stringOrNull(job.company_name)).find(Boolean)],
+    ["board", async () => {
+      const info = await getJson(boardUrl);
+      return info.ok && isRecord(info.body) ? stringOrNull(info.body.name) : null;
+    }],
+    ["page", async () => {
+      const html = await getText(`https://job-boards.greenhouse.io/${encodeURIComponent(companyBoardId)}`);
+      return html && pageName(html);
+    }],
+    // A board named for its use ("Teneo external feed for LinkedIn", "Third-Party Job Posts") still says the company
+    // in its own text: the words of its name or a job's introduction that spell the start of its id.
+    ["board", boardIdIn(res.body.jobs, companyBoardId)],
+  ]);
+}
+
+function boardIdIn(jobs: unknown[], companyBoardId: string): string | null {
+  const texts = records(jobs)
+    .slice(0, 3)
+    .flatMap((job) => [stringOrNull(job.company_name), introduction(stringOrNull(job.content))]);
+  return spelledName(texts, wordKey(companyBoardId), true);
+}
+
+// A job's content (entity-encoded HTML) as text, its first 500 characters: the introduction, where a company says
+// who it is.
+function introduction(content: string | null): string | null {
+  return cleanName(cleanName(content)?.replace(/<[^>]*>/g, " "))?.slice(0, 500) ?? null;
 }

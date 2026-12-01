@@ -11,7 +11,7 @@ import {
   type AtsJob,
   type FetchJobsResult,
 } from "./shared/http.js";
-import { getText, metaContent, pageTitle, withCompanyName } from "./shared/names.js";
+import { getText, hiringOrganization, jobPageOn, pageName, withCompanyName } from "./shared/names.js";
 import { joinAddress, placeJob } from "../location/normalise.js";
 
 // A page of postings: the whole list of a big board (Jobgether's is 55MB) took longer than the request timeout.
@@ -65,9 +65,21 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
       },
     ];
   });
-  // The postings API has no company name; the board's page is titled with it: <title>Megaport</title>.
-  return withCompanyName(jobs, async () => {
-    const html = await getText(`https://jobs.lever.co/${encodeURIComponent(companyBoardId)}`);
-    return html && (metaContent(html, "twitter:title") ?? pageTitle(html));
-  });
+  // The postings API has no company name. A job's page names its hiring organisation in its JSON-LD, and the board's
+  // page is titled with it: <title>Megaport</title>.
+  const jobPage = jobPageOn(jobs, "jobs.lever.co");
+  return withCompanyName(jobs, [
+    [
+      "hiring organisation",
+      jobPage &&
+        (async () => {
+          const html = await getText(jobPage);
+          return html && hiringOrganization(html);
+        }),
+    ],
+    ["page", async () => {
+      const html = await getText(`https://jobs.lever.co/${encodeURIComponent(companyBoardId)}`);
+      return html && pageName(html);
+    }],
+  ]);
 }

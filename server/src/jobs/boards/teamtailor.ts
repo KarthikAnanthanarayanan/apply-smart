@@ -11,7 +11,7 @@ import {
   type AtsJob,
   type FetchJobsResult,
 } from "./shared/http.js";
-import { cleanName } from "./shared/names.js";
+import { getText, pageName, withCompanyName } from "./shared/names.js";
 import { joinAddress, placeJob } from "../location/normalise.js";
 
 const MAX_PAGES = 100; // 100 jobs a page, so 10,000 jobs; stops a feed whose next_url never ends.
@@ -66,8 +66,19 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
       },
     ];
   });
-  const companyName = cleanName(feedTitle);
-  return companyName ? { ok: true, jobs, companyName } : { ok: true, jobs };
+  // Each item's JobPosting names its hiring organisation, the feed's title is the company, and so is the careers
+  // site's og:site_name.
+  const hiring = items
+    .map((item) => (isRecord(item._jobposting) && isRecord(item._jobposting.hiringOrganization) ? item._jobposting.hiringOrganization.name : null))
+    .find((name) => stringOrNull(name));
+  return withCompanyName(jobs, [
+    ["hiring organisation", stringOrNull(hiring)],
+    ["board", stringOrNull(feedTitle)],
+    ["page", async () => {
+      const html = await getText(new URL(first).origin);
+      return html && pageName(html);
+    }],
+  ]);
 }
 
 function sameOrigin(url: string, base: string): boolean {

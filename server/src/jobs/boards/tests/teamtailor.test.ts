@@ -32,7 +32,8 @@ describe("teamtailor fetchJobs", () => {
 
   it("retries a page that's rate limited instead of losing the board", { timeout: 10_000 }, async () => {
     let calls = 0;
-    globalThis.fetch = (async () => {
+    globalThis.fetch = (async (url: string) => {
+      if (!String(url).endsWith("/jobs.json")) return new Response("", { status: 404 }); // the careers page, for its name
       calls++;
       return calls === 1 ? json({}, 429) : json({ items: [item("1")] });
     }) as typeof fetch;

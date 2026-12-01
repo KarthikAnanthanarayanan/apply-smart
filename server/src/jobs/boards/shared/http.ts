@@ -34,9 +34,13 @@ export interface AtsJob {
 }
 
 export type FetchJobsResult =
-  // companyName: what the board calls the company ("Bellroy"), when it says.
-  | { ok: true; jobs: AtsJob[]; companyName?: string }
+  // companyName: the company's name ("Bellroy"), when one was found, and which kind of source gave it.
+  | { ok: true; jobs: AtsJob[]; companyName?: string; companyNameSource?: NameKind }
   | { ok: false; reason: string; status?: number };
+
+// Where a company's name came from: a job's schema.org hiring organisation, the board's own company or account name,
+// or the careers page's name or title.
+export type NameKind = "hiring organisation" | "board" | "page";
 
 // A job's description HTML from its detail page, for boards whose listing has none. null when the page has none.
 export type FetchDescriptionResult =
