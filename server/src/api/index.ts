@@ -12,6 +12,8 @@ import {
 } from "../worker/queues.js";
 import { API_PREFIX, createApp, readApiPort } from "./app.js";
 import { userIdFromToken } from "./middleware/auth.js";
+import { activityRecorder } from "./middleware/activity.js";
+import { touchLastActive } from "../../../database/queries/profiles.js";
 import { checkSettings } from "../shared/env.js";
 
 // This connects boss to API
@@ -23,6 +25,7 @@ const boss = await startBoss({ max: 2, supervise: false, schedule: false });
 
 const app = createApp({
   userIdFromToken,
+  recordActivity: activityRecorder(touchLastActive),
   loadResumeStatus,
   uploadResume: (userId, bytes) =>
     uploadResume((data) => queueResumeParse(boss, data), userId, bytes),

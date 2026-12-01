@@ -2,12 +2,21 @@ import { supabase } from "../client.js";
 
 const PAGE_SIZE = 1_000;
 
-// resumes.user_id references profiles, so create profile first
+// resumes.user_id references profiles, so create profile first. A new profile's user is active from now.
 export async function createProfileIfMissing(userId: string): Promise<void> {
   const { error } = await supabase
     .from("profiles")
-    .upsert({ id: userId }, { onConflict: "id", ignoreDuplicates: true });
+    .upsert(
+      { id: userId, last_active_at: new Date().toISOString() },
+      { onConflict: "id", ignoreDuplicates: true },
+    );
   if (error) throw new Error(`Could not create profile: ${error.message}`);
+}
+
+// Marks the user active now, unless they already were within the last day (see touch_last_active).
+export async function touchLastActive(userId: string): Promise<void> {
+  const { error } = await supabase.rpc("touch_last_active", { p_user_id: userId });
+  if (error) throw new Error(`Could not record activity: ${error.message}`);
 }
 
 export async function loadProfile(userId: string): Promise<unknown> {
