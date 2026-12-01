@@ -11,9 +11,15 @@ export type { PgBoss };
 dotenv.config({ path: path.resolve(import.meta.dirname, "../../.env") });
 
 // The nightly chain, each step queued when the one before it finishes:
-//   dispatch-job-syncs (2am) -> sync-{board}-jobs -> tag-job-titles -> cleanse-data -> embed-missing
+//   dispatch-job-syncs (3am) -> sync-{board}-jobs -> tag-job-titles -> cleanse-data -> embed-missing
 //   -> dispatch-match-scoring -> score-matches
 // And weekly: discover-companies (Saturday 10am).
+
+export const SCHEDULE_TIME_ZONE = "Australia/Sydney";
+// 3am happens exactly once every day in Sydney. 2am doesn't: the clocks skip it on the first Sunday of October, and pg-boss
+// sends nothing for a time that never comes, so the whole night's sync, tagging and scoring didn't run.
+export const NIGHTLY_CRON = "0 3 * * *";
+export const WEEKLY_DISCOVERY_CRON = "0 10 * * 6"; // Saturday 10am
 
 export const DISPATCH_JOB_SYNCS = "dispatch-job-syncs";
 export const DISPATCH_SINGLETON_KEY = "dispatch-job-syncs";

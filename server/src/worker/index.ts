@@ -31,6 +31,9 @@ import {
   DISPATCH_SINGLETON_KEY,
   DISCOVER_COMPANIES,
   DISCOVER_SINGLETON_KEY,
+  NIGHTLY_CRON,
+  SCHEDULE_TIME_ZONE,
+  WEEKLY_DISCOVERY_CRON,
   queueResumeParse,
   queueTaggingIfSyncsDone,
   scoringKey,
@@ -38,25 +41,23 @@ import {
 } from "./queues.js";
 import type { JobBoard } from "../jobs/boards/index.js";
 
-const NIGHTLY_2AM = "0 2 * * *";
-const SATURDAY_10AM = "0 10 * * 6";
 const INSERT_BATCH_SIZE = 500; // messages per pg-boss insert
 const PARSE_CONCURRENCY = 3; // resumes parsed at once, each a different user's
 
 const boss = await startBoss();
 
-// The nightly chain starts at 2am; every later step is queued by the one before it.
+// The nightly chain starts at 3am; every later step is queued by the one before it.
 await boss.schedule(
   DISPATCH_JOB_SYNCS,
-  NIGHTLY_2AM,
+  NIGHTLY_CRON,
   {},
-  { tz: "Australia/Sydney", singletonKey: DISPATCH_SINGLETON_KEY },
+  { tz: SCHEDULE_TIME_ZONE, singletonKey: DISPATCH_SINGLETON_KEY },
 );
 await boss.schedule(
   DISCOVER_COMPANIES,
-  SATURDAY_10AM,
+  WEEKLY_DISCOVERY_CRON,
   {},
-  { tz: "Australia/Sydney", singletonKey: DISCOVER_SINGLETON_KEY },
+  { tz: SCHEDULE_TIME_ZONE, singletonKey: DISCOVER_SINGLETON_KEY },
 );
 
 // Reads the triggered message above and gets companies and puts them in job-specific queues.
@@ -232,7 +233,7 @@ await boss.work(DISCOVER_COMPANIES, async () => {
 });
 
 console.log(
-  `Worker started: "${DISPATCH_JOB_SYNCS}" at 2am nightly, then syncs -> "${TAG_JOB_TITLES}" -> "${CLEANSE_DATA}" -> "${EMBED_MISSING}" -> "${DISPATCH_MATCH_SCORING}"; "${PARSE_RESUME}" on upload; "${DISCOVER_COMPANIES}" Saturdays at 10am (Australia/Sydney)`,
+  `Worker started: "${DISPATCH_JOB_SYNCS}" at 3am nightly, then syncs -> "${TAG_JOB_TITLES}" -> "${CLEANSE_DATA}" -> "${EMBED_MISSING}" -> "${DISPATCH_MATCH_SCORING}"; "${PARSE_RESUME}" on upload; "${DISCOVER_COMPANIES}" Saturdays at 10am (Australia/Sydney)`,
 );
 
 function isLastAttempt(job: JobWithMetadata<unknown>): boolean {

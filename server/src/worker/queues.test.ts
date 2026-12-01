@@ -2,7 +2,13 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import { PgBoss } from "pg-boss";
-import { QUEUE_SETTINGS, queueTaggingIfSyncsDone } from "./queues.js";
+import {
+  NIGHTLY_CRON,
+  QUEUE_SETTINGS,
+  SCHEDULE_TIME_ZONE,
+  WEEKLY_DISCOVERY_CRON,
+  queueTaggingIfSyncsDone,
+} from "./queues.js";
 
 describe("QUEUE_SETTINGS", () => {
   it("gives every queue a heartbeat shorter than its expiry, so a dead worker's job is retried soon", () => {
@@ -10,6 +16,38 @@ describe("QUEUE_SETTINGS", () => {
       assert.ok(settings.heartbeatSeconds, `${name} has no heartbeat`);
       assert.ok(settings.heartbeatSeconds >= 10, `${name}: pg-boss needs at least 10s`);
       assert.ok(settings.heartbeatSeconds < settings.expireInSeconds!, `${name}: heartbeat not shorter than expiry`);
+    }
+  });
+});
+
+// How many instants on each local date in timeZone show hour:minute, over the two years from start.
+function timesShownPerDay(hour: number, minute: number, timeZone: string, start: number): Map<string, number> {
+  const format = new Intl.DateTimeFormat("en-AU", {
+    timeZone,
+    hourCycle: "h23",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  const shown = new Map<string, number>();
+  for (let time = start; time < start + 2 * 366 * 24 * 60 * 60_000; time += 60_000) {
+    const parts = Object.fromEntries(format.formatToParts(time).map((part) => [part.type, part.value]));
+    const date = `${parts.year}-${parts.month}-${parts.day}`;
+    shown.set(date, (shown.get(date) ?? 0) + (Number(parts.hour) === hour && Number(parts.minute) === minute ? 1 : 0));
+  }
+  return shown;
+}
+
+describe("schedules", () => {
+  it("start at a local time that happens exactly once every day, daylight saving changes included", () => {
+    for (const cron of [NIGHTLY_CRON, WEEKLY_DISCOVERY_CRON]) {
+      const [minute, hour] = cron.split(" ").map(Number);
+      const shown = timesShownPerDay(hour!, minute!, SCHEDULE_TIME_ZONE, Date.UTC(2026, 0, 1));
+      // The first and last days are only partly covered.
+      const wrong = [...shown].slice(1, -1).filter(([, count]) => count !== 1);
+      assert.deepEqual(wrong, [], `${cron} is skipped or repeated on these days`);
     }
   });
 });
