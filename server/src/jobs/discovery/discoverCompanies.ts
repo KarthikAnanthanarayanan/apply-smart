@@ -60,6 +60,7 @@ const SOURCES: {
   { query: "*.teamtailor.com", jobBoard: "teamtailor", extract: subdomain }, // {token}.teamtailor.com
   { query: "*.bamboohr.com", jobBoard: "bamboohr", extract: subdomain }, // {token}.bamboohr.com
   { query: "*.recruitee.com", jobBoard: "recruitee", extract: subdomain }, // {token}.recruitee.com
+  { query: "*.breezy.hr", jobBoard: "breezy", extract: subdomain }, // {token}.breezy.hr
   { query: "*.myworkdayjobs.com", jobBoard: "workday", extract: workdayBoard }, // {host}.wdN.myworkdayjobs.com/{site}
 ];
 

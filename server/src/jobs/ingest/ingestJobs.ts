@@ -67,7 +67,7 @@ async function waitForBoardSlot(board: JobBoard): Promise<void> {
   if (slot > now) await sleep(slot - now);
 }
 
-const OWN_HOST_BOARDS = new Set<JobBoard>(["bamboohr", "teamtailor", "recruitee"]);
+const OWN_HOST_BOARDS = new Set<JobBoard>(["bamboohr", "teamtailor", "recruitee", "breezy"]);
 
 // The host a company's requests go to. A Workday tenant's sites share one ("cba.wd3"), and Greenhouse, Lever, Ashby and
 // Workable boards all share their board's API host; BambooHR and Teamtailor give each company its own.

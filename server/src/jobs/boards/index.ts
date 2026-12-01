@@ -6,6 +6,7 @@ import { fetchJobs as fetchWorkableJobs } from './workable.js';
 import { fetchJobs as fetchTeamtailorJobs } from './teamtailor.js';
 import { fetchDescription as fetchBambooHrDescription, fetchJobs as fetchBambooHrJobs } from './bamboohr.js';
 import { fetchJobs as fetchRecruiteeJobs } from './recruitee.js';
+import { fetchDescription as fetchBreezyDescription, fetchJobs as fetchBreezyJobs } from './breezy.js';
 import type { FetchDescriptionResult, FetchJobsResult, JobBoard } from './shared/http.js';
 
 export function fetchJobs(
@@ -29,6 +30,8 @@ export function fetchJobs(
       return fetchBambooHrJobs(companyBoardId);
     case 'recruitee':
       return fetchRecruiteeJobs(companyBoardId);
+    case 'breezy':
+      return fetchBreezyJobs(companyBoardId);
     default: {
       const unknownBoard: never = jobBoard;
       return Promise.resolve({ ok: false, reason: `unsupported job board: ${String(unknownBoard)}` });
@@ -37,7 +40,7 @@ export function fetchJobs(
 }
 
 // Boards whose listing has no descriptions, so each job's is fetched from its own page and kept in raw_data.description.
-const DESCRIPTION_BOARDS = ['workday', 'bamboohr'] as const;
+const DESCRIPTION_BOARDS = ['workday', 'bamboohr', 'breezy'] as const;
 export type DescriptionBoard = (typeof DESCRIPTION_BOARDS)[number];
 
 export function hasSeparateDescriptions(jobBoard: JobBoard): jobBoard is DescriptionBoard {
@@ -50,6 +53,7 @@ const DESCRIPTION_FETCHERS: Record<
 > = {
   workday: fetchWorkdayDescription,
   bamboohr: fetchBambooHrDescription,
+  breezy: fetchBreezyDescription,
 };
 
 export function fetchDescription(

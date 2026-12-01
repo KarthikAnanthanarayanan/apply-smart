@@ -12,6 +12,7 @@ const JOB_BOARDS = [
   "teamtailor",
   "bamboohr",
   "recruitee",
+  "breezy",
 ] as const;
 export type JobBoard = (typeof JOB_BOARDS)[number];
 
@@ -88,7 +89,10 @@ export function postJsonRetrying(url: string, body: unknown, retries = 5): Promi
   return retrying(() => postJson(url, body), retries);
 }
 
-async function retrying(request: () => Promise<JsonResult>, retries: number): Promise<JsonResult> {
+async function retrying<T extends { ok: boolean; status?: number; retryAfterMs?: number | null }>(
+  request: () => Promise<T>,
+  retries: number,
+): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     const res = await request();
     if (res.ok || !RETRY_STATUSES.has(res.status ?? 0) || attempt >= retries)
@@ -100,6 +104,41 @@ async function retrying(request: () => Promise<JsonResult>, retries: number): Pr
 // The backoff for this attempt, or longer when the board's Retry-After asks for it, up to MAX_RETRY_WAIT_MS.
 export function retryWaitMs(attempt: number, retryAfterMs: number | null): number {
   return Math.min(Math.max(FIRST_RETRY_MS * 2 ** attempt, retryAfterMs ?? 0), MAX_RETRY_WAIT_MS);
+}
+
+type TextResult =
+  | { ok: true; text: string; contentType: string }
+  | { ok: false; reason: string; status?: number; retryAfterMs?: number | null };
+
+// A page's text, retrying a 429 or 503 like getJsonRetrying.
+export function getTextRetrying(url: string, retries = 5, timeoutMs = TIMEOUT_MS): Promise<TextResult> {
+  return retrying(() => requestText(url, timeoutMs), retries);
+}
+
+async function requestText(url: string, timeoutMs: number): Promise<TextResult> {
+  let res: Response;
+  try {
+    res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
+  } catch (err) {
+    if (err instanceof Error && err.name === "TimeoutError") return { ok: false, reason: `${TIMED_OUT} after ${timeoutMs / 1000}s` };
+    return { ok: false, reason: `${NETWORK_ERROR}: ${errorMessage(err)}` };
+  }
+  if (!res.ok) await res.body?.cancel();
+  if (res.status === 404) return { ok: false, reason: "not found (404)", status: 404 };
+  if (!res.ok)
+    return {
+      ok: false,
+      reason: `HTTP ${res.status} ${res.statusText}`,
+      status: res.status,
+      retryAfterMs: retryAfterHeaderMs(res.headers.get("retry-after")),
+    };
+  try {
+    return { ok: true, text: (await res.text()).replaceAll("\0", ""), contentType: res.headers.get("content-type") ?? "" };
+  } catch (err) {
+    if (err instanceof Error && err.name === "TimeoutError")
+      return { ok: false, reason: `${TIMED_OUT} after ${timeoutMs / 1000}s reading the response` };
+    return { ok: false, reason: `${NETWORK_ERROR}: ${errorMessage(err)}` };
+  }
 }
 
 async function requestJson(

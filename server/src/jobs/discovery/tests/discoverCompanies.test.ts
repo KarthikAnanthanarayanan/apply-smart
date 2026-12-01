@@ -148,6 +148,10 @@ describe("boardIdsIn", () => {
     );
   });
 
+  it("reads a Breezy company from its subdomain", () => {
+    assert.deepEqual(boardIdsIn("breezy", ["https://accredible.breezy.hr/p/123-nurse", "https://app.breezy.hr/signin"]), ["accredible"]);
+  });
+
   it("leaves out referral and internal boards", () => {
     assert.deepEqual(boardIdsIn("lever", ["https://jobs.lever.co/acme-referrals/1"]), []);
   });
