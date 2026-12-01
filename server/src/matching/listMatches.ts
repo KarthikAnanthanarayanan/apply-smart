@@ -20,7 +20,11 @@ const MatchQuerySchema = z.object({
 
 // Where the next page starts: the last row of this one.
 // Bounded like job_matches' columns, so a forged cursor is refused here rather than failing in Postgres.
-const CursorSchema = z.tuple([z.number().int().min(0).max(100), z.iso.datetime({ offset: true }), z.uuid()]);
+const CursorSchema = z.tuple([
+  z.number().int().min(0).max(100),
+  z.iso.datetime({ offset: true }).refine((at) => !at.startsWith("0000") && !/[+-](1[6-9]|[2-9]\d):?\d\d$/.test(at)),
+  z.uuid(),
+]);
 type Cursor = z.infer<typeof CursorSchema>;
 
 interface Match {

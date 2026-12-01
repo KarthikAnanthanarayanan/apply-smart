@@ -321,6 +321,9 @@ describe("GET /api/v1/matches", () => {
     cursor([999999, "2026-11-30T00:00:00+00:00", job]),
     cursor([50, "1", job]),
     cursor([50, "Tue Dec 01 2026", job]),
+    cursor([50, "0000-01-01T00:00:00Z", job]),
+    cursor([50, "2026-01-01T00:00:00+23:59", job]),
+    cursor([50, "2026-01-01T00:00:00+16:00", job]),
   ]) {
     it(`returns 400 for ${query}`, async () => {
       const res = await matchesApp().request(`/api/v1/matches?${query}`, { headers: auth("alice-token") });
