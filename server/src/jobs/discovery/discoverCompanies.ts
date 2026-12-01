@@ -64,6 +64,8 @@ const SOURCES: {
   { query: "*.pinpointhq.com", jobBoard: "pinpoint", extract: subdomain }, // {token}.pinpointhq.com
   { query: "*.jobs.personio.com", jobBoard: "personio", extract: personioBoard }, // {token}.jobs.personio.com
   { query: "*.jobs.personio.de", jobBoard: "personio", extract: personioBoard }, // {token}.jobs.personio.de
+  { query: "jobs.smartrecruiters.com/*", jobBoard: "smartrecruiters", extract: firstPathSegment }, // jobs.smartrecruiters.com/{company}
+  { query: "careers.smartrecruiters.com/*", jobBoard: "smartrecruiters", extract: firstPathSegment }, // careers.smartrecruiters.com/{company}
   { query: "*.myworkdayjobs.com", jobBoard: "workday", extract: workdayBoard }, // {host}.wdN.myworkdayjobs.com/{site}
 ];
 
@@ -119,6 +121,7 @@ const NON_COMPANY_SEGMENTS = new Set([
   "login",
   "privacy",
   "terms",
+  "oneclick-ui",
 ]);
 const PRIVATE_WORKDAY_SITE =
   /internal|private|confidential|referral|redeploy|displaced|employee|non-?compet|non-?public|hidden|link-?only/i;

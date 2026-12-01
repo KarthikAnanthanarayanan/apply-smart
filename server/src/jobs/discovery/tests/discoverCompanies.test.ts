@@ -168,6 +168,20 @@ describe("boardIdsIn", () => {
     );
   });
 
+  it("reads a SmartRecruiters company from either host's first path segment, leaving out site paths", () => {
+    assert.deepEqual(
+      boardIdsIn("smartrecruiters", [
+        "https://jobs.smartrecruiters.com/AuroraDairies/6000000001580775-farm-manager",
+        "https://careers.smartrecruiters.com/AristaNetworks",
+        "https://jobs.smartrecruiters.com/oneclick-ui/company/x",
+        "https://jobs.smartrecruiters.com/external-referrals/1",
+        "https://jobs.smartrecruiters.com/robots.txt",
+        "https://c.smartrecruiters.com/about-us/",
+      ]),
+      ["auroradairies", "aristanetworks"],
+    );
+  });
+
   it("leaves out referral and internal boards", () => {
     assert.deepEqual(boardIdsIn("lever", ["https://jobs.lever.co/acme-referrals/1"]), []);
   });

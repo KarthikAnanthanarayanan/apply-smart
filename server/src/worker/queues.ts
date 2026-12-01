@@ -56,6 +56,7 @@ export const SYNC_JOBS_QUEUES: Record<JobBoard, string> = {
   recruitee: "sync-recruitee-jobs",
   pinpoint: "sync-pinpoint-jobs",
   personio: "sync-personio-jobs",
+  smartrecruiters: "sync-smartrecruiters-jobs",
 };
 
 // Workers per sync queue to improve speed
