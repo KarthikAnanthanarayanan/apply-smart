@@ -13,6 +13,7 @@ const JOB_BOARDS = [
   "bamboohr",
   "recruitee",
   "breezy",
+  "pinpoint",
 ] as const;
 export type JobBoard = (typeof JOB_BOARDS)[number];
 

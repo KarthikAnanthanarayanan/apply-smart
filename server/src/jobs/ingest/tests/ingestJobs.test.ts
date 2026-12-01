@@ -208,6 +208,7 @@ describe("companyHost", () => {
     assert.notEqual(companyHost("bamboohr", "acme"), companyHost("bamboohr", "other"));
     assert.notEqual(companyHost("recruitee", "acme"), companyHost("recruitee", "other"));
     assert.notEqual(companyHost("breezy", "acme"), companyHost("breezy", "other"));
+    assert.notEqual(companyHost("pinpoint", "acme"), companyHost("pinpoint", "other"));
     assert.equal(companyHost("greenhouse", "acme"), companyHost("greenhouse", "other"));
   });
 });

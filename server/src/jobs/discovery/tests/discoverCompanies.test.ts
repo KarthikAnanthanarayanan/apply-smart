@@ -152,6 +152,10 @@ describe("boardIdsIn", () => {
     assert.deepEqual(boardIdsIn("breezy", ["https://accredible.breezy.hr/p/123-nurse", "https://app.breezy.hr/signin"]), ["accredible"]);
   });
 
+  it("reads a Pinpoint company from its subdomain", () => {
+    assert.deepEqual(boardIdsIn("pinpoint", ["https://nccgroup.pinpointhq.com/en/postings/4706d777", "https://www.pinpointhq.com/"]), ["nccgroup"]);
+  });
+
   it("leaves out referral and internal boards", () => {
     assert.deepEqual(boardIdsIn("lever", ["https://jobs.lever.co/acme-referrals/1"]), []);
   });

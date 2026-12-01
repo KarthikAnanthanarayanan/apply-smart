@@ -61,6 +61,7 @@ const SOURCES: {
   { query: "*.bamboohr.com", jobBoard: "bamboohr", extract: subdomain }, // {token}.bamboohr.com
   { query: "*.recruitee.com", jobBoard: "recruitee", extract: subdomain }, // {token}.recruitee.com
   { query: "*.breezy.hr", jobBoard: "breezy", extract: subdomain }, // {token}.breezy.hr
+  { query: "*.pinpointhq.com", jobBoard: "pinpoint", extract: subdomain }, // {token}.pinpointhq.com
   { query: "*.myworkdayjobs.com", jobBoard: "workday", extract: workdayBoard }, // {host}.wdN.myworkdayjobs.com/{site}
 ];
 

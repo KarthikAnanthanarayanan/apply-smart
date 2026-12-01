@@ -54,6 +54,7 @@ export const SYNC_JOBS_QUEUES: Record<JobBoard, string> = {
   bamboohr: "sync-bamboohr-jobs",
   breezy: "sync-breezy-jobs",
   recruitee: "sync-recruitee-jobs",
+  pinpoint: "sync-pinpoint-jobs",
 };
 
 // Workers per sync queue to improve speed
@@ -63,6 +64,7 @@ export const SYNC_CONCURRENCY: Partial<Record<JobBoard, number>> = {
   teamtailor: 5,
   recruitee: 5,
   breezy: 5,
+  pinpoint: 5,
 };
 
 const HOUR = 60 * 60;
