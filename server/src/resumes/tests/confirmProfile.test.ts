@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { validationMessage } from "../../shared/errors.js";
 import {
   confirmProfile,
   mapRolesToStandardTitles,
@@ -181,5 +182,24 @@ describe("confirmProfile", () => {
     };
     await confirmProfile(async () => {}, "u1", ACCOUNTANT, store);
     assert.deepEqual(db.newMatches, []);
+  });
+});
+
+describe("ConfirmedProfileSchema text", () => {
+  const confirm = (overrides: object) =>
+    ConfirmedProfileSchema.safeParse({ wanted_roles: ["Nurse"], city: "Sydney", state: "NSW", level: "mid", ...overrides });
+
+  it("refuses NUL, other control characters and broken unicode, which the database can't store", () => {
+    for (const bad of [{ wanted_roles: ["Nur\u0000se"] }, { city: "Syd\u0000ney" }, { city: "Syd\u0007ney" }, { wanted_roles: ["Nurse \ud800"] }]) {
+      const parsed = confirm(bad);
+      assert.equal(parsed.success, false, JSON.stringify(bad));
+      assert.match(validationMessage(parsed.error!), /control characters/);
+    }
+  });
+
+  it("keeps a city to one line and 100 characters", () => {
+    assert.equal(confirm({ city: "Surry\nHills" }).data?.city, "Surry Hills");
+    assert.equal(confirm({ city: "x".repeat(101) }).success, false);
+    assert.equal(confirm({ wanted_roles: ["Café manager 👩‍🍳"] }).success, true);
   });
 });

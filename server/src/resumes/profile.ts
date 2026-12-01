@@ -59,7 +59,8 @@ export const ConfirmedProfileSchema = z.object(
           .min(1, { message: "A wanted role can't be empty." })
           .max(100, {
             message: "A wanted role can be at most 100 characters.",
-          })),
+          })
+          .refine(isPrintable, { message: "A wanted role can't contain control characters." })),
         { message: "wanted_roles must be a list of roles." },
       )
       .min(1, { message: "Choose at least 1 wanted role." })
@@ -67,8 +68,15 @@ export const ConfirmedProfileSchema = z.object(
       .transform((roles) => [...new Set(roles)]),
     city: z
       .string({ message: "city must be text or null." })
-      .trim()
-      .min(1, { message: "city can't be empty; use null for none." })
+      .transform(oneLine)
+      .pipe(
+        z
+          .string()
+          .trim()
+          .min(1, { message: "city can't be empty; use null for none." })
+          .max(100, { message: "city can be at most 100 characters." })
+          .refine(isPrintable, { message: "city can't contain control characters." }),
+      )
       .nullable(),
     state: z
       .string({ message: "state must be text." })
@@ -90,3 +98,7 @@ export const ConfirmedProfileSchema = z.object(
 );
 
 export type ConfirmedProfile = z.infer<typeof ConfirmedProfileSchema>;
+
+function isPrintable(text: string): boolean {
+  return !/[\u0000-\u001f\u007f]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/.test(text);
+}
