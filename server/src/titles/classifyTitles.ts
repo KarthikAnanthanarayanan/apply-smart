@@ -8,12 +8,18 @@ import {
   normaliseTitle,
   type TitleMapping,
 } from "../../../database/queries/titleSynonyms.js";
-import { buildClassificationInstruction, buildClassificationRequest } from "../ai/prompts/titleClassification.js";
-import { generateContent, generationPausedUntil } from "../ai/llm/client/generate.js";
+import {
+  buildClassificationInstruction,
+  buildClassificationRequest,
+} from "../ai/prompts/titleClassification.js";
+import {
+  generateContent,
+  generationPausedUntil,
+} from "../ai/llm/client/generate.js";
 import { GeminiDailyQuotaError } from "../ai/llm/client/errors.js";
 import { errorMessage } from "../shared/errors.js";
 
-const GEMINI_BATCH_SIZE = 150; // titles classified per Gemini request.
+const GEMINI_BATCH_SIZE = 150; // titles attributed per Gemini request.
 const GEMINI_REQUEST_INTERVAL_MS = 1_000;
 const MAX_STANDARD_TITLES = 5;
 
@@ -39,25 +45,24 @@ export async function classifyWithGemini(
 
   for (let start = 0; start < titles.length; start += GEMINI_BATCH_SIZE) {
     const batch = titles.slice(start, start + GEMINI_BATCH_SIZE);
-    if (start > 0) await sleep(GEMINI_REQUEST_INTERVAL_MS);
 
     try {
       const answers = await requestClassification(systemInstruction, batch);
       const offList = [...answers.values()]
         .flat()
         .map(normaliseTitle)
-        .filter((name) => name !== "" && !idsByName.has(name));
-      const synonymIds = await lookupStandardSynonyms([...new Set(offList)]);
+        .filter((name) => name !== "" && !idsByName.has(name)); // standard_titles returned that aren't standard titles
+      const synonymIds = await lookupStandardSynonyms([...new Set(offList)]); // fallback to lookup non-standard titles -> map them to standard_title
       const batchMapping: TitleMapping = new Map();
       for (const [titleIndex, labelNames] of answers) {
-        const title = batch[titleIndex];
+        const title = batch[titleIndex]; // title = custom_title
         if (title === undefined || batchMapping.has(title)) continue;
         const ids = [
           ...new Set(
             labelNames.flatMap((name) => {
               const key = normaliseTitle(name);
               const exact = idsByName.get(key);
-              return exact ? [exact] : (synonymIds.get(key) ?? []);
+              return exact ? [exact] : (synonymIds.get(key) ?? []); // if its an exact standard_title, use it or use the mapping path
             }),
           ),
         ].slice(0, MAX_STANDARD_TITLES);
@@ -81,23 +86,18 @@ export async function classifyWithGemini(
       );
       if (saveError) errors.push(`saving Gemini titles failed: ${saveError}`);
       else {
-        // A title Gemini once found nothing for (asked again as a user's role) isn't unmatched any more.
+        // Set unmatched = null so they aren't retried by gemini and uselessly wasted!
         for (const clearError of await clearUnmatched([...batchMapping.keys()]))
           errors.push(`clearing matched titles failed: ${clearError}`);
       }
       for (const [title, ids] of batchMapping) mapping.set(title, ids);
 
-      // Titles Gemini answered for but found no standard title for wait a week before they're sent again.
       const lastTried = new Date().toISOString();
       const unmatched = unmatchedTitles(batch, answers, batchMapping).map(
+        // stamp last tried for unmatched titles
         (title) => ({ title, unmatched_at: lastTried }),
       );
-      const unmatchedError = await saveRows(
-        "titles",
-        unmatched,
-        "title",
-        true,
-      );
+      const unmatchedError = await saveRows("titles", unmatched, "title", true);
       if (unmatchedError)
         errors.push(`saving unmatched titles failed: ${unmatchedError}`);
     } catch (err) {
@@ -107,6 +107,7 @@ export async function classifyWithGemini(
         break;
       }
       errors.push(
+        // parent object
         `Gemini batch ${start / GEMINI_BATCH_SIZE + 1}: ${errorMessage(err)}`,
       );
     }
@@ -115,7 +116,9 @@ export async function classifyWithGemini(
 }
 
 function logCarriedOver(count: number): void {
-  console.log(`Generation is used up for the day: ${count} titles wait for Gemini until the next run`);
+  console.log(
+    `Generation is used up for the day: ${count} titles wait for Gemini until the next run`,
+  );
 }
 
 // The batch's titles Gemini answered for without a standard title. A title it left out of its answer (a cut-short or
