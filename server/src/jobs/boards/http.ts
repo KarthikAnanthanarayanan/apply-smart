@@ -131,12 +131,32 @@ async function requestJson(
   }
 
   try {
-    return { ok: true, body: await res.json() };
+    return { ok: true, body: JSON.parse(await res.text(), withoutNul) };
   } catch (err) {
     // The timeout covers reading the body too: a big board can run out of time mid-download.
     if (err instanceof Error && err.name === "TimeoutError")
       return { ok: false, reason: `${TIMED_OUT} after ${timeoutMs / 1000}s reading the response` };
     return { ok: false, reason: `invalid JSON: ${errorMessage(err)}` };
+  }
+}
+
+// Postgres can't store a NUL character in text or jsonb, so a job with one in any field failed to save every night.
+function withoutNul(_key: string, value: unknown): unknown {
+  if (typeof value === "string") return value.includes("\0") ? value.replaceAll("\0", "") : value;
+  if (isRecord(value) && Object.keys(value).some((key) => key.includes("\0")))
+    return Object.fromEntries(Object.entries(value).map(([key, v]) => [key.replaceAll("\0", ""), v]));
+  return value;
+}
+
+// A web link, or null. A board's apply link is shown to users as a link, so a javascript: or data: one is dropped.
+export function webUrlOrNull(value: unknown): string | null {
+  const text = stringOrNull(value)?.trim();
+  if (!text) return null;
+  try {
+    const url = new URL(text);
+    return url.protocol === "https:" || url.protocol === "http:" ? text : null;
+  } catch {
+    return null;
   }
 }
 

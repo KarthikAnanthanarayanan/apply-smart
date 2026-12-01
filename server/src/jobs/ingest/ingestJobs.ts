@@ -21,7 +21,7 @@ import {
   type DescriptionBoard,
   type JobBoard,
 } from "../boards/index.js";
-import { PAGE_INTERVAL_MS } from "../boards/http.js";
+import { PAGE_INTERVAL_MS, webUrlOrNull } from "../boards/http.js";
 import { errorMessage } from "../../shared/errors.js";
 import { DAY_MS, daysBefore } from "../../shared/time.js";
 import { readPositiveInt } from "../../shared/env.js";
@@ -305,7 +305,7 @@ function toJobRow(
     city: job.city,
     state: job.state,
     remote: job.remote,
-    apply_url: job.applyUrl,
+    apply_url: webUrlOrNull(job.applyUrl),
     raw_data:
       storedDescription && job.raw.description === undefined
         ? { ...job.raw, description: storedDescription }
