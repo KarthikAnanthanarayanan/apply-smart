@@ -240,10 +240,15 @@ function splitParts(
 
   let postcode: string | null = null;
   const result: string[] = [];
+  const postcodes = text.match(/\b\d{4}\b/g) ?? [];
+  const confirmsState = (key: string) =>
+    !AMBIGUOUS_STATES.has(key) ||
+    /\baustralia\b/i.test(text) ||
+    postcodes.some((code) => POSTCODES[statesByName.get(key)!.name]!.test(code));
   const namesAustralianState = parts.some(
     (part) =>
       statesByName.has(toKey(part)) ||
-      part.split(/\s+/).some((word) => /^[A-Z]{2,3}$/.test(word) && statesByName.has(toKey(word)) && !AMBIGUOUS_STATES.has(toKey(word))),
+      part.split(/\s+/).some((word) => /^[A-Z]{2,3}$/.test(word) && statesByName.has(toKey(word)) && confirmsState(toKey(word))),
   );
 
   for (const [i, part] of parts.entries()) {
