@@ -1,0 +1,67 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { bannedWordList, noteProblem, withoutLabel } from "../noteRules.js";
+
+describe("noteProblem", () => {
+  for (const note of [
+    "Your Canva dashboard aligns with their need for interns",
+    "Your React work is aligned with their stack",
+    "Aligning your Python skills to their data team",
+    "Your skills align well with the role",
+    "Your testing work is in alignment with their QA focus",
+    "You could leverage your Xero experience",
+    "Your leveraging of Power BI suits them",
+    "A robust background in Go",
+    "Your passion for nursing shows",
+    "A dynamic team needs your skills",
+    "Your proven track record in sales",
+    "This is an excellent opportunity for you",
+    "You're well suited to their ward",
+    "You're perfectly suited to this role",
+    "It's a great fit for your audit work",
+    "This is perfect for your skills",
+  ]) {
+    it(`flags the banned word in "${note}"`, () => assert.match(noteProblem(note) ?? "", /banned word/));
+  }
+
+  for (const note of [
+    "Check if you have experience with Streamlit, as they list it as preferred",
+    "Confirm your licence covers Victoria",
+    "They want you to research their product and explain how you can help",
+    "They ask you to do your research and explain how you can help, so tailor your cover letter",
+    "It's a 12-month contract, so check if you're comfortable with that duration",
+    "Be ready to discuss your experience leading others",
+    "Do you have a Working with Children Check?",
+    "Highlight your placements in your application",
+    "This is an expression of interest, so you should confirm if roles are open",
+  ]) {
+    it(`flags the question or advice in "${note}"`, () => assert.match(noteProblem(note) ?? "", /advice/));
+  }
+
+  for (const note of [
+    "They list Streamlit as preferred, and it isn't on your resume",
+    "They need a Working with Children Check, which isn't on your resume",
+    "Your AS/NZS 3000 testing at Stowe Australia covers their compliance work",
+    "It's a 12-month fixed-term contract",
+    "They ask for 3+ years of Kubernetes, which isn't on your resume",
+    "Your line-up of design work covers their brief",
+  ]) {
+    it(`accepts "${note}"`, () => assert.equal(noteProblem(note), null));
+  }
+});
+
+describe("withoutLabel", () => {
+  it("strips a label before or after the note", () => {
+    assert.equal(withoutLabel("Eligibility: you finish in 2027"), "You finish in 2027");
+    assert.equal(withoutLabel("You finish in 2027 (eligibility)"), "You finish in 2027");
+    assert.equal(withoutLabel("Requirement - a C class licence, which you have"), "A C class licence, which you have");
+    assert.equal(withoutLabel("Your eligibility for their intake is clear"), "Your eligibility for their intake is clear");
+  });
+});
+
+describe("bannedWordList", () => {
+  it("names every form for the prompt", () => {
+    assert.match(bannedWordList(), /"align" \("aligns", "aligned", "aligning", "alignment"\)/);
+    assert.match(bannedWordList(), /"leverage" \("leverages", "leveraged", "leveraging"\)/);
+  });
+});

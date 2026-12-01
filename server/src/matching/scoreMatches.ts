@@ -4,9 +4,13 @@ import { loadExistingJobIds } from "../../../database/queries/jobs.js";
 import { normaliseTitle } from "../../../database/queries/titleSynonyms.js";
 import { loadProfile as loadProfileRow } from "../../../database/queries/profiles.js";
 import {
+  buildNoteRewriteInstruction,
+  buildNoteRewriteRequest,
   buildScoringInstruction,
   buildScoringRequest,
+  type CandidateContext,
 } from "../ai/prompts/jobScoring.js";
+import { noteProblem, withoutLabel } from "./noteRules.js";
 import {
   mapRolesToStandardTitles,
   matchedFieldsChanged,
@@ -21,7 +25,9 @@ import { errorMessage } from "../shared/errors.js";
 import { retrySave, saveFailed } from "../shared/retrySave.js";
 
 const CANDIDATE_LIMIT = 250; // jobs scored per run
-const SCORING_BATCH_SIZE = 50; // jobs per Gemini request
+// Four scoring requests and at most one rewrite request: a run never costs more than five.
+const SCORING_REQUESTS = 4;
+const SCORING_BATCH_SIZE = Math.ceil(CANDIDATE_LIMIT / SCORING_REQUESTS); // jobs per Gemini request
 
 export interface Candidate {
   id: string;
@@ -103,6 +109,7 @@ export async function scoreMatches(
   if (typeof prepared === "string") return { outcome: prepared, errors };
   const { profile, jobs, instruction } = prepared;
 
+  const held: HeldNotes = new Map();
   let saved = 0;
   let outcome: ScoringOutcome = "scored";
   for (let start = 0; start < jobs.length; start += SCORING_BATCH_SIZE) {
@@ -119,7 +126,7 @@ export async function scoreMatches(
         buildScoringRequest(batch.map(toScoringJob)),
         z.array(ScoreSchema),
       );
-      const result = await saveScores(userId, profile, batch, answer, label, deps);
+      const result = await saveScores(userId, profile, batch, answer, label, held, deps);
       if (result === "profile changed") return { outcome: result, errors };
       if (typeof result === "string") errors.push(result);
       else saved += result;
@@ -137,11 +144,16 @@ export async function scoreMatches(
   console.log(
     `user ${userId}: scored ${saved}/${jobs.length} candidate jobs, ${prepared.summary}`,
   );
+  if (held.size > 0 && outcome === "scored") {
+    const rewriteOutcome = await rewriteHeldNotes(userId, profile, prepared.candidate, held, errors, deps);
+    if (rewriteOutcome) outcome = rewriteOutcome;
+  }
   return { outcome, errors };
 }
 
 interface PreparedScoring {
   profile: Profile;
+  candidate: CandidateContext;
   jobs: Candidate[];
   instruction: string;
   summary: string; // how the candidates were found, for the log
@@ -183,13 +195,11 @@ async function prepareScoring(
     return "nothing new";
   }
 
-  const instruction = buildScoringInstruction({
-    resume,
-    wantedRoles: profile.wanted_roles,
-    level: profile.level,
-  });
+  const candidate = { resume, wantedRoles: profile.wanted_roles, level: profile.level };
+  const instruction = buildScoringInstruction(candidate);
   return {
     profile,
+    candidate,
     jobs,
     instruction,
     summary: `${mapping.size}/${titles.length} roles with standard titles`,
@@ -203,6 +213,7 @@ async function saveScores(
   batch: Candidate[],
   answer: unknown[],
   label: string,
+  held: HeldNotes,
   deps: typeof scoringDeps,
 ): Promise<number | string> {
   const { scores, dropped } = validScores(answer);
@@ -217,18 +228,25 @@ async function saveScores(
     return "profile changed";
   }
 
-  let rows = toMatchRows(userId, batch, scores, new Date().toISOString());
-  let saveError = await retrySave(() => deps.saveMatches(rows), saveFailed);
-  if (saveError && /foreign key/i.test(saveError)) {
-    const existing = await retrySave(() => deps.loadExistingJobIds(rows.map((row) => row.job_id)));
-    rows = rows.filter((row) => existing.has(row.job_id));
-    saveError = rows.length > 0 ? await retrySave(() => deps.saveMatches(rows), saveFailed) : null;
-  }
-  if (saveError) return `${label}: saving matches failed: ${saveError}`;
-  return rows.length;
+  const rows = toMatchRows(userId, batch, scores, new Date().toISOString());
+  holdBrokenNotes(rows, batch, held);
+  const { saved, error } = await saveExisting(rows, deps);
+  if (error) return `${label}: saving matches failed: ${error}`;
+  return saved;
 }
 
 // HELPER FUNCTIONS.
+
+// Saves rows, leaving out any whose job was deleted while Gemini scored it. How many were saved, or why none were.
+async function saveExisting(rows: MatchRow[], deps: typeof scoringDeps): Promise<{ saved: number; error: string | null }> {
+  const saveError = await retrySave(() => deps.saveMatches(rows), saveFailed);
+  if (!saveError) return { saved: rows.length, error: null };
+  if (!/foreign key/i.test(saveError)) return { saved: 0, error: saveError };
+  const existing = await retrySave(() => deps.loadExistingJobIds(rows.map((row) => row.job_id)));
+  const kept = rows.filter((row) => existing.has(row.job_id));
+  const error = kept.length > 0 ? await retrySave(() => deps.saveMatches(kept), saveFailed) : null;
+  return { saved: error ? 0 : kept.length, error };
+}
 
 async function loadProfile(userId: string, deps: typeof scoringDeps): Promise<Profile | null> {
   const parsed = ProfileSchema.safeParse(await deps.loadProfile(userId));
@@ -286,4 +304,76 @@ export function toMatchRows(
     });
   }
   return [...rows.values()];
+}
+
+// The notes a run held back because they broke a rule, by job id: saved without them, then rewritten in one request.
+type HeldNotes = Map<string, { row: MatchRow; job: string; reasons: string[]; checks: string[]; broken: Map<string, string> }>;
+
+// Strips labels from every note and takes out the ones that break a rule, keeping each row's notes in order so a
+// rewritten note goes back where it was. A broken note is never saved.
+export function holdBrokenNotes(rows: MatchRow[], batch: Pick<Candidate, "id" | "title" | "company_name">[], held: HeldNotes): void {
+  for (const row of rows) {
+    const reasons = row.gemini_reasons.map(withoutLabel).filter(Boolean);
+    const checks = row.gemini_checks.map(withoutLabel).filter(Boolean);
+    const broken = new Map<string, string>();
+    for (const note of [...reasons, ...checks]) {
+      const problem = noteProblem(note);
+      if (problem) broken.set(note, problem);
+    }
+    row.gemini_reasons = reasons.filter((note) => !broken.has(note));
+    row.gemini_checks = checks.filter((note) => !broken.has(note));
+    if (broken.size === 0) continue;
+    const job = batch.find((j) => j.id === row.job_id);
+    held.set(row.job_id, { row, job: job ? `${job.title} at ${job.company_name}` : "this job", reasons, checks, broken });
+  }
+}
+
+const RewriteSchema = z.object({ note: z.number().int().min(0), text: z.string() });
+
+// One request rewrites every held note. A rewrite that still breaks a rule, or comes back empty, is dropped, and so is
+// every held note when the request fails.
+async function rewriteHeldNotes(
+  userId: string,
+  profile: Profile,
+  candidate: CandidateContext,
+  held: HeldNotes,
+  errors: string[],
+  deps: typeof scoringDeps,
+): Promise<ScoringOutcome | null> {
+  const notes = [...held.values()].flatMap(({ job, reasons, broken }) =>
+    [...broken].map(([note, problem]) => ({ kind: reasons.includes(note) ? ("match" as const) : ("check" as const), job, note, problem })),
+  );
+  const label = `user ${userId}: rewriting ${notes.length} notes`;
+  const rewritten = new Map<string, string>();
+  try {
+    const answer = await deps.generateStructured(
+      z.array(z.unknown()),
+      buildNoteRewriteInstruction(candidate),
+      buildNoteRewriteRequest(notes),
+      z.array(RewriteSchema),
+    );
+    for (const item of answer) {
+      const parsed = RewriteSchema.safeParse(item);
+      const original = parsed.success ? notes[parsed.data.note] : undefined;
+      if (!parsed.success || !original || rewritten.has(original.note)) continue;
+      const text = withoutLabel(parsed.data.text);
+      if (text && !noteProblem(text)) rewritten.set(original.note, text);
+    }
+  } catch (err) {
+    if (err instanceof GeminiDailyQuotaError) return "generation used up";
+    errors.push(`${label}: ${errorMessage(err)}`);
+    return null;
+  }
+  console.log(`${label}: ${rewritten.size} rewritten, ${notes.length - rewritten.size} dropped`);
+  if (rewritten.size === 0) return null;
+
+  if (await profileChanged(userId, profile, deps)) return "profile changed";
+  const rows = [...held.values()].flatMap(({ row, reasons, checks, broken }) => {
+    const restore = (list: string[]) => list.flatMap((note) => (broken.has(note) ? (rewritten.has(note) ? [rewritten.get(note)!] : []) : [note]));
+    const changed = [...broken.keys()].some((note) => rewritten.has(note));
+    return changed ? [{ ...row, gemini_reasons: restore(reasons), gemini_checks: restore(checks) }] : [];
+  });
+  const { error } = await saveExisting(rows, deps);
+  if (error) errors.push(`${label}: saving rewritten notes failed: ${error}`);
+  return null;
 }

@@ -149,12 +149,12 @@ describe("scoreMatches", () => {
   const many = (count: number) =>
     Array.from({ length: count }, (_, i) => ({ ...job(`j${i}`), title: `t${i}` }));
 
-  it("scores 250 candidates in 5 requests of 50, closest first, saving each batch", async () => {
+  it("scores 250 candidates in 4 requests of up to 63, closest first, saving each batch", async () => {
     const sent: string[][] = [];
     const { deps, calls } = fakes(many(260), { generateStructured: batchAnswers(sent) });
     assert.deepEqual(await scoreMatches("user", deps), { outcome: "scored", errors: [] });
-    assert.deepEqual(sent.map((batch) => batch.length), [50, 50, 50, 50, 50]);
-    assert.deepEqual(sent[0], Array.from({ length: 50 }, (_, i) => `t${i}`));
+    assert.deepEqual(sent.map((batch) => batch.length), [63, 63, 63, 61]);
+    assert.deepEqual(sent[0], Array.from({ length: 63 }, (_, i) => `t${i}`));
     assert.equal(calls.saved.length, 250);
   });
 
@@ -165,7 +165,7 @@ describe("scoreMatches", () => {
     assert.equal(sent.length, 1);
     assert.deepEqual(
       (calls.saved as { job_id: string }[]).map((row) => row.job_id),
-      Array.from({ length: 50 }, (_, i) => `j${i}`),
+      Array.from({ length: 63 }, (_, i) => `j${i}`),
     );
   });
 
@@ -243,5 +243,73 @@ describe("scoreMatches", () => {
     } finally {
       saveRetryPacing.wait = realWait;
     }
+  });
+
+  describe("notes that break a rule", () => {
+    const scored = (matches: string[], checks: string[]) =>
+      (async (_schema: unknown, instruction: string) => {
+        if (instruction.startsWith("You fix notes")) throw new Error("unexpected rewrite");
+        return [{ job: 0, score: 70, matches, checks }];
+      }) as unknown as (typeof scoringDeps)["generateStructured"];
+
+    it("sends no rewrite request when every note is fine, and strips labels", async () => {
+      const { deps, calls } = fakes([job("a")], {
+        generateStructured: scored(["Eligibility: You finish in 2027, inside their intake"], ["They want 3 years of Go, and you have 1 (eligibility)"]),
+      });
+      assert.equal((await scoreMatches("user", deps)).outcome, "scored");
+      const [row] = calls.saved as { gemini_reasons: string[]; gemini_checks: string[] }[];
+      assert.deepEqual(row!.gemini_reasons, ["You finish in 2027, inside their intake"]);
+      assert.deepEqual(row!.gemini_checks, ["They want 3 years of Go, and you have 1"]);
+    });
+
+    it("never saves a broken note, and puts its rewrite back in its place in one request", async () => {
+      const requests: { instruction: string; request: string }[] = [];
+      const generateStructured = (async (_schema: unknown, instruction: string, request: string) => {
+        requests.push({ instruction, request });
+        if (requests.length === 1)
+          return [{ job: 0, score: 70, matches: ["Your React work aligned with their stack", "You built UniEats in Next.js"], checks: ["Check if you have Streamlit experience"] }];
+        return [
+          { note: 0, text: "UniEats is built in React, the stack they use" },
+          { note: 1, text: "Confirm whether you know Streamlit" }, // still breaks a rule, so dropped
+        ];
+      }) as unknown as (typeof scoringDeps)["generateStructured"];
+      const { deps, calls } = fakes([job("a")], { generateStructured });
+      assert.deepEqual(await scoreMatches("user", deps), { outcome: "scored", errors: [] });
+      assert.equal(requests.length, 2);
+      assert.match(requests[1]!.request, /Note 0 \(match for Engineer at Acme; uses "aligned", a banned word\): Your React work aligned/);
+      assert.match(requests[1]!.request, /Note 1 \(check for Engineer at Acme; asks them something/);
+      const saved = calls.saved as { gemini_reasons: string[]; gemini_checks: string[] }[];
+      assert.deepEqual(saved[0]!.gemini_reasons, ["You built UniEats in Next.js"]);
+      assert.deepEqual(saved[0]!.gemini_checks, []);
+      assert.deepEqual(saved[1]!.gemini_reasons, ["UniEats is built in React, the stack they use", "You built UniEats in Next.js"]);
+      assert.deepEqual(saved[1]!.gemini_checks, []);
+    });
+
+    it("drops broken notes, keeping the scores, when the rewrite request fails", async () => {
+      let n = 0;
+      const generateStructured = (async () => {
+        if (n++ === 0) return [{ job: 0, score: 70, matches: ["A robust fit"], checks: [] }];
+        throw new Error("Gemini timed out");
+      }) as unknown as (typeof scoringDeps)["generateStructured"];
+      const { deps, calls } = fakes([job("a")], { generateStructured });
+      const result = await scoreMatches("user", deps);
+      assert.equal(result.outcome, "scored");
+      assert.match(result.errors[0]!, /rewriting 1 notes: Gemini timed out/);
+      assert.equal(calls.saved.length, 1);
+      assert.deepEqual((calls.saved[0] as { gemini_reasons: string[] }).gemini_reasons, []);
+    });
+
+    it("costs at most five requests for a full run that needs a rewrite", async () => {
+      let requests = 0;
+      const generateStructured = (async (_schema: unknown, instruction: string, request: string) => {
+        requests++;
+        if (instruction.startsWith("You fix notes")) return [];
+        const count = [...request.matchAll(/^Job (\d+):/gm)].length;
+        return Array.from({ length: count }, (_, i) => ({ job: i, score: 50, matches: ["Your skills align with theirs"], checks: [] }));
+      }) as unknown as (typeof scoringDeps)["generateStructured"];
+      const { deps } = fakes(many(300), { generateStructured });
+      await scoreMatches("user", deps);
+      assert.equal(requests, 5);
+    });
   });
 });

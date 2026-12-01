@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { ParsedResumeSchema, ResumeProfileSchema } from "../profile.js";
-import { buildScoringInstruction } from "../../ai/prompts/jobScoring.js";
+import { buildNoteRewriteInstruction, buildScoringInstruction } from "../../ai/prompts/jobScoring.js";
 import { buildResumeParsingInstruction } from "../../ai/prompts/resumeParsing.js";
 import { responseJsonSchema } from "../../ai/llm/structured.js";
 
@@ -141,6 +141,21 @@ describe("buildScoringInstruction", () => {
       }),
     );
     assert.match(instruction, /- Projects:\n {2}- Job scraper: Collects 5,000 listings nightly \(Node\.js, Postgres\)/);
+  });
+
+  it("bans every form of each banned word, names things as the resume does, and keeps checks to facts", () => {
+    const instruction = buildScoringInstruction(candidate({}));
+    assert.match(instruction, /Never use these words in any form: "align" \("aligns", "aligned", "aligning", "alignment"\)/);
+    assert.match(instruction, /Name employers, projects, courses and qualifications exactly as their details name them/);
+    assert.match(instruction, /Each check states a fact: .* Never a question to them/);
+    assert.doesNotMatch(instruction, /your casual role at the café", "your Python/);
+  });
+
+  it("gives the rewrite the same banned words and rules", () => {
+    const instruction = buildNoteRewriteInstruction(candidate({}));
+    assert.match(instruction, /Never use these words in any form: "align"/);
+    assert.match(instruction, /Never a question to them, an instruction, or general advice/);
+    assert.match(instruction, /- Wants: Software Engineer/);
   });
 
   it("never passes work rights, even from an older profile that has them, and forbids notes about them", () => {
