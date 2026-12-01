@@ -34,7 +34,7 @@ export async function saveProfile(
 ): Promise<void> {
   const { error } = await supabase
     .from("profiles")
-    .upsert({ id: userId, ...profile }, { onConflict: "id" });
+    .upsert({ id: userId, ...profile, last_active_at: new Date().toISOString() }, { onConflict: "id" });
   if (error) throw new Error(`Could not save profile: ${error.message}`);
 }
 

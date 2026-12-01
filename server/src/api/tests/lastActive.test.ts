@@ -4,6 +4,7 @@ import path from "node:path";
 import { after, before, describe, it } from "node:test";
 import dotenv from "dotenv";
 import pg from "pg";
+import { saveProfile } from "../../../../database/queries/profiles.js";
 
 dotenv.config({ path: path.resolve(import.meta.dirname, "../../../.env"), quiet: true });
 const { DATABASE_URL } = process.env;
@@ -72,5 +73,26 @@ describe("touch_last_active", { skip }, () => {
     await client.query("set local role authenticated");
     await assert.rejects(client.query("select touch_last_active($1)", [user]), /permission denied/);
     await client.query("rollback to savepoint browser");
+  });
+});
+
+describe("confirming a profile", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () => {
+  const client = new pg.Client({ connectionString: DATABASE_URL });
+  const user = randomUUID();
+
+  before(async () => {
+    await client.connect();
+    await client.query("insert into auth.users (id, email) values ($1, $2)", [user, `${user}@example.test`]);
+  });
+
+  after(async () => {
+    await client.query("delete from auth.users where id = $1", [user]);
+    await client.end();
+  });
+
+  it("counts as activity, so a profile confirmed before any upload is scored from the next night", async () => {
+    await saveProfile(user, { wanted_roles: ["Nurse"], city: null, state: "Victoria", level: "mid" });
+    const { rows } = await client.query("select last_active_at > now() - interval '1 minute' as fresh from profiles where id = $1", [user]);
+    assert.equal(rows[0].fresh, true);
   });
 });
