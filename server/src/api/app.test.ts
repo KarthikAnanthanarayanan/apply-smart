@@ -4,7 +4,7 @@ import { deleteAccount, type AccountStore } from "../account/deleteAccount.js";
 import { listMatches, type LoadMatchRows } from "../matching/listMatches.js";
 import type { ResumeStatus } from "../resumes/resumes.js";
 import { uploadResume } from "../resumes/uploadResume.js";
-import { isOnDemand } from "../ai/gemini/priority.js";
+import { isOnDemand } from "../ai/gemini/client/gate.js";
 import { createApp, readApiPort, type ApiDeps } from "./app.js";
 
 const TOKENS: Record<string, string> = { "alice-token": "alice", "bob-token": "bob" };

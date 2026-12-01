@@ -11,7 +11,7 @@ import {
   matchedFieldsChanged,
 } from "../resumes/confirmProfile.js";
 import { loadLatestResumeProfile } from "../resumes/resumes.js";
-import { GeminiDailyQuotaError } from "../ai/gemini/client/shared.js";
+import { GeminiDailyQuotaError } from "../ai/gemini/client/errors.js";
 import { generateStructured } from "../ai/gemini/structured.js";
 import { jobDescription } from "../jobs/ingest/jobDescription.js";
 import { LEVELS } from "../resumes/profile.js";

@@ -10,7 +10,7 @@ import {
 } from "../../../database/queries/titleSynonyms.js";
 import { buildClassificationInstruction, buildClassificationRequest } from "../ai/prompts/titleClassification.js";
 import { generateContent } from "../ai/gemini/client/generate.js";
-import { GeminiDailyQuotaError } from "../ai/gemini/client/shared.js";
+import { GeminiDailyQuotaError } from "../ai/gemini/client/errors.js";
 import { errorMessage } from "../shared/errors.js";
 
 const GEMINI_BATCH_SIZE = 150; // titles classified per Gemini request.

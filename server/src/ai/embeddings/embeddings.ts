@@ -7,7 +7,7 @@ import {
   saveTitleEmbeddings,
 } from "../../../../database/queries/titles.js";
 import { embedBatchSize, embedContent } from "../gemini/client/embed.js";
-import { GeminiDailyQuotaError } from "../gemini/client/shared.js";
+import { GeminiDailyQuotaError } from "../gemini/client/errors.js";
 import { queryText, standardTitleText, toVector } from "./texts.js";
 import { errorMessage } from "../../shared/errors.js";
 

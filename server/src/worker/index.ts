@@ -12,7 +12,7 @@ import { discoverCompanies } from "../jobs/discovery/discoverCompanies.js";
 import { scoreMatches } from "../matching/scoreMatches.js";
 import { parseResume } from "../resumes/parseResume.js";
 import type { ParseResumeData } from "../resumes/resumes.js";
-import { runOnDemand } from "../ai/gemini/priority.js";
+import { runOnDemand } from "../ai/gemini/client/gate.js";
 import {
   SYNC_JOBS_QUEUES,
   SYNC_CONCURRENCY,

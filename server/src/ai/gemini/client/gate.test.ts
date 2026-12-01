@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { isOnDemand, runOnDemand, withGeminiSlot } from "./priority.js";
+import { isOnDemand, runOnDemand, withGeminiSlot } from "./gate.js";
 
 // A request that stays in flight until finish() is called.
 function pending(log: string[], name: string) {
@@ -18,7 +18,8 @@ function pending(log: string[], name: string) {
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
 const background = <T>(request: () => Promise<T>) => withGeminiSlot(request);
-const onDemand = <T>(request: () => Promise<T>) => runOnDemand(() => withGeminiSlot(request));
+const onDemand = <T>(request: () => Promise<T>) =>
+  runOnDemand(() => withGeminiSlot(request));
 
 // The limits are MAX_IN_FLIGHT = 3, of which RESERVED_FOR_ON_DEMAND = 1.
 describe("withGeminiSlot", () => {
@@ -29,14 +30,24 @@ describe("withGeminiSlot", () => {
     const bg3 = pending(log, "bg3");
     const user = pending(log, "user");
 
-    const runs = [background(bg1.request), background(bg2.request), background(bg3.request), onDemand(user.request)];
+    const runs = [
+      background(bg1.request),
+      background(bg2.request),
+      background(bg3.request),
+      onDemand(user.request),
+    ];
     await tick();
     assert.deepEqual(log, ["start bg1", "start bg2", "start user"]);
 
     user.finish();
     bg1.finish();
     await tick();
-    assert.deepEqual(log, ["start bg1", "start bg2", "start user", "start bg3"]);
+    assert.deepEqual(log, [
+      "start bg1",
+      "start bg2",
+      "start user",
+      "start bg3",
+    ]);
     bg2.finish();
     bg3.finish();
     await Promise.all(runs);
@@ -60,19 +71,33 @@ describe("withGeminiSlot", () => {
     await tick();
     bg1.finish();
     await tick();
-    assert.deepEqual(log, ["start bg1", "start bg2", "start user1", "start user2"]);
+    assert.deepEqual(log, [
+      "start bg1",
+      "start bg2",
+      "start user1",
+      "start user2",
+    ]);
     user1.finish();
     user2.finish();
     await tick();
     bg2.finish();
     bg3.finish();
     await Promise.all(runs);
-    assert.deepEqual(log, ["start bg1", "start bg2", "start user1", "start user2", "start bg3"]);
+    assert.deepEqual(log, [
+      "start bg1",
+      "start bg2",
+      "start user1",
+      "start user2",
+      "start bg3",
+    ]);
   });
 
   it("frees the slot when a request fails", async () => {
     for (let i = 0; i < 3; i++) {
-      await assert.rejects(background(() => Promise.reject(new Error("boom"))), /boom/);
+      await assert.rejects(
+        background(() => Promise.reject(new Error("boom"))),
+        /boom/,
+      );
     }
     assert.equal(await background(async () => "ok"), "ok");
   });
