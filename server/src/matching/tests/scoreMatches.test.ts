@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { GeminiDailyQuotaError } from "../../ai/gemini/client/errors.js";
+import { GeminiDailyQuotaError } from "../../ai/llm/client/errors.js";
 import type { ResumeProfile } from "../../resumes/profile.js";
 import {
   scoreMatches,

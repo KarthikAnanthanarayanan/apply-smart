@@ -8,8 +8,8 @@ import {
   type ResumeRow,
 } from "../../../database/queries/resumes.js";
 import { RESUME_PARSING_INSTRUCTION } from "../ai/prompts/resumeParsing.js";
-import { GeminiDailyQuotaError } from "../ai/gemini/client/errors.js";
-import { generateStructured } from "../ai/gemini/structured.js";
+import { GeminiDailyQuotaError } from "../ai/llm/client/errors.js";
+import { generateStructured } from "../ai/llm/structured.js";
 import { detectFormat, extractTextIsolated } from "./extractText.js";
 import { ResumeProfileSchema } from "./profile.js";
 import type { ParseResumeData } from "./resumes.js";

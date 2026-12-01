@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { checkBackgroundBudget } from "../../ai/gemini/client/dailyQuota.js";
+import { checkBackgroundBudget } from "../../ai/llm/client/dailyQuota.js";
 import { numberSettings } from "../../shared/env.js";
 import { classifyWithGemini, unmatchedTitles } from "../classifyTitles.js";
 

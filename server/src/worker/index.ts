@@ -13,10 +13,10 @@ import { discoverCompanies } from "../jobs/discovery/discoverCompanies.js";
 import { scoreMatches } from "../matching/scoreMatches.js";
 import { parseResume } from "../resumes/parseResume.js";
 import type { ParseResumeData } from "../resumes/resumes.js";
-import { runOnDemand } from "../ai/gemini/client/gate.js";
-import { generationPausedUntil } from "../ai/gemini/client/generate.js";
-import { backgroundUsedToday } from "../ai/gemini/client/dailyQuota.js";
-import { generationRequestsByStep, runAsStep } from "../ai/gemini/client/usage.js";
+import { runOnDemand } from "../ai/llm/client/gate.js";
+import { generationPausedUntil } from "../ai/llm/client/generate.js";
+import { backgroundUsedToday } from "../ai/llm/client/dailyQuota.js";
+import { generationRequestsByStep, runAsStep } from "../ai/llm/client/usage.js";
 import { NightlyReport, type SettledScoring } from "./nightlyReport.js";
 import {
   SYNC_JOBS_QUEUES,
