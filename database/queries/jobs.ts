@@ -1,4 +1,5 @@
 import { supabase } from "../client.js";
+import { inList, inListBatches } from "./inList.js";
 
 const PAGE_SIZE = 1_000;
 const ID_BATCH_SIZE = 100; // ids per request, keeping its URL short
@@ -76,12 +77,14 @@ export async function deleteCompanyJobsById(
   companyId: string,
   boardJobIds: string[],
 ): Promise<void> {
-  const { error } = await supabase
-    .from("jobs")
-    .delete()
-    .eq("company_id", companyId)
-    .in("board_job_id", boardJobIds);
-  if (error) throw new Error(error.message);
+  for (const batch of inListBatches(boardJobIds)) {
+    const { error } = await supabase
+      .from("jobs")
+      .delete()
+      .eq("company_id", companyId)
+      .filter("board_job_id", "in", inList(batch));
+    if (error) throw new Error(error.message);
+  }
 }
 
 // Jobs last updated before cutoff at companies whose last fetch failed. Every other company's jobs were checked against

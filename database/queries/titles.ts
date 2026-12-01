@@ -1,7 +1,6 @@
 import { supabase } from "../client.js";
+import { inList, inListBatches } from "./inList.js";
 import { allPages } from "./pages.js";
-
-const LOOKUP_BATCH_SIZE = 100; // titles per .in() filter, keeps the request URL short.
 
 export interface UntaggedTitle {
   title: string;
@@ -18,11 +17,11 @@ export async function loadUntaggedTitles(since: string): Promise<UntaggedTitle[]
 // Which of titles Gemini has found no standard title for (and cleansing hasn't forgotten yet).
 export async function loadUnmatchedTitles(titles: string[]): Promise<Set<string>> {
   const unmatched = new Set<string>();
-  for (let start = 0; start < titles.length; start += LOOKUP_BATCH_SIZE) {
+  for (const batch of inListBatches(titles)) {
     const { data, error } = await supabase
       .from("titles")
       .select("title")
-      .in("title", titles.slice(start, start + LOOKUP_BATCH_SIZE))
+      .filter("title", "in", inList(batch))
       .not("unmatched_at", "is", null);
     if (error)
       throw new Error(`Could not load unmatched titles: ${error.message}`);
@@ -34,11 +33,11 @@ export async function loadUnmatchedTitles(titles: string[]): Promise<Set<string>
 // Which of titles already have an embedding.
 export async function loadEmbeddedTitles(titles: string[]): Promise<Set<string>> {
   const known = new Set<string>();
-  for (let start = 0; start < titles.length; start += LOOKUP_BATCH_SIZE) {
+  for (const batch of inListBatches(titles)) {
     const { data, error } = await supabase
       .from("titles")
       .select("title")
-      .in("title", titles.slice(start, start + LOOKUP_BATCH_SIZE))
+      .filter("title", "in", inList(batch))
       .not("embedding", "is", null);
     if (error)
       throw new Error(`Could not load title embeddings: ${error.message}`);
@@ -61,11 +60,11 @@ export async function saveTitleEmbeddings(
 // that couldn't be saved.
 export async function clearUnmatched(titles: string[]): Promise<string[]> {
   const errors: string[] = [];
-  for (let from = 0; from < titles.length; from += LOOKUP_BATCH_SIZE) {
+  for (const batch of inListBatches(titles)) {
     const { error } = await supabase
       .from("titles")
       .update({ unmatched_at: null })
-      .in("title", titles.slice(from, from + LOOKUP_BATCH_SIZE))
+      .filter("title", "in", inList(batch))
       .not("unmatched_at", "is", null);
     if (error) errors.push(error.message);
   }

@@ -1,7 +1,6 @@
 import { supabase } from "../client.js";
+import { inList, inListBatches } from "./inList.js";
 import { allPages } from "./pages.js";
-
-const LOOKUP_BATCH_SIZE = 100; // max per lookup
 
 // title_synonyms.title is stored lower-cased and trimmed.
 export function normaliseTitle(title: string): string {
@@ -15,11 +14,11 @@ export async function lookupStandardSynonyms(
   titles: string[],
 ): Promise<TitleMapping> {
   const ranked = new Map<string, { id: string; rank: number }[]>();
-  for (let start = 0; start < titles.length; start += LOOKUP_BATCH_SIZE) {
+  for (const batch of inListBatches(titles)) {
     const { data, error } = await supabase
       .from("title_synonyms")
       .select("title, standard_title_id, rank")
-      .in("title", titles.slice(start, start + LOOKUP_BATCH_SIZE));
+      .filter("title", "in", inList(batch));
     if (error)
       throw new Error(`Could not look up title synonyms: ${error.message}`);
 

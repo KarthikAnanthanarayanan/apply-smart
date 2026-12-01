@@ -28,7 +28,6 @@ import { readPositiveInt } from "../../shared/env.js";
 
 const REQUEST_INTERVAL_MS = 1_000; // 1s gap b/w requests so we don't get rate-limited.
 const SAVE_BATCH_SIZE = 50; // how many jobs are saved at one time in the table.
-const DELETE_BATCH_SIZE = 100; // how many stale jobs are deleted at one time.
 export const MAX_JOB_AGE_DAYS = 20; // jobs the board dates more than this many days ago are deleted.
 
 export interface Company {
@@ -399,12 +398,7 @@ async function deleteClosedJobs(
 
     const storedIds = [...(await loadStoredJobs(company.id)).keys()];
     const closedIds = storedIds.filter((id) => !liveIds.has(id));
-    for (let start = 0; start < closedIds.length; start += DELETE_BATCH_SIZE) {
-      await deleteCompanyJobsById(
-        company.id,
-        closedIds.slice(start, start + DELETE_BATCH_SIZE),
-      );
-    }
+    await deleteCompanyJobsById(company.id, closedIds);
     return null;
   } catch (err) {
     return errorMessage(err);
