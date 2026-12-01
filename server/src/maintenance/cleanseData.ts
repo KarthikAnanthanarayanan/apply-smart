@@ -5,6 +5,7 @@ import {
 } from "../../../database/queries/companies.js";
 import { deleteClosedJobs, deleteJobsOfFailingCompaniesUpdatedBefore } from "../../../database/queries/jobs.js";
 import { forgetUnmatchedBefore } from "../../../database/queries/titles.js";
+import { BOARDS_WITHOUT_DATES } from "../jobs/boards/index.js";
 import { MAX_JOB_AGE_DAYS } from "../jobs/ingest/ingestJobs.js";
 import { DAY_MS, daysBefore } from "../shared/time.js";
 
@@ -36,7 +37,7 @@ export async function cleanseData(): Promise<void> {
   );
 
   // Delete the jobs of companies that couldn't be fetched once they're past the age limit.
-  const expiredJobs = await deleteJobsOfFailingCompaniesUpdatedBefore(expiryCutoff(Date.now()));
+  const expiredJobs = await deleteJobsOfFailingCompaniesUpdatedBefore(expiryCutoff(Date.now()), BOARDS_WITHOUT_DATES);
   console.log(
     `Deleted ${expiredJobs} jobs of companies that failed their last fetch, not updated in ${MAX_JOB_AGE_DAYS + EXPIRY_GRACE_DAYS}+ days`,
   );

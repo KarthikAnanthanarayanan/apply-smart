@@ -103,10 +103,19 @@ export async function deleteClosedJobs(): Promise<number> {
 
 // Jobs last updated before cutoff at companies whose last fetch failed. Every other company's jobs were checked against
 // its board tonight, which keeps the jobs it still lists even when it gives them no date.
-export async function deleteJobsOfFailingCompaniesUpdatedBefore(cutoff: string): Promise<number> {
+export async function deleteJobsOfFailingCompaniesUpdatedBefore(
+  cutoff: string,
+  boardsWithoutDates: readonly string[],
+): Promise<number> {
   const companyIds = (
     await allPages("failing companies", (from, to) =>
-      supabase.from("companies").select("id").gt("fetch_failures", 0).order("id").range(from, to),
+      supabase
+        .from("companies")
+        .select("id")
+        .gt("fetch_failures", 0)
+        .not("job_board", "in", inList(boardsWithoutDates))
+        .order("id")
+        .range(from, to),
     )
   ).map((row) => row.id as string);
   let deleted = 0;
