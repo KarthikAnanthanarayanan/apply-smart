@@ -43,14 +43,12 @@ export async function loadMatchRows({
 export async function loadMatchCandidates(
   userId: string,
   titles: string[],
-  state: string,
   maxRank: number,
   limit: number,
 ): Promise<unknown[]> {
   const { data, error } = await supabase.rpc("match_candidates", {
     p_user_id: userId,
     p_titles: titles,
-    p_state: state,
     p_max_rank: maxRank,
     p_limit: limit,
   });

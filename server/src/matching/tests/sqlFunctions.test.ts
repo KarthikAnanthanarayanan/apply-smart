@@ -82,12 +82,16 @@ describe("matching SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn't 
     assert.deepEqual((await list(alice, "new", 10)).map((r) => r.job_id), [jobs.inState, jobs.unknown]);
   });
 
-  it("offers jobs in the user's state, then remote, then with an unknown state, never another state's", async () => {
+  it("offers jobs in every state alike, newest first", async () => {
     await client.query("savepoint candidates");
     try {
       await client.query("delete from job_matches where user_id = $1", [alice]);
-      const { rows } = await client.query<{ id: string }>("select id from match_candidates($1, $2, 'Victoria', 1, 10)", [alice, [title]]);
-      assert.deepEqual(rows.map((r) => r.id), [jobs.inState, jobs.remote, jobs.unknown]);
+      const order = [jobs.elsewhere, jobs.unknown, jobs.inState, jobs.remote];
+      for (const [i, id] of order.entries()) {
+        await client.query("update jobs set last_updated = $2 where id = $1", [id, `2026-11-2${i}`]);
+      }
+      const { rows } = await client.query<{ id: string }>("select id from match_candidates($1, $2, 1, 10)", [alice, [title]]);
+      assert.deepEqual(rows.map((r) => r.id), order.reverse());
     } finally {
       await client.query("rollback to savepoint candidates");
     }

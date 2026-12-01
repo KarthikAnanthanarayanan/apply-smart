@@ -179,7 +179,7 @@ async function prepareScoring(
   try {
     ({ jobs, maxRank } = await selectCandidates(
       async (rank, limit) =>
-        (await deps.loadMatchCandidates(userId, titles, profile.state, rank, limit)) as Candidate[],
+        (await deps.loadMatchCandidates(userId, titles, rank, limit)) as Candidate[],
     ));
   } catch (err) {
     errors.push(
@@ -198,8 +198,6 @@ async function prepareScoring(
     resume,
     wantedRoles: profile.wanted_roles,
     level: profile.level,
-    city: profile.city,
-    state: profile.state,
   });
   return {
     profile,
@@ -224,7 +222,7 @@ async function saveScores(
       `${label}: dropped ${dropped} of ${answer.length} invalid scores`,
     );
 
-  // The user changed their roles, state or level while Gemini was scoring so the run stops and that run takes over.
+  // The user changed their roles or level while Gemini was scoring so the run stops and that run takes over.
   if (await profileChanged(userId, profile, deps)) {
     console.log(`${label}: profile changed during scoring, stopping`);
     return "profile changed";
@@ -274,13 +272,9 @@ async function profileChanged(
 }
 
 function toScoringJob(job: Candidate) {
-  const place = [job.city, job.state].filter(Boolean).join(", ");
   return {
     title: job.title,
     company: job.company_name,
-    location: job.remote
-      ? `Remote${place ? `, ${place}` : ""}`
-      : place || "Australia",
     description: jobDescription(job.raw_data),
   };
 }

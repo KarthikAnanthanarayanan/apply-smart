@@ -21,9 +21,9 @@ describe("matchedFieldsChanged", () => {
     );
   });
 
-  it("is a change when a role, the state or the level changes", () => {
+  it("is a change when a role or the level changes, not the state", () => {
     assert.equal(matchedFieldsChanged(PROFILE, { ...PROFILE, wanted_roles: ["Software Engineer"] }), true);
-    assert.equal(matchedFieldsChanged(PROFILE, { ...PROFILE, state: "Victoria" }), true);
+    assert.equal(matchedFieldsChanged(PROFILE, { ...PROFILE, state: "Victoria" }), false);
     assert.equal(matchedFieldsChanged(PROFILE, { ...PROFILE, level: "senior" }), true);
   });
 

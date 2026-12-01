@@ -80,7 +80,6 @@ export function matchedFieldsChanged(
     [...new Set((r ?? []).map(normaliseTitle))].sort().join("\n");
   return (
     roles(previous.wanted_roles) !== roles(next.wanted_roles) ||
-    previous.state !== next.state ||
     previous.level !== next.level
   );
 }

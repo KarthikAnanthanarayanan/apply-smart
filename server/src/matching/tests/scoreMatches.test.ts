@@ -147,7 +147,7 @@ describe("scoreMatches", () => {
       loadProfile: async () => PROFILE,
       loadLatestResumeProfile: async () => RESUME,
       mapRoles: async (roles) => new Map(roles.map((role) => [role.toLowerCase(), ["standard-id"]])),
-      loadMatchCandidates: async (_userId, _titles, _state, _rank, limit) => {
+      loadMatchCandidates: async (_userId, _titles, _rank, limit) => {
         calls.candidateLoads++;
         return candidates.slice(0, limit);
       },

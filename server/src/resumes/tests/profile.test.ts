@@ -55,8 +55,6 @@ describe("buildScoringInstruction", () => {
     resume: ResumeProfileSchema.parse({ ...OLDER_PROFILE, ...resume }),
     wantedRoles: ["Software Engineer"],
     level: "junior",
-    city: "Sydney",
-    state: "New South Wales",
   });
 
   it("describes the candidate's projects and work rights", () => {
@@ -75,6 +73,12 @@ describe("buildScoringInstruction", () => {
     const instruction = buildScoringInstruction(candidate({}), new Date("2026-12-01T14:00:00Z"));
     assert.match(instruction, /Today is 2 December 2026\./);
     assert.match(instruction, /Eligibility is a check only when their details show they don't meet it, or don't say/);
+  });
+
+  it("leaves out where they live and tells Gemini a job's location doesn't count", () => {
+    const instruction = buildScoringInstruction(candidate({}));
+    assert.doesNotMatch(instruction, /Lives in|New South Wales|Sydney/);
+    assert.match(instruction, /Where a job is doesn't matter: never lower a score, add a check or mention moving/);
   });
 
   it("says when there are no projects or work rights to go on", () => {
