@@ -141,7 +141,7 @@ function parseOneLocation(
     regionCount === 1 &&
     firstRegion &&
     firstRegion !== "AU" &&
-    /^[A-Z]{2,3}$/.test(parts[0]!)
+    (/^[A-Z]{2,3}$/.test(parts[0]!) || /^[^,(:]+?\s+[-–]\s/.test(text))
   )
     return ELSEWHERE; // "FL - Melbourne"
 

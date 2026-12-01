@@ -283,6 +283,10 @@ describe("placeJob with a US state or Canadian province", () => {
     it(`${text} is in that state, not the Australian place of the same name`, () => assert.equal(isAustralian(text), false));
   }
 
+  for (const text of ["Canada - Sydney", "United States of America - Melbourne"]) {
+    it(`${text} is in that country, as Workday writes "Country - City"`, () => assert.equal(place(text).country, null));
+  }
+
   for (const text of ["North America > USA > Washington > Perth", "EMEA > UK > Scotland > Perth", "Europe > Perth", "United States > Perth"]) {
     it(`${text} is inside the country it names`, () => assert.equal(place(text).country, null));
   }
