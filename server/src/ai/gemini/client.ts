@@ -8,6 +8,7 @@ import { readPositiveInt } from "../../shared/env.js";
 import { retryAfterHeaderMs } from "../../shared/retryAfter.js";
 import { isOnDemand, withGeminiSlot } from "./priority.js";
 
+// Retries: what happens when gemini is busy
 const MAX_ATTEMPTS = 4;
 const BASE_DELAY_MS = 2_000; // expo backoff doubled after each failed attempt: 2s, 4s, 8s
 const MAX_DELAY_MS = 5 * 60_000;
@@ -51,7 +52,9 @@ export class GeminiDailyQuotaError extends Error {
     readonly work: GeminiWork,
     readonly resetsAt: number,
   ) {
-    super(`Gemini's daily ${work} quota is used up until ${new Date(resetsAt).toISOString()}`);
+    super(
+      `Gemini's daily ${work} quota is used up until ${new Date(resetsAt).toISOString()}`,
+    );
   }
 }
 
@@ -59,7 +62,10 @@ export function isDailyQuotaError(err: unknown): err is GeminiDailyQuotaError {
   return err instanceof GeminiDailyQuotaError;
 }
 
-const quotaResetsAt: Record<GeminiWork, number> = { generation: 0, embedding: 0 };
+const quotaResetsAt: Record<GeminiWork, number> = {
+  generation: 0,
+  embedding: 0,
+};
 
 // A 429's body names the quota that was hit in details[].violations[].quotaId: "GenerateRequestsPerDayPerProjectPerModel"
 // for a daily one, "...PerMinute..." for the per-minute ones that backing off clears.
@@ -70,14 +76,16 @@ export function isDailyQuota(body: string): boolean {
   } catch {
     return false;
   }
-  const details = (parsed as { error?: { details?: unknown } } | null)?.error?.details;
+  const details = (parsed as { error?: { details?: unknown } } | null)?.error
+    ?.details;
   if (!Array.isArray(details)) return false;
   return details.some(
     (detail: { violations?: unknown }) =>
       Array.isArray(detail?.violations) &&
       detail.violations.some(
         (violation: { quotaId?: unknown }) =>
-          typeof violation?.quotaId === "string" && violation.quotaId.includes("PerDay"),
+          typeof violation?.quotaId === "string" &&
+          violation.quotaId.includes("PerDay"),
       ),
   );
 }
@@ -87,13 +95,22 @@ export function nextQuotaReset(now: number): number {
   const today = pacificParts(now);
   // Midnight Pacific is 08:00 UTC in standard time and 07:00 in daylight time; the day after a change is either.
   for (const utcHour of [7, 8]) {
-    const midnight = Date.UTC(today.year!, today.month! - 1, today.day! + 1, utcHour);
+    const midnight = Date.UTC(
+      today.year!,
+      today.month! - 1,
+      today.day! + 1,
+      utcHour,
+    );
     if (pacificParts(midnight).hour === 0) return midnight;
   }
-  throw new Error(`No Pacific midnight found after ${new Date(now).toISOString()}`);
+  throw new Error(
+    `No Pacific midnight found after ${new Date(now).toISOString()}`,
+  );
 }
 
-function pacificParts(time: number): Partial<Record<Intl.DateTimeFormatPartTypes, number>> {
+function pacificParts(
+  time: number,
+): Partial<Record<Intl.DateTimeFormatPartTypes, number>> {
   return Object.fromEntries(
     new Intl.DateTimeFormat("en-US", {
       timeZone: QUOTA_TIME_ZONE,
@@ -119,7 +136,8 @@ function checkBackgroundBudget(count: number): void {
     backgroundEmbedded.count = 0;
   }
   const budget =
-    readPositiveInt("GEMINI_EMBED_BACKGROUND_TEXTS_PER_DAY") ?? DEFAULT_BACKGROUND_EMBED_TEXTS_PER_DAY;
+    readPositiveInt("GEMINI_EMBED_BACKGROUND_TEXTS_PER_DAY") ??
+    DEFAULT_BACKGROUND_EMBED_TEXTS_PER_DAY;
   if (backgroundEmbedded.count + count <= budget) return;
   if (backgroundEmbedded.count < budget) {
     console.warn(
@@ -146,7 +164,8 @@ export async function generateContent(
   params: Omit<GenerateContentParameters, "model">,
 ): Promise<GenerateContentResponse> {
   const { GEMINI_MODEL } = process.env;
-  if (!GEMINI_MODEL) throw new Error("GEMINI_API_KEY and GEMINI_MODEL must be set");
+  if (!GEMINI_MODEL)
+    throw new Error("GEMINI_API_KEY and GEMINI_MODEL must be set");
   return withRetries(
     "generation",
     (ai) => ai.models.generateContent({ ...params, model: GEMINI_MODEL }),
@@ -192,28 +211,47 @@ export async function embedContent(texts: string[]): Promise<number[][]> {
 // What was sent in the last minute for each kind of work, oldest first: requests for generation, texts for embeddings.
 // Calls wait for room under the per-minute limit instead of being rejected, because retrying rejected requests kept the
 // limit full. Background work leaves ON_DEMAND_SHARE of the limit free, so a user's request never waits behind it.
-const sent: Record<GeminiWork, { at: number; count: number }[]> = { generation: [], embedding: [] };
+const sent: Record<GeminiWork, { at: number; count: number }[]> = {
+  generation: [],
+  embedding: [],
+};
 
 function perMinuteLimit(work: GeminiWork): number {
   return work === "embedding"
-    ? (readPositiveInt("GEMINI_EMBED_TEXTS_PER_MINUTE") ?? DEFAULT_EMBED_TEXTS_PER_MINUTE)
-    : (readPositiveInt("GEMINI_GENERATE_REQUESTS_PER_MINUTE") ?? DEFAULT_GENERATE_REQUESTS_PER_MINUTE);
+    ? (readPositiveInt("GEMINI_EMBED_TEXTS_PER_MINUTE") ??
+        DEFAULT_EMBED_TEXTS_PER_MINUTE)
+    : (readPositiveInt("GEMINI_GENERATE_REQUESTS_PER_MINUTE") ??
+        DEFAULT_GENERATE_REQUESTS_PER_MINUTE);
 }
 
 // How much of a per-minute limit a caller may use: all of it on demand, the rest of it in the background.
 export function usableLimit(limit: number, onDemand: boolean): number {
-  return onDemand ? limit : Math.max(1, limit - Math.ceil(limit * ON_DEMAND_SHARE));
+  return onDemand
+    ? limit
+    : Math.max(1, limit - Math.ceil(limit * ON_DEMAND_SHARE));
 }
 
 // Texts per embedding request: background batches stay within the background share of the per-minute limit, so they
 // never take the part kept for users.
 export function embedBatchSize(): number {
-  return isOnDemand() ? MAX_EMBED_TEXTS : Math.min(MAX_EMBED_TEXTS, usableLimit(perMinuteLimit("embedding"), false));
+  return isOnDemand()
+    ? MAX_EMBED_TEXTS
+    : Math.min(
+        MAX_EMBED_TEXTS,
+        usableLimit(perMinuteLimit("embedding"), false),
+      );
 }
 
 // Whether count more fits in the window. An empty window always has room, so a request bigger than the limit still goes.
-export function hasRoom(window: { at: number; count: number }[], now: number, count: number, limit: number): boolean {
-  const used = window.filter((entry) => entry.at > now - RATE_WINDOW_MS).reduce((sum, entry) => sum + entry.count, 0);
+export function hasRoom(
+  window: { at: number; count: number }[],
+  now: number,
+  count: number,
+  limit: number,
+): boolean {
+  const used = window
+    .filter((entry) => entry.at > now - RATE_WINDOW_MS)
+    .reduce((sum, entry) => sum + entry.count, 0);
   return used === 0 || used + count <= limit;
 }
 
@@ -222,7 +260,8 @@ async function waitForRoom(work: GeminiWork, count: number): Promise<void> {
   const limit = usableLimit(perMinuteLimit(work), isOnDemand());
   for (;;) {
     const now = Date.now();
-    while (window.length > 0 && window[0]!.at <= now - RATE_WINDOW_MS) window.shift();
+    while (window.length > 0 && window[0]!.at <= now - RATE_WINDOW_MS)
+      window.shift();
     if (hasRoom(window, now, count, limit)) {
       window.push({ at: now, count });
       return;
@@ -261,7 +300,8 @@ async function withRetries<T>(
       return await withGeminiSlot(() => call(client!));
     } catch (err) {
       if (err instanceof GeminiBusyError) hooks.onBusy?.();
-      if (err instanceof GeminiBusyError && err.daily) throw useUpDailyQuota(work);
+      if (err instanceof GeminiBusyError && err.daily)
+        throw useUpDailyQuota(work);
       if (!(err instanceof GeminiBusyError) || attempt === MAX_ATTEMPTS)
         throw err;
       await sleep(retryDelayMs(attempt, err.retryAfterMs));
@@ -291,10 +331,13 @@ export function retryAfterMs(
 }
 
 const busyAwareFetch: typeof fetch = async (input, init) => {
-  const timeoutMs = readPositiveInt("GEMINI_REQUEST_TIMEOUT_MS") ?? DEFAULT_REQUEST_TIMEOUT_MS;
+  const timeoutMs =
+    readPositiveInt("GEMINI_REQUEST_TIMEOUT_MS") ?? DEFAULT_REQUEST_TIMEOUT_MS;
   // Also covers reading the body, which the SDK does after this returns.
   const timeout = AbortSignal.timeout(timeoutMs);
-  const signal = init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
+  const signal = init?.signal
+    ? AbortSignal.any([init.signal, timeout])
+    : timeout;
   const res = await fetch(input, { ...init, signal });
   if (!RETRYABLE_STATUSES.has(res.status)) return res;
   const body = await res.text();

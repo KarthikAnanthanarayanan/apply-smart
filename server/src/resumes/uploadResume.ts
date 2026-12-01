@@ -21,11 +21,33 @@ export type UploadResult =
   | { ok: true; resumeId: string; status: "parsing" | "ready" }
   | { ok: false; reason: string };
 
+// Database and storage calls, passed in so tests can run without them.
+export interface ResumeStore {
+  loadResume: typeof loadResume;
+  loadLatestResume: typeof loadLatestResume;
+  createProfileIfMissing: typeof createProfileIfMissing;
+  uploadResumeFile: typeof uploadResumeFile;
+  insertResume: typeof insertResume;
+  updateResume: typeof updateResume;
+  deleteOlderResumes: typeof deleteOlderResumes;
+}
+
+const resumeStore: ResumeStore = {
+  loadResume,
+  loadLatestResume,
+  createProfileIfMissing,
+  uploadResumeFile,
+  insertResume,
+  updateResume,
+  deleteOlderResumes,
+};
+
 // Uploads resume for parseResume to take (sit on either end of parse-resume queue)
 export async function uploadResume(
   queueParse: (data: ParseResumeData) => Promise<void>,
   userId: string,
   bytes: Uint8Array,
+  store: ResumeStore = resumeStore,
 ): Promise<UploadResult> {
   if (bytes.byteLength === 0)
     return { ok: false, reason: "The file is empty." };
@@ -35,18 +57,18 @@ export async function uploadResume(
   if (!format) return { ok: false, reason: UNSUPPORTED_FILE };
 
   const fileHash = createHash("sha256").update(bytes).digest("hex"); // based on bytes (content)
-  const existing = await loadResume({ user_id: userId, file_hash: fileHash });
-  if (existing) return reuploaded(queueParse, existing);
+  const existing = await store.loadResume({ user_id: userId, file_hash: fileHash });
+  if (existing) return reuploaded(queueParse, existing, store);
 
   // resumes.user_id references profiles, so create profile first
-  await createProfileIfMissing(userId);
+  await store.createProfileIfMissing(userId);
 
   const filePath = `${userId}/${fileHash}.${format.extension}`;
-  await uploadResumeFile(filePath, bytes, format.mime);
+  await store.uploadResumeFile(filePath, bytes, format.mime);
 
   // Two uploads of the same file at once both reach here, and the unique (user_id, file_hash) keeps one row
-  await insertResume(userId, filePath, fileHash);
-  const row = await loadResume({ user_id: userId, file_hash: fileHash });
+  await store.insertResume(userId, filePath, fileHash);
+  const row = await store.loadResume({ user_id: userId, file_hash: fileHash });
   if (!row) throw new Error("Saved resume could not be read back");
 
   // Queue for parsing!
@@ -62,8 +84,9 @@ export async function uploadResume(
 async function reuploaded(
   queueParse: (data: ParseResumeData) => Promise<void>,
   existing: ResumeRow,
+  store: ResumeStore,
 ): Promise<UploadResult> {
-  const latest = await loadLatestResume(existing.user_id);
+  const latest = await store.loadLatestResume(existing.user_id);
   const isLatest = latest?.id === existing.id;
   // existing comes from current fileHash which is built using its contents
   // so if the current file has already been stored and is latest, just return as no parsing etc. is needed
@@ -77,9 +100,15 @@ async function reuploaded(
     update.parse_status = "parsing";
     update.parse_error = null;
   }
-  const uploadedAt = await updateResume(existing.id, update); // update uploaded at to match above date change
-  if (uploadedAt === null)
-    throw new Error("This resume was deleted while it was being uploaded");
+  // Nothing to update when it's the latest and still parsing: its parse is queued again below. (An empty update matched
+  // no row, which read as the resume being deleted, so its parse, if lost, could never be queued again.)
+  let uploadedAt = existing.uploaded_at;
+  if (Object.keys(update).length > 0) {
+    const updated = await store.updateResume(existing.id, update); // update uploaded at to match above date change
+    if (updated === null)
+      throw new Error("This resume was deleted while it was being uploaded");
+    uploadedAt = updated;
+  }
   const row = {
     ...existing,
     ...update,
@@ -88,7 +117,7 @@ async function reuploaded(
 
   // this is when the resume was parsed but was uploaded a while back with many reuploads in the middle so cleanup older ones
   if (row.parse_status === "ready") {
-    await deleteOlderResumes(row);
+    await store.deleteOlderResumes(row);
     return { ok: true, resumeId: row.id, status: "ready" };
   }
 
