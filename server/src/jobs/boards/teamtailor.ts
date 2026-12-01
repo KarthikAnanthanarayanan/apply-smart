@@ -22,8 +22,8 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
   let next: string | null = first;
   for (let page = 0; next && page < MAX_PAGES; page++) {
     if (page > 0) await sleep(PAGE_INTERVAL_MS);
-    // next_url comes from the feed, so it's only followed on the board's own host.
-    if (!sameHost(next, first)) return { ok: false, reason: `next_url leaves the board: ${next}` };
+    // next_url comes from the feed, so it's only followed on the board's own host, over https.
+    if (!sameOrigin(next, first)) return { ok: false, reason: `next_url leaves the board: ${next}` };
     const res = await getJsonRetrying(next);
     if (!res.ok) return res;
     if (!isRecord(res.body) || !Array.isArray(res.body.items)) return unexpectedShape("{ items: [...] }");
@@ -66,9 +66,9 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
   return { ok: true, jobs };
 }
 
-function sameHost(url: string, base: string): boolean {
+function sameOrigin(url: string, base: string): boolean {
   try {
-    return new URL(url).host === new URL(base).host;
+    return new URL(url).origin === new URL(base).origin;
   } catch {
     return false;
   }
