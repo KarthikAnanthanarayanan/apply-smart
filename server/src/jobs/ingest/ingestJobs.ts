@@ -139,6 +139,7 @@ async function ingestOneCompany(
     errors.push(
       `${label}: ${errorMessage(err)}`,
     );
+    return errors;
   }
   const storedDates = new Map(
     [...stored].map(([id, job]) => [id, job.lastUpdated]),
