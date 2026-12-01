@@ -16,7 +16,17 @@ describe("isBusy", () => {
 
 describe("verifyCandidates", () => {
   const sydney = { ok: true as const, jobs: [{ country: "Australia" }] as never };
-  const candidate = (id: string) => ({ name: id, job_board: "workable" as const, company_board_id: id });
+  const candidate = (id: string) => ({ job_board: "workable" as const, company_board_id: id });
+
+  it("saves the board's own name, else the tidied board id", async () => {
+    const { kept } = await verifyCandidates(
+      [candidate("acme-co"), candidate("bellroy")],
+      async (_board: string, id: string) => (id === "bellroy" ? { ...sydney, companyName: "Bellroy" } : sydney),
+      0,
+      0,
+    );
+    assert.deepEqual(kept.map((c) => c.name).sort(), ["Acme Co", "Bellroy"]);
+  });
 
   it("tries boards that failed for a passing reason again, and skips the rest", async () => {
     const calls: string[] = [];

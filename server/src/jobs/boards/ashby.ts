@@ -1,5 +1,6 @@
 import {
   getJson,
+  postJson,
   isRecord,
   jobDate,
   records,
@@ -9,6 +10,7 @@ import {
   type AtsJob,
   type FetchJobsResult,
 } from "./shared/http.js";
+import { withCompanyName } from "./shared/names.js";
 import { joinAddress, placeJob } from "../location/normalise.js";
 
 export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult> {
@@ -44,5 +46,15 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
       },
     ];
   });
-  return { ok: true, jobs };
+  // The posting API has no organisation name; the hosted board's own GraphQL API does.
+  return withCompanyName(jobs, async () => {
+    const res = await postJson("https://jobs.ashbyhq.com/api/non-user-graphql?op=ApiOrganizationFromHostedJobsPageName", {
+      operationName: "ApiOrganizationFromHostedJobsPageName",
+      variables: { organizationHostedJobsPageName: companyBoardId, searchContext: "JobBoard" },
+      query:
+        "query ApiOrganizationFromHostedJobsPageName($organizationHostedJobsPageName: String!, $searchContext: OrganizationSearchContext) { organization: organizationFromHostedJobsPageName(organizationHostedJobsPageName: $organizationHostedJobsPageName, searchContext: $searchContext) { name } }",
+    });
+    if (!res.ok || !isRecord(res.body) || !isRecord(res.body.data)) return null;
+    return isRecord(res.body.data.organization) ? stringOrNull(res.body.data.organization.name) : null;
+  });
 }

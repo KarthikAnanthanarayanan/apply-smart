@@ -34,7 +34,8 @@ export interface AtsJob {
 }
 
 export type FetchJobsResult =
-  | { ok: true; jobs: AtsJob[] }
+  // companyName: what the board calls the company ("Bellroy"), when it says.
+  | { ok: true; jobs: AtsJob[]; companyName?: string }
   | { ok: false; reason: string; status?: number };
 
 // A job's description HTML from its detail page, for boards whose listing has none. null when the page has none.
@@ -42,7 +43,7 @@ export type FetchDescriptionResult =
   | { ok: true; description: string | null }
   | { ok: false; reason: string; status?: number };
 
-const TIMEOUT_MS = 15_000;
+export const TIMEOUT_MS = 15_000;
 // Boards that page wait this long between pages, so one company's host still gets at most a request a second.
 export const PAGE_INTERVAL_MS = 1_000;
 
@@ -54,7 +55,7 @@ type JsonResult =
   | { ok: true; body: unknown }
   | { ok: false; reason: string; status?: number; retryAfterMs?: number | null };
 
-// Calls public job board and handle's error accordingly.
+// One GET request, with every kind of failure returned as a reason instead of thrown.
 export function getJson(url: string, timeoutMs = TIMEOUT_MS): Promise<JsonResult> {
   return requestJson(url, { headers: { Accept: "application/json" } }, timeoutMs);
 }
@@ -68,7 +69,7 @@ export function getJsonRetrying(url: string, retries = 5, timeoutMs = TIMEOUT_MS
   return retrying(() => getJson(url, timeoutMs), retries);
 }
 
-function postJson(url: string, body: unknown): Promise<JsonResult> {
+export function postJson(url: string, body: unknown): Promise<JsonResult> {
   return requestJson(url, {
     method: "POST",
     headers: { Accept: "application/json", "Content-Type": "application/json" },

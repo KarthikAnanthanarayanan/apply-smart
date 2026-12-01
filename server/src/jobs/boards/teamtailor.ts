@@ -11,6 +11,7 @@ import {
   type AtsJob,
   type FetchJobsResult,
 } from "./shared/http.js";
+import { cleanName } from "./shared/names.js";
 import { joinAddress, placeJob } from "../location/normalise.js";
 
 const MAX_PAGES = 100; // 100 jobs a page, so 10,000 jobs; stops a feed whose next_url never ends.
@@ -18,6 +19,7 @@ const MAX_PAGES = 100; // 100 jobs a page, so 10,000 jobs; stops a feed whose ne
 export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult> {
   // A JSON Feed of 100 jobs a page; next_url is there until the last page.
   const items: Record<string, unknown>[] = [];
+  let feedTitle: unknown = null; // the feed's title is the company's name: { title: "Bluprintx", items: [...] }
   const first = `https://${encodeURIComponent(companyBoardId)}.teamtailor.com/jobs.json`;
   let next: string | null = first;
   for (let page = 0; next && page < MAX_PAGES; page++) {
@@ -28,6 +30,7 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
     if (!res.ok) return res;
     if (!isRecord(res.body) || !Array.isArray(res.body.items)) return unexpectedShape("{ items: [...] }");
     items.push(...records(res.body.items));
+    if (page === 0) feedTitle = res.body.title;
     next = stringOrNull(res.body.next_url);
   }
 
@@ -63,7 +66,8 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
       },
     ];
   });
-  return { ok: true, jobs };
+  const companyName = cleanName(feedTitle);
+  return companyName ? { ok: true, jobs, companyName } : { ok: true, jobs };
 }
 
 function sameOrigin(url: string, base: string): boolean {

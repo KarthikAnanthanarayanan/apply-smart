@@ -165,7 +165,8 @@ describe("workday dates", () => {
 describe("workday paging", () => {
   it("stops at Workday's 2,000 postings when a tenant claims far more and repeats its pages", async () => {
     let requests = 0;
-    globalThis.fetch = (async () => {
+    globalThis.fetch = (async (_: string, init?: RequestInit) => {
+      if (init?.method !== "POST") return new Response("", { status: 404 }); // the site page, for its name
       requests++;
       return json({ total: 1_000_000_000, facets: [], jobPostings: [{ title: "Nurse", externalPath: "/job/Sydney/Nurse_JR1" }] });
     }) as typeof fetch;

@@ -3,6 +3,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import {
   loadCompanies as loadCompanyRows,
   loadFetchFailures,
+  renameCompany,
   updateCompany,
 } from "../../../../database/queries/companies.js";
 import {
@@ -21,8 +22,9 @@ import {
   type DescriptionBoard,
   type JobBoard,
 } from "../boards/index.js";
-import { PAGE_INTERVAL_MS, webUrlOrNull } from "../boards/shared/http.js";
+import { PAGE_INTERVAL_MS, webUrlOrNull, type FetchJobsResult } from "../boards/shared/http.js";
 import { errorMessage } from "../../shared/errors.js";
+import { renamedTo } from "../companyNames.js";
 import { DAY_MS, daysBefore } from "../../shared/time.js";
 import { numberSettings } from "../../shared/env.js";
 
@@ -35,6 +37,7 @@ export interface Company {
   name: string;
   job_board: JobBoard;
   company_board_id: string;
+  nameOverride?: string | null; // name_overrides.name
 }
 
 interface JobRow {
@@ -119,6 +122,9 @@ async function ingestOneCompany(
       : [fetchError];
   }
 
+  const { name, error: renameError } = await syncCompanyName(company, fetched);
+  if (renameError) errors.push(`${label}: ${renameError}`);
+
   // Keep the date that was stored for an already fetched job.
   let stored: StoredJobs = new Map();
   try {
@@ -148,7 +154,7 @@ async function ingestOneCompany(
     storedDates,
     storedDescriptions,
   );
-  for (const row of rows) row.company_name = company.name;
+  for (const row of rows) row.company_name = name;
 
   // Log per company health for loggin
   const statusError = await recordFetched(
@@ -186,6 +192,25 @@ async function ingestOneCompany(
 }
 
 // HELPERS
+
+// The company's name after this fetch. A board that now gives a different name renames the company and its jobs.
+export async function syncCompanyName(
+  company: Company,
+  fetched: FetchJobsResult,
+  rename: typeof renameCompany = renameCompany,
+): Promise<{ name: string; error: string | null }> {
+  const renamed = renamedTo(company, fetched);
+  if (!renamed) return { name: company.name, error: null };
+  let error: string | null;
+  try {
+    error = await rename(company.id, renamed);
+  } catch (err) {
+    error = errorMessage(err);
+  }
+  return error
+    ? { name: company.name, error: `renaming to "${renamed}" failed: ${error}` }
+    : { name: renamed, error: null };
+}
 
 async function recordFetched(
   companyId: string,
@@ -406,5 +431,5 @@ async function deleteClosedJobs(
 }
 
 export async function loadCompanies(): Promise<Company[]> {
-  return loadCompanyRows<Company>(numberSettings.ingestLimit());
+  return (await loadCompanyRows(numberSettings.ingestLimit())) as Company[];
 }

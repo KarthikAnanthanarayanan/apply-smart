@@ -9,6 +9,7 @@ import {
   type AtsJob,
   type FetchJobsResult,
 } from "./shared/http.js";
+import { cleanName } from "./shared/names.js";
 import { joinAddress, placeJob } from "../location/normalise.js";
 
 export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult> {
@@ -51,5 +52,7 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
       raw: job,
     };
   });
-  return { ok: true, jobs };
+  // The account's name is in the same response: { name: "Acme", jobs: [...] }.
+  const companyName = cleanName(res.body.name);
+  return companyName ? { ok: true, jobs, companyName } : { ok: true, jobs };
 }

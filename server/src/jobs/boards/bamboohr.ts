@@ -12,6 +12,7 @@ import {
   type FetchDescriptionResult,
   type FetchJobsResult,
 } from "./shared/http.js";
+import { withCompanyName } from "./shared/names.js";
 import { joinAddress, placeJob } from "../location/normalise.js";
 
 const careersUrl = (companyBoardId: string) => `https://${encodeURIComponent(companyBoardId)}.bamboohr.com/careers`;
@@ -52,7 +53,11 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
       },
     ];
   });
-  return { ok: true, jobs };
+  // { result: { name: "Hapana", logoUrl, ... } }
+  return withCompanyName(jobs, async () => {
+    const info = await getJson(`${base}/company-info`);
+    return info.ok && isRecord(info.body) && isRecord(info.body.result) ? stringOrNull(info.body.result.name) : null;
+  });
 }
 
 // The list has no descriptions; each job's is in its detail.

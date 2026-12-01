@@ -9,12 +9,12 @@ import {
   type AtsJob,
   type FetchJobsResult,
 } from "./shared/http.js";
+import { withCompanyName } from "./shared/names.js";
 import { placeJob } from "../location/normalise.js";
 
 export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult> {
-  const res = await getJson(
-    `https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(companyBoardId)}/jobs?content=true`,
-  );
+  const boardUrl = `https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(companyBoardId)}`;
+  const res = await getJson(`${boardUrl}/jobs?content=true`);
   if (!res.ok) return res;
   if (!isRecord(res.body) || !Array.isArray(res.body.jobs)) return unexpectedShape("{ jobs: [...] }");
 
@@ -52,5 +52,9 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
       },
     ];
   });
-  return { ok: true, jobs };
+  // The board's info: { name: "Bellroy", content: "..." }.
+  return withCompanyName(jobs, async () => {
+    const info = await getJson(boardUrl);
+    return info.ok && isRecord(info.body) ? stringOrNull(info.body.name) : null;
+  });
 }

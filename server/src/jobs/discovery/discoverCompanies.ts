@@ -7,14 +7,18 @@ import {
   setSetting,
 } from "../../../../database/queries/settings.js";
 import { fetchJobs, type JobBoard } from "../boards/index.js";
-import { isTransientFailure } from "../boards/shared/http.js";
+import { isTransientFailure, type FetchJobsResult } from "../boards/shared/http.js";
 import { companyHost, withHostLock } from "../ingest/ingestJobs.js";
 import { errorMessage } from "../../shared/errors.js";
+import { companyNameFor } from "../companyNames.js";
 
 interface CompanyCandidate {
-  name: string;
   job_board: JobBoard;
   company_board_id: string;
+}
+
+interface VerifiedCompany extends CompanyCandidate {
+  name: string;
 }
 
 const CC_INDEXES_URL = "https://data.commoncrawl.org/cc-index/collections";
@@ -346,7 +350,6 @@ async function discoverCandidates(
       seen.add(key);
 
       candidates.push({
-        name: boardId,
         job_board: jobBoard,
         company_board_id: boardId,
       });
@@ -389,14 +392,17 @@ export async function verifyCandidates(
   delayMs = VERIFY_DELAY_MS,
   retryPauseMs = VERIFY_RETRY_PAUSE_MS,
 ) {
-  const kept: CompanyCandidate[] = [];
+  const kept: VerifiedCompany[] = [];
   const retry: CompanyCandidate[] = [];
   let skipped = 0;
+  const keep = (candidate: CompanyCandidate, result: FetchJobsResult) => {
+    if (result.ok && result.jobs.some((job) => job.country === "Australia"))
+      kept.push({ ...candidate, name: companyNameFor(candidate, result) });
+  };
 
   await verifyEach(candidates, fetch, delayMs, (candidate, result) => {
-    if (result.ok) {
-      if (result.jobs.some((job) => job.country === "Australia")) kept.push(candidate);
-    } else if (isTransientFailure(result)) retry.push(candidate);
+    if (result.ok) keep(candidate, result);
+    else if (isTransientFailure(result)) retry.push(candidate);
     else skipped++;
   });
 
@@ -405,7 +411,7 @@ export async function verifyCandidates(
     await sleep(retryPauseMs);
     await verifyEach(retry, fetch, delayMs, (candidate, result) => {
       if (!result.ok) skipped++;
-      else if (result.jobs.some((job) => job.country === "Australia")) kept.push(candidate);
+      else keep(candidate, result);
     });
   }
 

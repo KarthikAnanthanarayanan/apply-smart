@@ -9,9 +9,17 @@ export interface DeletedCompany {
   company_board_id: string;
 }
 
+export interface CompanyRow {
+  id: string;
+  name: string;
+  job_board: string;
+  company_board_id: string;
+  nameOverride: string | null; // name_overrides.name
+}
+
 // Up to limit companies (all when null), by id.
-export async function loadCompanies<T>(limit: number | null): Promise<T[]> {
-  const companies: T[] = [];
+export async function loadCompanies(limit: number | null): Promise<CompanyRow[]> {
+  const companies: CompanyRow[] = [];
   for (let from = 0; ; from += PAGE_SIZE) {
     const pageSize = limit
       ? Math.min(PAGE_SIZE, limit - companies.length)
@@ -20,12 +28,15 @@ export async function loadCompanies<T>(limit: number | null): Promise<T[]> {
 
     const { data, error } = await supabase
       .from("companies")
-      .select("id, name, job_board, company_board_id")
+      .select("id, name, job_board, company_board_id, name_overrides(name)")
       .order("id")
       .range(from, from + pageSize - 1);
     if (error) throw new Error(`Could not load companies: ${error.message}`);
 
-    companies.push(...(data as T[]));
+    for (const { name_overrides, ...row } of data as unknown as (Omit<CompanyRow, "nameOverride"> & {
+      name_overrides: { name: string } | null;
+    })[])
+      companies.push({ ...row, nameOverride: name_overrides?.name ?? null });
     if (data.length < pageSize) break;
   }
   return companies;
@@ -90,6 +101,14 @@ export async function updateCompany(
     .update(update)
     .eq("id", companyId);
   return error ? error.message : null;
+}
+
+// Renames a company and the copy of its name on each of its jobs. The error's message, or null when it saved.
+export async function renameCompany(companyId: string, name: string): Promise<string | null> {
+  const company = await supabase.from("companies").update({ name }).eq("id", companyId);
+  if (company.error) return company.error.message;
+  const jobs = await supabase.from("jobs").update({ company_name: name }).eq("company_id", companyId);
+  return jobs.error ? jobs.error.message : null;
 }
 
 // The company's fetch_failures, or null when it's gone; error is the message when it couldn't be read.

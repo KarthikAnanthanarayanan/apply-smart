@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { AtsJob } from "../../boards/index.js";
-import { companyHost, filterJobs, rowsToSave, withHostLock } from "../ingestJobs.js";
+import { companyHost, filterJobs, rowsToSave, syncCompanyName, withHostLock } from "../ingestJobs.js";
 
 const NOW = Date.parse("2026-11-29T00:00:00Z");
 
@@ -245,5 +245,31 @@ describe("filterJobs age limit", () => {
       job({ boardJobId: "2", updatedAt: "2026-11-09T23:59:59.000Z", title: "Older" }),
     ], now);
     assert.deepEqual(rows.map((r) => r.board_job_id), ["1"]);
+  });
+});
+
+describe("syncCompanyName", () => {
+  const company = { id: "c1", name: "bellroy", job_board: "greenhouse" as const, company_board_id: "bellroy" };
+  const fetched = (companyName?: string) => ({ ok: true as const, jobs: [], ...(companyName ? { companyName } : {}) });
+
+  it("renames the company and its jobs when the board's name has changed", async () => {
+    const renames: [string, string][] = [];
+    const result = await syncCompanyName(company, fetched("Bellroy"), async (id, name) => {
+      renames.push([id, name]);
+      return null;
+    });
+    assert.deepEqual(result, { name: "Bellroy", error: null });
+    assert.deepEqual(renames, [["c1", "Bellroy"]]);
+  });
+
+  it("leaves the name alone when the board gives the same name or none", async () => {
+    const rename = async () => assert.fail("renamed");
+    assert.deepEqual(await syncCompanyName({ ...company, name: "Bellroy" }, fetched("Bellroy"), rename), { name: "Bellroy", error: null });
+    assert.deepEqual(await syncCompanyName(company, fetched(), rename), { name: "bellroy", error: null });
+  });
+
+  it("keeps the old name, and says so, when renaming fails", async () => {
+    const result = await syncCompanyName(company, fetched("Bellroy"), async () => "permission denied");
+    assert.deepEqual(result, { name: "bellroy", error: 'renaming to "Bellroy" failed: permission denied' });
   });
 });

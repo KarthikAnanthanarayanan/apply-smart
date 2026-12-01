@@ -14,6 +14,7 @@ describe("lever fetchJobs", () => {
   it("reads a big board a page at a time, keeping a posting that moved between pages once", { timeout: 10_000 }, async () => {
     const requested: string[] = [];
     globalThis.fetch = (async (url: string) => {
+      if (!url.startsWith("https://api.lever.co/")) return new Response("", { status: 404 }); // the board's name
       requested.push(new URL(url).search);
       const skip = Number(new URL(url).searchParams.get("skip"));
       // A full first page, then a short one that repeats the first page's last posting.

@@ -13,6 +13,7 @@ import {
   type FetchDescriptionResult,
   type FetchJobsResult,
 } from "./shared/http.js";
+import { cleanName, getText, metaContent, pageTitle, withCompanyName } from "./shared/names.js";
 import { placeJob } from "../location/normalise.js";
 import { DAY_MS } from "../../shared/time.js";
 
@@ -80,7 +81,57 @@ export async function fetchJobs(
       },
     ];
   });
-  return { ok: true, jobs };
+  return withCompanyName(jobs, async () => {
+    const html = await getText(`${origin}/${site}`);
+    if (!html) return null;
+    return nameMatchingBoard(
+      [metaContent(html, "og:title"), pageTitle(html), metaContent(html, "og:description")],
+      host,
+      site,
+    );
+  });
+}
+
+// Words a site id adds to the company's name: "Estia_Health_Careers", "Parexel_External_Careers".
+const SITE_WORDS = /^(careers?|external|ext|jobs?|site|portal|global|en|us|recruiting|opportunities|search|page)$/i;
+const MAX_NAME_WORDS = 6;
+
+// The words in the site's title or description that spell its host or site id ("Shell Energy" for "shellenergy",
+// "Estia Health" for "Estia_Health_Careers"), else null. Workday has no site title of its own: its page's og:title is
+// whatever the site set ("Careers", "Jobs Portal"), and a job's hiring organisation is a legal entity
+// ("1152 Abt Labs Singapore Private Ltd"), so only words that match the board's id are taken as its name.
+export function nameMatchingBoard(texts: (string | null)[], host: string, site: string): string | null {
+  const siteKey = site
+    .split(/[_\-\s]+|(?<=[a-z])(?=[A-Z])/)
+    .filter((word) => !SITE_WORDS.test(word))
+    .map(wordKey)
+    .join("");
+  const keys = [...new Set([wordKey(host), siteKey])].filter((key) => key.length >= 3);
+  for (const key of keys) {
+    for (const text of texts) {
+      const words = (cleanName(text) ?? "").split(" ");
+      for (let start = 0; start < words.length; start++) {
+        if (wordKey(words[start]!) === "") continue;
+        let spelled = "";
+        for (let end = start; end < words.length && end < start + MAX_NAME_WORDS; end++) {
+          spelled += wordKey(words[end]!);
+          if (spelled === key) return trimPunctuation(words.slice(start, end + 1).join(" "));
+          if (!key.startsWith(spelled)) break;
+        }
+      }
+    }
+  }
+  return null;
+}
+
+// "Abbott's" -> "abbott", "Shell-Energy" -> "shellenergy".
+function wordKey(word: string): string {
+  return word.replace(/['’]s$/i, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+// "Welcome to Simpro!" matched "Simpro!", and "Abbott's" is "Abbott".
+function trimPunctuation(name: string): string {
+  return name.replace(/['’]s$/i, "").replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N})]+$/gu, "");
 }
 
 // The listing has no descriptions; each job's detail is at the same path as its posting under /wday/cxs.

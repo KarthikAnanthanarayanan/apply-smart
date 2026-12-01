@@ -11,6 +11,7 @@ import {
   type AtsJob,
   type FetchJobsResult,
 } from "./shared/http.js";
+import { getText, metaContent, pageTitle, withCompanyName } from "./shared/names.js";
 import { joinAddress, placeJob } from "../location/normalise.js";
 
 // A page of postings: the whole list of a big board (Jobgether's is 55MB) took longer than the request timeout.
@@ -64,5 +65,9 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
       },
     ];
   });
-  return { ok: true, jobs };
+  // The postings API has no company name; the board's page is titled with it: <title>Megaport</title>.
+  return withCompanyName(jobs, async () => {
+    const html = await getText(`https://jobs.lever.co/${encodeURIComponent(companyBoardId)}`);
+    return html && (metaContent(html, "twitter:title") ?? pageTitle(html));
+  });
 }
