@@ -184,12 +184,9 @@ const scoreMatchesJob = async ([job]: JobWithMetadata<{
     const errors = await scoreMatches(job!.data.userId);
     if (errors.length > 0) throw new Error(errors.join("\n"));
   };
-  try {
-    await (job!.priority >= ON_DEMAND_PRIORITY ? runOnDemand(run) : run()); // set it to on-demand so its on the frontlines
-  } catch (err) {
-    console.error(err);
-    throw err;
-  }
+  await logFailure(job!.name, () =>
+    job!.priority >= ON_DEMAND_PRIORITY ? runOnDemand(run) : run(), // set it to on-demand so its on the frontlines
+  );
 };
 
 // HELPERS
@@ -210,29 +207,23 @@ await boss.work<ParseResumeData, void, { includeMetadata: true }>(
   PARSE_RESUME,
   parseOptions,
   async ([job]) => {
-    try {
-      await runOnDemand(() =>
+    await logFailure(job!.name, () =>
+      runOnDemand(() =>
         parseResume(
           (data) => queueResumeParse(boss, data),
           job!.data,
           isLastAttempt(job!),
         ),
-      );
-    } catch (err) {
-      console.error(err);
-      throw err;
-    }
+      ),
+    );
   },
 );
 
-await boss.work(DISCOVER_COMPANIES, async () => {
-  try {
+await boss.work(DISCOVER_COMPANIES, () =>
+  logFailure(DISCOVER_COMPANIES, async () => {
     await discoverCompanies();
-  } catch (err) {
-    console.error(err);
-    throw err;
-  }
-});
+  }),
+);
 
 console.log(
   `Worker started: "${DISPATCH_JOB_SYNCS}" at 3am nightly, then syncs -> "${TAG_JOB_TITLES}" -> "${CLEANSE_DATA}" -> "${EMBED_MISSING}" -> "${DISPATCH_MATCH_SCORING}"; "${PARSE_RESUME}" on upload; "${DISCOVER_COMPANIES}" Saturdays at 10am (Australia/Sydney)`,
@@ -251,10 +242,9 @@ async function runStep(
 ): Promise<void> {
   let error: unknown = null;
   try {
-    await step();
+    await logFailure(job.name, step);
   } catch (err) {
     error = err;
-    console.error(err);
     throw err;
   } finally {
     if (error === null || isLastAttempt(job)) {
@@ -264,6 +254,16 @@ async function runStep(
         console.error(`${job.name}: could not queue the next step:`, err);
       }
     }
+  }
+}
+
+// Logs a failed job under its queue's name, then rethrows it so pg-boss retries it.
+async function logFailure(name: string, run: () => Promise<void>): Promise<void> {
+  try {
+    await run();
+  } catch (err) {
+    console.error(`${name} failed:`, err);
+    throw err;
   }
 }
 
