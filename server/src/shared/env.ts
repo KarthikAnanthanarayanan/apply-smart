@@ -24,7 +24,7 @@ export function requireEnv<const Names extends readonly string[]>(...names: Name
 // Optional number settings with their defaults (documented in .env.example). Read on every use, so a test can change one.
 export const numberSettings = {
   geminiRequestTimeoutMs: () => readPositiveInt("GEMINI_REQUEST_TIMEOUT_MS") ?? 120_000,
-  geminiGenerateRequestsPerMinute: () => readPositiveInt("GEMINI_GENERATE_REQUESTS_PER_MINUTE") ?? 15,
+  geminiGenerateRequestsPerMinute: () => readPositiveInt("GEMINI_GENERATE_REQUESTS_PER_MINUTE") ?? 10,
   geminiGenerateBackgroundRequestsPerDay: () => readPositiveInt("GEMINI_GENERATE_BACKGROUND_REQUESTS_PER_DAY") ?? 400,
   geminiEmbedTextsPerMinute: () => readPositiveInt("GEMINI_EMBED_TEXTS_PER_MINUTE") ?? 100,
   geminiEmbedBackgroundTextsPerDay: () => readPositiveInt("GEMINI_EMBED_BACKGROUND_TEXTS_PER_DAY") ?? 800,
