@@ -259,7 +259,7 @@ function splitParts(
       countryCode &&
       afterCode &&
       !PLACE_ABBREVIATIONS.has(countryCode) &&
-      regionOf(countryCode) !== null &&
+      /^[A-Z]{2}$/.test(regionOf(countryCode) ?? "") &&
       !AMBIGUOUS_STATES.has(toKey(countryCode));
     if (leadingCountry) result.push(countryCode);
     const unprefixed = leadingCountry ? afterCode! : rest;

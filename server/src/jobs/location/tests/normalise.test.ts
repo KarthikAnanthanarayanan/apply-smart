@@ -279,6 +279,11 @@ describe("placeJob with a US state or Canadian province", () => {
     it(`${text} is abroad`, () => assert.equal(place(text).country, null));
   }
 
+  it("NH Collection Sydney, a hotel, isn't New Hampshire", () => {
+    const placed = placeJob({ locations: [{ text: "NH Collection Sydney" }, { address: "Australia" }] });
+    assert.equal(placed.country, "Australia");
+  });
+
   for (const text of ["AUS Sydney NSW", "Canada Bay", "Jordan Springs", "Hong Kong, Sydney", "ST LEONARDS, NSW", "MT GRAVATT, QLD", "AU Sydney", "AU Melbourne, VIC"]) {
     it(`${text} stays Australian`, () => assert.equal(isAustralian(text), true));
   }
