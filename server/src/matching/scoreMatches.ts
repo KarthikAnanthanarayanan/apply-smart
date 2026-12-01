@@ -13,6 +13,7 @@ import {
 import { loadLatestResumeProfile } from "../resumes/resumes.js";
 import { GeminiDailyQuotaError } from "../ai/gemini/client/errors.js";
 import { generateStructured } from "../ai/gemini/structured.js";
+import { generationPausedUntil } from "../ai/gemini/client/generate.js";
 import { jobDescription } from "../jobs/ingest/jobDescription.js";
 import { LEVELS } from "../resumes/profile.js";
 import { errorMessage } from "../shared/errors.js";
@@ -69,6 +70,7 @@ export interface ScoringDeps {
   loadMatchCandidates: typeof loadMatchCandidates;
   saveMatches: typeof saveMatches;
   generateStructured: typeof generateStructured;
+  generationPausedUntil: typeof generationPausedUntil;
 }
 
 const scoringDeps: ScoringDeps = {
@@ -78,11 +80,18 @@ const scoringDeps: ScoringDeps = {
   loadMatchCandidates,
   saveMatches,
   generateStructured,
+  generationPausedUntil,
 };
 
 // How a run ended, for the nightly log: "nothing to score" is a user not ready to score (no confirmed profile, parsed
-// resume or mapped role), "nothing new" one whose candidates have all been scored.
-export type ScoringOutcome = "scored" | "nothing to score" | "nothing new" | "profile changed";
+// resume or mapped role), "nothing new" one whose candidates have all been scored, "generation used up" one left for
+// the next run because the day's generation quota or budget ran out.
+export type ScoringOutcome =
+  | "scored"
+  | "nothing to score"
+  | "nothing new"
+  | "profile changed"
+  | "generation used up";
 
 export interface ScoringResult {
   outcome: ScoringOutcome;
@@ -95,11 +104,16 @@ export async function scoreMatches(
   deps: ScoringDeps = scoringDeps,
 ): Promise<ScoringResult> {
   const errors: string[] = [];
+  if (deps.generationPausedUntil() !== null) {
+    console.log(`user ${userId}: generation is used up for the day, scoring waits for the next run`);
+    return { outcome: "generation used up", errors };
+  }
   const prepared = await prepareScoring(userId, errors, deps);
   if (typeof prepared === "string") return { outcome: prepared, errors };
   const { profile, jobs, instruction } = prepared;
 
   let saved = 0;
+  let outcome: ScoringOutcome = "scored";
   for (let start = 0; start < jobs.length; start += SCORING_BATCH_SIZE) {
     const batch = jobs.slice(start, start + SCORING_BATCH_SIZE);
     const label = `user ${userId}: scoring batch ${start / SCORING_BATCH_SIZE + 1}`;
@@ -115,13 +129,16 @@ export async function scoreMatches(
         buildScoringRequest(batch.map(toScoringJob)),
         z.array(ScoreSchema),
       );
-      const outcome = await saveScores(userId, profile, batch, answer, label, deps);
-      if (outcome === "profile changed") return { outcome, errors };
-      if (typeof outcome === "string") errors.push(outcome);
-      else saved += outcome;
+      const result = await saveScores(userId, profile, batch, answer, label, deps);
+      if (result === "profile changed") return { outcome: result, errors };
+      if (typeof result === "string") errors.push(result);
+      else saved += result;
     } catch (err) {
       // The rest are scored on a later run, once the quota resets.
-      if (err instanceof GeminiDailyQuotaError) break;
+      if (err instanceof GeminiDailyQuotaError) {
+        outcome = "generation used up";
+        break;
+      }
       errors.push(
         `${label}: ${errorMessage(err)}`,
       );
@@ -130,7 +147,7 @@ export async function scoreMatches(
   console.log(
     `user ${userId}: scored ${saved}/${jobs.length} candidate jobs, ${prepared.summary}`,
   );
-  return { outcome: "scored", errors };
+  return { outcome, errors };
 }
 
 interface PreparedScoring {

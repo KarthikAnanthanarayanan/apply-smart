@@ -14,6 +14,7 @@ import { scoreMatches } from "../matching/scoreMatches.js";
 import { parseResume } from "../resumes/parseResume.js";
 import type { ParseResumeData } from "../resumes/resumes.js";
 import { runOnDemand } from "../ai/gemini/client/gate.js";
+import { generationPausedUntil } from "../ai/gemini/client/generate.js";
 import {
   SYNC_JOBS_QUEUES,
   SYNC_CONCURRENCY,
@@ -165,6 +166,13 @@ await boss.work(EMBED_MISSING, { includeMetadata: true }, async ([job]) => {
 // Queues one scoring run per active user by fanning out after dispatch message
 await boss.work(DISPATCH_MATCH_SCORING, () =>
   logFailure(DISPATCH_MATCH_SCORING, async () => {
+    const pausedUntil = generationPausedUntil();
+    if (pausedUntil !== null) {
+      console.log(
+        `Generation is used up for the day: nightly scoring waits for the next run (${new Date(pausedUntil).toISOString()})`,
+      );
+      return;
+    }
     const days = numberSettings.activeUserDays();
     const { active: userIds, inactive } = pickActiveUsers(await loadScorableUsers(), days);
     console.log(`Skipping ${inactive} users who haven't used the API in ${days} days`);

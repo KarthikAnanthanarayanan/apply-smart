@@ -45,6 +45,20 @@ export function checkBackgroundBudget(
   throw new GeminiDailyQuotaError(work, used.resetsAt);
 }
 
+// When this work would be refused without calling Gemini, until the time it's allowed again: Google's daily quota is
+// used up, or (given background work's budget) that budget is. Null while a request may go.
+export function dailyLimitResetsAt(
+  work: GeminiWork,
+  backgroundBudget: number | null,
+): number | null {
+  const now = Date.now();
+  if (quotaResetsAt[work] > now) return quotaResetsAt[work];
+  const used = backgroundUsed[work];
+  if (backgroundBudget !== null && used.resetsAt > now && used.count >= backgroundBudget)
+    return used.resetsAt;
+  return null;
+}
+
 // Records a daily 429: this work is skipped until the quota resets (logged once).
 export function useUpDailyQuota(work: GeminiWork): GeminiDailyQuotaError {
   const now = Date.now();

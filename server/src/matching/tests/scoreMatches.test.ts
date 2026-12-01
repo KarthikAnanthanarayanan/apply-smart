@@ -157,6 +157,7 @@ describe("scoreMatches", () => {
         calls.requests++;
         return candidates.map((_, i) => ({ job: i, score: 50, matches: [], checks: [] }));
       }) as ScoringDeps["generateStructured"],
+      generationPausedUntil: () => null,
       ...overrides,
     };
     return { deps, calls };
@@ -183,13 +184,20 @@ describe("scoreMatches", () => {
     assert.equal(calls.saved.length, 2);
   });
 
-  it("stops without an error when the day's generation quota is used up", async () => {
+  it("stops without an error, leaving the rest for the next run, when the day's quota runs out mid-run", async () => {
     const { deps, calls } = fakes([job("a")], {
       generateStructured: async () => {
         throw new GeminiDailyQuotaError("generation", Date.now() + 60_000);
       },
     });
-    assert.deepEqual((await scoreMatches("user", deps)).errors, []);
+    assert.deepEqual(await scoreMatches("user", deps), { outcome: "generation used up", errors: [] });
     assert.deepEqual(calls.saved, []);
+  });
+
+  it("does nothing, not even loading candidates, once generation is used up for the day", async () => {
+    const { deps, calls } = fakes([job("a")], { generationPausedUntil: () => Date.now() + 60_000 });
+    assert.deepEqual(await scoreMatches("user", deps), { outcome: "generation used up", errors: [] });
+    assert.equal(calls.candidateLoads, 0);
+    assert.equal(calls.requests, 0);
   });
 });

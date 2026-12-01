@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { runOnDemand } from "../gate.js";
-import { generateContent } from "../generate.js";
+import { generateContent, generationPausedUntil } from "../generate.js";
 import { GeminiDailyQuotaError } from "../errors.js";
 
 process.env.GEMINI_API_KEY ||= "test-key";
@@ -124,6 +124,8 @@ describe("background generation budget", () => {
           last.reason instanceof GeminiDailyQuotaError,
       );
       assert.ok(calls <= 3);
+      assert.ok(generationPausedUntil()! > Date.now());
+      assert.equal(await runOnDemand(async () => generationPausedUntil()), null);
       const before = calls;
       assert.equal(
         (await runOnDemand(() => generateContent({ contents: "hi" }))).text,
@@ -156,5 +158,7 @@ describe("daily quota", () => {
       GeminiDailyQuotaError,
     );
     assert.equal(calls, 1);
+    assert.ok(generationPausedUntil()! > Date.now());
+    assert.ok((await runOnDemand(async () => generationPausedUntil()))! > Date.now());
   });
 });

@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { nextQuotaReset } from "../dailyQuota.js";
+import {
+  checkBackgroundBudget,
+  dailyLimitResetsAt,
+  nextQuotaReset,
+  useUpDailyQuota,
+} from "../dailyQuota.js";
+import { GeminiDailyQuotaError } from "../errors.js";
 
 describe("nextQuotaReset", () => {
   it("is the next midnight in Pacific time", () => {
@@ -35,5 +41,36 @@ describe("nextQuotaReset", () => {
       ).toISOString(),
       "2026-03-09T07:00:00.000Z",
     );
+  });
+});
+
+describe("dailyLimitResetsAt", () => {
+  it("is null until background work has used its budget, then the reset, for background work only", () => {
+    const warn = console.warn;
+    console.warn = () => {};
+    try {
+      assert.equal(dailyLimitResetsAt("generation", 2), null);
+      checkBackgroundBudget("generation", 1, 2);
+      assert.equal(dailyLimitResetsAt("generation", 2), null);
+      checkBackgroundBudget("generation", 1, 2);
+      assert.equal(dailyLimitResetsAt("generation", 2), nextQuotaReset(Date.now()));
+      assert.throws(() => checkBackgroundBudget("generation", 1, 2), GeminiDailyQuotaError);
+      assert.equal(dailyLimitResetsAt("generation", null), null); // on demand isn't held to the budget
+      assert.equal(dailyLimitResetsAt("embedding", 2), null); // and embedding has its own
+    } finally {
+      console.warn = warn;
+    }
+  });
+
+  it("is the reset for all generation once Google says the daily quota is used up", () => {
+    const warn = console.warn;
+    console.warn = () => {};
+    try {
+      useUpDailyQuota("generation");
+    } finally {
+      console.warn = warn;
+    }
+    assert.equal(dailyLimitResetsAt("generation", null), nextQuotaReset(Date.now()));
+    assert.equal(dailyLimitResetsAt("generation", 1_000), nextQuotaReset(Date.now()));
   });
 });

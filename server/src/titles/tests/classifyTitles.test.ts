@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { unmatchedTitles } from "../classifyTitles.js";
+import { checkBackgroundBudget } from "../../ai/gemini/client/dailyQuota.js";
+import { numberSettings } from "../../shared/env.js";
+import { classifyWithGemini, unmatchedTitles } from "../classifyTitles.js";
 
 describe("unmatchedTitles", () => {
   const batch = ["chef", "nurse", "zookeeper", "barista"];
@@ -17,5 +19,23 @@ describe("unmatchedTitles", () => {
 
   it("records nothing when Gemini answers with an empty list", () => {
     assert.deepEqual(unmatchedTitles(batch, new Map(), new Map()), []);
+  });
+});
+
+describe("classifyWithGemini", () => {
+  it("leaves every title for the next run, without an error, once background generation is used up", async () => {
+    const budget = numberSettings.geminiGenerateBackgroundRequestsPerDay();
+    checkBackgroundBudget("generation", budget, budget);
+    const errors: string[] = [];
+    const log = console.log;
+    const logged: string[] = [];
+    console.log = (line: string) => void logged.push(line);
+    try {
+      assert.deepEqual(await classifyWithGemini(["chef", "nurse"], errors), new Map());
+    } finally {
+      console.log = log;
+    }
+    assert.deepEqual(errors, []);
+    assert.deepEqual(logged, ["Generation is used up for the day: 2 titles wait for Gemini until the next run"]);
   });
 });

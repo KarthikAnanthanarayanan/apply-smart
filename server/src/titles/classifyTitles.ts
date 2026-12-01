@@ -9,7 +9,7 @@ import {
   type TitleMapping,
 } from "../../../database/queries/titleSynonyms.js";
 import { buildClassificationInstruction, buildClassificationRequest } from "../ai/prompts/titleClassification.js";
-import { generateContent } from "../ai/gemini/client/generate.js";
+import { generateContent, generationPausedUntil } from "../ai/gemini/client/generate.js";
 import { GeminiDailyQuotaError } from "../ai/gemini/client/errors.js";
 import { errorMessage } from "../shared/errors.js";
 
@@ -23,6 +23,10 @@ export async function classifyWithGemini(
   errors: string[],
 ): Promise<TitleMapping> {
   const mapping: TitleMapping = new Map(); // custom_title -> ["standard_title_1", "standard_title_2"...]
+  if (generationPausedUntil() !== null) {
+    logCarriedOver(titles.length);
+    return mapping;
+  }
   const labels = await loadStandardTitles();
   const idsByName = new Map(
     labels.map((label) => [normaliseTitle(label.name), label.id]),
@@ -98,13 +102,20 @@ export async function classifyWithGemini(
         errors.push(`saving unmatched titles failed: ${unmatchedError}`);
     } catch (err) {
       // The rest are tried again on a later run, once the quota resets.
-      if (err instanceof GeminiDailyQuotaError) break;
+      if (err instanceof GeminiDailyQuotaError) {
+        logCarriedOver(titles.length - start);
+        break;
+      }
       errors.push(
         `Gemini batch ${start / GEMINI_BATCH_SIZE + 1}: ${errorMessage(err)}`,
       );
     }
   }
   return mapping;
+}
+
+function logCarriedOver(count: number): void {
+  console.log(`Generation is used up for the day: ${count} titles wait for Gemini until the next run`);
 }
 
 // The batch's titles Gemini answered for without a standard title. A title it left out of its answer (a cut-short or
