@@ -179,6 +179,7 @@ function parseOneLocation(
   });
 
   if (namesForeignState && !namesAustralia) return ELSEWHERE;
+  if (text.includes(">") && namesElsewhere && !namesAustralia) return ELSEWHERE;
 
   if (ambiguousState) {
     const { kind } = ambiguousState;
