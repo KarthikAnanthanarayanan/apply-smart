@@ -2,7 +2,7 @@ import type {
   GenerateContentParameters,
   GenerateContentResponse,
 } from "@google/genai";
-import { readPositiveInt } from "../../../shared/env.js";
+import { geminiSettings, readPositiveInt } from "../../../shared/env.js";
 import { withRetries, type WorkLimits } from "./retries.js";
 
 // Passes in limit function into withRetries
@@ -17,9 +17,8 @@ function limits(): WorkLimits {
 export async function generateContent(
   params: Omit<GenerateContentParameters, "model">,
 ): Promise<GenerateContentResponse> {
-  const { GEMINI_MODEL } = process.env;
-  if (!GEMINI_MODEL) throw new Error("GEMINI_MODEL must be set");
+  const { model } = geminiSettings();
   return withRetries("generation", 1, limits(), (ai) =>
-    ai.models.generateContent({ ...params, model: GEMINI_MODEL }),
+    ai.models.generateContent({ ...params, model }),
   );
 }

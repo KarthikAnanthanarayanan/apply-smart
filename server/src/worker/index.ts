@@ -40,10 +40,12 @@ import {
   startBoss,
 } from "./queues.js";
 import type { JobBoard } from "../jobs/boards/index.js";
+import { geminiSettings } from "../shared/env.js";
 
 const INSERT_BATCH_SIZE = 500; // messages per pg-boss insert
 const PARSE_CONCURRENCY = 3; // resumes parsed at once, each a different user's
 
+geminiSettings();
 const boss = await startBoss();
 
 // The nightly chain starts at 3am; every later step is queued by the one before it.

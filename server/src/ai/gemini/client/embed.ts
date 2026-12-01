@@ -1,9 +1,8 @@
 import { isOnDemand } from "./gate.js";
-import { readPositiveInt } from "../../../shared/env.js";
+import { geminiSettings, readPositiveInt } from "../../../shared/env.js";
 import { usableLimit } from "./pacing.js";
 import { withRetries, type WorkLimits } from "./retries.js";
 
-const DEFAULT_EMBEDDING_MODEL = "gemini-embedding-2";
 const EMBEDDING_DIMENSIONS = 768; // the vector(768) columns; gemini-embedding-2 returns these unit length
 export const MAX_EMBED_TEXTS = 100; // the most contents one embedContent request accepts
 
@@ -21,7 +20,7 @@ function limits(): WorkLimits {
 export async function embedContent(texts: string[]): Promise<number[][]> {
   if (texts.length > MAX_EMBED_TEXTS)
     throw new Error(`At most ${MAX_EMBED_TEXTS} texts per embedding request`);
-  const model = process.env.GEMINI_EMBEDDING_MODEL || DEFAULT_EMBEDDING_MODEL;
+  const model = geminiSettings().embeddingModel;
   // Each text is its own Content: gemini-embedding-2 merges the parts of one Content into a single embedding.
   const response = await withRetries(
     "embedding",

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
-import { readPositiveInt } from "./env.js";
+import { afterEach, describe, it } from "node:test";
+import { readGeminiSettings, readPositiveInt } from "./env.js";
 
 describe("readPositiveInt", () => {
   it("reads a positive integer, and null when unset or blank", () => {
@@ -18,5 +18,33 @@ describe("readPositiveInt", () => {
       assert.throws(() => readPositiveInt("TEST_SETTING"), new RegExp(`TEST_SETTING must be a positive integer, got "${raw}"`));
     }
     delete process.env.TEST_SETTING;
+  });
+});
+
+describe("readGeminiSettings", () => {
+  const names = ["GEMINI_API_KEY", "GEMINI_MODEL", "GEMINI_EMBEDDING_MODEL"] as const;
+  const saved = Object.fromEntries(names.map((name) => [name, process.env[name]]));
+  afterEach(() => {
+    for (const name of names) {
+      if (saved[name] === undefined) delete process.env[name];
+      else process.env[name] = saved[name];
+    }
+  });
+
+  it("names every missing required setting", () => {
+    delete process.env.GEMINI_API_KEY;
+    process.env.GEMINI_MODEL = " ";
+    assert.throws(() => readGeminiSettings(), /Missing required environment variables: GEMINI_API_KEY, GEMINI_MODEL\./);
+    process.env.GEMINI_MODEL = "a-model";
+    assert.throws(() => readGeminiSettings(), /Missing required environment variable: GEMINI_API_KEY\./);
+  });
+
+  it("defaults the embedding model to gemini-embedding-2", () => {
+    process.env.GEMINI_API_KEY = "key";
+    process.env.GEMINI_MODEL = "a-model";
+    delete process.env.GEMINI_EMBEDDING_MODEL;
+    assert.deepEqual(readGeminiSettings(), { apiKey: "key", model: "a-model", embeddingModel: "gemini-embedding-2" });
+    process.env.GEMINI_EMBEDDING_MODEL = "other-embedding";
+    assert.equal(readGeminiSettings().embeddingModel, "other-embedding");
   });
 });

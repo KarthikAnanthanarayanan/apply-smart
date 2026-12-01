@@ -1,5 +1,5 @@
 import { GoogleGenAI } from "@google/genai";
-import { readPositiveInt } from "../../../shared/env.js";
+import { geminiSettings, readPositiveInt } from "../../../shared/env.js";
 import { GeminiBusyError } from "./errors.js";
 
 const RETRYABLE_STATUSES = new Set([429, 503]);
@@ -8,10 +8,8 @@ const DEFAULT_REQUEST_TIMEOUT_MS = 120_000; // the SDK has no timeout, so a requ
 let client: GoogleGenAI | undefined;
 
 export function geminiClient(): GoogleGenAI {
-  const { GEMINI_API_KEY } = process.env;
-  if (!GEMINI_API_KEY) throw new Error("GEMINI_API_KEY must be set");
   client ??= new GoogleGenAI({
-    apiKey: GEMINI_API_KEY,
+    apiKey: geminiSettings().apiKey,
     httpOptions: { fetch: busyAwareFetch },
   });
   return client;

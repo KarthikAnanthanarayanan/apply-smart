@@ -23,14 +23,6 @@ export async function classifyWithGemini(
   errors: string[],
 ): Promise<TitleMapping> {
   const mapping: TitleMapping = new Map(); // custom_title -> ["standard_title_1", "standard_title_2"...]
-  const { GEMINI_API_KEY, GEMINI_MODEL } = process.env;
-  if (!GEMINI_API_KEY || !GEMINI_MODEL) {
-    errors.push(
-      `GEMINI_API_KEY and GEMINI_MODEL must be set, ${titles.length} titles left unlinked`,
-    );
-    return mapping;
-  }
-
   const labels = await loadStandardTitles();
   const idsByName = new Map(
     labels.map((label) => [normaliseTitle(label.name), label.id]),
