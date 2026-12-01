@@ -1,6 +1,14 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 
-const MAX_IN_FLIGHT = 3; // 3 overall
+// runOnDemand(fn)                → sets the label, runs fn
+// fn → scoreMatches            → (or parseResume)
+//    → generateStructured
+//      → generateContent
+//        → withGeminiSlot       → isOnDemand() → true
+//                              → limit 3, users' line → priority
+//so run executes fn whcih executes withGeminiSlot which reads isOnDemand wbhcih gives it higher prioty
+
+const MAX_IN_FLIGHT = 3; // 3 requests to gemini API concurrently
 const RESERVED_FOR_ON_DEMAND = 1; // of which 1 is always open for on demand
 
 // A global boolean that is set during the queue stages to state whether it is ondemadn or nah
@@ -48,11 +56,3 @@ export async function withGeminiSlot<T>(request: () => Promise<T>): Promise<T> {
     release();
   }
 }
-
-// runOnDemand(fn)                → sets the label, runs fn
-// fn → scoreMatches            → (or parseResume)
-//    → generateStructured
-//      → generateContent
-//        → withGeminiSlot       → isOnDemand() → true
-//                              → limit 3, users' line → priority
-//so run executes fn whcih executes withGeminiSlot which reads isOnDemand wbhcih gives it higher prioty

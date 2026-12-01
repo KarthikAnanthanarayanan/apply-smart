@@ -5,7 +5,7 @@ import { classifyWithGemini } from "./classifyTitles.js";
 import { linkBySimilarity } from "./similarity.js";
 import { daysBefore } from "../shared/time.js";
 
-const UNMATCHED_RETRY_DAYS = 7; // a title Gemini found nothing for is sent again after this long.
+export const UNMATCHED_RETRY_DAYS = 7; // a title Gemini found nothing for is sent again after this long.
 
 // Embedding, Gemini and database calls, passed in so tests can run without them.
 export interface LinkingDeps {

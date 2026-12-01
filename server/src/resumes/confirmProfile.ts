@@ -1,6 +1,7 @@
 import { clearNewMatches } from "../../../database/queries/matches.js";
 import { loadMatchedFields, saveProfile } from "../../../database/queries/profiles.js";
-import { linkingDeps, linkNewTitles, type LinkingDeps } from "../titles/standardiseTitles.js";
+import { linkingDeps, linkNewTitles, UNMATCHED_RETRY_DAYS, type LinkingDeps } from "../titles/standardiseTitles.js";
+import { daysBefore } from "../shared/time.js";
 import { loadUnmatchedTitles } from "../../../database/queries/titles.js";
 import {
   ConfirmedProfileSchema,
@@ -71,20 +72,22 @@ export async function mapRolesToStandardTitles(
   roles: string[],
   errors: string[],
   deps: RoleMappingDeps = roleMappingDeps,
+  now = Date.now(),
 ): Promise<Map<string, string[]>> {
   const titles = [...new Set(roles.map(normaliseTitle).filter(Boolean))];
   const mapping = await deps.lookupStandardSynonyms(titles);
   const misses = titles.filter((title) => !mapping.has(title));
   if (misses.length > 0) {
-    // As for job titles, a role Gemini found nothing for before goes back to Gemini, not to similarity.
+    // As for job titles, a role Gemini found nothing for goes back to Gemini, not to similarity, and not until
+    // UNMATCHED_RETRY_DAYS have passed: every scoring run maps the user's roles, so it was asked again every night.
     const unmatched = await deps.loadUnmatchedTitles(misses);
-    const { bySimilarity, byGemini } = await linkNewTitles(
-      misses.filter((title) => !unmatched.has(title)),
-      misses.filter((title) => unmatched.has(title)),
-      errors,
-      deps,
-    );
-    for (const [title, ids] of [...bySimilarity, ...byGemini]) mapping.set(title, ids);
+    const retryFrom = daysBefore(now, UNMATCHED_RETRY_DAYS);
+    const untried = misses.filter((title) => !unmatched.has(title));
+    const triedBefore = misses.filter((title) => unmatched.has(title) && Date.parse(unmatched.get(title)!) < retryFrom);
+    if (untried.length > 0 || triedBefore.length > 0) {
+      const { bySimilarity, byGemini } = await linkNewTitles(untried, triedBefore, errors, deps);
+      for (const [title, ids] of [...bySimilarity, ...byGemini]) mapping.set(title, ids);
+    }
   }
   return mapping;
 }
@@ -92,7 +95,7 @@ export async function mapRolesToStandardTitles(
 // Database calls on top of the linking steps, passed in so tests can run without them.
 export interface RoleMappingDeps extends LinkingDeps {
   lookupStandardSynonyms: (titles: string[]) => Promise<TitleMapping>;
-  loadUnmatchedTitles: (titles: string[]) => Promise<Set<string>>;
+  loadUnmatchedTitles: (titles: string[]) => Promise<Map<string, string>>; // title -> when Gemini last found nothing
 }
 
 const roleMappingDeps: RoleMappingDeps = {

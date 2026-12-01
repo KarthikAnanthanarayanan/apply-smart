@@ -14,18 +14,19 @@ export async function loadUntaggedTitles(since: string): Promise<UntaggedTitle[]
   );
 }
 
-// Which of titles Gemini has found no standard title for (and cleansing hasn't forgotten yet).
-export async function loadUnmatchedTitles(titles: string[]): Promise<Set<string>> {
-  const unmatched = new Set<string>();
+// Which of titles Gemini has found no standard title for (and cleansing hasn't forgotten yet): title -> when it last
+// found none.
+export async function loadUnmatchedTitles(titles: string[]): Promise<Map<string, string>> {
+  const unmatched = new Map<string, string>();
   for (const batch of inListBatches(titles)) {
     const { data, error } = await supabase
       .from("titles")
-      .select("title")
+      .select("title, unmatched_at")
       .filter("title", "in", inList(batch))
       .not("unmatched_at", "is", null);
     if (error)
       throw new Error(`Could not load unmatched titles: ${error.message}`);
-    for (const row of data) unmatched.add(row.title as string);
+    for (const row of data) unmatched.set(row.title as string, row.unmatched_at as string);
   }
   return unmatched;
 }
