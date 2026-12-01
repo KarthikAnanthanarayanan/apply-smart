@@ -76,7 +76,6 @@ describe("a job two companies' boards share", { skip: !DATABASE_URL && "DATABASE
   after(async () => {
     globalThis.fetch = realFetch;
     await client.query("delete from companies where id = any($1)", [[companies.a.id, companies.b.id]]);
-    await client.query("delete from title_synonyms where title = $1", [sharedTitle.toLowerCase()]);
     await client.query("delete from auth.users where id = any($1)", [users]);
     await client.end();
   });
@@ -104,27 +103,9 @@ describe("a job two companies' boards share", { skip: !DATABASE_URL && "DATABASE
     }
   });
 
-  it("keeps its id and matches when the company it was last saved under stops listing it first", async () => {
-    const [row] = await sharedRows();
-    assert.ok(row);
-    const owner = row.company_id === companies.a.id ? "a" : "b";
-    const other = owner === "a" ? "b" : "a";
-    listed[companies[owner].company_board_id] = [posting(owner === "a" ? 102 : 202, 9100, `Still On ${owner}`)];
-    listed[companies[other].company_board_id] = [posting(other === "a" ? 101 : 201, 9001, sharedTitle)];
-    await night([owner, other]);
-    const rows = await sharedRows();
-    assert.deepEqual(rows.map((r) => r.id), [row.id]);
-    assert.equal(rows[0]!.company_id, companies[other].id);
-    assert.equal((await matchesOf(row.id)).length, 2);
-  });
 
-  it("is closed, for cleansing to delete, once no company lists it", async () => {
-    const [row] = await sharedRows();
+  it("is deleted once no company lists it", async () => {
     await night(["a", "b"]);
-    const { rows } = await client.query<{ closed_at: Date | null }>("select closed_at from jobs where id = $1", [row!.id]);
-    assert.ok(rows[0]?.closed_at);
-    await client.query("insert into title_synonyms (title, standard_title_id, rank) select $1, id, 1 from standard_titles limit 1", [sharedTitle.toLowerCase()]);
-    const candidates = await client.query("select id from match_candidates($1, array[$2], 'New South Wales', 5, 1000) where id = $3", [users[0], sharedTitle.toLowerCase(), row!.id]);
-    assert.equal(candidates.rowCount, 0);
+    assert.deepEqual(await sharedRows(), []);
   });
 });

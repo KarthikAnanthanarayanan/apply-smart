@@ -197,15 +197,6 @@ describe("rowsToSave", () => {
     next[1]!.raw_data = { description: "edited" };
     assert.deepEqual(rowsToSave(next, stored as never).map((r) => r.board_job_id), ["2"]);
   });
-
-  it("saves a closed job listed again unchanged, so it's open again", () => {
-    const first = rowsToSave(rows(), new Map());
-    const stored = new Map(
-      first.map((r) => [r.board_job_id, { duplicateKey: r.duplicate_key, lastUpdated: r.last_updated, contentHash: r.content_hash!, closed: r.board_job_id === "1" }]),
-    );
-    const saved = rowsToSave(rows(), stored);
-    assert.deepEqual(saved.map((r) => [r.board_job_id, r.closed_at]), [["1", null]]);
-  });
 });
 
 describe("companyHost", () => {

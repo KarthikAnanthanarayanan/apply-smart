@@ -4,7 +4,7 @@ import path from "node:path";
 import { after, before, describe, it } from "node:test";
 import dotenv from "dotenv";
 import pg from "pg";
-import { deleteJobsClosedBefore, deleteJobsOfFailingCompaniesUpdatedBefore } from "../../../../database/queries/jobs.js";
+import { deleteJobsOfFailingCompaniesUpdatedBefore } from "../../../../database/queries/jobs.js";
 import { BOARDS_WITHOUT_DATES } from "../../jobs/boards/index.js";
 
 dotenv.config({ path: path.resolve(import.meta.dirname, "../../../.env"), quiet: true });
@@ -43,20 +43,5 @@ describe("expiring the jobs of companies whose fetch failed", { skip: !DATABASE_
       [Object.values(companies)],
     );
     assert.deepEqual(rows.map((row) => row.job_board), ["bamboohr"]);
-  });
-
-  it("deletes a closed job only once it has stayed closed past the cutoff, so a board missing it one night doesn't lose its matches", async () => {
-    const closed = async (closedAt: string) =>
-      (
-        await client.query<{ id: string }>(
-          "insert into jobs (company_id, board_job_id, duplicate_key, title, closed_at) values ($1, $2, $2, 'Nurse', $3) returning id",
-          [companies.greenhouse, `test-closed-${closedAt}-${run}`, closedAt],
-        )
-      ).rows[0]!.id;
-    const longClosed = await closed("2000-01-01T00:00:00Z");
-    const justClosed = await closed("2000-01-03T00:00:00Z");
-    await deleteJobsClosedBefore("2000-01-02T00:00:00Z");
-    const { rows } = await client.query<{ id: string }>("select id from jobs where id = any($1)", [[longClosed, justClosed]]);
-    assert.deepEqual(rows.map((row) => row.id), [justClosed]);
   });
 });

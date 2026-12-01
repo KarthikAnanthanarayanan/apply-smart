@@ -7,8 +7,8 @@ import {
   updateCompany,
 } from "../../../../database/queries/companies.js";
 import {
-  closeCompanyJobs,
-  closeCompanyJobsById,
+  deleteCompanyJobs,
+  deleteCompanyJobsById,
   loadStoredJobs,
   rekeyJob,
   upsertJobRows,
@@ -55,7 +55,6 @@ interface JobRow {
   apply_url: string | null;
   raw_data: Record<string, unknown>;
   last_updated: string;
-  closed_at: null;
   content_hash?: string; // set by rowsToSave
 }
 
@@ -188,9 +187,9 @@ async function ingestOneCompany(
 
   // Only the rows just saved are live (i.e. were fetched today)
   const liveIds = new Set(rows.map((row) => row.board_job_id));
-  const closeError = await closeUnlistedJobs(company, liveIds);
-  if (closeError)
-    errors.push(`${label}: closing unlisted jobs failed: ${closeError}`);
+  const deleteError = await deleteClosedJobs(company, liveIds);
+  if (deleteError)
+    errors.push(`${label}: deleting closed jobs failed: ${deleteError}`);
 
   return errors;
 }
@@ -341,7 +340,6 @@ function toJobRow(
         ? { ...job.raw, description: storedDescription }
         : job.raw,
     last_updated: lastUpdated,
-    closed_at: null,
   };
 }
 
@@ -391,8 +389,7 @@ export function rowsToSave(rows: JobRow[], stored: StoredJobs): JobRow[] {
   return rows.filter((row) => {
     const { content_hash: _, ...content } = row;
     row.content_hash = createHash("sha256").update(JSON.stringify(content)).digest("hex");
-    const before = stored.get(row.board_job_id);
-    return before?.contentHash !== row.content_hash || before.closed;
+    return stored.get(row.board_job_id)?.contentHash !== row.content_hash;
   });
 }
 
@@ -418,19 +415,19 @@ async function upsertJobs(rows: JobRow[]): Promise<string | null> {
   }
 }
 
-async function closeUnlistedJobs(
+async function deleteClosedJobs(
   company: Company,
   liveIds: Set<string>,
 ): Promise<string | null> {
   try {
     if (liveIds.size === 0) {
-      await closeCompanyJobs(company.id);
+      await deleteCompanyJobs(company.id);
       return null;
     }
 
     const storedIds = [...(await loadStoredJobs(company.id)).keys()];
     const closedIds = storedIds.filter((id) => !liveIds.has(id));
-    await closeCompanyJobsById(company.id, closedIds);
+    await deleteCompanyJobsById(company.id, closedIds);
     return null;
   } catch (err) {
     return errorMessage(err);
