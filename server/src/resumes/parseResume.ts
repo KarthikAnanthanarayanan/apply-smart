@@ -7,11 +7,12 @@ import {
   saveParsedProfile,
   type ResumeRow,
 } from "../../../database/queries/resumes.js";
-import { RESUME_PARSING_INSTRUCTION } from "../ai/prompts/resumeParsing.js";
+import { buildResumeParsingInstruction } from "../ai/prompts/resumeParsing.js";
 import { GeminiDailyQuotaError } from "../ai/llm/client/errors.js";
 import { generateStructured } from "../ai/llm/structured.js";
 import { detectFormat, extractTextIsolated } from "./extractText.js";
-import { ParsedResumeSchema, ResumeProfileSchema } from "./profile.js";
+import { ParsedResumeSchema, type ResumeProfile } from "./profile.js";
+import { summaryNamesCandidate, withoutCandidate } from "./summary.js";
 import type { ParseResumeData } from "./resumes.js";
 import { UNSUPPORTED_FILE } from "./uploadResume.js";
 import { errorMessage } from "../shared/errors.js";
@@ -44,12 +45,7 @@ export async function parseResume(
   let profile;
   try {
     const text = await readResume(resume);
-    profile = await generateStructured(
-      ResumeProfileSchema,
-      RESUME_PARSING_INSTRUCTION,
-      `Resume:\n${text.slice(0, MAX_TEXT_CHARS)}`,
-      ParsedResumeSchema,
-    );
+    profile = await readProfile(`Resume:\n${text.slice(0, MAX_TEXT_CHARS)}`);
   } catch (err) {
     if (err instanceof UnparseableResume) {
       await markResumeFailed(resume.id, err.message);
@@ -69,6 +65,22 @@ export async function parseResume(
   }
   await deleteOlderResumes(resume);
   console.log(`user ${userId}: resume ${resume.id} parsed`);
+}
+
+// Asks Gemini once more when the summary names the candidate. If that one does too, the sentences that do are dropped.
+export async function readProfile(
+  contents: string,
+  generate: typeof generateStructured = generateStructured,
+): Promise<ResumeProfile> {
+  const instruction = buildResumeParsingInstruction();
+  let parsed = await generate(ParsedResumeSchema, instruction, contents);
+  if (summaryNamesCandidate(parsed.summary, parsed.candidate_name)) {
+    console.warn("resume summary named the candidate, asking again");
+    parsed = await generate(ParsedResumeSchema, instruction, contents);
+  }
+  const { candidate_name: candidateName, ...profile } = parsed;
+  if (summaryNamesCandidate(profile.summary, candidateName)) profile.summary = withoutCandidate(profile.summary, candidateName);
+  return profile;
 }
 
 async function readResume(resume: ResumeRow): Promise<string> {

@@ -2,6 +2,11 @@ import { ThinkingLevel } from "@google/genai";
 import { z } from "zod";
 import { generateContent } from "./client/generate.js";
 
+// The shape Gemini is asked for: a schema's input side, before any trimming or filtering it does.
+export function responseJsonSchema(schema: z.ZodType): Record<string, unknown> {
+  return z.toJSONSchema(schema, { target: "draft-2020-12", io: "input" });
+}
+
 // Asks Gemini to output JSON matching whatever schema we input.
 export async function generateStructured<T extends z.ZodType>(
   schema: T,
@@ -16,9 +21,7 @@ export async function generateStructured<T extends z.ZodType>(
       temperature: 0,
       thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
       responseMimeType: "application/json",
-      responseJsonSchema: z.toJSONSchema(responseSchema, {
-        target: "draft-2020-12",
-      }),
+      responseJsonSchema: responseJsonSchema(responseSchema),
     },
   });
 

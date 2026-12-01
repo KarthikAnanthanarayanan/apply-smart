@@ -4,6 +4,33 @@ import { oneLine } from "../ai/prompts/promptText.js";
 
 export const LEVELS = ["entry", "junior", "mid", "senior", "lead", "executive"] as const;
 
+// The most entries Gemini is asked for. The limit is checked again after empty entries are dropped.
+const withMax = <T extends z.ZodArray>(schema: T, max: number) => (Number.isFinite(max) ? schema.meta({ maxItems: max }) : schema);
+
+// Trimmed, with empty entries dropped before any limit is checked.
+const textList = (max = Infinity) =>
+  withMax(z.array(z.string()), max)
+    .transform((items) => items.map((item) => item.trim()).filter(Boolean))
+    .refine((items) => items.length <= max, `at most ${max} entries`);
+const text = z.string().transform((value) => value.trim());
+const optionalText = text.nullable();
+
+const roleSchema = z.object({
+  title: text,
+  company: optionalText,
+  start: optionalText, // as written on the resume, e.g. "Mar 2021"
+  end: optionalText, // null when it's the current role
+  highlights: textList(4),
+});
+const projectSchema = z.object({
+  name: text,
+  description: text,
+  tools: textList(),
+});
+const projectList = withMax(z.array(projectSchema), 6)
+  .transform((projects) => projects.filter((project) => project.name || project.description))
+  .refine((projects) => projects.length <= 6, "at most 6 projects");
+
 // Gemini's reading of a resume, saved to resumes.gemini_profile. The user confirms roles, city, state and level.
 // Keys it doesn't name, such as work_rights in older profiles, are dropped when it loads.
 export const ResumeProfileSchema = z.object({
@@ -13,35 +40,21 @@ export const ResumeProfileSchema = z.object({
   level: z.enum(LEVELS),
   years_experience: z.number().min(0).max(60).nullable(),
   suggested_roles: z.array(z.string().min(1)).min(1).max(5),
-  skills: z.array(z.string()).max(30),
-  experience: z
-    .array(
-      z.object({
-        title: z.string(),
-        company: z.string().nullable(),
-        start: z.string().nullable(), // as written on the resume, e.g. "Mar 2021"
-        end: z.string().nullable(), // null when it's the current role
-        highlights: z.array(z.string()).max(4),
-      }),
-    )
-    .max(8),
-  education: z.array(z.string()).max(4),
-  projects: z
-    .array(
-      z.object({
-        name: z.string(),
-        description: z.string(),
-        tools: z.array(z.string()),
-      }),
-    )
-    .max(6)
-    .default([]),
+  skills: textList(30),
+  experience: withMax(z.array(roleSchema), 8)
+    // A role with neither a title nor a highlight says nothing, so it's dropped.
+    .transform((roles) => roles.filter((role) => role.title || role.highlights.length > 0))
+    .refine((roles) => roles.length <= 8, "at most 8 roles"),
+  education: textList(4),
+  projects: projectList.default([]),
 });
 
 export type ResumeProfile = z.infer<typeof ResumeProfileSchema>;
 
+// Gemini's answer. candidate_name is only used to check the summary leaves it out, and isn't saved.
 export const ParsedResumeSchema = ResumeProfileSchema.extend({
-  projects: ResumeProfileSchema.shape.projects.unwrap(),
+  projects: projectList,
+  candidate_name: z.string().nullable(),
 });
 
 // What the user confirms on the confirm page, saved to profiles.
