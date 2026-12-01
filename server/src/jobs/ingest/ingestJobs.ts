@@ -32,6 +32,7 @@ import {
 import { errorMessage } from "../../shared/errors.js";
 import { normaliseTitle } from "../../../../database/queries/titleSynonyms.js";
 import { renamedTo } from "../companyNames.js";
+import { isNotAnOpeningTitle, saysApplicationsClosed } from "./notAnOpening.js";
 import { numberSettings } from "../../shared/env.js";
 
 const REQUEST_INTERVAL_MS = 1_000; // 1s gap b/w requests so we don't get rate-limited.
@@ -189,6 +190,9 @@ async function ingestOneCompany(
   // Fetch nested descritpions for any that don't have one yet
   if (hasSeparateDescriptions(company.job_board))
     await fillDescriptions(company, company.job_board, rows);
+  const open = rows.filter((row) => !saysApplicationsClosed(row.raw_data));
+  if (open.length < rows.length) console.log(`${label}: skipped ${rows.length - open.length} jobs whose ads say applications are closed`);
+  rows = open;
 
   // Rekey jobs that changed time
   const storedError = await rekeyStoredJobs(company.id, rows, stored);
@@ -316,6 +320,7 @@ export function filterJobs(
   const rows: JobRow[] = [];
   for (const job of jobs) {
     if (job.country === null) continue;
+    if (isNotAnOpeningTitle(job.title)) continue; // an expression of interest or talent pool, not one open job
     // Every job still listed is kept, however old. One the board gives no date for (BambooHR lists none) is dated
     // when first stored, so its date stays the same while it's listed.
     const lastUpdated =

@@ -36,6 +36,19 @@ describe("filterJobs", () => {
     assert.deepEqual(rows.map((row) => row.board_job_id), ["1", "3"]);
   });
 
+  it("skips expressions of interest and talent pools", () => {
+    const rows = filterJobs(
+      "company",
+      [
+        job({ boardJobId: "1", title: "Expression of Interest (Blue Collar Electricians)" }),
+        job({ boardJobId: "2", title: "Etax Accountants Talent Pool" }),
+        job({ boardJobId: "3", title: "Electrician" }),
+      ],
+      NOW,
+    );
+    assert.deepEqual(rows.map((row) => row.board_job_id), ["3"]);
+  });
+
   it("keeps postings in different states apart when neither has a city", () => {
     // Databricks: "Queensland, Australia" and "Australia" are separate Solutions Architect postings.
     const rows = filterJobs("company", [job({ boardJobId: "1", state: "Queensland" }), job({ boardJobId: "2" })], NOW);
