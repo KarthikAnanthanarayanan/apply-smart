@@ -227,6 +227,8 @@ describe("companyHost", () => {
     assert.equal(companyHost("rippling", "acme"), companyHost("rippling", "other"));
     assert.equal(companyHost("jobadder", "1/acme"), companyHost("jobadder", "2/other"));
     assert.equal(companyHost("greenhouse", "acme"), companyHost("greenhouse", "other"));
+    assert.equal(companyHost("lever", "eu/acme"), companyHost("lever", "eu/other"));
+    assert.notEqual(companyHost("lever", "eu/acme"), companyHost("lever", "acme"));
   });
 });
 

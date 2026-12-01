@@ -207,6 +207,13 @@ describe("boardIdsIn", () => {
     );
   });
 
+  it("marks a Lever board on the EU instance", () => {
+    assert.deepEqual(
+      boardIdsIn("lever", ["https://jobs.eu.lever.co/InnoGames/abc", "https://jobs.lever.co/acme", "https://jobs.eu.lever.co/acme-referrals/1"]),
+      ["acme", "eu/innogames"],
+    );
+  });
+
   it("leaves out referral and internal boards", () => {
     assert.deepEqual(boardIdsIn("lever", ["https://jobs.lever.co/acme-referrals/1"]), []);
   });

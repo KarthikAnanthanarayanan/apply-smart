@@ -25,4 +25,17 @@ describe("lever fetchJobs", () => {
     assert.equal(res.jobs.length, 101);
     assert.deepEqual(requested, ["?mode=json&skip=0&limit=100", "?mode=json&skip=100&limit=100"]);
   });
+
+  it("reads an EU board from Lever's EU instance", async () => {
+    const requested: string[] = [];
+    globalThis.fetch = (async (url: string) => {
+      requested.push(url);
+      if (url.startsWith("https://api.eu.lever.co/v0/postings/innogames?")) return json([{ ...posting(1), hostedUrl: "https://jobs.eu.lever.co/innogames/1" }]);
+      return new Response("", { status: 404 });
+    }) as typeof fetch;
+    const res = await fetchJobs("eu/innogames");
+    assert.ok(res.ok);
+    assert.deepEqual(res.jobs.map((j) => j.boardJobId), ["1"]);
+    assert.ok(requested.every((url) => new URL(url).hostname.includes(".eu.")), requested.join(", "));
+  });
 });

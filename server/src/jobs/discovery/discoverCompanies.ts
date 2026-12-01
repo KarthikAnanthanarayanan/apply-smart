@@ -51,6 +51,7 @@ const SOURCES: {
     extract: firstPathSegment,
   },
   { query: "jobs.lever.co/*", jobBoard: "lever", extract: firstPathSegment },
+  { query: "jobs.eu.lever.co/*", jobBoard: "lever", extract: euLeverBoard }, // jobs.eu.lever.co/{company} -> "eu/{company}"
   { query: "jobs.ashbyhq.com/*", jobBoard: "ashby", extract: firstPathSegment },
   {
     query: "apply.workable.com/*",
@@ -318,6 +319,11 @@ function firstPathSegment(url: URL): string | null {
   if (!VALID_SEGMENT.test(id)) return null;
   if (NON_COMPANY_SEGMENTS.has(id) || FILE_EXTENSION.test(id)) return null;
   return id;
+}
+
+function euLeverBoard(url: URL): string | null {
+  const id = firstPathSegment(url);
+  return id && `eu/${id}`;
 }
 
 // acme.teamtailor.com -> "acme"

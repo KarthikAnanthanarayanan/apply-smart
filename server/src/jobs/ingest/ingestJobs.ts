@@ -77,6 +77,7 @@ const OWN_HOST_BOARDS = new Set<JobBoard>(["bamboohr", "teamtailor", "recruitee"
 export function companyHost(jobBoard: JobBoard, companyBoardId: string): string {
   if (jobBoard === "workday") return `workday:${companyBoardId.split("/")[0]!.toLowerCase()}`;
   if (OWN_HOST_BOARDS.has(jobBoard)) return `${jobBoard}:${companyBoardId.toLowerCase()}`;
+  if (jobBoard === "lever" && companyBoardId.startsWith("eu/")) return "lever:eu";
   return jobBoard;
 }
 

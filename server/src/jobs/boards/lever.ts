@@ -20,12 +20,24 @@ const MAX_PAGES = 100; // 10,000 postings
 // Lever builds a big board's list before sending its first page, even a page of it: Jobgether's took 26s.
 const TIMEOUT_MS = 60_000;
 
+// A board on Lever's EU instance is stored as "eu/{slug}": its API and pages are on their own hosts, which don't know
+// the global instance's boards, nor it theirs.
+export function leverHosts(companyBoardId: string): { api: string; jobs: string; slug: string } {
+  const eu = companyBoardId.startsWith("eu/");
+  return {
+    api: eu ? "api.eu.lever.co" : "api.lever.co",
+    jobs: eu ? "jobs.eu.lever.co" : "jobs.lever.co",
+    slug: eu ? companyBoardId.slice(3) : companyBoardId,
+  };
+}
+
 export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult> {
+  const { api, jobs: jobsHost, slug } = leverHosts(companyBoardId);
   const postings = new Map<unknown, Record<string, unknown>>(); // by id: one that moved between pages comes twice
   for (let page = 0; page < MAX_PAGES; page++) {
     if (page > 0) await sleep(PAGE_INTERVAL_MS);
     const res = await getJsonRetrying(
-      `https://api.lever.co/v0/postings/${encodeURIComponent(companyBoardId)}?mode=json&skip=${page * PAGE_SIZE}&limit=${PAGE_SIZE}`,
+      `https://${api}/v0/postings/${encodeURIComponent(slug)}?mode=json&skip=${page * PAGE_SIZE}&limit=${PAGE_SIZE}`,
       undefined,
       TIMEOUT_MS,
     );
@@ -67,7 +79,7 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
   });
   // The postings API has no company name. A job's page names its hiring organisation in its JSON-LD, and the board's
   // page is titled with it: <title>Megaport</title>.
-  const jobPage = jobPageOn(jobs, "jobs.lever.co");
+  const jobPage = jobPageOn(jobs, jobsHost);
   return withCompanyName(jobs, [
     [
       "hiring organisation",
@@ -78,7 +90,7 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
         }),
     ],
     ["page", async () => {
-      const html = await getText(`https://jobs.lever.co/${encodeURIComponent(companyBoardId)}`);
+      const html = await getText(`https://${jobsHost}/${encodeURIComponent(slug)}`);
       return html && pageName(html);
     }],
   ]);
