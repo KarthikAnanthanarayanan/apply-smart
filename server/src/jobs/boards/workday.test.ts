@@ -33,6 +33,15 @@ function serve(stateFacets: string[], filtered: { locationsText: string }[]): Re
 }
 
 describe("workday requisitionId", () => {
+  it("reads a long, hostile path quickly", () => {
+    for (const path of [`/job/x_${"1-".repeat(50_000)}!`, `/job/x_${"a1".repeat(50_000)}-!`]) {
+      const started = performance.now();
+      assert.equal(requisitionId("h", path), null);
+      assert.ok(performance.now() - started < 100, `took ${performance.now() - started}ms`);
+    }
+    assert.equal(requisitionId("h", `/job/${"Sydney-".repeat(5_000)}/Nurse_JR-123`), "workday:h:JR-123");
+  });
+
   it("gives copies of one requisition the same id", () => {
     assert.equal(requisitionId("kiongroup", "/job/Belrose/Trade-Assistant_JR-0099033"), "workday:kiongroup:JR-0099033");
     assert.equal(requisitionId("kiongroup", "/job/Belrose/Trade-Assistant_JR-0099033-1"), "workday:kiongroup:JR-0099033");
