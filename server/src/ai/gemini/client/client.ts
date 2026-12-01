@@ -14,8 +14,7 @@ export function geminiClient(): GoogleGenAI {
   return client;
 }
 
-// Every Gemini request goes through this: it times out a request Gemini never answers, and turns a 429 or 503 into a
-// GeminiBusyError for withRetries.
+// Every Gemini request goes through this: it times out a request Gemini never answers, and turns a 429 or 503 into a GeminiBusyError for withRetries.
 const busyAwareFetch: typeof fetch = async (input, init) => {
   // The SDK has no timeout, so a request Gemini never answers would hold its slot forever.
   const timeout = AbortSignal.timeout(numberSettings.geminiRequestTimeoutMs());

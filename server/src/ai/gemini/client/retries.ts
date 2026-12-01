@@ -12,19 +12,16 @@ import { isOnDemand, withGeminiSlot } from "./gate.js";
 import { fillWindow, usableLimit, waitForRoom } from "./pacing.js";
 
 const MAX_ATTEMPTS = 4;
-const BASE_DELAY_MS = 2_000; // exponential backoff, doubled after each failed attempt: 2s, 4s, 8s
+const BASE_DELAY_MS = 2_000; // expo backoff, doubled after each failed attempt: 2s, 4s, 8s
 const MAX_DELAY_MS = 5 * 60_000;
 
-// A kind of work's limits, counted in its own unit: texts for embeddings, requests for generation.
 export interface WorkLimits {
   perMinute: number; // Google's per-minute limit; background work leaves a share of it for users
   backgroundPerDay: number; // what background work may use a day, leaving the rest of Google's daily limit for users
   fillWindowOnBusy?: boolean; // a rejected request counts against the per-minute limit too, so leave the window to clear
 }
 
-// Sends count (requests or texts) of work within its limits. A per-minute 429 or a 503 is retried with backoff,
-// honouring the wait Gemini asks for. A daily 429 isn't retried: it throws GeminiDailyQuotaError, and so does every
-// later call for the same work until the quota resets, without calling Gemini. So does background work past its budget.
+// Just 2 main things: pace (per min requests using sliding window) -> gate (concurrent atmost 3)
 export async function withRetries<T>(
   work: GeminiWork,
   count: number,
@@ -39,7 +36,7 @@ export async function withRetries<T>(
     try {
       await waitForRoom(work, count, usableLimit(limits.perMinute, onDemand));
       // The slot is held for the request only, not the backoff, so a waiting request doesn't block others.
-      return await withGeminiSlot(() => call(ai));
+      return await withGeminiSlot(() => call(ai)); // ai has the busyAware fetch error handling embedded so catch can be triggered !
     } catch (err) {
       if (!(err instanceof GeminiBusyError)) throw err;
       if (limits.fillWindowOnBusy) fillWindow(work, limits.perMinute);

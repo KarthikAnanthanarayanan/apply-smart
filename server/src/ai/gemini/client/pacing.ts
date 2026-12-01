@@ -4,8 +4,7 @@ import type { GeminiWork } from "./errors.js";
 const RATE_WINDOW_MS = 60_000;
 const ON_DEMAND_SHARE = 0.2; // of each per-minute limit, kept for requests a user is waiting on
 
-// What was sent in the last minute, oldest first. Calls wait for room under the per-minute limit instead of being
-// rejected, because retrying rejected requests kept the limit full.
+// What was sent in the last minute, oldest first. Calls wait for room under the per-minute limit instead of being rejected!
 const sent: Record<GeminiWork, { at: number; count: number }[]> = {
   generation: [],
   embedding: [],
@@ -39,6 +38,7 @@ export async function waitForRoom(
   const window = sent[work];
   for (;;) {
     const now = Date.now();
+    // Like an infinite for loop always auditing and keeping the sliding window in play!
     while (window.length > 0 && window[0]!.at <= now - RATE_WINDOW_MS)
       window.shift();
     if (hasRoom(window, now, count, limit)) {

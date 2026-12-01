@@ -6,7 +6,7 @@ import { withRetries, type WorkLimits } from "./retries.js";
 const EMBEDDING_DIMENSIONS = 768; // the vector(768) columns; gemini-embedding-2 returns these unit length
 export const MAX_EMBED_TEXTS = 100; // the most contents one embedContent request accepts
 
-// Free tier, in texts (each counts as a request): 100 a minute and 1,000 a day, of which background work may use 800.
+// we are capped by the free tier: 100 a minute and 1,000 a day, of which background work may use 800.
 function limits(): WorkLimits {
   return {
     perMinute: numberSettings.geminiEmbedTextsPerMinute(),
@@ -15,12 +15,11 @@ function limits(): WorkLimits {
   };
 }
 
-// One embedding per text, in order. texts are already prefixed for their task (see embeddings.ts).
+// One embedding per text
 export async function embedContent(texts: string[]): Promise<number[][]> {
   if (texts.length > MAX_EMBED_TEXTS)
     throw new Error(`At most ${MAX_EMBED_TEXTS} texts per embedding request`);
   const model = geminiSettings().embeddingModel;
-  // Each text is its own Content: gemini-embedding-2 merges the parts of one Content into a single embedding.
   const response = await withRetries(
     "embedding",
     texts.length,

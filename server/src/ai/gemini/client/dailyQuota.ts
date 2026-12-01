@@ -21,7 +21,6 @@ export function checkDailyQuota(work: GeminiWork): void {
 }
 
 // Counts count against background work's daily budget, or throws GeminiDailyQuotaError once it's used (logged once).
-// Counted before the request, so concurrent requests can't all slip under the budget.
 export function checkBackgroundBudget(
   work: GeminiWork,
   count: number,
