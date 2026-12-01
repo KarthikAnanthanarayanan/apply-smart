@@ -15,6 +15,7 @@ import { ParsedResumeSchema, ResumeProfileSchema } from "./profile.js";
 import type { ParseResumeData } from "./resumes.js";
 import { UNSUPPORTED_FILE } from "./uploadResume.js";
 import { errorMessage } from "../shared/errors.js";
+import { retrySave } from "../shared/retrySave.js";
 
 const MIN_TEXT_CHARS = 200; // less than this is a scanned or image-only resume
 const MAX_TEXT_CHARS = 30_000; // about 10 pages, keeps one Gemini request small
@@ -61,7 +62,7 @@ export async function parseResume(
   }
 
   if (await supersede(queueParse, resume)) return;
-  const saved = await saveParsedProfile(resume.id, profile);
+  const saved = await retrySave(() => saveParsedProfile(resume.id, profile));
   if (!saved) {
     console.log(`resume ${resume.id}: deleted while it was being parsed`);
     return;

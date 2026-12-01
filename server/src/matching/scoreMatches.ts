@@ -16,6 +16,7 @@ import { generationPausedUntil } from "../ai/llm/client/generate.js";
 import { jobDescription } from "../jobs/ingest/jobDescription.js";
 import { LEVELS } from "../resumes/profile.js";
 import { errorMessage } from "../shared/errors.js";
+import { retrySave, saveFailed } from "../shared/retrySave.js";
 
 const CANDIDATE_LIMIT = 50; // jobs scored per run
 const MAX_SYNONYM_RANK = 5; // the most standard titles a title is classified into
@@ -228,7 +229,7 @@ async function saveScores(
   }
 
   const rows = toMatchRows(userId, batch, scores, new Date().toISOString());
-  const saveError = await deps.saveMatches(rows);
+  const saveError = await retrySave(() => deps.saveMatches(rows), saveFailed);
   if (saveError) return `${label}: saving matches failed: ${saveError}`;
   return rows.length;
 }

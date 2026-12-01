@@ -17,6 +17,7 @@ import {
 } from "../ai/llm/client/generate.js";
 import { GeminiDailyQuotaError } from "../ai/llm/client/errors.js";
 import { errorMessage } from "../shared/errors.js";
+import { retrySave, saveFailed } from "../shared/retrySave.js";
 
 const GEMINI_BATCH_SIZE = 150; // titles attributed per Gemini request.
 const MAX_STANDARD_TITLES = 5;
@@ -77,15 +78,18 @@ export async function classifyWithGemini(
       );
 
       // Saved to title_synonyms with rank
-      const saveError = await saveRows(
-        "title_synonyms",
-        synonyms,
-        "title,standard_title_id",
+      const saveError = await retrySave(
+        () => saveRows("title_synonyms", synonyms, "title,standard_title_id"),
+        saveFailed,
       );
       if (saveError) errors.push(`saving Gemini titles failed: ${saveError}`);
       else {
         // Set unmatched = null so they aren't retried by gemini and uselessly wasted!
-        for (const clearError of await clearUnmatched([...batchMapping.keys()]))
+        const clearErrors = await retrySave(
+          () => clearUnmatched([...batchMapping.keys()]),
+          (failures) => failures.length > 0,
+        );
+        for (const clearError of clearErrors)
           errors.push(`clearing matched titles failed: ${clearError}`);
       }
       for (const [title, ids] of batchMapping) mapping.set(title, ids);
@@ -95,7 +99,10 @@ export async function classifyWithGemini(
         // stamp last tried for unmatched titles
         (title) => ({ title, unmatched_at: lastTried }),
       );
-      const unmatchedError = await saveRows("titles", unmatched, "title", true);
+      const unmatchedError = await retrySave(
+        () => saveRows("titles", unmatched, "title", true),
+        saveFailed,
+      );
       if (unmatchedError)
         errors.push(`saving unmatched titles failed: ${unmatchedError}`);
     } catch (err) {

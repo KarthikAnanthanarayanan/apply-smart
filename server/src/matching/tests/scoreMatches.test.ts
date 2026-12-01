@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { saveRetryPacing } from "../../shared/retrySave.js";
 import { GeminiDailyQuotaError } from "../../ai/llm/client/errors.js";
 import type { ResumeProfile } from "../../resumes/profile.js";
 import {
@@ -200,5 +201,26 @@ describe("scoreMatches", () => {
     assert.deepEqual(await scoreMatches("user", deps), { outcome: "generation used up", errors: [] });
     assert.equal(calls.candidateLoads, 0);
     assert.equal(calls.requests, 0);
+  });
+
+  it("saves scores whose first save failed instead of losing the Gemini request", async () => {
+    const realWait = saveRetryPacing.wait;
+    saveRetryPacing.wait = async () => {};
+    try {
+      let attempts = 0;
+      const saved: object[] = [];
+      const { deps, calls } = fakes([job("a")], {
+        saveMatches: async (rows) => {
+          if (++attempts === 1) return "connection reset";
+          saved.push(...rows);
+          return null;
+        },
+      });
+      assert.deepEqual(await scoreMatches("user", deps), { outcome: "scored", errors: [] });
+      assert.equal(calls.requests, 1);
+      assert.equal(saved.length, 1);
+    } finally {
+      saveRetryPacing.wait = realWait;
+    }
   });
 });
