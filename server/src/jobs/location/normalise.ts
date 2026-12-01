@@ -240,6 +240,11 @@ function splitParts(
 
   let postcode: string | null = null;
   const result: string[] = [];
+  const namesAustralianState = parts.some(
+    (part) =>
+      statesByName.has(toKey(part)) ||
+      part.split(/\s+/).some((word) => /^[A-Z]{2,3}$/.test(word) && statesByName.has(toKey(word)) && !AMBIGUOUS_STATES.has(toKey(word))),
+  );
 
   for (const [i, part] of parts.entries()) {
     if (i === 0 && parts.length > 1 && /^\d+$/.test(part)) continue; // leading store/site code
@@ -260,6 +265,10 @@ function splitParts(
       afterCode &&
       !PLACE_ABBREVIATIONS.has(countryCode) &&
       /^[A-Z]{2}$/.test(regionOf(countryCode) ?? "") &&
+      (regionOf(countryCode) === "AU" ||
+        (!namesAustralianState &&
+          !australianCities.has(toKey(rest)) &&
+          !australianCities.has(toKey(rest.replace(/\s+\S+$/, ""))))) &&
       !AMBIGUOUS_STATES.has(toKey(countryCode));
     if (leadingCountry) result.push(countryCode);
     const unprefixed = leadingCountry ? afterCode! : rest;

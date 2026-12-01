@@ -284,7 +284,7 @@ describe("placeJob with a US state or Canadian province", () => {
     assert.equal(placed.country, "Australia");
   });
 
-  for (const text of ["AUS Sydney NSW", "Canada Bay", "Jordan Springs", "Hong Kong, Sydney", "ST LEONARDS, NSW", "MT GRAVATT, QLD", "AU Sydney", "AU Melbourne, VIC"]) {
+  for (const text of ["AUS Sydney NSW", "Canada Bay", "Jordan Springs", "Hong Kong, Sydney", "ST LEONARDS, NSW", "MT GRAVATT, QLD", "AU Sydney", "AU Melbourne, VIC", "LA PEROUSE NSW", "LA PEROUSE, NSW", "GIN GIN", "BEN BOYD, NSW"]) {
     it(`${text} stays Australian`, () => assert.equal(isAustralian(text), true));
   }
 });
