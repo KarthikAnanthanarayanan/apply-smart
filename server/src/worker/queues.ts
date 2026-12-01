@@ -5,6 +5,7 @@ import type { JobBoard } from "../jobs/boards/index.js";
 import type { ParseResumeData } from "../resumes/resumes.js";
 import { countUnfinishedJobs, deleteQueuedJobsForUser } from "../../../database/queries/pgboss.js";
 import { errorMessage } from "../shared/errors.js";
+import { requireEnv } from "../shared/env.js";
 
 export type { PgBoss };
 
@@ -149,13 +150,7 @@ export const QUEUE_SETTINGS: Record<string, QueueSettings> = {
 export async function startBoss(
   options: Omit<ConstructorOptions, "connectionString"> = {},
 ): Promise<PgBoss> {
-  const { DATABASE_URL } = process.env;
-  if (!DATABASE_URL) {
-    throw new Error(
-      "Missing required environment variable: DATABASE_URL. " +
-        "Set it in server/.env (see server/.env.example).",
-    );
-  }
+  const [DATABASE_URL] = requireEnv("DATABASE_URL");
 
   const boss = new PgBoss({ connectionString: DATABASE_URL, ...options });
   boss.on("error", (err) => console.error("pg-boss error:", err));

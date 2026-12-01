@@ -1,9 +1,8 @@
 import { GoogleGenAI } from "@google/genai";
-import { geminiSettings, readPositiveInt } from "../../../shared/env.js";
+import { geminiSettings, numberSettings } from "../../../shared/env.js";
 import { GeminiBusyError } from "./errors.js";
 
 const RETRYABLE_STATUSES = new Set([429, 503]);
-const DEFAULT_REQUEST_TIMEOUT_MS = 120_000; // the SDK has no timeout, so a request Gemini never answers would hold its slot forever
 
 let client: GoogleGenAI | undefined;
 
@@ -18,9 +17,8 @@ export function geminiClient(): GoogleGenAI {
 // Every Gemini request goes through this: it times out a request Gemini never answers, and turns a 429 or 503 into a
 // GeminiBusyError for withRetries.
 const busyAwareFetch: typeof fetch = async (input, init) => {
-  const timeout = AbortSignal.timeout(
-    readPositiveInt("GEMINI_REQUEST_TIMEOUT_MS") ?? DEFAULT_REQUEST_TIMEOUT_MS,
-  );
+  // The SDK has no timeout, so a request Gemini never answers would hold its slot forever.
+  const timeout = AbortSignal.timeout(numberSettings.geminiRequestTimeoutMs());
   const signal = init?.signal
     ? AbortSignal.any([init.signal, timeout])
     : timeout;

@@ -12,11 +12,11 @@ import {
 } from "../worker/queues.js";
 import { API_PREFIX, createApp, readApiPort } from "./app.js";
 import { userIdFromToken } from "./middleware/auth.js";
-import { geminiSettings } from "../shared/env.js";
+import { checkSettings } from "../shared/env.js";
 
 // This connects boss to API
 
-geminiSettings();
+checkSettings();
 const boss = await startBoss({ max: 2, supervise: false, schedule: false });
 
 // This creates the whole app for the user by registering the functions API calls (app.userIdFromToken(...))

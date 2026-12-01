@@ -7,6 +7,7 @@ dotenv.config({ path: path.resolve(import.meta.dirname, "../server/.env") });
 
 const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY } = process.env;
 
+// Worded as server/src/shared/env.ts requireEnv words it; this package can't import from the server.
 const missing = [
   !SUPABASE_URL && "SUPABASE_URL",
   !SUPABASE_SERVICE_ROLE_KEY && "SUPABASE_SERVICE_ROLE_KEY",
@@ -14,8 +15,8 @@ const missing = [
 
 if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
   throw new Error(
-    `Missing required environment variable(s): ${missing.join(", ")}. ` +
-      "Set them in server/.env (see server/.env.example).",
+    `Missing required environment variable${missing.length > 1 ? "s" : ""}: ${missing.join(", ")}. ` +
+      "Set it in server/.env (see server/.env.example).",
   );
 }
 

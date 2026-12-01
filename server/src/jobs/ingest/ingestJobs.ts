@@ -24,7 +24,7 @@ import {
 import { PAGE_INTERVAL_MS, webUrlOrNull } from "../boards/http.js";
 import { errorMessage } from "../../shared/errors.js";
 import { DAY_MS, daysBefore } from "../../shared/time.js";
-import { readPositiveInt } from "../../shared/env.js";
+import { numberSettings } from "../../shared/env.js";
 
 const REQUEST_INTERVAL_MS = 1_000; // 1s gap b/w requests so we don't get rate-limited.
 const SAVE_BATCH_SIZE = 50; // how many jobs are saved at one time in the table.
@@ -406,9 +406,5 @@ async function deleteClosedJobs(
 }
 
 export async function loadCompanies(): Promise<Company[]> {
-  return loadCompanyRows<Company>(readIngestLimit());
-}
-
-function readIngestLimit(): number | null {
-  return readPositiveInt("INGEST_LIMIT");
+  return loadCompanyRows<Company>(numberSettings.ingestLimit());
 }

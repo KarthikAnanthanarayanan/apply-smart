@@ -9,6 +9,28 @@ export function readPositiveInt(name: string): number | null {
   return value;
 }
 
+// The values of required settings, in order, or an error naming every one that's unset or blank.
+export function requireEnv<const Names extends readonly string[]>(...names: Names): { [K in keyof Names]: string } {
+  const missing = names.filter((name) => !process.env[name]?.trim());
+  if (missing.length > 0) {
+    throw new Error(
+      `Missing required environment variable${missing.length > 1 ? "s" : ""}: ${missing.join(", ")}. ` +
+        "Set it in server/.env (see server/.env.example).",
+    );
+  }
+  return names.map((name) => process.env[name]!.trim()) as { [K in keyof Names]: string };
+}
+
+// Optional number settings with their defaults (documented in .env.example). Read on every use, so a test can change one.
+export const numberSettings = {
+  geminiRequestTimeoutMs: () => readPositiveInt("GEMINI_REQUEST_TIMEOUT_MS") ?? 120_000,
+  geminiGenerateRequestsPerMinute: () => readPositiveInt("GEMINI_GENERATE_REQUESTS_PER_MINUTE") ?? 15,
+  geminiGenerateBackgroundRequestsPerDay: () => readPositiveInt("GEMINI_GENERATE_BACKGROUND_REQUESTS_PER_DAY") ?? 400,
+  geminiEmbedTextsPerMinute: () => readPositiveInt("GEMINI_EMBED_TEXTS_PER_MINUTE") ?? 100,
+  geminiEmbedBackgroundTextsPerDay: () => readPositiveInt("GEMINI_EMBED_BACKGROUND_TEXTS_PER_DAY") ?? 800,
+  ingestLimit: () => readPositiveInt("INGEST_LIMIT"),
+};
+
 const DEFAULT_EMBEDDING_MODEL = "gemini-embedding-2";
 
 export interface GeminiSettings {
@@ -19,24 +41,23 @@ export interface GeminiSettings {
 
 let gemini: GeminiSettings | undefined;
 
-// Read and checked on first use; the worker and API call this at startup so a missing setting stops them straight away
-// instead of failing the first Gemini request.
 export function geminiSettings(): GeminiSettings {
   gemini ??= readGeminiSettings();
   return gemini;
 }
 
 export function readGeminiSettings(): GeminiSettings {
-  const missing = ["GEMINI_API_KEY", "GEMINI_MODEL"].filter((name) => !process.env[name]?.trim());
-  if (missing.length > 0) {
-    throw new Error(
-      `Missing required environment variable${missing.length > 1 ? "s" : ""}: ${missing.join(", ")}. ` +
-        "Add to server/.env (see server/.env.example).",
-    );
-  }
+  const [apiKey, model] = requireEnv("GEMINI_API_KEY", "GEMINI_MODEL");
   return {
-    apiKey: process.env.GEMINI_API_KEY!.trim(),
-    model: process.env.GEMINI_MODEL!.trim(),
+    apiKey,
+    model,
     embeddingModel: process.env.GEMINI_EMBEDDING_MODEL?.trim() || DEFAULT_EMBEDDING_MODEL,
   };
+}
+
+// The worker and API call this at startup, so a missing or unusable setting stops them straight away instead of
+// failing a nightly step or a user's request later.
+export function checkSettings(): void {
+  geminiSettings();
+  for (const read of Object.values(numberSettings)) read();
 }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { readGeminiSettings, readPositiveInt } from "./env.js";
+import { checkSettings, readGeminiSettings, readPositiveInt, requireEnv } from "./env.js";
 
 describe("readPositiveInt", () => {
   it("reads a positive integer, and null when unset or blank", () => {
@@ -46,5 +46,32 @@ describe("readGeminiSettings", () => {
     assert.deepEqual(readGeminiSettings(), { apiKey: "key", model: "a-model", embeddingModel: "gemini-embedding-2" });
     process.env.GEMINI_EMBEDDING_MODEL = "other-embedding";
     assert.equal(readGeminiSettings().embeddingModel, "other-embedding");
+  });
+});
+
+describe("requireEnv", () => {
+  it("returns the trimmed values in order", () => {
+    process.env.TEST_A = " a ";
+    process.env.TEST_B = "b";
+    try {
+      assert.deepEqual(requireEnv("TEST_A", "TEST_B"), ["a", "b"]);
+    } finally {
+      delete process.env.TEST_A;
+      delete process.env.TEST_B;
+    }
+  });
+});
+
+describe("checkSettings", () => {
+  it("rejects an unusable optional number at startup, not on first use", () => {
+    process.env.GEMINI_API_KEY ||= "key";
+    process.env.GEMINI_MODEL ||= "a-model";
+    process.env.GEMINI_REQUEST_TIMEOUT_MS = "abc";
+    try {
+      assert.throws(() => checkSettings(), /GEMINI_REQUEST_TIMEOUT_MS must be a positive integer, got "abc"/);
+    } finally {
+      delete process.env.GEMINI_REQUEST_TIMEOUT_MS;
+    }
+    checkSettings();
   });
 });

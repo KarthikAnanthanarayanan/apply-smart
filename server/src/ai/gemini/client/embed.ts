@@ -1,5 +1,5 @@
 import { isOnDemand } from "./gate.js";
-import { geminiSettings, readPositiveInt } from "../../../shared/env.js";
+import { geminiSettings, numberSettings } from "../../../shared/env.js";
 import { usableLimit } from "./pacing.js";
 import { withRetries, type WorkLimits } from "./retries.js";
 
@@ -9,9 +9,8 @@ export const MAX_EMBED_TEXTS = 100; // the most contents one embedContent reques
 // Free tier, in texts (each counts as a request): 100 a minute and 1,000 a day, of which background work may use 800.
 function limits(): WorkLimits {
   return {
-    perMinute: readPositiveInt("GEMINI_EMBED_TEXTS_PER_MINUTE") ?? 100,
-    backgroundPerDay:
-      readPositiveInt("GEMINI_EMBED_BACKGROUND_TEXTS_PER_DAY") ?? 800,
+    perMinute: numberSettings.geminiEmbedTextsPerMinute(),
+    backgroundPerDay: numberSettings.geminiEmbedBackgroundTextsPerDay(),
     fillWindowOnBusy: true,
   };
 }
