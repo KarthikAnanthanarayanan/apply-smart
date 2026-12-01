@@ -8,26 +8,29 @@ import { readPositiveInt } from "../../shared/env.js";
 import { retryAfterHeaderMs } from "../../shared/retryAfter.js";
 import { isOnDemand, withGeminiSlot } from "./priority.js";
 
-// Retries: what happens when gemini is busy
+// Includes shared gemini functions to generate stuff etc.
+
+// Retries: what happens when Gemini is busy or doesn't answer
 const MAX_ATTEMPTS = 4;
-const BASE_DELAY_MS = 2_000;
+const BASE_DELAY_MS = 2_000; // exponential backoff, doubled after each failed attempt: 2s, 4s, 8s
 const MAX_DELAY_MS = 5 * 60_000;
 const RETRYABLE_STATUSES = new Set([429, 503]);
+const DEFAULT_REQUEST_TIMEOUT_MS = 120_000; // the SDK has no timeout, so a request Gemini never answers would hold its slot forever
 
 // Embedding model
 const DEFAULT_EMBEDDING_MODEL = "gemini-embedding-2";
 const EMBEDDING_DIMENSIONS = 768; // the vector(768) columns; gemini-embedding-2 returns these unit length
 export const MAX_EMBED_TEXTS = 100; // the most contents one embedContent request accepts
-const DEFAULT_EMBED_TEXTS_PER_MINUTE = 100; // the free tier's limit; each text counts as a request
-const DEFAULT_GENERATE_REQUESTS_PER_MINUTE = 15; // the free tier's limit for Flash-Lite models
+
+// Per-minute rate limits (free tier), for both embeddings and generation
+const DEFAULT_EMBED_TEXTS_PER_MINUTE = 100; // each text counts as a request
+const DEFAULT_GENERATE_REQUESTS_PER_MINUTE = 15; // Flash-Lite models
 const RATE_WINDOW_MS = 60_000;
+const ON_DEMAND_SHARE = 0.2; // of each per-minute limit, kept for requests a user is waiting on
 
-// Rate limits per-minute for LLM (non-embedding model)
-const DEFAULT_BACKGROUND_EMBED_TEXTS_PER_DAY = 800;
-const ON_DEMAND_SHARE = 0.2;
-
-const DEFAULT_REQUEST_TIMEOUT_MS = 120_000;
-const QUOTA_TIME_ZONE = "America/Los_Angeles"; // Gemini's daily quotas reset at midnight Pacific time
+// Daily quota (free tier)
+const DEFAULT_BACKGROUND_EMBED_TEXTS_PER_DAY = 800; // of the 1,000 embedded texts a day, the rest is kept for user requests
+const QUOTA_TIME_ZONE = "America/Los_Angeles"; // Both embedding and gen
 
 let client: GoogleGenAI | undefined;
 

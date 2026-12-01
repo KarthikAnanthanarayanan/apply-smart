@@ -13,5 +13,6 @@ export function oneLine(text: string): string {
 // Multi-line text with any line that looks like a block header ("Job 4: ...") or the separator between blocks ("---")
 // quoted, so it reads as part of the text around it.
 export function withoutBlockMarkers(text: string): string {
-  return text.replace(/^[ \t]*(?=job\s*\d+\s*:|-{3,})/gim, "> ");
+  // ^ only starts a line after \n, \r and the Unicode separators, so the other breaks oneLine knows become \n first.
+  return text.replace(/[\v\f\u0085]/g, "\n").replace(/^[ \t]*(?=job\s*\d+\s*:|-{3,})/gim, "> ");
 }
