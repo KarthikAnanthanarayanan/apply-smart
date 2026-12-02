@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { loadMatchRows, type MatchRow } from "../../../database/queries/matches.js";
 import { validationMessage } from "../shared/errors.js";
+import { jobLocation } from "../jobs/location/jobLocation.js";
 
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 100;
@@ -34,6 +35,7 @@ interface Match {
   city: string | null;
   state: string | null;
   remote: boolean;
+  location: string | null; // what the card shows; null shows nothing
   applyUrl: string | null;
   lastUpdated: string;
   matchScore: number;
@@ -88,9 +90,10 @@ function toMatch(row: MatchRow): Match {
     jobId: row.job_id,
     title: row.title,
     company: row.company,
-    city: row.city,
-    state: row.state,
+    city: row.city?.trim() || null,
+    state: row.state?.trim() || null,
     remote: row.remote,
+    location: jobLocation(row.city, row.state, row.remote),
     applyUrl: row.apply_url,
     lastUpdated: row.last_updated,
     matchScore: row.match_score,

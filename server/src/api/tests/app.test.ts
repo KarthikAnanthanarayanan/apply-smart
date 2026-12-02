@@ -308,8 +308,24 @@ describe("GET /api/v1/matches", () => {
       matches: Record<string, unknown>[];
     };
     assert.deepEqual(Object.keys(page.matches[0]!).sort(), [
-      "applyUrl", "checks", "city", "company", "jobId", "lastUpdated", "matchScore", "reasons", "remote", "scoredAt",
-      "state", "status", "title",
+      "applyUrl", "checks", "city", "company", "jobId", "lastUpdated", "location", "matchScore", "reasons", "remote",
+      "scoredAt", "state", "status", "title",
+    ]);
+  });
+
+  it("gives each match one location to show, null when the job has none", async () => {
+    const placed = { ...row("carol", "1", 90), city: "Cairns", state: "Queensland" };
+    const unplaced = { ...row("carol", "2", 80), city: null, state: null };
+    const blank = { ...row("carol", "3", 70), city: " ", state: "" };
+    const res = await app({ listMatches: (userId, query) => listMatches(userId, query, async () => [placed, unplaced, blank]) }).request(
+      "/api/v1/matches",
+      { headers: auth("alice-token") },
+    );
+    const page = (await res.json()) as { matches: { location: string | null; city: string | null; state: string | null }[] };
+    assert.deepEqual(page.matches.map((m) => [m.location, m.city, m.state]), [
+      ["Cairns, Queensland", "Cairns", "Queensland"],
+      [null, null, null],
+      [null, null, null],
     ]);
   });
 
