@@ -47,16 +47,16 @@ describe("prompt requests", () => {
 });
 
 describe("buildNoteRewriteRequest", () => {
-  const note = (job: string, text: string) => ({ kind: "match" as const, job, ad: `${job} ad`, note: text, problem: "repeats" });
+  const note = (job: string, text: string) => ({ kind: "match" as const, job, ad: `${job} ad`, note: text, problem: "uses \"robust\", a banned word" });
 
   it("groups notes under their job's ad, numbered across the request", () => {
     const request = buildNoteRewriteRequest([note("Nurse at Acme", "one"), note("Carer at Rival", "two"), note("Nurse at Acme", "three")]);
-    assert.match(request, /^Job: Nurse at Acme\nNurse at Acme ad\n\nNote 0 \(match; repeats\): one\nNote 2 \(match; repeats\): three\n\n---\n\nJob: Carer at Rival\nCarer at Rival ad\n\nNote 1 \(match; repeats\): two/);
+    assert.match(request, /^Job: Nurse at Acme\nNurse at Acme ad\n\nNote 0 \(match; uses "robust", a banned word\): one\nNote 2 \(match; uses "robust", a banned word\): three\n\n---\n\nJob: Carer at Rival\nCarer at Rival ad\n\nNote 1 \(match; uses "robust", a banned word\): two/);
   });
 
-  it("asks for every note back by count, and names the openings to avoid", () => {
-    const request = buildNoteRewriteRequest([note("Nurse at Acme", "one"), note("Nurse at Acme", "two")], ["your experience at bupa"]);
-    assert.match(request, /start every rewrite differently: "your experience at bupa…"\nNo two rewrites may start with the same four words\./);
+  it("asks for every note back by count, and says nothing about repeats", () => {
+    const request = buildNoteRewriteRequest([note("Nurse at Acme", "one"), note("Nurse at Acme", "two")]);
+    assert.doesNotMatch(request, /start|repeat/i);
     assert.match(request, /Return exactly 2 items, one for each note number from 0 to 1\./);
   });
 });

@@ -423,20 +423,18 @@ describe("scoreMatches", () => {
       assert.deepEqual((calls.saved[0] as { gemini_reasons: string[] }).gemini_reasons, []);
     });
 
-    it("holds a note repeated on a third scoring key for rewriting with that job's ad, and drops a rewrite that still repeats", async () => {
+    it("keeps a note repeated word for word across scoring keys: repetition is the prompt's job", async () => {
       const same = "You built UniEats in Next.js, the framework their 2027 graduate intake uses";
-      const requests: string[] = [];
-      const generateStructured = (async (_schema: unknown, instruction: string, request: string) => {
-        requests.push(request);
-        if (instruction.startsWith("You fix notes")) return [{ note: 0, text: same }];
+      let requests = 0;
+      const generateStructured = (async () => {
+        requests++;
         return [0, 1, 2].map((job) => ({ job, score: 80 - job, matches: [same], checks: [] }));
       }) as unknown as (typeof scoringDeps)["generateStructured"];
       const { deps, calls } = fakes(["a", "b", "c"].map(advertised), { generateStructured });
       assert.deepEqual(await scoreMatches("user", deps), { outcome: "scored", errors: [] });
-      assert.equal(requests.length, 2);
-      assert.match(requests[1]!, /^Job: Engineer at Acme\nOur 2027 graduate intake[\s\S]*\nNote 0 \(match; is word for word on 2 other jobs already\): You built UniEats/);
+      assert.equal(requests, 1);
       const last = new Map((calls.saved as { job_id: string; gemini_reasons: string[] }[]).map((row) => [row.job_id, row.gemini_reasons]));
-      assert.deepEqual(Object.fromEntries(last), { a: [same], b: [same], c: [] });
+      assert.deepEqual(Object.fromEntries(last), { a: [same], b: [same], c: [same] });
     });
 
     it("costs at most five requests for a full run that needs a rewrite", async () => {
