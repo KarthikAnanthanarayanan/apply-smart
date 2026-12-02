@@ -266,7 +266,6 @@ describe("GET /api/v1/matches", () => {
     match_score: score,
     reasons: [],
     checks: [],
-    status: null,
     scored_at: "2026-11-30T00:00:00+00:00",
   });
   const table = [row("alice", "1", 90), row("bob", "2", 99), row("alice", "3", 80), row("bob", "4", 70), row("alice", "5", 60)];
@@ -309,7 +308,7 @@ describe("GET /api/v1/matches", () => {
     };
     assert.deepEqual(Object.keys(page.matches[0]!).sort(), [
       "applyUrl", "checks", "city", "company", "jobId", "lastUpdated", "location", "matchScore", "reasons", "remote",
-      "scoredAt", "state", "status", "title",
+      "scoredAt", "state", "title",
     ]);
   });
 
@@ -332,7 +331,7 @@ describe("GET /api/v1/matches", () => {
   const cursor = (value: unknown) => `cursor=${Buffer.from(JSON.stringify(value)).toString("base64url")}`;
   const job = "00000000-0000-4000-8000-000000000001";
   for (const query of [
-    "limit=0", "limit=101", "limit=ten", "status=archived", "cursor=nope",
+    "limit=0", "limit=101", "limit=ten", "cursor=nope",
     // Forged cursors Postgres would reject: a score past smallint, and dates V8 reads but Postgres doesn't.
     cursor([999999, "2026-11-30T00:00:00+00:00", job]),
     cursor([50, "1", job]),

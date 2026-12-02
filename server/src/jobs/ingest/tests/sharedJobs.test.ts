@@ -41,7 +41,7 @@ describe("a job two companies' boards share", { skip: !DATABASE_URL && "DATABASE
     ).rows;
 
   const matchesOf = async (jobId: string) =>
-    (await client.query<{ user_id: string; status: string | null }>("select user_id, status from job_matches where job_id = $1 order by user_id", [jobId])).rows;
+    (await client.query<{ user_id: string; match_score: number }>("select user_id, match_score from job_matches where job_id = $1 order by user_id", [jobId])).rows;
 
   const night = async (order: ("a" | "b")[]) => {
     for (const key of order) assert.deepEqual(await ingestCompany(companies[key]), [], `${key} synced with errors`);
@@ -80,14 +80,14 @@ describe("a job two companies' boards share", { skip: !DATABASE_URL && "DATABASE
     await client.end();
   });
 
-  it("keeps its id and its matches, a saved one included, whichever company syncs first each night", async () => {
+  it("keeps its id and its matches whichever company syncs first each night", async () => {
     listed[companies.a.company_board_id] = [posting(101, 9001, sharedTitle), posting(102, 9002, "Only On A")];
     listed[companies.b.company_board_id] = [posting(201, 9001, sharedTitle)];
     await night(["a", "b"]);
     const [row] = await sharedRows();
     assert.ok(row);
     await client.query(
-      "insert into job_matches (user_id, job_id, match_score, gemini_reasons, gemini_checks, status) values ($1, $3, 80, '{}', '{}', 'saved'), ($2, $3, 60, '{}', '{}', null)",
+      "insert into job_matches (user_id, job_id, match_score, gemini_reasons, gemini_checks) values ($1, $3, 80, '{}', '{}'), ($2, $3, 60, '{}', '{}')",
       [users[0], users[1], row.id],
     );
 
@@ -97,8 +97,8 @@ describe("a job two companies' boards share", { skip: !DATABASE_URL && "DATABASE
       assert.equal(rows.length, 1, `one row after ${order.join(" then ")}`);
       assert.equal(rows[0]!.id, row.id, `same id after ${order.join(" then ")}`);
       assert.deepEqual(
-        (await matchesOf(row.id)).map((match) => match.status),
-        users[0]! < users[1]! ? ["saved", null] : [null, "saved"],
+        (await matchesOf(row.id)).map((match) => match.match_score),
+        users[0]! < users[1]! ? [80, 60] : [60, 80],
       );
     }
   });

@@ -13,24 +13,20 @@ export interface MatchRow {
   match_score: number;
   reasons: string[];
   checks: string[];
-  status: string | null;
   scored_at: string;
 }
 
 export async function loadMatchRows({
   userId,
-  status,
   limit,
   after,
 }: {
   userId: string;
-  status: string | null;
   limit: number;
   after: [number, string, string] | null;
 }): Promise<MatchRow[]> {
   const { data, error } = await supabase.rpc("list_matches", {
     p_user_id: userId,
-    p_status: status,
     p_limit: limit,
     p_after_score: after?.[0] ?? null,
     p_after_scored_at: after?.[1] ?? null,
@@ -104,12 +100,11 @@ export async function saveMatches(
   return error ? error.message : null;
 }
 
-// The user's matches they haven't saved, applied to or dismissed.
-export async function clearNewMatches(userId: string): Promise<void> {
+// The user's matches.
+export async function clearMatches(userId: string): Promise<void> {
   const { error } = await supabase
     .from("job_matches")
     .delete()
-    .eq("user_id", userId)
-    .is("status", null);
+    .eq("user_id", userId);
   if (error) throw new Error(`Could not clear old matches: ${error.message}`);
 }

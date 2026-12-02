@@ -6,10 +6,7 @@ import { jobLocation } from "../jobs/location/jobLocation.js";
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 100;
 
-const MATCH_STATUSES = ["new", "saved", "applied", "dismissed"] as const; // new: no status yet
-
 const MatchQuerySchema = z.object({
-  status: z.enum(MATCH_STATUSES, { message: `status must be one of ${MATCH_STATUSES.join(", ")}.` }).optional(),
   limit: z.coerce
     .number({ message: "limit must be a number." })
     .int({ message: "limit must be a whole number." })
@@ -41,7 +38,6 @@ interface Match {
   matchScore: number;
   reasons: string[];
   checks: string[];
-  status: string | null;
   scoredAt: string;
 }
 
@@ -51,13 +47,12 @@ export type MatchPage =
 
 export type LoadMatchRows = (args: {
   userId: string;
-  status: string | null;
   limit: number;
   after: Cursor | null;
 }) => Promise<MatchRow[]>;
 
 // One page of the user's matches with their jobs, best score first, then newest. query is the request's query string:
-// status, limit (default 50, at most 100) and cursor (nextCursor from the page before).
+// limit (default 50, at most 100) and cursor (nextCursor from the page before).
 export async function listMatches(
   userId: string,
   query: unknown,
@@ -66,7 +61,7 @@ export async function listMatches(
   const parsed = MatchQuerySchema.safeParse(query);
   if (!parsed.success)
     return { ok: false, reason: validationMessage(parsed.error) };
-  const { status, limit, cursor } = parsed.data;
+  const { limit, cursor } = parsed.data;
 
   let after: Cursor | null = null;
   if (cursor !== undefined) {
@@ -75,7 +70,7 @@ export async function listMatches(
   }
 
   // One more than the page, to know whether another page follows.
-  const rows = await load({ userId, status: status ?? null, limit: limit + 1, after });
+  const rows = await load({ userId, limit: limit + 1, after });
   const page = rows.slice(0, limit);
   const last = page.at(-1);
   return {
@@ -99,7 +94,6 @@ function toMatch(row: MatchRow): Match {
     matchScore: row.match_score,
     reasons: row.reasons,
     checks: row.checks,
-    status: row.status,
     scoredAt: row.scored_at,
   };
 }

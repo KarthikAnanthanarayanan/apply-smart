@@ -1,4 +1,4 @@
-import { clearNewMatches } from "../../../database/queries/matches.js";
+import { clearMatches } from "../../../database/queries/matches.js";
 import { loadProfile, saveProfile } from "../../../database/queries/profiles.js";
 import { linkingDeps, linkNewTitles, UNMATCHED_RETRY_DAYS } from "../titles/standardiseTitles.js";
 import { daysBefore } from "../shared/time.js";
@@ -38,9 +38,9 @@ export async function confirmProfile(
   // retried confirm would find the profile already saved, see no change and leave them. The clearing after removes
   // any a scoring run for the old profile saved meanwhile.
   const changed = previous !== null && matchedFieldsChanged(previous as MatchedFields, confirmed);
-  if (changed) await store.clearNewMatches(userId);
+  if (changed) await store.clearMatches(userId);
   await store.saveProfile(userId, confirmed);
-  if (changed) await store.clearNewMatches(userId);
+  if (changed) await store.clearMatches(userId);
 
   const errors: string[] = [];
   const mapping = await store.mapRoles(
@@ -60,14 +60,14 @@ export async function confirmProfile(
 export interface ProfileStore {
   loadMatchedFields: (userId: string) => Promise<unknown>;
   saveProfile: (userId: string, profile: ConfirmedProfile) => Promise<void>;
-  clearNewMatches: (userId: string) => Promise<void>;
+  clearMatches: (userId: string) => Promise<void>;
   mapRoles: (roles: string[], errors: string[]) => Promise<Map<string, string[]>>;
 }
 
 const profileStore: ProfileStore = {
   loadMatchedFields: loadProfile,
   saveProfile,
-  clearNewMatches,
+  clearMatches,
   mapRoles: (roles, errors) => mapRolesToStandardTitles(roles, errors),
 };
 

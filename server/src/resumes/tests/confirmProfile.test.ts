@@ -154,7 +154,7 @@ describe("confirmProfile", () => {
       saveProfile: async (_userId, profile) => {
         db.profile = profile;
       },
-      clearNewMatches: async () => {
+      clearMatches: async () => {
         if (fail && db.profile.wanted_roles[0] === "Accountant") {
           fail = false;
           throw new Error("Could not clear old matches: 503");
