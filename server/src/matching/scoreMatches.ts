@@ -229,6 +229,8 @@ async function saveScores(
   }
 
   const rows = toMatchRows(userId, batch, scores, new Date().toISOString());
+  if (rows.length < batch.length)
+    console.warn(`${label}: Gemini scored ${rows.length} of ${batch.length} jobs, the rest wait for the next run`);
   holdBrokenNotes(rows, batch, held);
   const { saved, error } = await saveExisting(rows, deps);
   if (error) return `${label}: saving matches failed: ${error}`;

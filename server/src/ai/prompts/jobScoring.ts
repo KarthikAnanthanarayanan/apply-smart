@@ -134,7 +134,12 @@ export function buildScoringRequest(jobs: ScoringJob[]): string {
         `Job ${i}: ${oneLine(job.title)} at ${oneLine(job.company)}\n` +
         (withoutBlockMarkers(job.description).trim() || "No description."),
     )
-    .join("\n\n---\n\n");
+    .join("\n\n---\n\n") + `\n\n${scoreEveryJob(jobs.length)}`;
+}
+
+// Without the count Gemini scores only a few of a large batch, the ones it thinks fit, and leaves the rest out.
+function scoreEveryJob(count: number): string {
+  return `Score all ${count} jobs: return exactly ${count} items, one for each job number from 0 to ${count - 1}, including jobs that are a poor fit.`;
 }
 
 
