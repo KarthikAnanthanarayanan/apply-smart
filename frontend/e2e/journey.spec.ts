@@ -37,6 +37,13 @@ test.beforeAll(async ({}, testInfo) => {
 
 test.afterAll(async () => {
   if (!userId) return;
+  const resumes = admin.storage.from("resumes");
+  const { data: files, error: listError } = await resumes.list(userId, { limit: 1000 });
+  if (listError) throw listError;
+  if (files.length > 0) {
+    const { error: removeError } = await resumes.remove(files.map((file) => `${userId}/${file.name}`));
+    if (removeError) throw removeError;
+  }
   const { error } = await admin.auth.admin.deleteUser(userId);
   userId = null;
   if (error && !/not.?found/i.test(error.message)) throw error;
