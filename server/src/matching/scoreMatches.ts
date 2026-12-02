@@ -51,8 +51,8 @@ export interface Candidate {
 const ScoreSchema = z.object({
   job: z.number().int().min(0),
   score: z.number().int().min(0).max(100),
-  matches: z.array(z.string()).max(3),
-  checks: z.array(z.string()).max(3),
+  matches: z.array(z.string().trim().min(1)).min(1).max(3),
+  checks: z.array(z.string().trim().min(1)).min(1).max(3),
 });
 export type Score = z.infer<typeof ScoreSchema>;
 

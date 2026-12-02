@@ -48,14 +48,16 @@ describe("toMatchRows", () => {
 describe("validScores", () => {
   it("keeps valid items and drops only the invalid ones", () => {
     const { scores, dropped } = validScores([
-      { job: 0, score: 75, matches: ["Node.js"], checks: [] },
-      { job: 1, score: 101, matches: [], checks: [] },
-      { job: 2, score: 50, matches: ["a", "b", "c", "d"], checks: [] },
+      { job: 0, score: 75, matches: ["Node.js"], checks: ["Wants Go"] },
+      { job: 1, score: 101, matches: ["a"], checks: ["b"] },
+      { job: 2, score: 50, matches: ["a", "b", "c", "d"], checks: ["e"] },
       "not an object",
-      { job: 3, score: 10, matches: [], checks: ["Needs a forklift licence"] },
+      { job: 3, score: 10, matches: ["Your forklift work"], checks: ["Needs a forklift licence"] },
+      { job: 4, score: 60, matches: ["Node.js"], checks: [] },
+      { job: 5, score: 60, matches: [" "], checks: ["Wants Go"] },
     ]);
     assert.deepEqual(scores.map((score) => score.job), [0, 3]);
-    assert.equal(dropped, 3);
+    assert.equal(dropped, 5);
   });
 });
 
@@ -110,7 +112,7 @@ describe("scoreMatches", () => {
       },
       generateStructured: (async () => {
         calls.requests++;
-        return candidates.map((_, i) => ({ job: i, score: 50, matches: [], checks: [] }));
+        return candidates.map((_, i) => ({ job: i, score: 50, matches: ["m"], checks: ["c"] }));
       }) as (typeof scoringDeps)["generateStructured"],
       generationPausedUntil: () => null,
       ...overrides,
@@ -150,7 +152,7 @@ describe("scoreMatches", () => {
       if (sent.length >= failFrom) throw new GeminiDailyQuotaError("generation", Date.now() + 60_000);
       const titles = [...request.matchAll(/^Job (\d+): (\S+) at/gm)];
       sent.push(titles.map((m) => m[2]!));
-      return titles.map((m) => ({ job: Number(m[1]), score: 50, matches: [], checks: [] }));
+      return titles.map((m) => ({ job: Number(m[1]), score: 50, matches: ["m"], checks: ["c"] }));
     }) as unknown as (typeof scoringDeps)["generateStructured"];
   const many = (count: number) =>
     Array.from({ length: count }, (_, i) => ({ ...job(`j${i}`), title: `t${i}`, scoring_key: `key-${String(i).padStart(4, "0")}` }));
@@ -242,7 +244,7 @@ describe("scoreMatches", () => {
         job: Number(m[1]),
         score: 40 + (Number(m[2]!.slice(1)) % 50),
         matches: [`Their ledger${m[2]!.slice(1).padStart(3, "0")} service needs your TypeScript work`],
-        checks: [],
+        checks: ["They want 3 years of Go, and you have 1"],
       }));
     }) as unknown as (typeof scoringDeps)["generateStructured"];
 
@@ -412,7 +414,7 @@ describe("scoreMatches", () => {
     it("drops broken notes, keeping the scores, when the rewrite request fails", async () => {
       let n = 0;
       const generateStructured = (async () => {
-        if (n++ === 0) return [{ job: 0, score: 70, matches: ["A robust fit"], checks: [] }];
+        if (n++ === 0) return [{ job: 0, score: 70, matches: ["A robust fit"], checks: ["They want 3 years of Go, and you have 1"] }];
         throw new Error("Gemini timed out");
       }) as unknown as (typeof scoringDeps)["generateStructured"];
       const { deps, calls } = fakes([job("a")], { generateStructured });
@@ -428,7 +430,7 @@ describe("scoreMatches", () => {
       let requests = 0;
       const generateStructured = (async () => {
         requests++;
-        return [0, 1, 2].map((job) => ({ job, score: 80 - job, matches: [same], checks: [] }));
+        return [0, 1, 2].map((job) => ({ job, score: 80 - job, matches: [same], checks: ["They want 3 years of Go, and you have 1"] }));
       }) as unknown as (typeof scoringDeps)["generateStructured"];
       const { deps, calls } = fakes(["a", "b", "c"].map(advertised), { generateStructured });
       assert.deepEqual(await scoreMatches("user", deps), { outcome: "scored", errors: [] });
@@ -443,7 +445,7 @@ describe("scoreMatches", () => {
         requests++;
         if (instruction.startsWith("You fix notes")) return [];
         const count = [...request.matchAll(/^Job (\d+):/gm)].length;
-        return Array.from({ length: count }, (_, i) => ({ job: i, score: 50, matches: ["Your skills align with theirs"], checks: [] }));
+        return Array.from({ length: count }, (_, i) => ({ job: i, score: 50, matches: ["Your skills align with theirs"], checks: ["They want Go"] }));
       }) as unknown as (typeof scoringDeps)["generateStructured"];
       const { deps } = fakes(many(300), { generateStructured });
       await scoreMatches("user", deps);

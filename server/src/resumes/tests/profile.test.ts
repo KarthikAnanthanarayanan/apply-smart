@@ -183,6 +183,15 @@ describe("buildScoringInstruction", () => {
     assert.match(instruction, /Open each note with what's specific to this job .*never a stock start like "This is a", "They require"/);
   });
 
+  it("asks for at least one match and one check on every job, with the weak-job check as its why not", () => {
+    const instruction = buildScoringInstruction(candidate({}));
+    assert.match(instruction, /at least one match and at least one check/);
+    assert.match(instruction, /Every job gets at least one match: the most genuine positive, even on a weak job/);
+    assert.match(instruction, /Every job gets at least one check: the most important gap or thing to confirm\. On a strong job .*the most demanding stated requirement or preference they only partly show, or a "desirable" item/);
+    assert.match(instruction, /For a score under 40, give exactly one match .* and exactly one check: a short "why not" naming this job's specific mismatch/);
+    assert.doesNotMatch(instruction, /give no matches|or none\)/);
+  });
+
   it("gives today's date in Sydney so year-of-study rules can be worked out", () => {
     // 1 Dec 2026 14:00 UTC is already 2 December in Sydney.
     const instruction = buildScoringInstruction(candidate({}), new Date("2026-12-01T14:00:00Z"));
