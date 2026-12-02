@@ -72,7 +72,7 @@ describe("mapRolesToStandardTitles", () => {
   // "nurse" is in title_synonyms, "zookeeper" was unmatched 30 days ago and "astronaut" yesterday, and similarity is
   // sure of "rn" only.
   const NOW = Date.parse("2026-12-01T00:00:00Z");
-  function fakeDeps(unembeddedStandardTitles = 0) {
+  function fakeDeps(unembeddedStandardTitles = 0, similarityOn = true) {
     const calls = { similarity: [] as string[][], gemini: [] as string[][] };
     const deps: typeof roleMappingDeps = {
       lookupStandardTitleIds: async (titles) => new Map(titles.filter((t) => t === "nurse").map((t) => [t, ["s-nurse"]])),
@@ -82,6 +82,7 @@ describe("mapRolesToStandardTitles", () => {
             t === "zookeeper" ? [[t, "2026-11-01T00:00:00Z"]] : t === "astronaut" ? [[t, "2026-11-30T00:00:00Z"]] : [],
           ),
         ),
+      similarityOn,
       countUnembeddedStandardTitles: async () => unembeddedStandardTitles,
       linkBySimilarity: async (titles) => {
         calls.similarity.push(titles);
@@ -124,6 +125,14 @@ describe("mapRolesToStandardTitles", () => {
 
   it("skips similarity while standard titles are still missing embeddings", async () => {
     const { deps, calls } = fakeDeps(3);
+    const mapping = await mapRolesToStandardTitles(["RN", "Ward Helper"], [], deps, NOW);
+    assert.deepEqual(calls.similarity, []);
+    assert.deepEqual(calls.gemini, [["rn", "ward helper"]]);
+    assert.deepEqual([...mapping], [["ward helper", ["s-assistant"]]]);
+  });
+
+  it("skips similarity while it's switched off", async () => {
+    const { deps, calls } = fakeDeps(0, false);
     const mapping = await mapRolesToStandardTitles(["RN", "Ward Helper"], [], deps, NOW);
     assert.deepEqual(calls.similarity, []);
     assert.deepEqual(calls.gemini, [["rn", "ward helper"]]);

@@ -9,6 +9,7 @@ export const UNMATCHED_RETRY_DAYS = 7; // a title Gemini found nothing for is se
 
 // Embedding, Gemini and database calls, passed in so tests can run without them.
 export const linkingDeps = {
+  similarityOn: false, // temporary: off until SIMILARITY_THRESHOLDS are calibrated
   countUnembeddedStandardTitles,
   linkBySimilarity: (titles: string[], errors: string[]) =>
     linkBySimilarity(titles, errors),
@@ -27,7 +28,9 @@ export async function linkNewTitles(
   sentToGemini: number;
 }> {
   // Standard titles are embedded by the nightly embed-missing step, which runs after this one SO we need it to check and not compare to these
-  const unembeddedStandardTitles = await deps.countUnembeddedStandardTitles();
+  const unembeddedStandardTitles = deps.similarityOn
+    ? await deps.countUnembeddedStandardTitles()
+    : null;
 
   // With some standard titles unembedded the closest one found could be the wrong one, so Gemini takes them all.
   const { linked, uncertain } =
