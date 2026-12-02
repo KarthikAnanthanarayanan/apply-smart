@@ -17,6 +17,8 @@ const list = (items: string[], separator = ", "): string =>
 const SYDNEY_YEAR_MONTH = new Intl.DateTimeFormat("en-AU", { year: "numeric", month: "numeric", timeZone: "Australia/Sydney" });
 const UNFINISHED = /\b(expected|expecting|completing|current(ly)?|ongoing|in progress|present|now)\b/i;
 const ORDINAL_FROM_END = ["final", "penultimate", "third-last", "fourth-last", "fifth-last"];
+// For a student in their penultimate or final year now, or from the next year they start.
+const MEETS_STAGE = "They meet a requirement to be in their penultimate or final year, so it's a match, never a check.";
 
 // Where someone still studying is in their course, worked out from the year their qualification ends so Gemini never
 // has to: Australian university years run February to November, so finishing in a year makes it their final year and
@@ -32,24 +34,21 @@ export function studyStage(education: string[], today = new Date()): string | nu
     if (ends < thisYear || (ends === thisYear && !UNFINISHED.test(entry))) continue;
     const qualification = line(entry.replace(/\s*\([^)]*\)\s*$/, ""));
     if (ends === thisYear)
-      return `- Study: ${qualification}, ${yearOver ? "finished" : "finishing"} in November ${ends}, so ${ends} is their final year and a graduate intake starting in ${ends + 1} is theirs.`;
+      return `- Study: ${qualification}, ${yearOver ? "finished" : "finishing"} in November ${ends}, so ${ends} is their final year and a graduate intake starting in ${ends + 1} is theirs.${yearOver ? "" : ` ${MEETS_STAGE}`}`;
     const stages = [];
     for (let year = ends; year >= thisYear && ends - year < ORDINAL_FROM_END.length; year--)
       stages.push(`${year} is their ${ORDINAL_FROM_END[ends - year]} year`);
     const now = yearOver
       ? `${thisYear}'s teaching year is over, so the next year they start is ${thisYear + 1}`
       : `they're studying in ${thisYear} now`;
-    return `- Study: ${qualification}, finishing in November ${ends}: ${stages.join(", ")}; ${now}. A graduate intake starting in ${ends + 1} is theirs.`;
+    const meets = ends - (yearOver ? thisYear + 1 : thisYear) <= 1 ? ` ${MEETS_STAGE}` : "";
+    return `- Study: ${qualification}, finishing in November ${ends}: ${stages.join(", ")}; ${now}. A graduate intake starting in ${ends + 1} is theirs.${meets}`;
   }
   return null;
 }
 
 export function describeCandidate(candidate: CandidateContext, today = new Date()): string {
   const { resume } = candidate;
-  const years =
-    resume.years_experience !== null
-      ? ` (${resume.years_experience} years in their field, counted from their dated roles with part-time, casual and placement work at half)`
-      : "";
   const experience = resume.experience
     .map((role) => {
       const company = role.company ? ` at ${line(role.company)}` : "";
@@ -68,7 +67,7 @@ export function describeCandidate(candidate: CandidateContext, today = new Date(
 
   return [
     `- Wants: ${list(candidate.wantedRoles)}`,
-    `- Level: ${line(candidate.level)}${years}`,
+    `- Level: ${line(candidate.level)}`,
     `- Summary: ${line(resume.summary)}`,
     `- Skills: ${list(resume.skills)}`,
     `- Experience:\n${experience || "  - none stated"}`,
@@ -88,7 +87,7 @@ const SYDNEY_DATE = new Intl.DateTimeFormat("en-AU", {
 });
 
 // Changed whenever the scoring instruction or request changes, so scores cached under the old one are scored again.
-export const SCORING_PROMPT_VERSION = 11;
+export const SCORING_PROMPT_VERSION = 12;
 
 // Very detailed system instruction. Today's date lets Gemini work out year-of-study rules ("penultimate year").
 export function buildScoringInstruction(
@@ -147,7 +146,7 @@ CHECKS: what to check before applying (1 to 3)
    Bad: "They require 5 years in electrical maintenance, and your resume shows 8" (they meet it)
    Good (a strong match): "Their team designs roads in 12d Model on live projects, and you've used it only on a university design project"
    Good (a strong match): "Revit is listed as desirable for their documentation work, and your resume shows AutoCAD but not Revit"
-   For a years requirement, say what their experience is, from their dated roles ("your nursing experience is clinical placements and casual personal care work"), never a count of years in the advertised role they don't have: their Level's years count part-time, casual and placement work, so they aren't years in the role.
+   For a years requirement, say what their experience is, from their dated roles ("your nursing experience is clinical placements and casual personal care work"), never a count of years you work out yourself: part-time, casual and placement work isn't years in the role.
    Bad: "They ask for 2+ years of nursing practice, and you have one year of experience" (their year is casual personal care work)
 14. Never a question to them ("Check if you have...", "Confirm whether..."), never an instruction or general advice ("research their product", "tailor your cover letter", "highlight your placements", "be ready to discuss").
    Good: "They list Streamlit as preferred for their internal tools, and it isn't on your resume"
@@ -178,7 +177,7 @@ VOICE: how every match and check is written
 22. One or two plain sentences per note, about 20 to 35 words: enough to name the specific detail on both sides. Never pad to reach the length; a shorter specific note beats a longer vague one.
 23. Plain, everyday Australian English, contractions welcome ("you've", "it's", "they're"), Australian spelling. No lists inside a note, and no label before or after it ("Eligibility:", "(eligibility)").
 24. Never use these words in any form: ${bannedWordList()}. No exclamation marks, no emojis, no flattery. "Align" ("aligns with", "aligned with", "aligning") slips in most; there is always a more specific verb ("is the stack they use", "covers their requirement for", "is what they need for"). Don't lean on stock connectors like "is a strong match for" or "is relevant to" either.
-25. Be honest. Don't oversell a stretch or soften a real gap: a clear "they want 5 years and you have 1" is more useful than a kind vague one.
+25. Be honest. Don't oversell a stretch or soften a real gap: a clear "they want 5 years and your resume shows one internship" is more useful than a kind vague one.
 
 VARIETY: every note across this request reads differently, because every job is different
 26. Within this request, never reuse a sentence, or start two notes the same way, across different jobs. Before writing a job's notes, look at what you've already written for the other jobs.

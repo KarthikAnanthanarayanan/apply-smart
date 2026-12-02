@@ -143,10 +143,10 @@ describe("buildScoringInstruction", () => {
     assert.match(instruction, /- Projects:\n {2}- Job scraper: Collects 5,000 listings nightly \(Node\.js, Postgres\)/);
   });
 
-  it("says their years count part-time work at half, so checks never give them as years in the advertised role", () => {
+  it("never gives Gemini a count of their years, which it repeats as years in the advertised role", () => {
     const instruction = buildScoringInstruction(candidate({ years_experience: 1 }));
-    assert.match(instruction, /- Level: junior \(1 years in their field, counted from their dated roles with part-time, casual and placement work at half\)/);
-    assert.match(instruction, /never a count of years in the advertised role they don't have/);
+    assert.match(instruction, /- Level: junior\n/);
+    assert.match(instruction, /never a count of years you work out yourself/);
   });
 
   it("bans every form of each banned word, names things as the resume does, and keeps checks to facts", () => {
@@ -238,7 +238,7 @@ describe("studyStage", () => {
     const stage = studyStage(["Bachelor of Computer Science, University of New South Wales (2027)", "HSC, Cabramatta High School (2023)"], DEC_2026);
     assert.equal(
       stage,
-      "- Study: Bachelor of Computer Science, University of New South Wales, finishing in November 2027: 2027 is their final year, 2026 is their penultimate year; 2026's teaching year is over, so the next year they start is 2027. A graduate intake starting in 2028 is theirs.",
+      "- Study: Bachelor of Computer Science, University of New South Wales, finishing in November 2027: 2027 is their final year, 2026 is their penultimate year; 2026's teaching year is over, so the next year they start is 2027. A graduate intake starting in 2028 is theirs. They meet a requirement to be in their penultimate or final year, so it's a match, never a check.",
     );
     assert.doesNotMatch(stage!, /second year|four-year/);
   });
@@ -254,6 +254,14 @@ describe("studyStage", () => {
     const entry = ["Bachelor of Engineering (Honours) (Civil), The University of Queensland (completing November 2026)"];
     assert.match(studyStage(entry, JUN_2026)!, /finishing in November 2026, so 2026 is their final year and a graduate intake starting in 2027 is theirs/);
     assert.match(studyStage(entry, DEC_2026)!, /finished in November 2026/);
+    assert.match(studyStage(entry, JUN_2026)!, /They meet a requirement to be in their penultimate or final year/);
+    assert.doesNotMatch(studyStage(entry, DEC_2026)!, /They meet a requirement/);
+  });
+
+  it("says they meet a penultimate-or-final-year requirement only from their penultimate year", () => {
+    const entry = ["Bachelor of Engineering, Monash University (expected 2028)"];
+    assert.doesNotMatch(studyStage(entry, JUN_2026)!, /They meet a requirement/);
+    assert.match(studyStage(entry, DEC_2026)!, /They meet a requirement to be in their penultimate or final year/);
   });
 
   it("says nothing for finished qualifications or none", () => {
