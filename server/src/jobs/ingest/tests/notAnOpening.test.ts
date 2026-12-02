@@ -16,11 +16,30 @@ describe("isNotAnOpeningTitle", () => {
     "Dream Job - General Application",
     "Future Opportunities - Australia",
     "CRA - Future Roles (Australia)",
+    "Casual Academic Register – College of Nursing and Health Sciences",
+    "Casual Professional Register - Information Technology",
+    "Open Application - AU",
+    "Speculative Applications - All Departments (Australia)",
+    "Unsolicited Application",
+    "Don't see what you are looking for?",
+    "EVERGREEN - Diesel Fitters (Rostered)",
+    "SHO or REGISTRARS (Evergreen)",
+    "INTERNAL: Design Specialist",
+    "Internal Referrals - General",
   ]) {
     it(`skips "${title}"`, () => assert.equal(isNotAnOpeningTitle(title), true));
   }
 
-  for (const title of ["Registered Nurse - Casual Pool", "Talent Acquisition Partner", "Geoint Analyst", "Interest Rate Trader", "Electrician"]) {
+  for (const title of [
+    "Registered Nurse - Casual Pool",
+    "Talent Acquisition Partner",
+    "Geoint Analyst",
+    "Interest Rate Trader",
+    "Electrician",
+    "Internal Auditor",
+    "Internal Sales",
+    "Registrar - Emergency Medicine",
+  ]) {
     it(`keeps "${title}"`, () => assert.equal(isNotAnOpeningTitle(title), false));
   }
 });
@@ -43,4 +62,33 @@ describe("saysApplicationsClosed", () => {
     assert.equal(saysApplicationsClosed({ descriptionPlain: "Applications close 15 December. Applications are reviewed as they arrive." }), false);
     assert.equal(saysApplicationsClosed(null), false);
   });
+});
+
+describe("saysApplicationsClosed with a closing date", () => {
+  const now = Date.parse("2026-12-02T10:00:00Z");
+  const ad = (text: string) => ({ descriptionPlain: text });
+
+  for (const text of [
+    "Applications close on Monday 12 October 2026. Please note that applicants will be expected to be available.",
+    "Applications close: 30th November 2026",
+    "Applications Close: 20 Nov 2026 or prior if ideal candidate selected",
+    "Applications close: 28/09/2026, or prior if ideal candidate selected.",
+    "Closing Date: Sunday 11:59pm, 29th November 2026",
+    "Closing date: 11.59pm, 14 June 2026 (Sunday)",
+    "We respond to all applicants who apply by the closing date.\nCLOSING DATE: 30 November 2026.",
+    "Applications close end of day Friday 27th November, 2026.",
+    "Applications close November 25, 2026.",
+  ]) {
+    it(`finds the passed date in "${text.slice(0, 60)}"`, () => assert.equal(saysApplicationsClosed(ad(text), now), true));
+  }
+
+  for (const text of [
+    "Applications close Monday 1 December 2026.",
+    "Applications close: 14 December 2026",
+    "Applications close 15 December. Applications are reviewed as they arrive.",
+    "Closing date: 31/02/2026",
+    "Our team closes deals worth 12 November 2026 dollars.",
+  ]) {
+    it(`keeps "${text.slice(0, 60)}" open`, () => assert.equal(saysApplicationsClosed(ad(text), now), false));
+  }
 });
