@@ -47,8 +47,8 @@ export interface Candidate {
   scoring_key?: string; // worked out from the job when not given
 }
 
-// Gemini structure for output: each note with what it says about the job's stated requirements, for holding back a
-// check about a requirement they already meet.
+// Gemini structure for output: each note with what it says about the job's stated requirements, for the tie-break
+// and for holding back a check about a requirement they already meet.
 export const RESUME_SHOWS = ["no", "partly", "not stated", "yes"] as const;
 const ScoreSchema = z.object({
   job: z.number().int().min(0),
@@ -73,6 +73,24 @@ const ScoreSchema = z.object({
     .max(3),
 });
 export type Score = z.infer<typeof ScoreSchema>;
+
+// The most a score rises for the stated requirements its notes show they meet, one point each.
+const MAX_TIE_BREAK = 4;
+// The top of each score band (24, 49, 69, 84, 100) and each cap (30, 50, 70): a tie-break never lifts a score past the
+// first of these at or above it.
+const SCORE_CEILINGS = [24, 30, 49, 50, 69, 70, 84, 100];
+
+// Separates jobs Gemini gave the same score: a point for each stated requirement the notes show they meet, up to
+// MAX_TIE_BREAK, never crossing into the next band or past a cap.
+export function tieBroken(score: number, requirementsMet: number): number {
+  const ceiling = SCORE_CEILINGS.find((top) => top >= score) ?? 100;
+  return Math.min(score + Math.min(Math.max(requirementsMet, 0), MAX_TIE_BREAK), ceiling);
+}
+
+// How many stated requirements a score's notes show they meet: matches that meet one, and checks about one they meet.
+export function requirementsMet(score: Pick<Score, "matches" | "checks">): number {
+  return score.matches.filter((match) => match.meets_requirement).length + score.checks.filter((check) => check.resume_shows === "yes").length;
+}
 
 // Job matches structure that is saved to job_matches
 interface MatchRow {
@@ -427,7 +445,7 @@ export function toMatchRows(
     rows.set(job.id, {
       user_id: userId,
       job_id: job.id,
-      match_score: score.score,
+      match_score: tieBroken(score.score, requirementsMet(score)),
       gemini_reasons: score.matches.map((match) => match.note.trim()).filter(Boolean),
       gemini_checks: score.checks.map((check) => check.note.trim()).filter(Boolean),
       scored_at: scoredAt,

@@ -4,7 +4,9 @@ import { saveRetryPacing } from "../../shared/retrySave.js";
 import { GeminiDailyQuotaError } from "../../ai/llm/client/errors.js";
 import type { ResumeProfile } from "../../resumes/profile.js";
 import {
+  requirementsMet,
   scoreMatches,
+  tieBroken,
   toMatchRows,
   validScores,
   type Candidate,
@@ -47,6 +49,43 @@ describe("toMatchRows", () => {
       AT,
     );
     assert.deepEqual(rows.map((row) => [row.job_id, row.match_score]), [["a", 70]]);
+  });
+});
+
+describe("tieBroken", () => {
+  it("adds a point per stated requirement met, up to 4", () => {
+    assert.equal(tieBroken(73, 0), 73);
+    assert.equal(tieBroken(73, 2), 75);
+    assert.equal(tieBroken(73, 9), 77);
+    assert.equal(tieBroken(85, 4), 89);
+  });
+
+  it("never crosses the top of a band", () => {
+    assert.equal(tieBroken(82, 3), 84);
+    assert.equal(tieBroken(65, 4), 69);
+    assert.equal(tieBroken(45, 9), 49);
+    assert.equal(tieBroken(20, 4), 24);
+    assert.equal(tieBroken(98, 4), 100);
+  });
+
+  it("never lifts a score past a cap: 30 for far too senior, 50 for too junior, 70 for a missing requirement", () => {
+    assert.equal(tieBroken(70, 4), 70);
+    assert.equal(tieBroken(68, 4), 69);
+    assert.equal(tieBroken(50, 3), 50);
+    assert.equal(tieBroken(27, 4), 30);
+    assert.equal(tieBroken(30, 4), 30);
+  });
+});
+
+describe("requirementsMet", () => {
+  it("counts matches that meet a stated requirement and checks about one they meet", () => {
+    assert.equal(
+      requirementsMet({
+        matches: [{ note: "a", meets_requirement: true }, { note: "b", meets_requirement: false }, { note: "c", meets_requirement: true }],
+        checks: [{ note: "d", resume_shows: "yes" }, { note: "e", resume_shows: "partly" }, { note: "f", resume_shows: "no" }],
+      }),
+      3,
+    );
   });
 });
 
@@ -372,6 +411,24 @@ describe("scoreMatches", () => {
     }
   });
 
+  it("breaks ties from the stated requirements the notes show they meet, saving the raised score", async () => {
+    const { deps, calls } = fakes([job("a")], {
+      generateStructured: (async () => [
+        {
+          job: 0,
+          score: 72,
+          matches: [
+            { note: MATCH, meets_requirement: true },
+            { note: "Your Jest tests at Canva cover the unit testing their web team asks for", meets_requirement: true },
+          ],
+          checks: C(CHECK),
+        },
+      ]) as unknown as (typeof scoringDeps)["generateStructured"],
+    });
+    await scoreMatches("user", deps);
+    assert.equal((calls.saved[0] as { match_score: number }).match_score, 74);
+  });
+
   describe("notes that break a rule", () => {
     const scored = (matches: string[], checks: string[]) =>
       (async (_schema: unknown, instruction: string) => {
@@ -491,6 +548,8 @@ describe("scoreMatches", () => {
       const saved = calls.saved as { match_score: number; gemini_checks: string[] }[];
       assert.deepEqual(saved[0]!.gemini_checks, [CHECK]);
       assert.deepEqual(saved[1]!.gemini_checks, [gap, CHECK]);
+      // The requirement they meet still counts towards the tie-break.
+      assert.equal(saved[1]!.match_score, 77);
     });
 
     it("holds a check that says in its own words they meet it, whatever its label", async () => {
