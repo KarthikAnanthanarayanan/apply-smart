@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { bannedWordList, noteProblem, withoutLabel } from "../noteRules.js";
+import { bannedWordList, closestAcceptable, noteProblem, withoutLabel } from "../noteRules.js";
 
 describe("noteProblem", () => {
   for (const note of [
@@ -86,5 +86,32 @@ describe("noteProblem: topics notes never raise", () => {
       "They ask for NDIS Worker Screening clearance, which your resume doesn't mention",
     ])
       assert.equal(noteProblem(note), null, note);
+  });
+});
+
+describe("closestAcceptable", () => {
+  it("swaps banned words for plain ones", () => {
+    assert.equal(closestAcceptable("Your TaskFlow project aligns with their React stack"), "Your TaskFlow project fits their React stack");
+    assert.equal(closestAcceptable("You've leveraged Xero for robust month-end close"), "You've used Xero for solid month-end close");
+  });
+
+  it("takes out the sentence or clause that raises a banned topic, keeping the rest", () => {
+    assert.equal(
+      closestAcceptable("Your wound care at Barwon Health covers their acute ward needs. The role is based in Geelong."),
+      "Your wound care at Barwon Health covers their acute ward needs.",
+    );
+    assert.equal(
+      closestAcceptable("They need an A-grade licence for switchboard work, and you'd need to relocate to Perth"),
+      "They need an A-grade licence for switchboard work",
+    );
+  });
+
+  it("prefers a rewrite that cleans up, then the original", () => {
+    assert.equal(closestAcceptable("Relocating to Perth", "They want Go, and you have Python"), "They want Go, and you have Python");
+    assert.equal(closestAcceptable("They want Go for their payments API", "anything"), "They want Go for their payments API");
+  });
+
+  it("never returns nothing, keeping the first candidate with plain words when none cleans up", () => {
+    assert.equal(closestAcceptable("Check if you have Streamlit experience"), "Check if you have Streamlit experience");
   });
 });

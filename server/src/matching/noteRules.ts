@@ -53,3 +53,55 @@ export function noteProblem(note: string): string | null {
 export function bannedWordList(): string {
   return BANNED_WORDS.map(({ word, forms }) => `"${word}" (${forms.map((form) => `"${form}"`).join(", ")})`).join(", ");
 }
+
+// Plain words for the banned ones, for a note that has to be kept when its rewrite didn't come back usable.
+const PLAIN_WORDS: [RegExp, string][] = [
+  [/\baligns with\b/gi, "fits"],
+  [/\baligned with\b/gi, "in line with"],
+  [/\baligning with\b/gi, "matching"],
+  [/\balign(s|ed|ing|ment|ments)?\b/gi, "fit"],
+  [/\bleverages\b/gi, "uses"],
+  [/\bleveraged\b/gi, "used"],
+  [/\bleveraging\b/gi, "using"],
+  [/\bleverage\b/gi, "use"],
+  [/\brobust(ly|ness)?\b/gi, "solid"],
+  [/\bpassionate(ly)?\b/gi, "keen"],
+  [/\bpassions?\b/gi, "interest"],
+  [/\bdynamic(s|ally)?\b/gi, "fast-moving"],
+  [/\bsynerg(y|ies|istic)\b/gi, "fit"],
+  [/\b(proven )?track records?\b/gi, "record"],
+  [/\bexcellent opportunit(y|ies)\b/gi, "good opening"],
+  [/\b(well|ideally)[ -]suited\b/gi, "suited"],
+  [/\bperfectly suited\b/gi, "suited"],
+  [/\bperfect (fit|match)\b/gi, "close fit"],
+  [/\bperfect for\b/gi, "good for"],
+  [/\bgreat (fit|match)\b/gi, "good fit"],
+];
+
+const withPlainWords = (note: string) => PLAIN_WORDS.reduce((text, [pattern, plain]) => text.replace(pattern, plain), note);
+const capitalised = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+const MIN_KEPT_WORDS = 4;
+
+// The note with banned words swapped for plain ones and any sentence or clause that raises a banned topic, asks them
+// something or gives advice taken out, or null when nothing usable is left.
+function cleaned(note: string): string | null {
+  const plain = withPlainWords(note).trim();
+  if (!noteProblem(plain)) return plain;
+  const sentences = plain.split(/(?<=[.!?])\s+/).filter((sentence) => !noteProblem(sentence));
+  const clauses = (sentences.length > 0 ? sentences.join(" ") : plain)
+    .split(/,\s+|;\s+|\s+[—–]\s+/)
+    .filter((clause) => !noteProblem(clause));
+  const kept = capitalised(clauses.join(", ").replace(/^(and|but|so|while)\s+/i, "").trim());
+  return kept.split(/\s+/).length >= MIN_KEPT_WORDS && !noteProblem(kept) ? kept : null;
+}
+
+// The closest version of a note that can be shown, for a card's last match or check: the first candidate (a rewrite,
+// then the original) that cleans up to something with no problem, or else the first with plain words, so the card is
+// never left without one.
+export function closestAcceptable(...candidates: string[]): string {
+  for (const candidate of candidates) {
+    const text = cleaned(candidate);
+    if (text) return text;
+  }
+  return capitalised(withPlainWords(candidates[0]!).trim());
+}

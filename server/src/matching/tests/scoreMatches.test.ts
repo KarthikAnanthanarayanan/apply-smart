@@ -406,12 +406,13 @@ describe("scoreMatches", () => {
       assert.match(requests[1]!.request, /Note 1 \(check; asks them something/);
       const saved = calls.saved as { gemini_reasons: string[]; gemini_checks: string[] }[];
       assert.deepEqual(saved[0]!.gemini_reasons, ["You built UniEats in Next.js"]);
-      assert.deepEqual(saved[0]!.gemini_checks, []);
+      // The only check, so its closest version stands in rather than leaving the card without one.
+      assert.deepEqual(saved[0]!.gemini_checks, ["Check if you have Streamlit experience"]);
       assert.deepEqual(saved[1]!.gemini_reasons, ["UniEats is built in React, the stack they use", "You built UniEats in Next.js"]);
-      assert.deepEqual(saved[1]!.gemini_checks, []);
+      assert.deepEqual(saved[1]!.gemini_checks, ["Confirm whether you know Streamlit"]);
     });
 
-    it("drops broken notes, keeping the scores, when the rewrite request fails", async () => {
+    it("keeps a card's only match in its closest acceptable version when the rewrite request fails", async () => {
       let n = 0;
       const generateStructured = (async () => {
         if (n++ === 0) return [{ job: 0, score: 70, matches: ["A robust fit"], checks: ["They want 3 years of Go, and you have 1"] }];
@@ -422,7 +423,36 @@ describe("scoreMatches", () => {
       assert.equal(result.outcome, "scored");
       assert.match(result.errors[0]!, /rewriting 1 notes: Gemini timed out/);
       assert.equal(calls.saved.length, 1);
-      assert.deepEqual((calls.saved[0] as { gemini_reasons: string[] }).gemini_reasons, []);
+      assert.deepEqual((calls.saved[0] as { gemini_reasons: string[] }).gemini_reasons, ["A solid fit"]);
+    });
+
+    it("drops a broken note whose rewrite fails when the card has another of its kind", async () => {
+      let n = 0;
+      const generateStructured = (async () => {
+        if (n++ === 0)
+          return [{ job: 0, score: 70, matches: ["You built UniEats in Next.js", "You'd relocate to Sydney"], checks: ["They want Go, and you have TypeScript", "Travel to Perth is required"] }];
+        return [{ note: 0, text: "Moving to Sydney works" }, { note: 1, text: "" }];
+      }) as unknown as (typeof scoringDeps)["generateStructured"];
+      const { deps, calls } = fakes([advertised("a")], { generateStructured });
+      await scoreMatches("user", deps);
+      const last = calls.saved.at(-1) as { gemini_reasons: string[]; gemini_checks: string[] };
+      assert.deepEqual(last.gemini_reasons, ["You built UniEats in Next.js"]);
+      assert.deepEqual(last.gemini_checks, ["They want Go, and you have TypeScript"]);
+    });
+
+    it("never leaves a card without a match or a check, taking out only the banned clause", async () => {
+      let n = 0;
+      const generateStructured = (async () => {
+        if (n++ === 0)
+          return [{ job: 0, score: 70, matches: ["UniEats is in React, the stack their team uses, and you're based in Sydney"], checks: ["They need Go for their API, and the job needs you to relocate"] }];
+        return [{ note: 0, text: "" }, { note: 1, text: "Relocating is needed" }];
+      }) as unknown as (typeof scoringDeps)["generateStructured"];
+      const { deps, calls } = fakes([advertised("a")], { generateStructured });
+      await scoreMatches("user", deps);
+      for (const row of calls.saved as { gemini_reasons: string[]; gemini_checks: string[] }[]) {
+        assert.deepEqual(row.gemini_reasons, ["UniEats is in React, the stack their team uses"]);
+        assert.deepEqual(row.gemini_checks, ["They need Go for their API"]);
+      }
     });
 
     it("keeps a note repeated word for word across scoring keys: repetition is the prompt's job", async () => {

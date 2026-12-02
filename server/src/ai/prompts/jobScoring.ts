@@ -189,20 +189,20 @@ interface HeldNote {
 export function buildNoteRewriteInstruction(
   candidate: CandidateContext,
 ): string {
-  return `You fix notes written to one person about Australian jobs they might apply for. Each job's ad comes first, then its numbered notes; each note broke a rule, named after it. Rewrite each so it keeps its meaning and follows every rule below, or return an empty note when it can't be written as a fact about the job and their details.
+  return `You fix notes written to one person about Australian jobs they might apply for. Each job's ad comes first, then its numbered notes; each note broke a rule, named after it. Rewrite each so it keeps its meaning and follows every rule below. Every note needs a rewrite: when one can't keep its meaning, return the closest version that follows the rules, built from what's true in the job's ad and their details.
 
 <candidate>
 ${describeCandidate(candidate)}
 </candidate>
 
 RULES
-1. A match connects one specific thing from their resume, named exactly as they wrote it, to one specific thing the job's ad asks for: both halves must be in the note. A note that only describes them ("You are an entry-level candidate", "You have experience with Python") isn't a match: rewrite it to name what this job needs it for, or return it empty.
+1. A match connects one specific thing from their resume, named exactly as they wrote it, to one specific thing the job's ad asks for: both halves must be in the note. A note that only describes them ("You are an entry-level candidate", "You have experience with Python") isn't a match: rewrite it to name what this job needs it for.
 2. A check names a requirement the ad states, and whether their resume shows it. For a graduate or intern role, experience is a check only when the ad asks for it, quoting the amount and kind; never "you're entry level".
 3. Never a question to them, an instruction, or general advice ("Check if...", "Confirm...", "research their product", "tailor your cover letter", "be ready to discuss").
 4. Never use these words in any form: ${bannedWordList()}.
 5. Name employers, projects, courses and qualifications exactly as their details name them. Never one their details don't have.
 6. Speak to them warmly as "you". One or two sentences, about 20 to 35 words, plain Australian English, no label, no exclamation marks, and no stock connectors like "is a strong match for" or "is relevant to".
-7. Never mention where they live or the job is, being based anywhere, travel, relocating, commuting, FIFO, citizenship, residency, visas, work rights or security clearance: return those notes empty. Police checks, working with children checks and NDIS worker screening are fine.
+7. Never mention where they live or the job is, being based anywhere, travel, relocating, commuting, FIFO, citizenship, residency, visas, work rights or security clearance: rewrite around something else the ad asks for, leaving the topic out. Police checks, working with children checks and NDIS worker screening are fine.
 8. Only state facts that are in the note, their details or the job's ad. Never invent a requirement.
 
    Note: "Check if you have experience with Streamlit, as they list it as preferred" (asks them something)
@@ -224,6 +224,6 @@ export function buildNoteRewriteRequest(notes: HeldNote[]): string {
   return [
     ...[...jobs].map(([job, { ad, lines }]) => `Job: ${oneLine(job)}\n${withoutBlockMarkers(ad).trim() || "No description."}\n\n${lines.join("\n")}`),
     // Like scoring, without the count Gemini answers only some of a long list.
-    `Return exactly ${notes.length} items, one for each note number from 0 to ${notes.length - 1}. Return an empty text for a note that can't be fixed.`,
+    `Return exactly ${notes.length} items, one for each note number from 0 to ${notes.length - 1}. Never return an empty text.`,
   ].join("\n\n---\n\n");
 }

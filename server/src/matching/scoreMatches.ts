@@ -14,7 +14,7 @@ import {
   type CandidateContext,
 } from "../ai/prompts/jobScoring.js";
 import { scoringKey } from "./scoringKey.js";
-import { noteProblem, withoutLabel } from "./noteRules.js";
+import { closestAcceptable, noteProblem, withoutLabel } from "./noteRules.js";
 import {
   mapRolesToStandardTitles,
   matchedFieldsChanged,
@@ -424,7 +424,8 @@ export function toMatchRows(
 type HeldNotes = Map<string, { row: MatchRow; job: string; ad: string; reasons: string[]; checks: string[]; broken: Map<string, string> }>;
 
 // Strips labels from every note and takes out the ones that break a rule, keeping each row's notes in order so a
-// rewritten note goes back where it was. A broken note is never saved.
+// rewritten note goes back where it was. A broken note is never saved as written: when it's the row's only match or
+// only check, its closest acceptable version stands in until the rewrite is back, so no card is left without one.
 export function holdBrokenNotes(rows: MatchRow[], batch: Pick<Candidate, "id" | "title" | "company_name" | "raw_data">[], held: HeldNotes): void {
   for (const row of rows) {
     const reasons = row.gemini_reasons.map(withoutLabel).filter(Boolean);
@@ -434,9 +435,13 @@ export function holdBrokenNotes(rows: MatchRow[], batch: Pick<Candidate, "id" | 
       const problem = noteProblem(note);
       if (problem) broken.set(note, problem);
     }
-    row.gemini_reasons = reasons.filter((note) => !broken.has(note));
-    row.gemini_checks = checks.filter((note) => !broken.has(note));
-    if (broken.size === 0) continue;
+    if (broken.size === 0) {
+      row.gemini_reasons = reasons;
+      row.gemini_checks = checks;
+      continue;
+    }
+    row.gemini_reasons = keptNotes(reasons, broken, new Map());
+    row.gemini_checks = keptNotes(checks, broken, new Map());
     const job = batch.find((j) => j.id === row.job_id);
     held.set(row.job_id, {
       row,
@@ -449,10 +454,24 @@ export function holdBrokenNotes(rows: MatchRow[], batch: Pick<Candidate, "id" | 
   }
 }
 
+// A list's notes with each broken one replaced by its rewrite, or left out when there's none. A list that would be left
+// empty keeps the closest acceptable version of its first broken note instead.
+function keptNotes(list: string[], broken: Map<string, string>, rewrites: Map<string, { text: string; usable: boolean }>): string[] {
+  const kept = list.flatMap((note) => {
+    if (!broken.has(note)) return [note];
+    const rewrite = rewrites.get(note);
+    return rewrite?.usable ? [rewrite.text] : [];
+  });
+  const first = list.find((note) => broken.has(note));
+  if (kept.length > 0 || first === undefined) return kept;
+  const attempt = rewrites.get(first)?.text;
+  return [attempt ? closestAcceptable(attempt, first) : closestAcceptable(first)];
+}
+
 const RewriteSchema = z.object({ note: z.number().int().min(0), text: z.string() });
 
 // One request rewrites every held note. A rewrite that still breaks a rule, or comes back empty, is dropped, and so is
-// every held note when the request fails.
+// every held note when the request fails, except a row's last match or check, which keeps its closest acceptable version.
 async function rewriteHeldNotes(
   userId: string,
   profile: Profile,
@@ -465,7 +484,7 @@ async function rewriteHeldNotes(
     [...broken].map(([note, problem]) => ({ kind: reasons.includes(note) ? ("match" as const) : ("check" as const), job, ad, note, problem })),
   );
   const label = `user ${userId}: rewriting ${notes.length} notes`;
-  const rewritten = new Map<string, string>();
+  const rewritten = new Map<string, { text: string; usable: boolean }>();
   try {
     const answer = await deps.generateStructured(
       z.array(z.unknown()),
@@ -478,21 +497,21 @@ async function rewriteHeldNotes(
       const original = parsed.success ? notes[parsed.data.note] : undefined;
       if (!parsed.success || !original || rewritten.has(original.note)) continue;
       const text = withoutLabel(parsed.data.text);
-      if (text && !noteProblem(text)) rewritten.set(original.note, text);
+      if (text) rewritten.set(original.note, { text, usable: !noteProblem(text) });
     }
   } catch (err) {
     if (err instanceof GeminiDailyQuotaError) return "generation used up";
     errors.push(`${label}: ${errorMessage(err)}`);
     return null;
   }
-  console.log(`${label}: ${rewritten.size} rewritten, ${notes.length - rewritten.size} dropped`);
+  const usable = [...rewritten.values()].filter((rewrite) => rewrite.usable).length;
+  console.log(`${label}: ${usable} rewritten, ${notes.length - usable} dropped or kept in their closest acceptable version`);
   if (rewritten.size === 0) return null;
 
   if (await profileChanged(userId, profile, deps)) return "profile changed";
   const rows = [...held.values()].flatMap(({ row, reasons, checks, broken }) => {
-    const restore = (list: string[]) => list.flatMap((note) => (broken.has(note) ? (rewritten.has(note) ? [rewritten.get(note)!] : []) : [note]));
     const changed = [...broken.keys()].some((note) => rewritten.has(note));
-    return changed ? [{ ...row, gemini_reasons: restore(reasons), gemini_checks: restore(checks) }] : [];
+    return changed ? [{ ...row, gemini_reasons: keptNotes(reasons, broken, rewritten), gemini_checks: keptNotes(checks, broken, rewritten) }] : [];
   });
   for (const row of rows) prepared.scored.set(row.job_id, row);
   const { error } = await saveExisting(forEveryPosting(rows, prepared), deps);
