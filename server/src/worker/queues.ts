@@ -1,6 +1,6 @@
 import path from "node:path";
 import dotenv from "dotenv";
-import { PgBoss, type ConstructorOptions, type Queue } from "pg-boss";
+import { PgBoss, type ConstructorOptions, type JobWithMetadata, type Queue } from "pg-boss";
 import type { JobBoard } from "../jobs/boards/shared/http.js";
 import type { ParseResumeData } from "../resumes/resumes.js";
 import { countUnfinishedJobs, deleteQueuedJobsForUser, raiseQueuedPriority } from "../../../database/queries/pgboss.js";
@@ -225,4 +225,45 @@ export async function queueNext(boss: PgBoss, queue: string, singletonKey: strin
   const id = await boss.send(queue, {}, { singletonKey });
   console.log(id ? `Queued ${queue}` : `${queue} is already queued or running`);
   return id !== null;
+}
+
+export function isLastAttempt(job: JobWithMetadata<unknown>): boolean {
+  return job.retryCount >= job.retryLimit;
+}
+
+// Runs a nightly step, then queues the one after it, unless the step failed and will be retried. queueFollowing gets
+// the step's error, or null when it succeeded.
+export async function runStep(
+  job: JobWithMetadata<unknown>,
+  step: () => Promise<void>,
+  queueFollowing: (error: unknown) => Promise<unknown>,
+): Promise<void> {
+  let error: unknown = null;
+  try {
+    await logFailure(job.name, step);
+  } catch (err) {
+    error = err;
+    throw err;
+  } finally {
+    if (error === null || isLastAttempt(job)) {
+      try {
+        await queueFollowing(error);
+      } catch (err) {
+        console.error(`${job.name}: could not queue the next step:`, err);
+      }
+    }
+  }
+}
+
+// Logs a failed job under its queue's name, then rethrows it so pg-boss retries it.
+export async function logFailure(
+  name: string,
+  run: () => Promise<void>,
+): Promise<void> {
+  try {
+    await run();
+  } catch (err) {
+    console.error(`${name} failed:`, err);
+    throw err;
+  }
 }

@@ -33,8 +33,11 @@ import {
   NIGHTLY_CRON,
   SCHEDULE_TIME_ZONE,
   WEEKLY_DISCOVERY_CRON,
+  isLastAttempt,
+  logFailure,
   queueNext,
   queueResumeParse,
+  runStep,
   queueTaggingIfSyncsDone,
   scoringKey,
   startBoss,
@@ -240,47 +243,6 @@ await boss.work(DISCOVER_COMPANIES, () =>
 console.log(
   `Worker started: "${DISPATCH_JOB_SYNCS}" at 3am nightly, then syncs -> "${TAG_JOB_TITLES}" -> "${CLEANSE_DATA}" -> "${DISPATCH_MATCH_SCORING}"; "${PARSE_RESUME}" on upload; "${DISCOVER_COMPANIES}" Saturdays at 10am (${SCHEDULE_TIME_ZONE})`,
 );
-
-function isLastAttempt(job: JobWithMetadata<unknown>): boolean {
-  return job.retryCount >= job.retryLimit;
-}
-
-// Runs a nightly step, then queues the one after it, unless the step failed and will be retried. queueFollowing gets
-// the step's error, or null when it succeeded.
-async function runStep(
-  job: JobWithMetadata<unknown>,
-  step: () => Promise<void>,
-  queueFollowing: (error: unknown) => Promise<unknown>,
-): Promise<void> {
-  let error: unknown = null;
-  try {
-    await logFailure(job.name, step);
-  } catch (err) {
-    error = err;
-    throw err;
-  } finally {
-    if (error === null || isLastAttempt(job)) {
-      try {
-        await queueFollowing(error);
-      } catch (err) {
-        console.error(`${job.name}: could not queue the next step:`, err);
-      }
-    }
-  }
-}
-
-// Logs a failed job under its queue's name, then rethrows it so pg-boss retries it.
-async function logFailure(
-  name: string,
-  run: () => Promise<void>,
-): Promise<void> {
-  try {
-    await run();
-  } catch (err) {
-    console.error(`${name} failed:`, err);
-    throw err;
-  }
-}
 
 let stopping = false;
 async function shutdown(signal: NodeJS.Signals): Promise<void> {

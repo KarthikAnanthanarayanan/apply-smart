@@ -12,7 +12,9 @@ import {
   WEEKLY_DISCOVERY_CRON,
   queueMatchScoring,
   queueTaggingIfSyncsDone,
+  runStep,
 } from "../queues.js";
+import type { JobWithMetadata } from "pg-boss";
 
 describe("QUEUE_SETTINGS", () => {
   it("gives every queue a heartbeat shorter than its expiry, so a dead worker's job is retried soon", () => {
@@ -134,5 +136,51 @@ describe("queueMatchScoring", { skip: !process.env.DATABASE_URL && "DATABASE_URL
     await queueMatchScoring(boss, "u1", queue);
     const { rows } = await boss.getDb().executeSql("select priority from pgboss.job where name = $1", [queue]);
     assert.deepEqual(rows, [{ priority: 10 }]);
+  });
+});
+
+describe("runStep", () => {
+  const attempt = (retryCount: number) => ({ name: "tag-job-titles", retryCount, retryLimit: 1 }) as JobWithMetadata<unknown>;
+  const quietly = async (run: () => Promise<void>) => {
+    const error = console.error;
+    console.error = () => {};
+    try {
+      await run();
+    } finally {
+      console.error = error;
+    }
+  };
+
+  it("queues the next step after the step succeeds", async () => {
+    const queued: unknown[] = [];
+    await runStep(attempt(0), async () => {}, async (error) => queued.push(error));
+    assert.deepEqual(queued, [null]);
+  });
+
+  it("rethrows a failure with a retry left, so pg-boss retries it, and queues nothing", async () => {
+    const queued: unknown[] = [];
+    await quietly(() =>
+      assert.rejects(
+        runStep(attempt(0), async () => { throw new Error("Gemini 503"); }, async (error) => queued.push(error)),
+        /Gemini 503/,
+      ),
+    );
+    assert.deepEqual(queued, []);
+  });
+
+  it("queues the next step with the error when the last attempt fails, and still rethrows it", async () => {
+    const queued: unknown[] = [];
+    await quietly(() =>
+      assert.rejects(
+        runStep(attempt(1), async () => { throw new Error("Gemini 503"); }, async (error) => queued.push(error)),
+        /Gemini 503/,
+      ),
+    );
+    assert.equal(queued.length, 1);
+    assert.match(String(queued[0]), /Gemini 503/);
+  });
+
+  it("finishes the step when the next one can't be queued", async () => {
+    await quietly(() => runStep(attempt(0), async () => {}, async () => { throw new Error("database down"); }));
   });
 });
