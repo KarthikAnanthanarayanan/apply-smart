@@ -1,5 +1,5 @@
 // Words a note must never use, in every form: the prompt lists them, and a note Gemini still writes them in is rewritten.
-export const BANNED_WORDS: { word: string; forms: string[]; pattern: RegExp }[] = [
+const BANNED_WORDS: { word: string; forms: string[]; pattern: RegExp }[] = [
   { word: "align", forms: ["aligns", "aligned", "aligning", "alignment"], pattern: /\balign(s|ed|ing|ment|ments)?\b/i },
   { word: "leverage", forms: ["leverages", "leveraged", "leveraging"], pattern: /\bleverag(e|es|ed|ing)\b/i },
   { word: "robust", forms: ["robustly", "robustness"], pattern: /\brobust(ly|ness)?\b/i },

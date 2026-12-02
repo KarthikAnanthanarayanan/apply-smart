@@ -3,7 +3,7 @@ import { allPages } from "./pages.js";
 
 const LOOKUP_BATCH_SIZE = 100; // values per .in() filter, keeps the request URL short
 
-export interface StandardTitle {
+interface StandardTitle {
   id: string;
   name: string;
 }

@@ -22,7 +22,7 @@ const TIMEOUT_MS = 60_000;
 
 // A board on Lever's EU instance is stored as "eu/{slug}": its API and pages are on their own hosts, which don't know
 // the global instance's boards, nor it theirs.
-export function leverHosts(companyBoardId: string): { api: string; jobs: string; slug: string } {
+function leverHosts(companyBoardId: string): { api: string; jobs: string; slug: string } {
   const eu = companyBoardId.startsWith("eu/");
   return {
     api: eu ? "api.eu.lever.co" : "api.lever.co",

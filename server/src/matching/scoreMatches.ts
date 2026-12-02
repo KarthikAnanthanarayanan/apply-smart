@@ -47,7 +47,7 @@ export interface Candidate {
 
 // Gemini structure for output: each note with what it says about the job's stated requirements, for the tie-break
 // and for holding back a check about a requirement they already meet.
-export const RESUME_SHOWS = ["no", "partly", "not stated", "yes"] as const;
+const RESUME_SHOWS = ["no", "partly", "not stated", "yes"] as const;
 const ScoreSchema = z.object({
   job: z.number().int().min(0),
   score: z.number().int().min(0).max(100),
@@ -427,7 +427,7 @@ export function toMatchRows(
 }
 
 // The checks Gemini said are about a requirement their resume shows they meet, by job id, as they're saved.
-export function metChecks(batch: Pick<Candidate, "id">[], scores: Score[]): Map<string, Set<string>> {
+function metChecks(batch: Pick<Candidate, "id">[], scores: Score[]): Map<string, Set<string>> {
   const met = new Map<string, Set<string>>();
   for (const score of scores) {
     const job = batch[score.job];
@@ -443,7 +443,7 @@ type HeldNotes = Map<string, { row: MatchRow; job: string; ad: string; reasons: 
 // Strips labels from every note and takes out the ones that break a rule, keeping each row's notes in order so a
 // rewritten note goes back where it was. A broken note is never saved as written: when it's the row's only match or
 // only check, its closest acceptable version stands in until the rewrite is back, so no card is left without one.
-export function holdBrokenNotes(
+function holdBrokenNotes(
   rows: MatchRow[],
   batch: Pick<Candidate, "id" | "title" | "company_name" | "raw_data">[],
   held: HeldNotes,

@@ -4,7 +4,7 @@ import { usableLimit } from "./pacing.js";
 import { withRetries, type WorkLimits } from "./retries.js";
 
 const EMBEDDING_DIMENSIONS = 768; // the vector(768) columns; gemini-embedding-2 returns these unit length
-export const MAX_EMBED_TEXTS = 100; // the most contents one embedContent request accepts
+const MAX_EMBED_TEXTS = 100; // the most contents one embedContent request accepts
 
 // we are capped by the free tier: 100 a minute and 1,000 a day, of which background work may use 800.
 function limits(): WorkLimits {

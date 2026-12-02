@@ -582,21 +582,3 @@ function matchesQuery(url: URL, query: string): boolean {
   return host === queryHost && url.pathname.startsWith(`/${path.join("/")}`);
 }
 
-// Searches Common Crawl's newest snapshot for the given boards only, whether or not the snapshot was processed, and
-// saves those with an Australian job. For a newly added board, whose companies the weekly run already passed over.
-export async function discoverBoards(jobBoards: JobBoard[]): Promise<DiscoveryResult> {
-  const indexId = await getNewestIndexId();
-  const saved = await loadSavedBoards();
-  const sources = SOURCES.filter((source) => jobBoards.includes(source.jobBoard));
-  const candidates = (await discoverCandidates(indexId, sources)).filter(
-    (c) => !saved.has(`${c.job_board}:${c.company_board_id.toLowerCase()}`),
-  );
-  console.log(`${indexId}: ${candidates.length} ${jobBoards.join(", ")} boards not in companies yet, verifying`);
-  const { kept, skipped } = await verifyCandidates(candidates);
-  const { inserted, failedBatches, failedRows } = await upsertCompanies(kept);
-  if (failedBatches > 0) throw new Error(`${indexId}: ${failedRows} of ${kept.length} verified boards failed to save`);
-  console.log(
-    `${indexId}: ${candidates.length} discovered, ${kept.length} with an Australian job, ${skipped} skipped, ${inserted} new`,
-  );
-  return { indexId, skippedAsProcessed: false, discovered: candidates.length, kept: kept.length, skipped, inserted };
-}

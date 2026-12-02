@@ -102,7 +102,7 @@ function titleWithoutPlaces(job: KeyedJob): string {
 
 // The text that decides a score: the ad as Gemini reads it, without the lines that differ between its copies and
 // without any place named in it. Spaces are left out too, so a stray break inside a word ("T he") doesn't split a key.
-export function scoringText(job: KeyedJob): string {
+function scoringText(job: KeyedJob): string {
   const lines = scoringDescription(job.raw_data)
     .split("\n")
     .filter((line) => !PLACE_LINE.test(line) && !STATUS_LINE.test(line) && !PAY_LINE.test(line));

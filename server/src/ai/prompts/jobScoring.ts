@@ -52,7 +52,7 @@ export function studyStage(education: string[], today = new Date()): string | nu
   return null;
 }
 
-export function describeCandidate(candidate: CandidateContext, today = new Date()): string {
+function describeCandidate(candidate: CandidateContext, today = new Date()): string {
   const { resume } = candidate;
   const experience = resume.experience
     .map((role) => {

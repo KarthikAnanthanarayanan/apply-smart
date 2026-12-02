@@ -8,7 +8,7 @@ export function responseJsonSchema(schema: z.ZodType): Record<string, unknown> {
 }
 
 // A fixed seed with temperature 0, so the same request gets the same answer.
-export const GENERATION_SEED = 7;
+const GENERATION_SEED = 7;
 
 // Asks Gemini to output JSON matching whatever schema we input.
 export async function generateStructured<T extends z.ZodType>(

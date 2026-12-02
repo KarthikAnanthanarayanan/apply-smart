@@ -74,7 +74,7 @@ export async function linkBySimilarity(
 }
 
 // title -> its closest standard titles, closest first. One more than we'd link, so the runner-up is known.
-export function loadNearest(
+function loadNearest(
   titles: string[],
 ): Promise<Map<string, Neighbour[]>> {
   return loadNearestStandardTitles(titles, MAX_STANDARD_TITLES + 1);

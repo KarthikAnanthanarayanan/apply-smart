@@ -10,6 +10,3 @@ dist/
 # Local run output: worker logs, diagnostics, caches and seeding dry runs
 server/logs/
 server/data/
-
-# Resumes for npm run resume:try
-server/test-resumes/
