@@ -10,3 +10,7 @@ dist/
 # Local run output: worker logs, diagnostics, caches and seeding dry runs
 server/logs/
 server/data/
+
+# Playwright output
+test-results/
+playwright-report/
