@@ -1,0 +1,13 @@
+:root{
+  --ink:#0F172A; --slate:#475569; --surface:#FFFFFF; --brand:#1A66DB; --navy:#123A6B; --amber:#D97706;
+  --danger:#B42318;
+  --line:color-mix(in srgb, var(--slate) 20%, var(--surface));
+  --tint:color-mix(in srgb, var(--brand) 6%, var(--surface));
+  --wash:color-mix(in srgb, var(--slate) 6%, var(--surface));
+  --navy-tint:color-mix(in srgb, var(--navy) 5%, var(--surface)); --navy-deep:color-mix(in srgb, var(--navy) 80%, var(--ink));
+  --brand-press:color-mix(in srgb, var(--brand) 88%, #000000);
+  --r-sm:8px; --r-md:12px; --r-lg:20px; --r-full:999px;
+  --shadow-1:0 1px 2px color-mix(in srgb, var(--ink) 4%, transparent),0 1px 3px color-mix(in srgb, var(--ink) 4%, transparent);
+  --shadow-2:0 2px 6px color-mix(in srgb, var(--ink) 5%, transparent),0 12px 28px color-mix(in srgb, var(--ink) 8%, transparent);
+  --ease:cubic-bezier(.2,.8,.2,1); --t-fast:120ms; --t-mid:240ms; --t-slow:480ms;
+}

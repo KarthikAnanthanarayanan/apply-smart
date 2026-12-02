@@ -43,12 +43,22 @@ in case the test stopped early.
 
 ## Layout
 
-- `src/App.tsx`: the journey's state (session, view, list paging, search, upload, live scoring, dialogs, bars).
-- `src/components/`: Header (navbar, docked search and "How it works" drawer), Hero (the mountain), JobCard (with the
-  search box and skeleton), Dialog (resume, sign in, working), Profile (visitor and signed-in views), Icons.
-- `src/lib/`: `api.ts` (typed client for `/api/v1`), `supabase.ts`, `format.ts`, `reveal.ts` (scroll reveal and
-  count-up).
-- `src/styles.css`: the prototype's CSS.
+Tests sit next to what they test.
+
+- `src/App.tsx`: the journey's state: session, view, upload, sign-in, confirm and save. It composes the pages, bars
+  and dialogs.
+- `src/pages/`: one per screen. `FeedPage` lists jobs or matches, and `ProfilePage` shows a signed-in profile.
+- `src/features/`: each feature's components, hooks and logic together.
+  - `auth/`: sign-in dialog, Supabase sign-in calls, session hook.
+  - `search/`: search box, replies, empty state, the search hook and its wording.
+  - `feed/`: job card and its parts, live scoring, paging and infinite scroll.
+  - `upload/`: choose and reading dialogs, file checks, drag and drop, upload and polling.
+  - `profile/`: the profile cards and fields, review and unsaved bars, and the draft logic.
+- `src/components/`: shared UI: header, "How it works" drawer, hero and its scroll effects, modal shell, floating bar,
+  toast, back to top, notice, and `icons/` (one per file).
+- `src/api/`: one typed client per backend area (`jobs`, `matches`, `profile`, `resume`, `account`) over `client.ts`.
+- `src/lib/`: config, the Supabase client, storage, motion, formatting, and small shared hooks.
+- `src/styles/`: `tokens.css` (colours, radii, shadows, timing) and `global.css` (the prototype's CSS).
 
 ## Left out or changed, and why
 

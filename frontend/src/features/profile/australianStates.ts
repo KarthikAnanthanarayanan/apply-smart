@@ -1,0 +1,10 @@
+export const AUSTRALIAN_STATES = [
+  "New South Wales",
+  "Victoria",
+  "Queensland",
+  "Western Australia",
+  "South Australia",
+  "Tasmania",
+  "Australian Capital Territory",
+  "Northern Territory",
+];
