@@ -91,10 +91,3 @@ export async function forgetUnmatchedBefore(cutoff: string): Promise<number> {
   return (deleted ?? 0) + (cleared ?? 0);
 }
 
-export async function loadAllUnmatched(): Promise<string[]> {
-  return (
-    await allPages<{ title: string }>("unmatched titles", (from, to) =>
-      supabase.from("titles").select("title").not("unmatched_at", "is", null).order("title").range(from, to),
-    )
-  ).map((r) => r.title);
-}

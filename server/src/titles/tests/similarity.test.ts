@@ -34,7 +34,6 @@ describe("decideLink", () => {
 describe("linkBySimilarity", () => {
   function deps(nearest: Record<string, Neighbour[]>) {
     const saved: Record<string, string | number>[] = [];
-    const recorded: number[] = []; // rows saved when recordLinked was called
     const embedded: string[][] = [];
     const fake: typeof similarityDeps = {
       embedTitles: async (titles) => {
@@ -46,15 +45,12 @@ describe("linkBySimilarity", () => {
         saved.push(...rows);
         return null;
       },
-      recordLinked: async () => {
-        recorded.push(saved.length);
-      },
     };
-    return { fake, saved, embedded, recorded };
+    return { fake, saved, embedded };
   }
 
   it("links confident titles, saves them with ranks, and defers the uncertain ones", async () => {
-    const { fake, saved, embedded, recorded } = deps({
+    const { fake, saved, embedded } = deps({
       "backend engineer": [n("software developer", 0.92), n("web developer", 0.85), n("tester", 0.6)],
       "talent community": [n("recruiter", 0.62), n("hr officer", 0.6)],
       "solutions engineer": [n("sales engineer", 0.86), n("software developer", 0.85)],
@@ -73,28 +69,7 @@ describe("linkBySimilarity", () => {
       { title: "backend engineer", standard_title_id: "software developer", rank: 1 },
       { title: "backend engineer", standard_title_id: "web developer", rank: 2 },
     ]);
-    assert.deepEqual(recorded, [0]);
     assert.deepEqual(errors, []);
-  });
-
-  it("doesn't record anything when nothing is linked", async () => {
-    const { fake, saved, recorded } = deps({ "talent community": [n("recruiter", 0.62)] });
-    await linkBySimilarity(["talent community"], [], fake, THRESHOLDS);
-    assert.deepEqual(recorded, []);
-    assert.deepEqual(saved, []);
-  });
-
-  it("saves no links when they can't be recorded, and sends the titles to Gemini", async () => {
-    const { fake, saved } = deps({ nurse: [n("nurse", 0.97)] });
-    fake.recordLinked = async () => {
-      throw new Error("db down");
-    };
-    const errors: string[] = [];
-    const { linked, uncertain } = await linkBySimilarity(["nurse"], errors, fake, THRESHOLDS);
-    assert.deepEqual([...linked], []);
-    assert.deepEqual(uncertain, ["nurse"]);
-    assert.deepEqual(saved, []);
-    assert.deepEqual(errors, ["recording similarity links failed: db down"]);
   });
 
   it("reports saving failures, and only warns about embedding ones, without losing the links", async () => {

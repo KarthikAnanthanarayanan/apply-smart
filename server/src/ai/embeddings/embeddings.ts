@@ -1,14 +1,10 @@
 import {
-  forEachUnembedded,
-  saveStandardTitleEmbeddings,
-} from "../../../../database/queries/standardTitles.js";
-import {
   loadEmbeddedTitles,
   saveTitleEmbeddings,
 } from "../../../../database/queries/titles.js";
 import { embedBatchSize, embedContent } from "../llm/client/embed.js";
 import { GeminiDailyQuotaError } from "../llm/client/errors.js";
-import { queryText, standardTitleText, toVector } from "./texts.js";
+import { queryText, toVector } from "./texts.js";
 import { errorMessage } from "../../shared/errors.js";
 
 interface EmbedResult {
@@ -44,30 +40,6 @@ async function embedInBatches<T>(
     }
   }
   return result;
-}
-
-// For standard_titles (i.e ESCO) in standard_titles (so customTitles in titles can map to it), runs every night
-export async function embedStandardTitles(): Promise<EmbedResult> {
-  type StandardTitle = { id: string; name: string; esco_synonyms: string[] };
-  const titles: StandardTitle[] = [];
-  await forEachUnembedded(
-    // gets all the unembedded titles are stores in titles table
-    "standard_titles",
-    "id, name, esco_synonyms",
-    (rows) => {
-      titles.push(...(rows as StandardTitle[]));
-    },
-  );
-  return embedInBatches(
-    titles,
-    (t) => standardTitleText(t.name, t.esco_synonyms),
-    (batch, vectors) =>
-      saveStandardTitleEmbeddings(
-        batch.map((t) => t.id),
-        vectors.map(toVector),
-      ),
-    "standard titles",
-  );
 }
 
 // Embeds customTitle in titles so we can map customTitles to it, runs whenever new title found in job or user added

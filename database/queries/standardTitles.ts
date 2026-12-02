@@ -1,7 +1,6 @@
 import { supabase } from "../client.js";
 import { allPages } from "./pages.js";
 
-const UNEMBEDDED_PAGE_SIZE = 500; // rows read per page while looking for ones to embed
 const LOOKUP_BATCH_SIZE = 100; // values per .in() filter, keeps the request URL short
 
 export interface StandardTitle {
@@ -19,52 +18,6 @@ export async function loadStandardTitles(): Promise<StandardTitle[]> {
   return allPages<StandardTitle>("standard titles", (from, to) =>
     supabase.from("standard_titles").select("id, name").order("name").range(from, to),
   );
-}
-
-export async function loadAllStandardTitles() {
-  return allPages<{ id: string; name: string; esco_synonyms: string[]; embedded: boolean }>("standard titles", (from, to) =>
-    supabase.from("standard_titles").select("id, name, esco_synonyms, embedded:embedding").order("id").range(from, to),
-  );
-}
-
-export async function countUnembeddedStandardTitles(): Promise<number> {
-  const { count, error } = await supabase
-    .from("standard_titles")
-    .select("id", { count: "exact", head: true })
-    .is("embedding", null);
-  if (error)
-    throw new Error(`Could not count standard titles: ${error.message}`);
-  return count ?? 0;
-}
-
-// Saves embeddings by id, as "[0.1,0.2,...]".
-export async function saveStandardTitleEmbeddings(
-  ids: string[],
-  embeddings: string[],
-): Promise<void> {
-  const { error } = await supabase.rpc("set_standard_title_embeddings", {
-    p_ids: ids,
-    p_embeddings: embeddings,
-  });
-  if (error) throw new Error(`saving embeddings failed: ${error.message}`);
-}
-
-// Reads every row of table with no embedding, by id, so rows embedded meanwhile don't shift the pages.
-export async function forEachUnembedded(
-  table: string,
-  columns: string,
-  onPage: (rows: unknown[]) => void,
-): Promise<void> {
-  for (let after: string | null = null; ; ) {
-    let query = supabase.from(table).select(columns).is("embedding", null);
-    if (after) query = query.gt("id", after);
-    const { data, error } = await query.order("id").limit(UNEMBEDDED_PAGE_SIZE);
-    if (error) throw new Error(`Could not load ${table}: ${error.message}`);
-    const rows = data as unknown as { id: string }[];
-    onPage(rows);
-    if (rows.length < UNEMBEDDED_PAGE_SIZE) break;
-    after = rows[rows.length - 1]!.id;
-  }
 }
 
 // title -> its closest k standard titles, closest first.

@@ -15,7 +15,7 @@ These hold every round, whatever a finding tempts you to do.
 
 - **Off limits** unless the user says otherwise: embedding code (`server/src/ai/embeddings/`, `embed.ts`,
   `similarity.ts`, the embedding queries in `database/queries/standardTitles.ts` and `titles.ts`), `standard_titles`
-  data, the `embed-missing` step, `linkNewTitles`, and the order of the nightly chain in `server/src/worker/index.ts`.
+  data, `linkNewTitles`, and the order of the nightly chain in `server/src/worker/index.ts`.
   Never spend embedding quota. Generation quota only as the user allows (ask, or keep to a stated cap).
 - **Comments**: never change, add or delete one, however long or outdated, except comments on code you delete
   outright. That includes new files: write them without comments. Moving a comment to another line counts as

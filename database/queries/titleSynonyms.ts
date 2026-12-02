@@ -38,8 +38,3 @@ export async function lookupStandardTitleIds(
   );
 }
 
-export async function loadAllTitleSynonyms() {
-  return allPages<{ title: string; standard_title_id: string; rank: number }>("title synonyms", (from, to) =>
-    supabase.from("title_synonyms").select("title, standard_title_id, rank").order("title").order("standard_title_id").range(from, to),
-  );
-}

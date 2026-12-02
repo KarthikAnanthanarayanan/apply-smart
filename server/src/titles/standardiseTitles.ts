@@ -1,4 +1,3 @@
-import { countUnembeddedStandardTitles } from "../../../database/queries/standardTitles.js";
 import { loadUntaggedTitles } from "../../../database/queries/titles.js";
 import type { TitleMapping } from "../../../database/queries/titleSynonyms.js";
 import { classifyWithGemini } from "./classifyTitles.js";
@@ -9,8 +8,6 @@ export const UNMATCHED_RETRY_DAYS = 7; // a title Gemini found nothing for is se
 
 // Embedding, Gemini and database calls, passed in so tests can run without them.
 export const linkingDeps = {
-  similarityOn: false, // temporary: off until SIMILARITY_THRESHOLDS are calibrated
-  countUnembeddedStandardTitles,
   linkBySimilarity: (titles: string[], errors: string[]) =>
     linkBySimilarity(titles, errors),
   classifyWithGemini,
@@ -27,16 +24,7 @@ export async function linkNewTitles(
   byGemini: TitleMapping;
   sentToGemini: number;
 }> {
-  // Standard titles are embedded by the nightly embed-missing step, which runs after this one SO we need it to check and not compare to these
-  const unembeddedStandardTitles = deps.similarityOn
-    ? await deps.countUnembeddedStandardTitles()
-    : null;
-
-  // With some standard titles unembedded the closest one found could be the wrong one, so Gemini takes them all.
-  const { linked, uncertain } =
-    unembeddedStandardTitles === 0
-      ? await deps.linkBySimilarity(untried, errors)
-      : { linked: new Map<string, string[]>(), uncertain: untried };
+  const { linked, uncertain } = await deps.linkBySimilarity(untried, errors);
   const forGemini = [...uncertain, ...triedBefore];
 
   const byGemini =

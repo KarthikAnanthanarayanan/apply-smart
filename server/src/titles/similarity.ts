@@ -3,14 +3,8 @@ import {
   type Neighbour,
 } from "../../../database/queries/standardTitles.js";
 import { saveRows } from "../../../database/queries/saveRows.js";
-import {
-  getSetting,
-  setSetting,
-  SIMILARITY_LINKED_AT,
-} from "../../../database/queries/settings.js";
 import type { TitleMapping } from "../../../database/queries/titleSynonyms.js";
 import { embedTitles } from "../ai/embeddings/embeddings.js";
-import { errorMessage } from "../shared/errors.js";
 
 const MAX_STANDARD_TITLES = 5; // max titles mapped to each customTitle
 
@@ -42,10 +36,6 @@ export const similarityDeps = {
   nearest: loadNearest,
   save: (rows: Record<string, string | number>[]) =>
     saveRows("title_synonyms", rows, "title,standard_title_id"),
-  recordLinked: async (): Promise<void> => {
-    if ((await getSetting(SIMILARITY_LINKED_AT)) === null)
-      await setSetting(SIMILARITY_LINKED_AT, new Date().toISOString());
-  },
 };
 
 // links customTitles with standardTitles that are really close in similarlity
@@ -66,16 +56,6 @@ export async function linkBySimilarity(
   for (const title of titles) {
     const ids = decideLink(nearest.get(title) ?? [], thresholds);
     if (ids) linked.set(title, ids); // custom_id : standard_id_1, ... IF CONFIDENT
-  }
-
-  // Settings table bs
-  if (linked.size > 0) {
-    try {
-      await deps.recordLinked();
-    } catch (err) {
-      errors.push(`recording similarity links failed: ${errorMessage(err)}`);
-      return { linked: new Map(), uncertain: titles };
-    }
   }
 
   // Save the mappings to synoyms table!
