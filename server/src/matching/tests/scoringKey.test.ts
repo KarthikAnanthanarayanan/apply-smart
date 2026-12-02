@@ -48,4 +48,48 @@ describe("scoringKey", () => {
     const unplaced = { ...AD("Cairns", "Casual", "$45"), city: null, state: null };
     assert.equal(scoringKey(unplaced), scoringKey({ ...unplaced }));
   });
+
+  // One aged care ad, posted for each centre, naming its place in the body.
+  const AGED_CARE = (city: string, state: string, body: string) => ({
+    title: `Registered Nurse - Casual - ${city}`,
+    company_name: "The Salvation Army",
+    city,
+    state,
+    raw_data: {
+      description: [
+        "<p>Number of Positions Available: 4</p>",
+        `<h3>About the role</h3><p>${body}</p><p>You'll coordinate safe, individualised care for residents.</p>`,
+        "<h3>About you</h3><ul><li>Current unrestricted AHPRA registration</li><li>National NDIS worker screening check</li></ul>",
+      ].join(""),
+    },
+  });
+
+  it("is the same when the ad names its own suburb, region, state and postcode anywhere in the text", () => {
+    const keys = new Set([
+      scoringKey(AGED_CARE("Rockhampton", "Queensland", "Join our centre based in Rockhampton & surrounding areas, QLD 4700.")),
+      scoringKey({ ...AGED_CARE("Erina", "New South Wales", "Join our centre located in Erina and surrounding suburbs on the Central Coast, NSW 2250."), raw_data: { description: AGED_CARE("Erina", "New South Wales", "Join our centre located in Erina and surrounding suburbs on the Central Coast, NSW 2250.").raw_data.description.replace("Positions Available: 4", "Positions Available: 3") } }),
+      scoringKey(AGED_CARE("Collaroy", "New South Wales", "Join our centre based in Collaroy on Sydney's Northern Beaches.")),
+    ]);
+    assert.equal(keys.size, 1);
+  });
+
+  it("ignores a stray break inside a word", () => {
+    const body = "Join our centre in Goulburn.";
+    const split = AGED_CARE("Goulburn", "New South Wales", body);
+    split.raw_data.description = split.raw_data.description.replace("You'll coordinate", "You'll coord inate");
+    assert.equal(scoringKey(split), scoringKey(AGED_CARE("Goulburn", "New South Wales", body)));
+  });
+
+  it("still tells apart ads whose requirements differ, wherever they are", () => {
+    const without = AGED_CARE("Port Macquarie", "New South Wales", "Join our centre in Port Macquarie.");
+    without.raw_data.description = without.raw_data.description.replace("<li>National NDIS worker screening check</li>", "");
+    assert.notEqual(scoringKey(without), scoringKey(AGED_CARE("Erina", "New South Wales", "Join our centre in Erina.")));
+  });
+
+  it("keeps place names that are everyday words in job ads", () => {
+    const driver = AGED_CARE("Erina", "New South Wales", "You'll need a driver's licence.");
+    const none = AGED_CARE("Erina", "New South Wales", "You'll need a licence.");
+    assert.notEqual(scoringKey(driver), scoringKey(none));
+  });
 });
+
