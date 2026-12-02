@@ -70,8 +70,8 @@ describe("scoreMatches", () => {
     suggested_roles: ["Engineer"],
     skills: ["TypeScript"],
     experience: [],
-    education: [],
-    projects: [],
+    education: ["Bachelor of Computer Science, UNSW (2027)"],
+    projects: [{ name: "UniEats", description: "Meal deal finder", tools: ["Next.js", "React"] }],
   };
   const job = (id: string): Candidate => ({
     id,
@@ -231,6 +231,9 @@ describe("scoreMatches", () => {
         } as Partial<typeof scoringDeps>,
       };
     }
+    // Jobs whose ads each name their own service.
+    const services = (count: number) =>
+      many(count).map((job, i) => ({ ...job, raw_data: { description: `Build our ledger${String(i).padStart(3, "0")} service in TypeScript` } }));
     // Answers like Gemini would, the same every time, counting the requests.
     let requests = 0;
     const answers = (async (_schema: unknown, _instruction: string, request: string) => {
@@ -238,7 +241,7 @@ describe("scoreMatches", () => {
       return [...request.matchAll(/^Job (\d+): (\S+) at/gm)].map((m) => ({
         job: Number(m[1]),
         score: 40 + (Number(m[2]!.slice(1)) % 50),
-        matches: [`Your TypeScript work fits ${m[2]}`],
+        matches: [`Their ledger${m[2]!.slice(1).padStart(3, "0")} service needs your TypeScript work`],
         checks: [],
       }));
     }) as unknown as (typeof scoringDeps)["generateStructured"];
@@ -246,23 +249,23 @@ describe("scoreMatches", () => {
     it("saves one cache row per scoring key, with the notes that were saved", async () => {
       requests = 0;
       const cache = memoryCache();
-      const { deps } = fakes(many(3), { ...cache.deps, generateStructured: answers });
+      const { deps } = fakes(services(3), { ...cache.deps, generateStructured: answers });
       await scoreMatches("user", deps);
       assert.deepEqual([...cache.rows.values()].map((r) => [r.scoring_key, r.score, r.matches]), [
-        ["key-0000", 40, ["Your TypeScript work fits t0"]],
-        ["key-0001", 41, ["Your TypeScript work fits t1"]],
-        ["key-0002", 42, ["Your TypeScript work fits t2"]],
+        ["key-0000", 40, ["Their ledger000 service needs your TypeScript work"]],
+        ["key-0001", 41, ["Their ledger001 service needs your TypeScript work"]],
+        ["key-0002", 42, ["Their ledger002 service needs your TypeScript work"]],
       ]);
     });
 
     it("scores the same jobs again from the cache alone, with identical rows", async () => {
       requests = 0;
       const cache = memoryCache();
-      const first = fakes(many(70), { ...cache.deps, generateStructured: answers });
+      const first = fakes(services(70), { ...cache.deps, generateStructured: answers });
       await scoreMatches("user", first.deps);
       assert.equal(requests, 2);
       requests = 0;
-      const second = fakes(many(70), { ...cache.deps, generateStructured: answers });
+      const second = fakes(services(70), { ...cache.deps, generateStructured: answers });
       assert.deepEqual(await scoreMatches("user", second.deps), { outcome: "scored", errors: [] });
       assert.equal(requests, 0);
       const rows = (calls: { saved: object[] }) =>
@@ -274,9 +277,9 @@ describe("scoreMatches", () => {
 
     it("scores again when the profile changes, since the cache is keyed by its hash", async () => {
       const cache = memoryCache();
-      await scoreMatches("user", fakes(many(2), { ...cache.deps, generateStructured: answers }).deps);
+      await scoreMatches("user", fakes(services(2), { ...cache.deps, generateStructured: answers }).deps);
       requests = 0;
-      const changed = fakes(many(2), {
+      const changed = fakes(services(2), {
         ...cache.deps,
         generateStructured: answers,
         loadLatestResumeProfile: async () => ({ ...RESUME, skills: ["TypeScript", "Go"] }),
@@ -369,13 +372,16 @@ describe("scoreMatches", () => {
         return [{ job: 0, score: 70, matches, checks }];
       }) as unknown as (typeof scoringDeps)["generateStructured"];
 
+    // An ad for the notes below to name.
+    const advertised = (id: string) => ({ ...job(id), raw_data: { description: "Our 2027 graduate intake builds in Go, Next.js and React, with Streamlit dashboards" } });
+
     it("sends no rewrite request when every note is fine, and strips labels", async () => {
-      const { deps, calls } = fakes([job("a")], {
-        generateStructured: scored(["Eligibility: You finish in 2027, inside their intake"], ["They want 3 years of Go, and you have 1 (eligibility)"]),
+      const { deps, calls } = fakes([advertised("a")], {
+        generateStructured: scored(["Eligibility: You finish at UNSW in 2027, inside their intake"], ["They want 3 years of Go, and you have 1 (eligibility)"]),
       });
-      assert.equal((await scoreMatches("user", deps)).outcome, "scored");
+      assert.deepEqual(await scoreMatches("user", deps), { outcome: "scored", errors: [] });
       const [row] = calls.saved as { gemini_reasons: string[]; gemini_checks: string[] }[];
-      assert.deepEqual(row!.gemini_reasons, ["You finish in 2027, inside their intake"]);
+      assert.deepEqual(row!.gemini_reasons, ["You finish at UNSW in 2027, inside their intake"]);
       assert.deepEqual(row!.gemini_checks, ["They want 3 years of Go, and you have 1"]);
     });
 
@@ -390,11 +396,12 @@ describe("scoreMatches", () => {
           { note: 1, text: "Confirm whether you know Streamlit" }, // still breaks a rule, so dropped
         ];
       }) as unknown as (typeof scoringDeps)["generateStructured"];
-      const { deps, calls } = fakes([job("a")], { generateStructured });
+      const { deps, calls } = fakes([advertised("a")], { generateStructured });
       assert.deepEqual(await scoreMatches("user", deps), { outcome: "scored", errors: [] });
       assert.equal(requests.length, 2);
-      assert.match(requests[1]!.request, /Note 0 \(match for Engineer at Acme; uses "aligned", a banned word\): Your React work aligned/);
-      assert.match(requests[1]!.request, /Note 1 \(check for Engineer at Acme; asks them something/);
+      assert.match(requests[1]!.request, /^Job: Engineer at Acme\nOur 2027 graduate intake builds in Go/);
+      assert.match(requests[1]!.request, /Note 0 \(match; uses "aligned", a banned word\): Your React work aligned/);
+      assert.match(requests[1]!.request, /Note 1 \(check; asks them something/);
       const saved = calls.saved as { gemini_reasons: string[]; gemini_checks: string[] }[];
       assert.deepEqual(saved[0]!.gemini_reasons, ["You built UniEats in Next.js"]);
       assert.deepEqual(saved[0]!.gemini_checks, []);
@@ -414,6 +421,22 @@ describe("scoreMatches", () => {
       assert.match(result.errors[0]!, /rewriting 1 notes: Gemini timed out/);
       assert.equal(calls.saved.length, 1);
       assert.deepEqual((calls.saved[0] as { gemini_reasons: string[] }).gemini_reasons, []);
+    });
+
+    it("holds a note repeated on a third scoring key for rewriting with that job's ad, and drops a rewrite that still repeats", async () => {
+      const same = "You built UniEats in Next.js, the framework their 2027 graduate intake uses";
+      const requests: string[] = [];
+      const generateStructured = (async (_schema: unknown, instruction: string, request: string) => {
+        requests.push(request);
+        if (instruction.startsWith("You fix notes")) return [{ note: 0, text: same }];
+        return [0, 1, 2].map((job) => ({ job, score: 80 - job, matches: [same], checks: [] }));
+      }) as unknown as (typeof scoringDeps)["generateStructured"];
+      const { deps, calls } = fakes(["a", "b", "c"].map(advertised), { generateStructured });
+      assert.deepEqual(await scoreMatches("user", deps), { outcome: "scored", errors: [] });
+      assert.equal(requests.length, 2);
+      assert.match(requests[1]!, /^Job: Engineer at Acme\nOur 2027 graduate intake[\s\S]*\nNote 0 \(match; is word for word on 2 other jobs already\): You built UniEats/);
+      const last = new Map((calls.saved as { job_id: string; gemini_reasons: string[] }[]).map((row) => [row.job_id, row.gemini_reasons]));
+      assert.deepEqual(Object.fromEntries(last), { a: [same], b: [same], c: [] });
     });
 
     it("costs at most five requests for a full run that needs a rewrite", async () => {

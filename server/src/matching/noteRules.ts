@@ -24,6 +24,11 @@ const QUESTION_OR_ADVICE = [
   /\bin your (application|interview)\b/i,
 ];
 
+// Topics a note never raises: where they or the job are, getting there, rosters, and work rights. Police checks,
+// working with children checks and NDIS worker screening aren't among them.
+const NEVER_MENTIONED =
+  /\b(relocat\w*|commut\w*|(be |are |is |being )?based (in|at|out of)|(live|lives|living|located) (in|near)|move to|moving to|travel(s|led|ling|ing)?|FIFO|DIDO|fly[- ]in|drive[- ]in|swing|rosters?|rostered|citizens?(hip)?|permanent resid\w*|visas?|work(ing)? rights|right to work|sponsor(ed|ship)?|security clearance|baseline clearance|NV[12]|TSPV)\b/i;
+
 // A label Gemini sometimes puts on a note: "Eligibility: ..." or "... (eligibility)".
 const LEADING_LABEL = /^\s*(eligibility|requirements?|licen[cs]es?|experience|skills?|gaps?|notes?|checks?|matches?)\s*[:–—|-]\s+/i;
 const TRAILING_LABEL = /\s*[([](eligibility|requirements?|licen[cs]es?|experience|skills?|gaps?|notes?|checks?|matches?)[)\]]\s*$/i;
@@ -37,6 +42,8 @@ export function withoutLabel(note: string): string {
 export function noteProblem(note: string): string | null {
   const banned = BANNED_WORDS.find(({ pattern }) => pattern.test(note));
   if (banned) return `uses "${note.match(banned.pattern)![0]}", a banned word`;
+  const topic = note.match(NEVER_MENTIONED);
+  if (topic) return `mentions "${topic[0]}", a topic notes never raise (location, travel, rosters, work rights or security clearance)`;
   if (QUESTION_OR_ADVICE.some((pattern) => pattern.test(note)))
     return "asks them something or gives advice instead of stating a fact about the job and their resume";
   return null;

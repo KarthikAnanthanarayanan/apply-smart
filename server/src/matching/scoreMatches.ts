@@ -15,6 +15,7 @@ import {
 } from "../ai/prompts/jobScoring.js";
 import { scoringKey } from "./scoringKey.js";
 import { noteProblem, withoutLabel } from "./noteRules.js";
+import { resumeTerms, varietyProblems, type FeedNotes } from "./noteVariety.js";
 import {
   mapRolesToStandardTitles,
   matchedFieldsChanged,
@@ -33,6 +34,7 @@ const CANDIDATE_FETCH_LIMIT = 1_000; // postings loaded to fill those places
 // Four scoring requests and at most one rewrite request: a run never costs more than five.
 const SCORING_REQUESTS = 4;
 const SCORING_BATCH_SIZE = Math.ceil(CANDIDATE_LIMIT / SCORING_REQUESTS); // jobs per Gemini request
+const REWRITE_AD_CHARS = 700; // of each job's ad, sent with its notes to be rewritten
 
 export interface Candidate {
   id: string;
@@ -155,10 +157,17 @@ export async function scoreMatches(
   console.log(
     `user ${userId}: scored ${saved}/${prepared.postings} candidate jobs, ${prepared.summary}`,
   );
+  if (outcome === "scored") {
+    const holdError = await holdRepeatedNotes(prepared, held, deps);
+    if (holdError) errors.push(`user ${userId}: ${holdError}`);
+  }
   if (held.size > 0 && outcome === "scored") {
     const rewriteOutcome = await rewriteHeldNotes(userId, profile, prepared, held, errors, deps);
     if (rewriteOutcome) outcome = rewriteOutcome;
   }
+  if (outcome === "profile changed") return { outcome, errors };
+  const dropError = await dropRepeatedNotes(prepared, deps);
+  if (dropError) errors.push(`user ${userId}: ${dropError}`);
   const cacheError = await retrySave(() => deps.saveCachedScores(cacheRows(userId, prepared)), saveFailed);
   if (cacheError) errors.push(`user ${userId}: saving scores to the cache failed: ${cacheError}`);
   return { outcome, errors };
@@ -309,6 +318,71 @@ function keyOf(prepared: PreparedScoring, jobId: string): string {
   return job.scoring_key ?? scoringKey(job);
 }
 
+// The feed's notes by scoring key: the cached keys' as they are, and this run's as saved so far.
+function feedNotes(prepared: PreparedScoring): FeedNotes[] {
+  const ad = (job: Candidate) => `${job.title}\n${scoringDescription(job.raw_data)}`;
+  return [
+    ...[...prepared.cachedPostings].map(([key, group]) => {
+      const hit = prepared.cached.get(key)!;
+      return { key, score: hit.score, matches: hit.matches, checks: hit.checks, ad: ad(group[0]!), fixed: true };
+    }),
+    ...[...prepared.scored].map(([jobId, row]) => ({
+      key: keyOf(prepared, jobId),
+      score: row.match_score,
+      matches: row.gemini_reasons,
+      checks: row.gemini_checks,
+      ad: ad(prepared.postingsByJob.get(jobId)![0]!),
+      fixed: false,
+    })),
+  ];
+}
+
+// Takes out this run's notes that aren't personal to their job or that repeat across the feed, and holds them to be
+// rewritten with the broken ones. The rows are saved without them. Why saving failed, or null.
+async function holdRepeatedNotes(prepared: PreparedScoring, held: HeldNotes, deps: typeof scoringDeps): Promise<string | null> {
+  const problems = varietyProblems(feedNotes(prepared), resumeTerms(prepared.candidate.resume));
+  const changed: MatchRow[] = [];
+  for (const [jobId, row] of prepared.scored) {
+    const notes = problems.get(keyOf(prepared, jobId));
+    if (!notes) continue;
+    const job = prepared.postingsByJob.get(jobId)![0]!;
+    const entry = held.get(jobId) ?? {
+      row,
+      job: `${job.title} at ${job.company_name}`,
+      ad: scoringDescription(job.raw_data, REWRITE_AD_CHARS),
+      reasons: [...row.gemini_reasons],
+      checks: [...row.gemini_checks],
+      broken: new Map<string, string>(),
+    };
+    for (const [note, problem] of notes) entry.broken.set(note, problem);
+    held.set(jobId, entry);
+    row.gemini_reasons = row.gemini_reasons.filter((note) => !notes.has(note));
+    row.gemini_checks = row.gemini_checks.filter((note) => !notes.has(note));
+    changed.push(row);
+  }
+  if (changed.length === 0) return null;
+  const { error } = await saveExisting(forEveryPosting(changed, prepared), deps);
+  return error ? `saving notes held for rewriting failed: ${error}` : null;
+}
+
+// Drops whatever still isn't personal or still repeats once the rewrites are back, so the feed never shows it. Why
+// saving failed, or null.
+async function dropRepeatedNotes(prepared: PreparedScoring, deps: typeof scoringDeps): Promise<string | null> {
+  const problems = varietyProblems(feedNotes(prepared), resumeTerms(prepared.candidate.resume));
+  const changed: MatchRow[] = [];
+  for (const [jobId, row] of prepared.scored) {
+    const notes = problems.get(keyOf(prepared, jobId));
+    if (!notes) continue;
+    const kept = { ...row, gemini_reasons: row.gemini_reasons.filter((n) => !notes.has(n)), gemini_checks: row.gemini_checks.filter((n) => !notes.has(n)) };
+    prepared.scored.set(jobId, kept);
+    changed.push(kept);
+  }
+  if (changed.length === 0) return null;
+  console.log(`dropped repeated or generic notes from ${changed.length} scoring keys after rewriting`);
+  const { error } = await saveExisting(forEveryPosting(changed, prepared), deps);
+  return error ? `saving notes after dropping repeats failed: ${error}` : null;
+}
+
 // A row for every posting that shares the scored job's scoring key.
 function forEveryPosting(rows: MatchRow[], prepared: PreparedScoring): MatchRow[] {
   return rows.flatMap((row) => (prepared.postingsByJob.get(row.job_id) ?? [{ id: row.job_id }]).map((job) => ({ ...row, job_id: job.id })));
@@ -419,11 +493,11 @@ export function toMatchRows(
 }
 
 // The notes a run held back because they broke a rule, by job id: saved without them, then rewritten in one request.
-type HeldNotes = Map<string, { row: MatchRow; job: string; reasons: string[]; checks: string[]; broken: Map<string, string> }>;
+type HeldNotes = Map<string, { row: MatchRow; job: string; ad: string; reasons: string[]; checks: string[]; broken: Map<string, string> }>;
 
 // Strips labels from every note and takes out the ones that break a rule, keeping each row's notes in order so a
 // rewritten note goes back where it was. A broken note is never saved.
-export function holdBrokenNotes(rows: MatchRow[], batch: Pick<Candidate, "id" | "title" | "company_name">[], held: HeldNotes): void {
+export function holdBrokenNotes(rows: MatchRow[], batch: Pick<Candidate, "id" | "title" | "company_name" | "raw_data">[], held: HeldNotes): void {
   for (const row of rows) {
     const reasons = row.gemini_reasons.map(withoutLabel).filter(Boolean);
     const checks = row.gemini_checks.map(withoutLabel).filter(Boolean);
@@ -436,7 +510,14 @@ export function holdBrokenNotes(rows: MatchRow[], batch: Pick<Candidate, "id" | 
     row.gemini_checks = checks.filter((note) => !broken.has(note));
     if (broken.size === 0) continue;
     const job = batch.find((j) => j.id === row.job_id);
-    held.set(row.job_id, { row, job: job ? `${job.title} at ${job.company_name}` : "this job", reasons, checks, broken });
+    held.set(row.job_id, {
+      row,
+      job: job ? `${job.title} at ${job.company_name}` : "this job",
+      ad: job ? scoringDescription(job.raw_data, REWRITE_AD_CHARS) : "",
+      reasons,
+      checks,
+      broken,
+    });
   }
 }
 
@@ -452,8 +533,8 @@ async function rewriteHeldNotes(
   errors: string[],
   deps: typeof scoringDeps,
 ): Promise<ScoringOutcome | null> {
-  const notes = [...held.values()].flatMap(({ job, reasons, broken }) =>
-    [...broken].map(([note, problem]) => ({ kind: reasons.includes(note) ? ("match" as const) : ("check" as const), job, note, problem })),
+  const notes = [...held.values()].flatMap(({ job, ad, reasons, broken }) =>
+    [...broken].map(([note, problem]) => ({ kind: reasons.includes(note) ? ("match" as const) : ("check" as const), job, ad, note, problem })),
   );
   const label = `user ${userId}: rewriting ${notes.length} notes`;
   const rewritten = new Map<string, string>();

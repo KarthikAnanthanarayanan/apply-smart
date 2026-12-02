@@ -65,3 +65,26 @@ describe("bannedWordList", () => {
     assert.match(bannedWordList(), /"leverage" \("leverages", "leveraged", "leveraging"\)/);
   });
 });
+
+describe("noteProblem: topics notes never raise", () => {
+  it("names location, travel, rosters, work rights and security clearance", () => {
+    for (const note of [
+      "They require you to be based in Perth Metro",
+      "They mention occasional travel to remote sites",
+      "The role is FIFO on an 8:6 swing",
+      "They need Australian citizenship and an NV1 clearance",
+      "It's a rostered position across weekends",
+      "Relocating to Darwin is part of the offer",
+    ])
+      assert.match(noteProblem(note) ?? "", /a topic notes never raise/, note);
+  });
+
+  it("allows police checks, working with children checks and NDIS worker screening", () => {
+    for (const note of [
+      "They require a current National Police Check, which isn't on your resume",
+      "A Working with Children Check is required, and your resume doesn't list one",
+      "They ask for NDIS Worker Screening clearance, which your resume doesn't mention",
+    ])
+      assert.equal(noteProblem(note), null, note);
+  });
+});
