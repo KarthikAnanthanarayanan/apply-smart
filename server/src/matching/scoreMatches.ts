@@ -12,7 +12,7 @@ import {
   type CandidateContext,
 } from "../ai/prompts/jobScoring.js";
 import { scoringKey } from "./scoringKey.js";
-import { checkProblem, closestAcceptable, noteProblem, withoutLabel } from "./noteRules.js";
+import { checkProblem, closestAcceptable, missesRequiredExperience, noteProblem, withoutLabel } from "./noteRules.js";
 import {
   mapRolesToStandardTitles,
   matchedFieldsChanged,
@@ -417,13 +417,21 @@ export function toMatchRows(
     rows.set(job.id, {
       user_id: userId,
       job_id: job.id,
-      match_score: tieBroken(score.score, requirementsMet(score)),
+      match_score: cappedScore(score),
       gemini_reasons: score.matches.map((match) => match.note.trim()).filter(Boolean),
       gemini_checks: score.checks.map((check) => check.note.trim()).filter(Boolean),
       scored_at: scoredAt,
     });
   }
   return [...rows.values()];
+}
+
+const MISSING_EXPERIENCE_CAP = 70;
+
+export function cappedScore(score: Pick<Score, "score" | "matches" | "checks">): number {
+  const scored = tieBroken(score.score, requirementsMet(score));
+  const missing = score.checks.some((check) => check.resume_shows !== "yes" && missesRequiredExperience(withoutLabel(check.note.trim())));
+  return missing ? Math.min(scored, MISSING_EXPERIENCE_CAP) : scored;
 }
 
 // The checks Gemini said are about a requirement their resume shows they meet, by job id, as they're saved.

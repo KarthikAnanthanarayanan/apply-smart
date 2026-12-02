@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { bannedWordList, checkProblem, closestAcceptable, isCompleteSentence, MET_REQUIREMENT, noteProblem, withoutLabel } from "../noteRules.js";
+import { bannedWordList, checkProblem, closestAcceptable, isCompleteSentence, MET_REQUIREMENT, missesRequiredExperience, noteProblem, withoutLabel } from "../noteRules.js";
 
 describe("noteProblem", () => {
   for (const note of [
@@ -173,6 +173,8 @@ describe("checkProblem", () => {
     "They list EWP and Working at Heights tickets, and you already hold both",
     "They require a minimum of 12 months' experience in an acute care setting, and you have one year of experience.",
     "They want 6 months of customer service, and you have 2 years",
+    "They require 5 years of experience in electrical maintenance, and your eight years of work at Stowe Australia exceeds this requirement.",
+    "They ask for a current driver licence, and your resume shows one, which meets the requirement",
   ]) {
     it(`flags "${check}" as a requirement they meet`, () => assert.equal(checkProblem(check), MET_REQUIREMENT));
   }
@@ -185,6 +187,9 @@ describe("checkProblem", () => {
     "They ask for 2 years in theatre nursing, and you have 6 months",
     "They require 2+ years of experience operating production systems, which you do not have",
     "Revit is listed as desirable for their documentation work, and your resume shows AutoCAD but not Revit",
+    "They require 3 years of SAP experience, and your two years of Xero work doesn't meet this requirement",
+    "They require 5 years of maintenance work, and your 2 years at Sparkright is commercial wiring",
+    "This job description is empty, so it is impossible to determine if you meet the requirements.",
   ]) {
     it(`accepts the gap "${check}"`, () => assert.equal(checkProblem(check), null));
   }
@@ -199,4 +204,24 @@ describe("checkProblem", () => {
     assert.equal(checkProblem("Their sites need a QLD licence, and your resume lists one", true), MET_REQUIREMENT);
     assert.match(checkProblem("Which is not stated in your details.", true) ?? "", /complete sentence/);
   });
+});
+
+describe("missesRequiredExperience", () => {
+  for (const check of [
+    "They require about 1 year of experience in an SRE or infrastructure role, and your Canva internship is your only industry experience.",
+    "They ask for 1-5 years of post-graduate experience, and you are a recent graduate with only internship experience.",
+    "They require 3 years of post-trade maintenance experience in manufacturing, and your resume shows commercial and industrial experience.",
+    "A minimum of 2 years' clinical nursing practice is required, and your resume shows clinical placements only.",
+  ]) {
+    it(`caps "${check}"`, () => assert.equal(missesRequiredExperience(check), true));
+  }
+
+  for (const check of [
+    "They require 5 years of experience in electrical maintenance, and your eight years of work exceeds this requirement.",
+    "They prefer 2 years of React, and your resume shows one internship",
+    "They require a QLD electrical licence, and your resume shows a NSW licence",
+    "Senior Platform Engineer means 6+ years running production systems, and your resume shows one internship",
+  ]) {
+    it(`doesn't cap "${check}"`, () => assert.equal(missesRequiredExperience(check), false));
+  }
 });

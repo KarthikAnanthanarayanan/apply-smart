@@ -53,6 +53,22 @@ describe("toMatchRows", () => {
   });
 });
 
+describe("toMatchRows: missing required experience", () => {
+  it("caps a score at 70 when a check names experience the job requires and they don't have", () => {
+    const rows = toMatchRows(
+      "user",
+      [{ id: "a" }, { id: "b" }, { id: "c" }],
+      [
+        { job: 0, score: 82, matches: M(MATCH), checks: C("They require 3 years of post-trade maintenance experience, and your resume shows commercial work") },
+        { job: 1, score: 82, matches: M(MATCH), checks: C("They prefer 3 years of Go, and your resume shows none") },
+        { job: 2, score: 82, matches: M(MATCH), checks: [{ note: "They require 5 years in maintenance, and your resume shows 8 years of it", resume_shows: "yes" as const }] },
+      ],
+      AT,
+    );
+    assert.deepEqual(rows.map((row) => [row.job_id, row.match_score]), [["a", 70], ["b", 82], ["c", 83]]);
+  });
+});
+
 describe("tieBroken", () => {
   it("adds a point per stated requirement met, up to 4", () => {
     assert.equal(tieBroken(73, 0), 73);

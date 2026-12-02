@@ -80,7 +80,11 @@ const yearsIn = (text: string) => (NUMBER_WORDS.includes(text.toLowerCase()) ? N
 // "... which you have", "... and you already hold this": the check ends by saying they meet it.
 const SAYS_THEY_MEET = /\b(which|and|as) you (already |do )?(have|hold|meet|satisfy)( (this|these|that|it|them|both))?\W*$/i;
 const ASKED_YEARS = /\b(\d+)\s*\+?\s*(?:(?:-|–|to)\s*\d+\s*)?(years?|yrs|months?)\b/i;
-const THEIR_YEARS = /\b(?:you have|you've got|you bring|your (?:resume|details) shows?)\s+(\d+|zero|one|two|three|four|five|six|seven|eight|nine|ten)\+?\s+(years?|yrs|months?)\b/i;
+const THEIR_YEARS = /\b(?:you have|you've got|you bring|your (?:resume|details) shows?|your)\s+(\d+|zero|one|two|three|four|five|six|seven|eight|nine|ten)\+?\s+(years?|yrs|months?)\b/i;
+const MEETS_REQUIREMENT = /\b(?:exceeds?|meets?|satisfies|fulfils?|fulfills?)\s+(?:this|the|that|their|these|its)\s+requirements?\b/i;
+const NEGATED = /(?:\bnot|\bnever|n't|\b(?:if|whether) you)\s*$/i;
+const REQUIRED_YEARS = /\b(?:require[sd]?|requirement|ask(?:s|ed)? for|need[sd]?|must have|minimum|at least)\b[^.]*?\b\d+\s*\+?\s*(?:(?:-|–|to)\s*\d+\s*)?(?:years?|yrs|months?)\b/i;
+const DESIRABLE = /\b(?:prefer(?:red|s)?|desirable|ideally|nice to have|bonus|advantage)\b/i;
 // A count in years, from "12 months" or "one year".
 const inYears = (count: number, unit: string) => (/^months?$/i.test(unit) ? count / 12 : count);
 
@@ -96,7 +100,7 @@ export const MET_REQUIREMENT =
 export function checkProblem(note: string, labelledMet = false, meetsStudyYear = false): string | null {
   const problem = noteProblem(note);
   if (problem) return problem;
-  if (labelledMet || SAYS_THEY_MEET.test(note) || (meetsStudyYear && STUDY_YEAR.test(note))) return MET_REQUIREMENT;
+  if (labelledMet || SAYS_THEY_MEET.test(note) || saysRequirementMet(note) || (meetsStudyYear && STUDY_YEAR.test(note))) return MET_REQUIREMENT;
   const asked = note.match(ASKED_YEARS);
   const theirs = note.match(THEIR_YEARS);
   if (asked && theirs && asked.index! < theirs.index! && inYears(yearsIn(theirs[1]!), theirs[2]!) >= inYears(Number(asked[1]), asked[2]!))
@@ -163,4 +167,14 @@ export function closestAcceptable(...candidates: string[]): string {
     if (text) return text;
   }
   return capitalised(withPlainWords(candidates.at(-1)!).trim());
+}
+
+function saysRequirementMet(note: string): boolean {
+  const met = note.match(MEETS_REQUIREMENT);
+  return !!met && !NEGATED.test(note.slice(0, met.index));
+}
+
+// A check that names an amount of experience the job requires and they don't have, which caps the score at 70.
+export function missesRequiredExperience(check: string): boolean {
+  return REQUIRED_YEARS.test(check) && !DESIRABLE.test(check) && checkProblem(check) === null;
 }
