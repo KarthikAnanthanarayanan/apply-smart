@@ -11,10 +11,7 @@ export interface AccountStore {
 }
 
 // Delete all user's info
-export async function deleteAccount(
-  userId: string,
-  store: AccountStore,
-): Promise<void> {
+export async function deleteAccount(userId: string, store: AccountStore): Promise<void> {
   const files = await store.listFiles(userId);
   if (files.length > 0) await store.removeFiles(files);
   await store.deleteQueuedJobs(userId);
@@ -30,9 +27,7 @@ export async function deleteAccount(
 // There's never anything in the queue for a user's title mapping to delete. It happens immediately, during the confirm request, and is finished by the time the user gets a response. The only queued work tied to a user is parsing and scoring, which is exactly what deleteQueuedJobs removes.
 
 // Wrapper function object that gives above API fucntion access to many delete functions
-export function databaseStore(
-  deleteQueuedJobs: (userId: string) => Promise<void>,
-): AccountStore {
+export function databaseStore(deleteQueuedJobs: (userId: string) => Promise<void>): AccountStore {
   return {
     listFiles: listResumeFiles,
     removeFiles: removeResumeFiles,

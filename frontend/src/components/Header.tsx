@@ -29,8 +29,23 @@ export function Header(props: Props) {
   const { view, engineOpen } = props;
   const feed = view === "feed";
   return (
-    <header className="lp-header" style={{ background: props.solid ? "var(--surface)" : "transparent", borderBottomColor: props.solid ? "var(--line)" : "transparent" }}>
-      <div className="lp-top" style={{ maxWidth: 1100, margin: "0 auto", padding: "14px 20px", display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "12px 16px" }}>
+    <header
+      className="lp-header"
+      style={{ background: props.solid ? "var(--surface)" : "transparent", borderBottomColor: props.solid ? "var(--line)" : "transparent" }}
+    >
+      <div
+        className="lp-top"
+        style={{
+          maxWidth: 1100,
+          margin: "0 auto",
+          padding: "14px 20px",
+          display: "flex",
+          flexWrap: "wrap",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: "12px 16px",
+        }}
+      >
         <div className="lp-top-l" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "12px 16px" }}>
           <a
             href="#top"
@@ -38,10 +53,20 @@ export function Header(props: Props) {
               e.preventDefault();
               props.goFeed();
             }}
-            style={{ display: "flex", alignItems: "center", gap: 10, color: "var(--ink)", textDecoration: "none", borderRadius: "var(--r-sm)" }}
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 10,
+              color: "var(--ink)",
+              textDecoration: "none",
+              borderRadius: "var(--r-sm)",
+            }}
           >
             <Logo />
-            <span className="lp-brand" style={{ fontFamily: "Figtree, Inter, system-ui, sans-serif", fontWeight: 800, fontSize: 18, letterSpacing: "-0.02em" }}>
+            <span
+              className="lp-brand"
+              style={{ fontFamily: "Figtree, Inter, system-ui, sans-serif", fontWeight: 800, fontSize: 18, letterSpacing: "-0.02em" }}
+            >
               Apply Smart
             </span>
           </a>
@@ -52,7 +77,14 @@ export function Header(props: Props) {
             <label htmlFor="lp-qd" className="lp-sr">
               Describe the jobs you want, in plain words
             </label>
-            <input id="lp-qd" type="search" placeholder="Ask for a role…" value={props.query} onChange={(e) => props.onQuery(e.target.value)} onKeyDown={props.onSearchKey} />
+            <input
+              id="lp-qd"
+              type="search"
+              placeholder="Ask for a role…"
+              value={props.query}
+              onChange={(e) => props.onQuery(e.target.value)}
+              onKeyDown={props.onSearchKey}
+            />
           </div>
         )}
         <div className="lp-navr" style={{ display: "flex", alignItems: "center", gap: 28 }}>
@@ -66,14 +98,31 @@ export function Header(props: Props) {
             >
               Jobs
             </button>
-            <button type="button" className="lp-hiw" aria-label="How it works" aria-expanded={engineOpen} aria-controls="lp-engine" onClick={props.toggleEngine}>
+            <button
+              type="button"
+              className="lp-hiw"
+              aria-label="How it works"
+              aria-expanded={engineOpen}
+              aria-controls="lp-engine"
+              onClick={props.toggleEngine}
+            >
               <Sparkles size={18} className="lp-hiw-spark" animated />
               <span className="lp-hiw-text">How it works</span>
             </button>
           </nav>
           {props.isReady ? (
-            <button type="button" className="lp-avatar" aria-label="Your profile" aria-current={view === "profile" ? "page" : "false"} onClick={props.goProfile}>
-              <span aria-hidden="true" className="lp-avatar-dot" style={{ boxShadow: view === "profile" ? "0 0 0 2px var(--surface), 0 0 0 4px var(--brand)" : "none" }}>
+            <button
+              type="button"
+              className="lp-avatar"
+              aria-label="Your profile"
+              aria-current={view === "profile" ? "page" : "false"}
+              onClick={props.goProfile}
+            >
+              <span
+                aria-hidden="true"
+                className="lp-avatar-dot"
+                style={{ boxShadow: view === "profile" ? "0 0 0 2px var(--surface), 0 0 0 4px var(--brand)" : "none" }}
+              >
                 {props.initials}
               </span>
             </button>

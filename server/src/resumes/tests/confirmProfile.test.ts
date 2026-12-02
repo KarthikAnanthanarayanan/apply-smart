@@ -1,13 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { validationMessage } from "../../shared/errors.js";
-import {
-  confirmProfile,
-  mapRolesToStandardTitles,
-  matchedFieldsChanged,
-  type ProfileStore,
-  roleMappingDeps,
-} from "../confirmProfile.js";
+import { confirmProfile, mapRolesToStandardTitles, matchedFieldsChanged, type ProfileStore, roleMappingDeps } from "../confirmProfile.js";
 import { normaliseTitle } from "../../../../database/queries/titleSynonyms.js";
 import { ConfirmedProfileSchema } from "../profile.js";
 
@@ -33,8 +27,7 @@ describe("matchedFieldsChanged", () => {
 });
 
 describe("ConfirmedProfileSchema state", () => {
-  const confirm = (state: string) =>
-    ConfirmedProfileSchema.safeParse({ wanted_roles: ["Nurse"], city: null, state, level: "junior" });
+  const confirm = (state: string) => ConfirmedProfileSchema.safeParse({ wanted_roles: ["Nurse"], city: null, state, level: "junior" });
 
   it("stores the full name for a code or name in any case", () => {
     for (const state of ["NSW", "nsw", "New South Wales", " new south wales "]) {
@@ -100,7 +93,13 @@ describe("mapRolesToStandardTitles", () => {
   it("links a role similarity is sure of without calling Gemini", async () => {
     const { deps, calls } = fakeDeps();
     const mapping = await mapRolesToStandardTitles(["Nurse", "RN"], [], deps, NOW);
-    assert.deepEqual([...mapping], [["nurse", ["s-nurse"]], ["rn", ["s-nurse"]]]);
+    assert.deepEqual(
+      [...mapping],
+      [
+        ["nurse", ["s-nurse"]],
+        ["rn", ["s-nurse"]],
+      ],
+    );
     assert.deepEqual(calls.similarity, [["rn"]]);
     assert.deepEqual(calls.gemini, []);
   });
@@ -110,7 +109,13 @@ describe("mapRolesToStandardTitles", () => {
     const mapping = await mapRolesToStandardTitles(["RN", "Ward Helper", "Zookeeper"], [], deps, NOW);
     assert.deepEqual(calls.similarity, [["rn", "ward helper"]]);
     assert.deepEqual(calls.gemini, [["ward helper", "zookeeper"]]);
-    assert.deepEqual([...mapping], [["rn", ["s-nurse"]], ["ward helper", ["s-assistant"]]]);
+    assert.deepEqual(
+      [...mapping],
+      [
+        ["rn", ["s-nurse"]],
+        ["ward helper", ["s-assistant"]],
+      ],
+    );
   });
 
   it("doesn't ask Gemini again about a role it found nothing for within the last week", async () => {
@@ -120,7 +125,6 @@ describe("mapRolesToStandardTitles", () => {
     assert.deepEqual(calls.similarity, []);
     assert.deepEqual([...mapping], [["nurse", ["s-nurse"]]]);
   });
-
 });
 
 describe("confirmProfile", () => {
@@ -159,7 +163,10 @@ describe("confirmProfile", () => {
 
   it("leaves no old matches when a confirm failed after saving the profile and is tried again", async () => {
     const { db, store } = fakeStore(true);
-    await assert.rejects(confirmProfile(async () => {}, "u1", ACCOUNTANT, store), /503/);
+    await assert.rejects(
+      confirmProfile(async () => {}, "u1", ACCOUNTANT, store),
+      /503/,
+    );
     // The retry finds the profile already saved, so it sees no change to clear for.
     assert.equal((await confirmProfile(async () => {}, "u1", ACCOUNTANT, store)).ok, true);
     assert.deepEqual(db.newMatches, []);
@@ -191,7 +198,12 @@ describe("ConfirmedProfileSchema text", () => {
     ConfirmedProfileSchema.safeParse({ wanted_roles: ["Nurse"], city: "Sydney", state: "NSW", level: "mid", ...overrides });
 
   it("refuses NUL, other control characters and broken unicode, which the database can't store", () => {
-    for (const bad of [{ wanted_roles: ["Nur\u0000se"] }, { city: "Syd\u0000ney" }, { city: "Syd\u0007ney" }, { wanted_roles: ["Nurse \ud800"] }]) {
+    for (const bad of [
+      { wanted_roles: ["Nur\u0000se"] },
+      { city: "Syd\u0000ney" },
+      { city: "Syd\u0007ney" },
+      { wanted_roles: ["Nurse \ud800"] },
+    ]) {
       const parsed = confirm(bad);
       assert.equal(parsed.success, false, JSON.stringify(bad));
       assert.match(validationMessage(parsed.error!), /control characters/);

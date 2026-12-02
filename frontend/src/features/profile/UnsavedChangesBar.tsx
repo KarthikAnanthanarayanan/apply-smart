@@ -6,7 +6,12 @@ export function UnsavedChangesBar({ discard, save }: { discard: () => void; save
       <button type="button" className="lp-barbtn" onClick={discard}>
         Discard
       </button>
-      <button type="button" className="lp-choose" onClick={save} style={{ minHeight: 44, padding: "0 18px", fontSize: 15, border: 0, background: "var(--brand)" }}>
+      <button
+        type="button"
+        className="lp-choose"
+        onClick={save}
+        style={{ minHeight: 44, padding: "0 18px", fontSize: 15, border: 0, background: "var(--brand)" }}
+      >
         Save and rescore
       </button>
     </FloatingBar>

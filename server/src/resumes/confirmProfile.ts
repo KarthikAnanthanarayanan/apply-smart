@@ -3,16 +3,11 @@ import { loadProfile, saveProfile } from "../../../database/queries/profiles.js"
 import { linkingDeps, linkNewTitles, UNMATCHED_RETRY_DAYS } from "../titles/standardiseTitles.js";
 import { daysBefore } from "../shared/time.js";
 import { loadUnmatchedTitles } from "../../../database/queries/titles.js";
-import {
-  ConfirmedProfileSchema,
-  type ConfirmedProfile,
-} from "./profile.js";
+import { ConfirmedProfileSchema, type ConfirmedProfile } from "./profile.js";
 import { lookupStandardTitleIds, normaliseTitle } from "../../../database/queries/titleSynonyms.js";
 import { validationMessage } from "../shared/errors.js";
 
-export type ConfirmResult =
-  | { ok: true; unmappedRoles: string[]; errors: string[] }
-  | { ok: false; reason: string };
+export type ConfirmResult = { ok: true; unmappedRoles: string[]; errors: string[] } | { ok: false; reason: string };
 
 type MatchedFields = Pick<ConfirmedProfile, "wanted_roles" | "state" | "level">;
 
@@ -48,9 +43,7 @@ export async function confirmProfile(
     confirmed.wanted_roles,
     errors,
   );
-  const unmappedRoles = confirmed.wanted_roles.filter(
-    (role) => !mapping.has(normaliseTitle(role)),
-  );
+  const unmappedRoles = confirmed.wanted_roles.filter((role) => !mapping.has(normaliseTitle(role)));
 
   await queueScoring(userId);
   return { ok: true, unmappedRoles, errors };
@@ -72,16 +65,9 @@ const profileStore: ProfileStore = {
 };
 
 // See if previous roles were edited, only then do you delete them as they become redundant!
-export function matchedFieldsChanged(
-  previous: MatchedFields,
-  next: MatchedFields,
-): boolean {
-  const roles = (r: string[] | null) =>
-    [...new Set((r ?? []).map(normaliseTitle))].sort().join("\n");
-  return (
-    roles(previous.wanted_roles) !== roles(next.wanted_roles) ||
-    previous.level !== next.level
-  );
+export function matchedFieldsChanged(previous: MatchedFields, next: MatchedFields): boolean {
+  const roles = (r: string[] | null) => [...new Set((r ?? []).map(normaliseTitle))].sort().join("\n");
+  return roles(previous.wanted_roles) !== roles(next.wanted_roles) || previous.level !== next.level;
 }
 
 // role -> standard title ids WITH lookup then gemini attribution

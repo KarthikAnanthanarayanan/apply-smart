@@ -6,7 +6,12 @@ const POLL_MS = 1500;
 const MAX_POLLS = 120;
 const TOO_SLOW = "Reading your resume is taking longer than it should. Please try again.";
 
-export const READING_STEPS = ["Reading your resume", "Finding your experience and projects", "Pulling out your skills", "Working out roles that suit you"];
+export const READING_STEPS = [
+  "Reading your resume",
+  "Finding your experience and projects",
+  "Pulling out your skills",
+  "Working out roles that suit you",
+];
 
 export async function uploadAndRead(token: string, file: File, stillWanted: () => boolean): Promise<ResumeStatus | null> {
   await uploadResume(token, file);

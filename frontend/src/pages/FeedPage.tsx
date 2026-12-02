@@ -43,13 +43,39 @@ export function FeedPage(props: Props) {
   return (
     <>
       {ready ? (
-        <section aria-label="Search jobs or companies" style={{ position: "relative", zIndex: 2, maxWidth: 760, margin: "0 auto", padding: "0 20px" }}>
-          <SearchBox id="lp-q2" hero query={search.query} onQuery={search.setQuery} onSearchKey={search.onSearchKey} runSearch={runSearch} />
+        <section
+          aria-label="Search jobs or companies"
+          style={{ position: "relative", zIndex: 2, maxWidth: 760, margin: "0 auto", padding: "0 20px" }}
+        >
+          <SearchBox
+            id="lp-q2"
+            hero
+            query={search.query}
+            onQuery={search.setQuery}
+            onSearchKey={search.onSearchKey}
+            runSearch={runSearch}
+          />
         </section>
       ) : (
-        <VisitorWelcome cardRef={props.welcomeRef} drop={props.drop} jobsRead={props.jobsRead} employers={props.employers} onCreate={props.onCreate} />
+        <VisitorWelcome
+          cardRef={props.welcomeRef}
+          drop={props.drop}
+          jobsRead={props.jobsRead}
+          employers={props.employers}
+          onCreate={props.onCreate}
+        />
       )}
-      <section aria-labelledby="jobs-h" style={{ maxWidth: 960, margin: "0 auto", padding: ready ? "28px 20px 120px" : "48px 20px 120px", display: "flex", flexDirection: "column", gap: 18 }}>
+      <section
+        aria-labelledby="jobs-h"
+        style={{
+          maxWidth: 960,
+          margin: "0 auto",
+          padding: ready ? "28px 20px 120px" : "48px 20px 120px",
+          display: "flex",
+          flexDirection: "column",
+          gap: 18,
+        }}
+      >
         {ready ? (
           <h1 id="jobs-h" className="lp-sr">
             Your matches
@@ -59,16 +85,39 @@ export function FeedPage(props: Props) {
             Jobs
           </h2>
         )}
-        {!ready && <SearchBox id="lp-q" hero={false} query={search.query} onQuery={search.setQuery} onSearchKey={search.onSearchKey} runSearch={runSearch} />}
+        {!ready && (
+          <SearchBox
+            id="lp-q"
+            hero={false}
+            query={search.query}
+            onQuery={search.setQuery}
+            onSearchKey={search.onSearchKey}
+            runSearch={runSearch}
+          />
+        )}
         <p role="status" className="lp-sr">
           {props.loading ? "Loading jobs" : props.status}
         </p>
         {props.searching && <SearchWaiting asked={search.asked} />}
-        {!props.searching && search.chips.length > 0 && <SearchReply asked={search.asked} reply={props.reply} chips={search.chips} removeChip={search.removeChip} startOver={search.clear} />}
-        {!props.searching && search.asked && search.chips.length === 0 && !search.busy && shown.length > 0 && <SearchNotUnderstood asked={search.asked} />}
+        {!props.searching && search.chips.length > 0 && (
+          <SearchReply
+            asked={search.asked}
+            reply={props.reply}
+            chips={search.chips}
+            removeChip={search.removeChip}
+            startOver={search.clear}
+          />
+        )}
+        {!props.searching && search.asked && search.chips.length === 0 && !search.busy && shown.length > 0 && (
+          <SearchNotUnderstood asked={search.asked} />
+        )}
         {isEmpty && (props.filtersActive || !ready) && <NoResults trySearch={(text) => void search.runSearch(text)} clear={search.clear} />}
         {isEmpty && ready && !props.filtersActive && (
-          <Notice title="No matches yet" text="We read new jobs every night and score them against your profile. Adding another role can widen your matches." textMaxWidth={460}>
+          <Notice
+            title="No matches yet"
+            text="We read new jobs every night and score them against your profile. Adding another role can widen your matches."
+            textMaxWidth={460}
+          >
             <button type="button" className="lp-ghost" onClick={props.goProfile}>
               Check my profile
             </button>

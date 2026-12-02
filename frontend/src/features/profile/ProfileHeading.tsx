@@ -1,6 +1,10 @@
 export function ProfileHeading({ displayName, initials }: { displayName: string; initials: string }) {
   return (
-    <section className="lp-card" aria-labelledby="pr-h" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "16px 20px" }}>
+    <section
+      className="lp-card"
+      aria-labelledby="pr-h"
+      style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "16px 20px" }}
+    >
       <span
         aria-hidden="true"
         style={{
@@ -24,7 +28,9 @@ export function ProfileHeading({ displayName, initials }: { displayName: string;
         <h1 id="pr-h" className="lp-title" style={{ fontSize: "clamp(26px, 3.4vw, 34px)", textAlign: "left" }}>
           {displayName}
         </h1>
-        <p style={{ margin: 0, fontSize: 15, lineHeight: 1.5, color: "var(--slate)" }}>This is what we match against. Change anything and we’ll rescore your feed.</p>
+        <p style={{ margin: 0, fontSize: 15, lineHeight: 1.5, color: "var(--slate)" }}>
+          This is what we match against. Change anything and we’ll rescore your feed.
+        </p>
       </div>
     </section>
   );

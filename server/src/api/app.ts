@@ -16,9 +16,7 @@ export function readApiPort(raw: string | undefined): number {
   if (!raw?.trim()) return DEFAULT_PORT;
   const port = Number(raw);
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    throw new Error(
-      `API_PORT must be a port number from 1 to 65535, got "${raw}"`,
-    );
+    throw new Error(`API_PORT must be a port number from 1 to 65535, got "${raw}"`);
   }
   return port;
 }
@@ -45,13 +43,7 @@ export function createApp(deps: ApiDeps & PublicDeps): Hono<ApiEnv> {
     await runOnDemand(() => next());
   });
 
-  for (const routes of [
-    resumeRoutes,
-    profileRoutes,
-    matchesRoutes,
-    accountRoutes,
-  ])
-    v1.route("/", routes(deps));
+  for (const routes of [resumeRoutes, profileRoutes, matchesRoutes, accountRoutes]) v1.route("/", routes(deps));
   app.route(API_PREFIX, v1); // register the route
 
   app.notFound((c) => c.json({ error: "Not found." }, 404));

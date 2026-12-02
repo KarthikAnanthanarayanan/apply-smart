@@ -28,9 +28,24 @@ export const JobCard = memo(function JobCard({ job, locked, arriving, onLocked }
   return (
     <article ref={ref} className={className} data-id={job.jobId} data-flash="false">
       <div className="lp-head">
-        {locked ? <LockedScore title={job.title} onClick={onLocked} /> : <ScoreRing score={match?.matchScore ?? 0} counting={shown && !!match} />}
+        {locked ? (
+          <LockedScore title={job.title} onClick={onLocked} />
+        ) : (
+          <ScoreRing score={match?.matchScore ?? 0} counting={shown && !!match} />
+        )}
         <div style={{ flex: "1 1 0%", minWidth: 0, display: "flex", flexDirection: "column", gap: 6 }}>
-          <h3 style={{ margin: 0, fontFamily: "Figtree, Inter, system-ui, sans-serif", fontWeight: 700, fontSize: 18, lineHeight: 1.25, letterSpacing: "-0.015em", color: "var(--ink)", textWrap: "balance" }}>
+          <h3
+            style={{
+              margin: 0,
+              fontFamily: "Figtree, Inter, system-ui, sans-serif",
+              fontWeight: 700,
+              fontSize: 18,
+              lineHeight: 1.25,
+              letterSpacing: "-0.015em",
+              color: "var(--ink)",
+              textWrap: "balance",
+            }}
+          >
             {job.title}
           </h3>
           <CompanyLine job={job} />

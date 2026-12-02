@@ -20,11 +20,7 @@ export interface FeedRow {
   last_updated: string;
 }
 
-export async function loadFeedRows(
-  filters: JobFilterArgs,
-  limit: number,
-  after: [string, string] | null,
-): Promise<FeedRow[]> {
+export async function loadFeedRows(filters: JobFilterArgs, limit: number, after: [string, string] | null): Promise<FeedRow[]> {
   const { data, error } = await supabase.rpc("feed_jobs", {
     p_limit: limit,
     p_after_updated: after?.[0] ?? null,

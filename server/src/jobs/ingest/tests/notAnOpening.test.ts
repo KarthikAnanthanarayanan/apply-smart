@@ -48,7 +48,10 @@ describe("saysApplicationsClosed", () => {
   const html = (text: string) => ({ content: `&lt;p&gt;${text}&lt;/p&gt;` }); // Greenhouse, escaped once more
 
   it("finds an ad that says applications are closed or the role is filled", () => {
-    assert.equal(saysApplicationsClosed(html("Please note, our formal applications for Graduate opportunities are currently closed.")), true);
+    assert.equal(
+      saysApplicationsClosed(html("Please note, our formal applications for Graduate opportunities are currently closed.")),
+      true,
+    );
     assert.equal(saysApplicationsClosed({ descriptionPlain: "This position has been filled. Thanks to all who applied." }), true);
     assert.equal(saysApplicationsClosed({ description: "<p>We are no longer accepting applications.</p>" }), true);
   });
@@ -56,10 +59,16 @@ describe("saysApplicationsClosed", () => {
   it("keeps open ads that mention filling or not accepting something else", () => {
     assert.equal(saysApplicationsClosed(html("Applications will be evaluated until the position has been filled.")), false);
     assert.equal(
-      saysApplicationsClosed({ descriptionPlain: "This job posting represents an open, active vacancy. We are not currently accepting applications from third party application services." }),
+      saysApplicationsClosed({
+        descriptionPlain:
+          "This job posting represents an open, active vacancy. We are not currently accepting applications from third party application services.",
+      }),
       false,
     );
-    assert.equal(saysApplicationsClosed({ descriptionPlain: "Applications close 15 December. Applications are reviewed as they arrive." }), false);
+    assert.equal(
+      saysApplicationsClosed({ descriptionPlain: "Applications close 15 December. Applications are reviewed as they arrive." }),
+      false,
+    );
     assert.equal(saysApplicationsClosed(null), false);
   });
 });

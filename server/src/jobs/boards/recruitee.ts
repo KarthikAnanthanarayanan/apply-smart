@@ -29,9 +29,10 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
     const offices = records(offer.locations).map((place) => ({
       address: joinAddress(place.city, place.state, place.postal_code, place.country),
     }));
-    const locations = offices.length > 0
-      ? offices
-      : [{ address: joinAddress(offer.city, offer.state_name, offer.postal_code, offer.country), text: stringOrNull(offer.location) }];
+    const locations =
+      offices.length > 0
+        ? offices
+        : [{ address: joinAddress(offer.city, offer.state_name, offer.postal_code, offer.country), text: stringOrNull(offer.location) }];
     // The ad is in two parts: what the role is, then what it asks for.
     const description = [stringOrNull(offer.description), stringOrNull(offer.requirements)].filter(Boolean).join("\n");
     return [
@@ -48,9 +49,12 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
   });
   return withCompanyName(jobs, [
     ["board", boardName],
-    ["page", async () => {
-      const html = await getText(boardUrl(companyBoardId));
-      return html && pageName(html);
-    }],
+    [
+      "page",
+      async () => {
+        const html = await getText(boardUrl(companyBoardId));
+        return html && pageName(html);
+      },
+    ],
   ]);
 }

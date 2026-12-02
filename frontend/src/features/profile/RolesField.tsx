@@ -33,12 +33,24 @@ export function RolesField({ roles, newRole, setDraft }: Props) {
         {roles.map((role) => (
           <span key={role} className="lp-tag">
             {role}
-            <button type="button" className="lp-tagx" aria-label={`Remove ${role}`} onClick={() => setDraft({ roles: roles.filter((r) => r !== role) })}>
+            <button
+              type="button"
+              className="lp-tagx"
+              aria-label={`Remove ${role}`}
+              onClick={() => setDraft({ roles: roles.filter((r) => r !== role) })}
+            >
               <Cross size={13} strokeWidth={2.6} />
             </button>
           </span>
         ))}
-        <input id="pr-role" autoComplete="off" placeholder="Add a role, then Enter" value={newRole} onChange={(e) => setDraft({ newRole: e.target.value })} onKeyDown={onKeyDown} />
+        <input
+          id="pr-role"
+          autoComplete="off"
+          placeholder="Add a role, then Enter"
+          value={newRole}
+          onChange={(e) => setDraft({ newRole: e.target.value })}
+          onKeyDown={onKeyDown}
+        />
       </div>
     </div>
   );

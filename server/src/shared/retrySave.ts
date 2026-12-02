@@ -4,10 +4,7 @@ const RETRY_DELAYS_MS = [1_000, 2_000];
 
 export const saveRetryPacing = { wait: (ms: number): Promise<unknown> => sleep(ms) };
 
-export async function retrySave<T>(
-  save: () => Promise<T>,
-  failed: (result: T) => boolean = () => false,
-): Promise<T> {
+export async function retrySave<T>(save: () => Promise<T>, failed: (result: T) => boolean = () => false): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     const lastAttempt = attempt >= RETRY_DELAYS_MS.length;
     try {

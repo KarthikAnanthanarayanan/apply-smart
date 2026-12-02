@@ -13,9 +13,7 @@ import { getText, pageName, withCompanyName } from "./shared/names.js";
 import { joinAddress, placeJob } from "../location/normalise.js";
 
 export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult> {
-  const res = await getJsonRetrying(
-    `https://apply.workable.com/api/v1/widget/accounts/${encodeURIComponent(companyBoardId)}?details=true`,
-  );
+  const res = await getJsonRetrying(`https://apply.workable.com/api/v1/widget/accounts/${encodeURIComponent(companyBoardId)}?details=true`);
   if (!res.ok) return res;
   if (!isRecord(res.body) || !Array.isArray(res.body.jobs)) return unexpectedShape("{ jobs: [...] }");
 
@@ -30,10 +28,7 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
     const job = copies[0]!;
     const valid = validJob(job.shortcode, job.title)!;
     // Every listed location of every copy, then the copy's own city/state/country.
-    const locations = copies.flatMap((copy) => [
-      ...records(copy.locations).filter((location) => location.hidden !== true),
-      copy,
-    ]);
+    const locations = copies.flatMap((copy) => [...records(copy.locations).filter((location) => location.hidden !== true), copy]);
     return {
       boardJobId: valid.id,
       title: valid.title,
@@ -56,9 +51,12 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
   // and its careers page is titled "Acme - Current Openings".
   return withCompanyName(jobs, [
     ["board", stringOrNull(res.body.name)],
-    ["page", async () => {
-      const html = await getText(`https://apply.workable.com/${encodeURIComponent(companyBoardId)}/`);
-      return html && pageName(html);
-    }],
+    [
+      "page",
+      async () => {
+        const html = await getText(`https://apply.workable.com/${encodeURIComponent(companyBoardId)}/`);
+        return html && pageName(html);
+      },
+    ],
   ]);
 }

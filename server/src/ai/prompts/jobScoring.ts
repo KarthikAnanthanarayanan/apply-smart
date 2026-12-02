@@ -9,10 +9,8 @@ export interface CandidateContext {
 }
 
 // Candidate details for better context
-const line = (text: string | null | undefined): string =>
-  oneLine(text ?? "").trim();
-const list = (items: string[], separator = ", "): string =>
-  items.map(line).filter(Boolean).join(separator);
+const line = (text: string | null | undefined): string => oneLine(text ?? "").trim();
+const list = (items: string[], separator = ", "): string => items.map(line).filter(Boolean).join(separator);
 
 const SYDNEY_YEAR_MONTH = new Intl.DateTimeFormat("en-AU", { year: "numeric", month: "numeric", timeZone: "Australia/Sydney" });
 const UNFINISHED = /\b(expected|expecting|completing|current(ly)?|ongoing|in progress|present|now)\b/i;
@@ -58,8 +56,7 @@ function describeCandidate(candidate: CandidateContext, today = new Date()): str
     .map((role) => {
       const company = role.company ? ` at ${line(role.company)}` : "";
       const dates = `(${line(role.start) || "?"} to ${line(role.end) || "now"})`;
-      const highlights =
-        role.highlights.length > 0 ? `: ${list(role.highlights, "; ")}` : "";
+      const highlights = role.highlights.length > 0 ? `: ${list(role.highlights, "; ")}` : "";
       return `  - ${line(role.title)}${company} ${dates}${highlights}`;
     })
     .join("\n");
@@ -92,10 +89,7 @@ const SYDNEY_DATE = new Intl.DateTimeFormat("en-AU", {
 });
 
 // Very detailed system instruction. Today's date lets Gemini work out year-of-study rules ("penultimate year").
-export function buildScoringInstruction(
-  candidate: CandidateContext,
-  today = new Date(),
-): string {
+export function buildScoringInstruction(candidate: CandidateContext, today = new Date()): string {
   return `You help one person decide which Australian jobs to apply for. They could be at any stage of their career, from a first internship to a senior role. For each job you give an honest score, and a few notes written directly to them: why this job fits, and what to check before applying.
 
 Today is ${SYDNEY_DATE.format(today)}.
@@ -233,9 +227,7 @@ interface HeldNote {
 }
 
 // For the notes held back from a run because they broke a rule: rewritten as the scoring rules ask, or dropped.
-export function buildNoteRewriteInstruction(
-  candidate: CandidateContext,
-): string {
+export function buildNoteRewriteInstruction(candidate: CandidateContext): string {
   return `You fix notes written to one person about Australian jobs they might apply for. Each job's ad comes first, then its numbered notes; each note broke a rule, named after it. Rewrite each so it keeps its meaning and follows every rule below. Every note needs a rewrite: when one can't keep its meaning, return the closest version that follows the rules, built from what's true in the job's ad and their details.
 
 <candidate>
@@ -270,7 +262,9 @@ export function buildNoteRewriteRequest(notes: HeldNote[]): string {
     job.lines.push(`Note ${i} (${n.kind}; ${n.problem}): ${oneLine(n.note)}`);
   });
   return [
-    ...[...jobs].map(([job, { ad, lines }]) => `Job: ${oneLine(job)}\n${withoutBlockMarkers(ad).trim() || "No description."}\n\n${lines.join("\n")}`),
+    ...[...jobs].map(
+      ([job, { ad, lines }]) => `Job: ${oneLine(job)}\n${withoutBlockMarkers(ad).trim() || "No description."}\n\n${lines.join("\n")}`,
+    ),
     // Like scoring, without the count Gemini answers only some of a long list.
     `Return exactly ${notes.length} items, one for each note number from 0 to ${notes.length - 1}. Never return an empty text.`,
   ].join("\n\n---\n\n");

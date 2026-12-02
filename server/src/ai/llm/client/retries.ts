@@ -2,11 +2,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import type { GoogleGenAI } from "@google/genai";
 import { retryAfterHeaderMs } from "../../../shared/retryAfter.js";
 import { geminiClient } from "./client.js";
-import {
-  checkBackgroundBudget,
-  checkDailyQuota,
-  useUpDailyQuota,
-} from "./dailyQuota.js";
+import { checkBackgroundBudget, checkDailyQuota, useUpDailyQuota } from "./dailyQuota.js";
 import { GeminiBusyError, type GeminiWork } from "./errors.js";
 import { isOnDemand, withGeminiSlot } from "./gate.js";
 import { fillWindow, usableLimit, waitForRoom } from "./pacing.js";
@@ -44,28 +40,18 @@ export async function withRetries<T>(
       if (limits.fillWindowOnBusy) fillWindow(work, limits.perMinute);
       if (err.daily) throw useUpDailyQuota(work);
       if (attempt === MAX_ATTEMPTS) throw err;
-      await sleep(
-        retryDelayMs(attempt, retryAfterMs(err.retryAfter, err.body)),
-      );
+      await sleep(retryDelayMs(attempt, retryAfterMs(err.retryAfter, err.body)));
     }
   }
 }
 
-export function retryDelayMs(
-  attempt: number,
-  retryAfterMs: number | null,
-): number {
-  const backoff =
-    BASE_DELAY_MS * 2 ** (attempt - 1) * (1 + Math.random() * 0.25);
+export function retryDelayMs(attempt: number, retryAfterMs: number | null): number {
+  const backoff = BASE_DELAY_MS * 2 ** (attempt - 1) * (1 + Math.random() * 0.25);
   return Math.min(Math.max(backoff, retryAfterMs ?? 0), MAX_DELAY_MS);
 }
 
 // Retry-After in seconds or as a date, else Gemini's "retryDelay": "23s" from the error body.
-export function retryAfterMs(
-  header: string | null,
-  body: string,
-  now = Date.now(),
-): number | null {
+export function retryAfterMs(header: string | null, body: string, now = Date.now()): number | null {
   const fromHeader = retryAfterHeaderMs(header, now);
   if (fromHeader !== null) return fromHeader;
   const [, delay] = body.match(/"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"/) ?? [];

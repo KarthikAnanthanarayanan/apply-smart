@@ -38,10 +38,7 @@ function changedApi(res: Failure, url: string): Failure {
 }
 
 // The list has a job once per location: [{ id, name, url, locations: [one] }, { same id, another location }, ...].
-export async function fetchJobs(
-  companyBoardId: string,
-  wait: (ms: number) => Promise<unknown> = sleep,
-): Promise<FetchJobsResult> {
+export async function fetchJobs(companyBoardId: string, wait: (ms: number) => Promise<unknown> = sleep): Promise<FetchJobsResult> {
   const items: Record<string, unknown>[] = [];
   for (let page = 0; page < MAX_PAGES; page++) {
     if (page > 0) await wait(PAGE_INTERVAL_MS);
@@ -63,31 +60,37 @@ export async function fetchJobs(
     byId.set(valid.id, entry);
   }
 
-  const jobs = [...byId.entries()].map(([id, { item, places }]): AtsJob => ({
-    boardJobId: id,
-    title: validJob(item.id, item.name)!.title,
-    ...placeJob(
-      {
-        locations: places.map((place) => ({
-          address: joinAddress(place.city, place.state, place.country),
-          text: stringOrNull(place.name),
-        })),
-      },
-      companyBoardId,
-    ),
-    remote: places.length > 0 && places.every((place) => place.workplaceType === "REMOTE"),
-    applyUrl: webUrlOrNull(item.url),
-    // The list gives no dates: a job is dated when first stored.
-    updatedAt: jobDate(null),
-    raw: { ...item, locations: places },
-  }));
+  const jobs = [...byId.entries()].map(
+    ([id, { item, places }]): AtsJob => ({
+      boardJobId: id,
+      title: validJob(item.id, item.name)!.title,
+      ...placeJob(
+        {
+          locations: places.map((place) => ({
+            address: joinAddress(place.city, place.state, place.country),
+            text: stringOrNull(place.name),
+          })),
+        },
+        companyBoardId,
+      ),
+      remote: places.length > 0 && places.every((place) => place.workplaceType === "REMOTE"),
+      applyUrl: webUrlOrNull(item.url),
+      // The list gives no dates: a job is dated when first stored.
+      updatedAt: jobDate(null),
+      raw: { ...item, locations: places },
+    }),
+  );
   // The list has no company name; a job's detail does.
   const australian = jobs.find((job) => job.country !== null);
   return withCompanyName(jobs, [
-    ["board", australian && (async () => {
-      const detail = await fetchDetail(companyBoardId, australian.boardJobId);
-      return detail.ok ? stringOrNull(detail.job.companyName) : null;
-    })],
+    [
+      "board",
+      australian &&
+        (async () => {
+          const detail = await fetchDetail(companyBoardId, australian.boardJobId);
+          return detail.ok ? stringOrNull(detail.job.companyName) : null;
+        }),
+    ],
   ]);
 }
 
@@ -99,10 +102,7 @@ export async function fetchDescription(companyBoardId: string, id: string): Prom
   return { ok: true, description: stringOrNull(description) };
 }
 
-async function fetchDetail(
-  companyBoardId: string,
-  id: string,
-): Promise<{ ok: true; job: Record<string, unknown> } | Failure> {
+async function fetchDetail(companyBoardId: string, id: string): Promise<{ ok: true; job: Record<string, unknown> } | Failure> {
   const url = `${API}/${encodeURIComponent(companyBoardId)}/jobs/${encodeURIComponent(id)}`;
   const res = await getJsonRetrying(url);
   if (!res.ok) return res.status === 404 ? { ok: false, reason: "job not found (404)", status: 404 } : changedApi(res, url);

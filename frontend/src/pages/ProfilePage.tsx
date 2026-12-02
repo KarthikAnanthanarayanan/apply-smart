@@ -37,7 +37,18 @@ interface Props {
 export function ProfilePage(props: Props) {
   const { resume } = props;
   return (
-    <div style={{ position: "relative", zIndex: 2, maxWidth: 860, margin: "0 auto", padding: "0 20px 140px", display: "flex", flexDirection: "column", gap: 18 }}>
+    <div
+      style={{
+        position: "relative",
+        zIndex: 2,
+        maxWidth: 860,
+        margin: "0 auto",
+        padding: "0 20px 140px",
+        display: "flex",
+        flexDirection: "column",
+        gap: 18,
+      }}
+    >
       <ProfileHeading displayName={props.displayName} initials={props.initials} />
       {props.reviewing && <ReviewNote />}
       <ResumeCard hasResume={!!resume} fileName={props.resumeName} justRead={props.justRead} onFile={props.onFile} />

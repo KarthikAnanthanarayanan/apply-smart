@@ -43,7 +43,9 @@ describe("rateLimit", () => {
       c.set("userId", c.req.header("x-test-user")!);
       await next();
     });
-    limited.post("/", rateLimit({ name: "upload", limit: 2, windowMs: 60_000, now: () => time, pruneAt: 3, store }), (c) => c.json({ ok: true }));
+    limited.post("/", rateLimit({ name: "upload", limit: 2, windowMs: 60_000, now: () => time, pruneAt: 3, store }), (c) =>
+      c.json({ ok: true }),
+    );
     const post = (user: string) => limited.request("/", { method: "POST", headers: { "x-test-user": user } });
 
     for (const user of ["a", "b", "c"]) await post(user);

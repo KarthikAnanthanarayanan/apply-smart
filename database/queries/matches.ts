@@ -41,11 +41,7 @@ export async function loadMatchRows({
 }
 
 // Unscored jobs linked to the titles, up to maxRank.
-export async function loadMatchCandidates(
-  userId: string,
-  titles: string[],
-  limit: number,
-): Promise<unknown[]> {
+export async function loadMatchCandidates(userId: string, titles: string[], limit: number): Promise<unknown[]> {
   const { data, error } = await supabase.rpc("match_candidates", {
     p_user_id: userId,
     p_titles: titles,
@@ -80,14 +76,23 @@ export async function loadScoredMatches(userId: string, companyNames: string[]):
     for (let from = 0; ; from += PAGE_SIZE) {
       const { data, error } = await supabase
         .from("job_matches")
-        .select("job_id, match_score, gemini_reasons, gemini_checks, scored_at, jobs!inner(title, city, state, raw_data, companies!inner(name))")
+        .select(
+          "job_id, match_score, gemini_reasons, gemini_checks, scored_at, jobs!inner(title, city, state, raw_data, companies!inner(name))",
+        )
         .eq("user_id", userId)
         .filter("jobs.companies.name", "in", inList(names))
         .order("job_id")
         .range(from, from + PAGE_SIZE - 1);
       if (error) throw new Error(`Could not load scored matches: ${error.message}`);
       for (const { jobs, ...match } of data as unknown as Row[])
-        matches.push({ ...match, title: jobs.title, company_name: jobs.companies.name, city: jobs.city, state: jobs.state, raw_data: jobs.raw_data });
+        matches.push({
+          ...match,
+          title: jobs.title,
+          company_name: jobs.companies.name,
+          city: jobs.city,
+          state: jobs.state,
+          raw_data: jobs.raw_data,
+        });
       if (data.length < PAGE_SIZE) break;
     }
   }
@@ -95,21 +100,14 @@ export async function loadScoredMatches(userId: string, companyNames: string[]):
 }
 
 // The error's message, or null when they saved.
-export async function saveMatches(
-  rows: object[],
-): Promise<string | null> {
-  const { error } = await supabase
-    .from("job_matches")
-    .upsert(rows, { onConflict: "user_id,job_id" });
+export async function saveMatches(rows: object[]): Promise<string | null> {
+  const { error } = await supabase.from("job_matches").upsert(rows, { onConflict: "user_id,job_id" });
   return error ? error.message : null;
 }
 
 // The user's matches.
 export async function clearMatches(userId: string): Promise<void> {
-  const { error } = await supabase
-    .from("job_matches")
-    .delete()
-    .eq("user_id", userId);
+  const { error } = await supabase.from("job_matches").delete().eq("user_id", userId);
   if (error) throw new Error(`Could not clear old matches: ${error.message}`);
 }
 

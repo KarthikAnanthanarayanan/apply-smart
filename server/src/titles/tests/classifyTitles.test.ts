@@ -58,7 +58,13 @@ describe("requestClassification", () => {
     ]);
     globalThis.fetch = (async () => Response.json({ candidates: [{ content: { parts: [{ text }] } }] })) as typeof fetch;
     const answers = await runOnDemand(() => requestClassification("rules", ["Chef de Partie", "Nurse", "RN", "Associate"]));
-    assert.deepEqual([...answers], [[0, ["chef"]], [3, []]]);
+    assert.deepEqual(
+      [...answers],
+      [
+        [0, ["chef"]],
+        [3, []],
+      ],
+    );
   });
 
   it("drops an answer filed under another title's number, keeping the ones that name their own title", async () => {
@@ -71,7 +77,15 @@ describe("requestClassification", () => {
       { t: 7, title: "Welder", l: ["welder"] },
     ]);
     globalThis.fetch = (async () => Response.json({ candidates: [{ content: { parts: [{ text }] } }] })) as typeof fetch;
-    const answers = await runOnDemand(() => requestClassification("rules", ["Software Engineer", "Nurse", "Maintenance Officer - Daw Park"]));
-    assert.deepEqual([...answers], [[0, ["software developer"]], [2, []]]);
+    const answers = await runOnDemand(() =>
+      requestClassification("rules", ["Software Engineer", "Nurse", "Maintenance Officer - Daw Park"]),
+    );
+    assert.deepEqual(
+      [...answers],
+      [
+        [0, ["software developer"]],
+        [2, []],
+      ],
+    );
   });
 });

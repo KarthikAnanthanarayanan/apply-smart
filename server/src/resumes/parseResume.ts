@@ -22,10 +22,8 @@ const MIN_TEXT_CHARS = 200; // less than this is a scanned or image-only resume
 const MAX_TEXT_CHARS = 30_000; // about 10 pages, keeps one Gemini request small
 
 // Sentinels!
-const SCANNED_FILE =
-  "No text was found in the file. Upload a resume with selectable text, not a scan.";
-const GEMINI_FAILED =
-  "We couldn't read your resume just now. Please upload it again.";
+const SCANNED_FILE = "No text was found in the file. Upload a resume with selectable text, not a scan.";
+const GEMINI_FAILED = "We couldn't read your resume just now. Please upload it again.";
 const SUPERSEDED = "A newer resume was uploaded.";
 class UnparseableResume extends Error {}
 
@@ -83,10 +81,7 @@ export async function parseResume(
 }
 
 // Asks Gemini once more when the summary names the candidate. If that one does too, the sentences that do are dropped.
-export async function readProfile(
-  contents: string,
-  generate: typeof generateStructured = generateStructured,
-): Promise<ResumeProfile> {
+export async function readProfile(contents: string, generate: typeof generateStructured = generateStructured): Promise<ResumeProfile> {
   const instruction = buildResumeParsingInstruction();
   let parsed = await generate(ParsedResumeSchema, instruction, contents);
   if (summaryNamesCandidate(parsed.summary, parsed.candidate_name)) {
@@ -121,9 +116,7 @@ async function supersede(
 ): Promise<boolean> {
   const latest = await deps.loadLatestResume(resume.user_id);
   if (!latest || latest.id === resume.id) return false;
-  console.log(
-    `resume ${resume.id}: replaced by newer upload ${latest.id}, discarding`,
-  );
+  console.log(`resume ${resume.id}: replaced by newer upload ${latest.id}, discarding`);
   await deps.markResumeFailed(resume.id, SUPERSEDED);
   if (latest.parse_status === "parsing")
     await queueParse({

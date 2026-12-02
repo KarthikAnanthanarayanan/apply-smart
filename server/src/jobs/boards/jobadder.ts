@@ -1,11 +1,4 @@
-import {
-  getTextRetrying,
-  jobDate,
-  validJob,
-  type AtsJob,
-  type FetchDescriptionResult,
-  type FetchJobsResult,
-} from "./shared/http.js";
+import { getTextRetrying, jobDate, validJob, type AtsJob, type FetchDescriptionResult, type FetchJobsResult } from "./shared/http.js";
 import { pageName, pageTitle, withCompanyName } from "./shared/names.js";
 import { placeJob } from "../location/normalise.js";
 import { htmlToText } from "../ingest/jobDescription.js";
@@ -74,8 +67,7 @@ export function listedDate(text: string | null): string | null {
 export async function fetchDescription(companyBoardId: string, id: string): Promise<FetchDescriptionResult> {
   const res = await getTextRetrying(`${HOST}/${companyBoardId}/${encodeURIComponent(id)}`);
   if (!res.ok) return res.status === 404 ? { ok: false, reason: "job not found (404)", status: 404 } : res;
-  const [, description] =
-    res.text.match(/<sub>[^<]*<\/sub><\/h3>\s*<p class="job_snippet">([\s\S]*?)<\/p>\s*<a href="[^"]*\/apply"/) ?? [];
+  const [, description] = res.text.match(/<sub>[^<]*<\/sub><\/h3>\s*<p class="job_snippet">([\s\S]*?)<\/p>\s*<a href="[^"]*\/apply"/) ?? [];
   return { ok: true, description: description?.trim() || null };
 }
 

@@ -13,9 +13,7 @@ export interface DeletedCompany {
 export async function loadCompanies<T>(limit: number | null): Promise<T[]> {
   const companies: T[] = [];
   for (let from = 0; ; from += PAGE_SIZE) {
-    const pageSize = limit
-      ? Math.min(PAGE_SIZE, limit - companies.length)
-      : PAGE_SIZE;
+    const pageSize = limit ? Math.min(PAGE_SIZE, limit - companies.length) : PAGE_SIZE;
     if (pageSize <= 0) break;
 
     const { data, error } = await supabase
@@ -70,14 +68,8 @@ export async function upsertCompanies(companies: object[]) {
 }
 
 // The error's message, or null when it saved.
-export async function updateCompany(
-  companyId: string,
-  update: Record<string, unknown>,
-): Promise<string | null> {
-  const { error } = await supabase
-    .from("companies")
-    .update(update)
-    .eq("id", companyId);
+export async function updateCompany(companyId: string, update: Record<string, unknown>): Promise<string | null> {
+  const { error } = await supabase.from("companies").update(update).eq("id", companyId);
   return error ? error.message : null;
 }
 
@@ -90,35 +82,21 @@ export async function renameCompany(companyId: string, name: string): Promise<st
 }
 
 // The company's fetch_failures, or null when it's gone; error is the message when it couldn't be read.
-export async function loadFetchFailures(
-  companyId: string,
-): Promise<{ failures: number | null; error: string | null }> {
-  const { data, error } = await supabase
-    .from("companies")
-    .select("fetch_failures")
-    .eq("id", companyId)
-    .maybeSingle();
+export async function loadFetchFailures(companyId: string): Promise<{ failures: number | null; error: string | null }> {
+  const { data, error } = await supabase.from("companies").select("fetch_failures").eq("id", companyId).maybeSingle();
   if (error) return { failures: null, error: error.message };
   return { failures: data ? (data.fetch_failures as number) : null, error: null };
 }
 
-export async function deleteCompaniesWithoutJobsSince(
-  cutoff: string,
-): Promise<DeletedCompany[]> {
+export async function deleteCompaniesWithoutJobsSince(cutoff: string): Promise<DeletedCompany[]> {
   return deleted(supabase.from("companies").delete().lt("last_au_job_at", cutoff));
 }
 
-export async function deleteCompaniesFailingFetches(
-  minFailures: number,
-): Promise<DeletedCompany[]> {
-  return deleted(
-    supabase.from("companies").delete().gte("fetch_failures", minFailures),
-  );
+export async function deleteCompaniesFailingFetches(minFailures: number): Promise<DeletedCompany[]> {
+  return deleted(supabase.from("companies").delete().gte("fetch_failures", minFailures));
 }
 
-async function deleted(
-  query: ReturnType<ReturnType<typeof supabase.from>["delete"]>,
-): Promise<DeletedCompany[]> {
+async function deleted(query: ReturnType<ReturnType<typeof supabase.from>["delete"]>): Promise<DeletedCompany[]> {
   const { data, error } = await query.select("job_board, company_board_id");
   if (error) throw new Error(`Could not delete companies: ${error.message}`);
   return data as DeletedCompany[];

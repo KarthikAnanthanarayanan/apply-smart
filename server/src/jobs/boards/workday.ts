@@ -43,10 +43,7 @@ type Failure = { ok: false; reason: string };
 // company_board_id is "{host}.{data centre}/{site}": "nvidia.wd5/NVIDIAExternalCareerSite" for
 // https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite. The tenant in the API path is the host.
 // wait is the pause between pages, replaceable in tests.
-export async function fetchJobs(
-  companyBoardId: string,
-  wait: (ms: number) => Promise<unknown> = sleep,
-): Promise<FetchJobsResult> {
+export async function fetchJobs(companyBoardId: string, wait: (ms: number) => Promise<unknown> = sleep): Promise<FetchJobsResult> {
   const board = parseBoardId(companyBoardId);
   if (!board.ok) return board;
   const { host, site, origin } = board;
@@ -104,11 +101,7 @@ export async function fetchJobs(
   return withCompanyName(confirmed, [["page", () => fetchCompanyName(confirmed, origin, host, site)]]);
 }
 
-async function confirmInAustralia(
-  jobs: AtsJob[],
-  companyBoardId: string,
-  wait: (ms: number) => Promise<unknown>,
-): Promise<AtsJob[]> {
+async function confirmInAustralia(jobs: AtsJob[], companyBoardId: string, wait: (ms: number) => Promise<unknown>): Promise<AtsJob[]> {
   const confirmed: AtsJob[] = [];
   for (const job of jobs) {
     if (job.country === null || explicitlyAustralian(job.locationText ?? null) || explicitlyAustralian(pathPlace(job.boardJobId))) {
@@ -130,7 +123,7 @@ async function confirmInAustralia(
 
 function postedInAustralia(info: Record<string, unknown>): boolean {
   const requisition = isRecord(info.jobRequisitionLocation) ? info.jobRequisitionLocation : {};
-  const country = isRecord(info.country) ? info.country : isRecord(requisition.country) ? requisition.country : {};
+  const country = [info.country, requisition.country].find(isRecord) ?? {};
   if (country.alpha2Code === undefined && country.descriptor === undefined) return true;
   return country.alpha2Code === "AU" || country.descriptor === "Australia";
 }
@@ -147,7 +140,12 @@ async function fetchCompanyName(
   if (jobPage) await pacing.wait(PAGE_INTERVAL_MS);
   const siteHtml = await getText(`${origin}/${site}`);
   const texts = siteHtml
-    ? [metaContent(siteHtml, "og:site_name"), metaContent(siteHtml, "og:title"), pageTitle(siteHtml), metaContent(siteHtml, "og:description")]
+    ? [
+        metaContent(siteHtml, "og:site_name"),
+        metaContent(siteHtml, "og:title"),
+        pageTitle(siteHtml),
+        metaContent(siteHtml, "og:description"),
+      ]
     : [];
   return workdayCompanyName(jobHtml && hiringOrganization(jobHtml), texts, host, site);
 }
@@ -218,7 +216,6 @@ function initialledName(texts: (string | null)[], keys: string[]): string | null
   return null;
 }
 
-
 // Words that don't name a company on their own: places, legal forms and joining words.
 const GENERIC_WORDS = new Set(
   (
@@ -230,9 +227,7 @@ const GENERIC_WORDS = new Set(
 
 function confirmedRun(hiring: string, texts: (string | null)[], keys: string[]): string | null {
   // "7515-Johnson & Johnson Medical": a code joined to the first word. One digit is no code: "7-Eleven".
-  const words = (cleanName(hiring) ?? "")
-    .replace(/(^|\s)(?:[A-Z]*\d{2,}[A-Z\d]*|[A-Z]+\d+[A-Z\d]*)-(?=\p{L})/gu, "$1")
-    .split(" ");
+  const words = (cleanName(hiring) ?? "").replace(/(^|\s)(?:[A-Z]*\d{2,}[A-Z\d]*|[A-Z]+\d+[A-Z\d]*)-(?=\p{L})/gu, "$1").split(" ");
   const page = texts.flatMap((text) => (cleanName(text) ?? "").split(" ").map(casedKey)).filter(Boolean);
   // Only a run from the organisation's first naming word can be confirmed by the page alone: "Logistics" is on Maersk's
   // page, but "Maersk Logistics Australia" names Maersk.
@@ -244,7 +239,10 @@ function confirmedRun(hiring: string, texts: (string | null)[], keys: string[]):
       const run = words.slice(start, end);
       if (run.length <= best.length || !run.some((word) => !GENERIC_WORDS.has(wordKey(word)) && wordKey(word) !== "")) continue;
       const runKey = run.map(wordKey).join("");
-      const initials = run.filter((word) => !/^(of|and|&|the)$/i.test(word)).map((word) => wordKey(word)[0] ?? "").join("");
+      const initials = run
+        .filter((word) => !/^(of|and|&|the)$/i.test(word))
+        .map((word) => wordKey(word)[0] ?? "")
+        .join("");
       const edgesNamed = !GENERIC_WORDS.has(wordKey(run[0]!)) && !GENERIC_WORDS.has(wordKey(run.at(-1)!));
       // On the page as it's written there, capitals and all: "protect" in a slogan is no "Protect".
       const onPage = start <= lastStart && edgesNamed && onPageAlone(run.map(casedKey).filter(Boolean), page);
@@ -263,9 +261,7 @@ function confirmedRun(hiring: string, texts: (string | null)[], keys: string[]):
 }
 
 // Words that start a sentence or a call to action, so a capital after them begins a name: "At Bank of America".
-const OPENERS = new Set(
-  "at the we join welcome with in about our why for by from as whether".split(" ").map((word) => `U${word}`),
-);
+const OPENERS = new Set("at the we join welcome with in about our why for by from as whether".split(" ").map((word) => `U${word}`));
 
 // Whether the page has the run, and not only inside a longer capitalised phrase: "Estate" in "Commercial Real Estate".
 function onPageAlone(run: string[], page: string[]): boolean {
@@ -373,9 +369,7 @@ async function fetchPostingInfo(
   return { ok: true, info: res.body.jobPostingInfo };
 }
 
-function parseBoardId(
-  companyBoardId: string,
-): { ok: true; host: string; site: string; origin: string } | Failure {
+function parseBoardId(companyBoardId: string): { ok: true; host: string; site: string; origin: string } | Failure {
   const [, host, dataCentre, site] = companyBoardId.match(/^([a-z0-9-]+)\.(wd\d+)\/([\w-]+)$/i) ?? [];
   if (!host || !dataCentre || !site) {
     return { ok: false, reason: `invalid board id "${companyBoardId}", expected "host.wd5/site"` };
@@ -387,7 +381,10 @@ function parseBoardId(
 export function pathPlace(externalPath: string): string | null {
   const [, segment] = externalPath.match(/^\/job\/([^/]+)\//) ?? [];
   if (!segment) return null;
-  const parts = segment.split("---").map((part) => part.replace(/-+/g, " ").trim()).filter(Boolean);
+  const parts = segment
+    .split("---")
+    .map((part) => part.replace(/-+/g, " ").trim())
+    .filter(Boolean);
   return parts.join(" - ") || null;
 }
 
@@ -460,18 +457,14 @@ function australianFacets(facets: Record<string, unknown>[]): { facets: Facets; 
 
   const locations = values.filter((value) => /location|country/i.test(value.parameter));
   const isStateName = (value: { descriptor: string }) => AUSTRALIAN_STATE_NAME.test(value.descriptor.trim());
-  const australian = locations.filter(
-    (value) => placeJob({ locations: [{ text: value.descriptor }] }).country !== null,
-  );
+  const australian = locations.filter((value) => placeJob({ locations: [{ text: value.descriptor }] }).country !== null);
   // A site named just a state ("Victoria", "WA") counts only next to one that's clearly Australian, or next to an
   // Australian state name that is never anything else ("New South Wales"): on its own it is as likely Victoria,
   // Texas or British Columbia, or Washington.
   const clearlyAustralian =
     australian.some((value) => !isStateName(value)) ||
     (australian.length > 0 && new Set(locations.filter(isStateName).map((v) => v.descriptor.trim().toLowerCase())).size >= 2);
-  const sites = clearlyAustralian
-    ? locations.filter((value) => australian.includes(value) || isStateName(value))
-    : [];
+  const sites = clearlyAustralian ? locations.filter((value) => australian.includes(value) || isStateName(value)) : [];
   if (sites.length === 0) return null;
   const parameter = sites[0]!.parameter;
   return {

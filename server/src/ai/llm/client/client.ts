@@ -18,14 +18,8 @@ export function geminiClient(): GoogleGenAI {
 const busyAwareFetch: typeof fetch = async (input, init) => {
   // The SDK has no timeout, so a request Gemini never answers would hold its slot forever.
   const timeout = AbortSignal.timeout(numberSettings.geminiRequestTimeoutMs());
-  const signal = init?.signal
-    ? AbortSignal.any([init.signal, timeout])
-    : timeout;
+  const signal = init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
   const res = await fetch(input, { ...init, signal });
   if (!RETRYABLE_STATUSES.has(res.status)) return res;
-  throw new GeminiBusyError(
-    res.status,
-    res.headers.get("retry-after"),
-    await res.text(),
-  );
+  throw new GeminiBusyError(res.status, res.headers.get("retry-after"), await res.text());
 };

@@ -17,7 +17,15 @@ export function WhereField({ city, state, onCity, onState }: Props) {
         <label htmlFor="pr-city" className="lp-sr">
           City or suburb
         </label>
-        <input id="pr-city" className="lp-input" autoComplete="address-level2" placeholder="City or suburb" value={city} onChange={(e) => onCity(e.target.value)} style={{ flex: "2 1 200px" }} />
+        <input
+          id="pr-city"
+          className="lp-input"
+          autoComplete="address-level2"
+          placeholder="City or suburb"
+          value={city}
+          onChange={(e) => onCity(e.target.value)}
+          style={{ flex: "2 1 200px" }}
+        />
         <label htmlFor="pr-state" className="lp-sr">
           State or territory
         </label>

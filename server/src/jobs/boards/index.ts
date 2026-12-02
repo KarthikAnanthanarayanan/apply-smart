@@ -1,51 +1,48 @@
-import { fetchJobs as fetchAshbyJobs } from './ashby.js';
-import { fetchJobs as fetchGreenhouseJobs } from './greenhouse.js';
-import { fetchJobs as fetchLeverJobs } from './lever.js';
-import { fetchDescription as fetchWorkdayDescription, fetchJobs as fetchWorkdayJobs } from './workday.js';
-import { fetchJobs as fetchWorkableJobs } from './workable.js';
-import { fetchJobs as fetchTeamtailorJobs } from './teamtailor.js';
-import { fetchDescription as fetchBambooHrDescription, fetchJobs as fetchBambooHrJobs } from './bamboohr.js';
-import { fetchJobs as fetchRecruiteeJobs } from './recruitee.js';
-import { fetchDescription as fetchBreezyDescription, fetchJobs as fetchBreezyJobs } from './breezy.js';
-import { fetchJobs as fetchPinpointJobs } from './pinpoint.js';
-import { fetchJobs as fetchPersonioJobs } from './personio.js';
-import { fetchDescription as fetchSmartRecruitersDescription, fetchJobs as fetchSmartRecruitersJobs } from './smartrecruiters.js';
-import { fetchDescription as fetchRipplingDescription, fetchJobs as fetchRipplingJobs } from './rippling.js';
-import { fetchDescription as fetchJobAdderDescription, fetchJobs as fetchJobAdderJobs } from './jobadder.js';
-import type { FetchDescriptionResult, FetchJobsResult, JobBoard } from './shared/http.js';
+import { fetchJobs as fetchAshbyJobs } from "./ashby.js";
+import { fetchJobs as fetchGreenhouseJobs } from "./greenhouse.js";
+import { fetchJobs as fetchLeverJobs } from "./lever.js";
+import { fetchDescription as fetchWorkdayDescription, fetchJobs as fetchWorkdayJobs } from "./workday.js";
+import { fetchJobs as fetchWorkableJobs } from "./workable.js";
+import { fetchJobs as fetchTeamtailorJobs } from "./teamtailor.js";
+import { fetchDescription as fetchBambooHrDescription, fetchJobs as fetchBambooHrJobs } from "./bamboohr.js";
+import { fetchJobs as fetchRecruiteeJobs } from "./recruitee.js";
+import { fetchDescription as fetchBreezyDescription, fetchJobs as fetchBreezyJobs } from "./breezy.js";
+import { fetchJobs as fetchPinpointJobs } from "./pinpoint.js";
+import { fetchJobs as fetchPersonioJobs } from "./personio.js";
+import { fetchDescription as fetchSmartRecruitersDescription, fetchJobs as fetchSmartRecruitersJobs } from "./smartrecruiters.js";
+import { fetchDescription as fetchRipplingDescription, fetchJobs as fetchRipplingJobs } from "./rippling.js";
+import { fetchDescription as fetchJobAdderDescription, fetchJobs as fetchJobAdderJobs } from "./jobadder.js";
+import type { FetchDescriptionResult, FetchJobsResult, JobBoard } from "./shared/http.js";
 
-export function fetchJobs(
-  jobBoard: JobBoard,
-  companyBoardId: string,
-): Promise<FetchJobsResult> {
+export function fetchJobs(jobBoard: JobBoard, companyBoardId: string): Promise<FetchJobsResult> {
   switch (jobBoard) {
-    case 'greenhouse':
+    case "greenhouse":
       return fetchGreenhouseJobs(companyBoardId);
-    case 'lever':
+    case "lever":
       return fetchLeverJobs(companyBoardId);
-    case 'ashby':
+    case "ashby":
       return fetchAshbyJobs(companyBoardId);
-    case 'workday':
+    case "workday":
       return fetchWorkdayJobs(companyBoardId);
-    case 'workable':
+    case "workable":
       return fetchWorkableJobs(companyBoardId);
-    case 'teamtailor':
+    case "teamtailor":
       return fetchTeamtailorJobs(companyBoardId);
-    case 'bamboohr':
+    case "bamboohr":
       return fetchBambooHrJobs(companyBoardId);
-    case 'recruitee':
+    case "recruitee":
       return fetchRecruiteeJobs(companyBoardId);
-    case 'breezy':
+    case "breezy":
       return fetchBreezyJobs(companyBoardId);
-    case 'pinpoint':
+    case "pinpoint":
       return fetchPinpointJobs(companyBoardId);
-    case 'personio':
+    case "personio":
       return fetchPersonioJobs(companyBoardId);
-    case 'smartrecruiters':
+    case "smartrecruiters":
       return fetchSmartRecruitersJobs(companyBoardId);
-    case 'rippling':
+    case "rippling":
       return fetchRipplingJobs(companyBoardId);
-    case 'jobadder':
+    case "jobadder":
       return fetchJobAdderJobs(companyBoardId);
     default: {
       const unknownBoard: never = jobBoard;
@@ -55,17 +52,14 @@ export function fetchJobs(
 }
 
 // Boards whose listing has no descriptions, so each job's is fetched from its own page and kept in raw_data.description.
-const DESCRIPTION_BOARDS = ['workday', 'bamboohr', 'breezy', 'smartrecruiters', 'rippling', 'jobadder'] as const;
+const DESCRIPTION_BOARDS = ["workday", "bamboohr", "breezy", "smartrecruiters", "rippling", "jobadder"] as const;
 export type DescriptionBoard = (typeof DESCRIPTION_BOARDS)[number];
 
 export function hasSeparateDescriptions(jobBoard: JobBoard): jobBoard is DescriptionBoard {
   return (DESCRIPTION_BOARDS as readonly JobBoard[]).includes(jobBoard);
 }
 
-const DESCRIPTION_FETCHERS: Record<
-  DescriptionBoard,
-  (companyBoardId: string, boardJobId: string) => Promise<FetchDescriptionResult>
-> = {
+const DESCRIPTION_FETCHERS: Record<DescriptionBoard, (companyBoardId: string, boardJobId: string) => Promise<FetchDescriptionResult>> = {
   workday: fetchWorkdayDescription,
   bamboohr: fetchBambooHrDescription,
   jobadder: fetchJobAdderDescription,
@@ -74,10 +68,6 @@ const DESCRIPTION_FETCHERS: Record<
   breezy: fetchBreezyDescription,
 };
 
-export function fetchDescription(
-  jobBoard: DescriptionBoard,
-  companyBoardId: string,
-  boardJobId: string,
-): Promise<FetchDescriptionResult> {
+export function fetchDescription(jobBoard: DescriptionBoard, companyBoardId: string, boardJobId: string): Promise<FetchDescriptionResult> {
   return DESCRIPTION_FETCHERS[jobBoard](companyBoardId, boardJobId);
 }

@@ -6,8 +6,14 @@ import type { ResumeRow } from "../../../../database/queries/resumes.js";
 describe("unreadableFileReason", () => {
   it("tells the user the reader's own reasons", () => {
     assert.equal(unreadableFileReason(new Error("it needed too much memory")), "The file couldn't be read: it needed too much memory");
-    assert.equal(unreadableFileReason(new Error("The file is too large to read.")), "The file couldn't be read: The file is too large to read.");
-    assert.equal(unreadableFileReason(new Error("reading it took longer than 30s")), "The file couldn't be read: reading it took longer than 30s");
+    assert.equal(
+      unreadableFileReason(new Error("The file is too large to read.")),
+      "The file couldn't be read: The file is too large to read.",
+    );
+    assert.equal(
+      unreadableFileReason(new Error("reading it took longer than 30s")),
+      "The file couldn't be read: reading it took longer than 30s",
+    );
   });
 
   it("keeps other errors, which can hold server paths, out of the message the user sees", () => {
@@ -52,7 +58,12 @@ describe("parseResume when the resume goes while it's parsed", () => {
     const log = console.log;
     console.log = () => {};
     try {
-      await parseResume(async () => {}, { userId: "u1", resumeId: "r1" }, false, deps(() => ++loads === 1, failed));
+      await parseResume(
+        async () => {},
+        { userId: "u1", resumeId: "r1" },
+        false,
+        deps(() => ++loads === 1, failed),
+      );
     } finally {
       console.log = log;
     }
@@ -62,7 +73,12 @@ describe("parseResume when the resume goes while it's parsed", () => {
   it("still fails the job, to be retried, when the resume is there", async () => {
     const failed: string[] = [];
     await assert.rejects(
-      parseResume(async () => {}, { userId: "u1", resumeId: "r1" }, false, deps(() => true, failed)),
+      parseResume(
+        async () => {},
+        { userId: "u1", resumeId: "r1" },
+        false,
+        deps(() => true, failed),
+      ),
       /Object not found/,
     );
     assert.deepEqual(failed, []);

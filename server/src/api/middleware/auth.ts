@@ -11,12 +11,7 @@ export async function userIdFromToken(
   getUser: GetUser = getAuthUser, // default auth
 ): Promise<string | null> {
   const { data, error } = await getUser(token);
-  if (
-    error &&
-    (error.name === "AuthRetryableFetchError" ||
-      !error.status ||
-      error.status >= 500)
-  )
+  if (error && (error.name === "AuthRetryableFetchError" || !error.status || error.status >= 500))
     throw new Error(`Supabase Auth is unavailable: ${error.message}`);
   return error || !data.user ? null : data.user.id;
 }

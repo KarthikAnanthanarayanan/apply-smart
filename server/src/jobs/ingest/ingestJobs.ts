@@ -16,19 +16,8 @@ import {
   upsertJobRows,
   type StoredJobs,
 } from "../../../../database/queries/jobs.js";
-import {
-  fetchDescription,
-  fetchJobs,
-  hasSeparateDescriptions,
-  type DescriptionBoard,
-} from "../boards/index.js";
-import {
-  PAGE_INTERVAL_MS,
-  webUrlOrNull,
-  type AtsJob,
-  type FetchJobsResult,
-  type JobBoard,
-} from "../boards/shared/http.js";
+import { fetchDescription, fetchJobs, hasSeparateDescriptions, type DescriptionBoard } from "../boards/index.js";
+import { PAGE_INTERVAL_MS, webUrlOrNull, type AtsJob, type FetchJobsResult, type JobBoard } from "../boards/shared/http.js";
 import { errorMessage } from "../../shared/errors.js";
 import { normaliseTitle } from "../../../../database/queries/titleSynonyms.js";
 import { renamedTo } from "../companyNames.js";
@@ -102,19 +91,11 @@ export async function withHostLock<T>(host: string, fn: () => Promise<T>): Promi
 }
 
 // ingests jobs for a company in a given job board
-export function ingestCompany(
-  company: Company,
-  lastAttempt = true,
-): Promise<string[]> {
-  return withHostLock(companyHost(company.job_board, company.company_board_id), () =>
-    ingestOneCompany(company, lastAttempt),
-  );
+export function ingestCompany(company: Company, lastAttempt = true): Promise<string[]> {
+  return withHostLock(companyHost(company.job_board, company.company_board_id), () => ingestOneCompany(company, lastAttempt));
 }
 
-async function ingestOneCompany(
-  company: Company,
-  lastAttempt: boolean,
-): Promise<string[]> {
+async function ingestOneCompany(company: Company, lastAttempt: boolean): Promise<string[]> {
   const label = `${company.job_board}/${company.company_board_id}`;
   const errors: string[] = [];
 
@@ -125,9 +106,7 @@ async function ingestOneCompany(
     const fetchError = `${label}: fetch failed: ${fetched.reason}`;
     if (!lastAttempt) return [fetchError];
     const countError = await countFailedNight(company.id);
-    return countError
-      ? [fetchError, `${label}: counting the failure failed: ${countError}`]
-      : [fetchError];
+    return countError ? [fetchError, `${label}: counting the failure failed: ${countError}`] : [fetchError];
   }
 
   const { name, error: renameError } = await syncCompanyName(company, fetched);
@@ -136,35 +115,18 @@ async function ingestOneCompany(
   // Keep the date that was stored for an already fetched job.
   let stored: StoredJobs = new Map();
   try {
-    stored = await loadStoredJobs(
-      company.id,
-      hasSeparateDescriptions(company.job_board),
-    );
+    stored = await loadStoredJobs(company.id, hasSeparateDescriptions(company.job_board));
   } catch (err) {
-    errors.push(
-      `${label}: ${errorMessage(err)}`,
-    );
+    errors.push(`${label}: ${errorMessage(err)}`);
     const countError = lastAttempt ? await countFailedNight(company.id) : null;
     if (countError) errors.push(`${label}: counting the failure failed: ${countError}`);
     return errors;
   }
-  const storedDates = new Map(
-    [...stored].map(([id, job]) => [id, job.lastUpdated]),
-  );
-  const storedDescriptions = new Map(
-    [...stored].flatMap(([id, job]) =>
-      job.description ? [[id, job.description] as const] : [],
-    ),
-  );
+  const storedDates = new Map([...stored].map(([id, job]) => [id, job.lastUpdated]));
+  const storedDescriptions = new Map([...stored].flatMap(([id, job]) => (job.description ? [[id, job.description] as const] : [])));
 
   // Filter old jobs
-  let rows = filterJobs(
-    company.id,
-    fetched.jobs,
-    Date.parse(ingestedAt),
-    storedDates,
-    storedDescriptions,
-  );
+  let rows = filterJobs(company.id, fetched.jobs, Date.parse(ingestedAt), storedDates, storedDescriptions);
   for (const row of rows) row.company_name = name;
 
   if (THIRD_PARTY_BOARDS.has(company.job_board)) {
@@ -177,37 +139,27 @@ async function ingestOneCompany(
   }
 
   // Log per company health for loggin
-  const statusError = await recordFetched(
-    company.id,
-    rows.length > 0,
-    ingestedAt,
-  );
-  if (statusError)
-    errors.push(`${label}: recording the fetch failed: ${statusError}`);
+  const statusError = await recordFetched(company.id, rows.length > 0, ingestedAt);
+  if (statusError) errors.push(`${label}: recording the fetch failed: ${statusError}`);
 
   // Fetch nested descritpions for any that don't have one yet
-  if (hasSeparateDescriptions(company.job_board))
-    await fillDescriptions(company, company.job_board, rows);
+  if (hasSeparateDescriptions(company.job_board)) await fillDescriptions(company, company.job_board, rows);
   rows = rows.filter((row) => !saysApplicationsClosed(row.raw_data));
 
   // Rekey jobs that changed time
   const storedError = await rekeyStoredJobs(company.id, rows, stored);
-  if (storedError)
-    errors.push(`${label}: matching stored jobs failed: ${storedError}`);
+  if (storedError) errors.push(`${label}: matching stored jobs failed: ${storedError}`);
 
   const changed = rowsToSave(rows, stored);
   for (let start = 0; start < changed.length; start += SAVE_BATCH_SIZE) {
-    const saveError = await saveBatch(
-      changed.slice(start, start + SAVE_BATCH_SIZE),
-    );
+    const saveError = await saveBatch(changed.slice(start, start + SAVE_BATCH_SIZE));
     if (saveError) errors.push(`${label}: saving jobs failed: ${saveError}`);
   }
 
   // Only the rows just saved are live (i.e. were fetched today)
   const liveIds = new Set(rows.map((row) => row.board_job_id));
   const deleteError = await deleteClosedJobs(company, liveIds);
-  if (deleteError)
-    errors.push(`${label}: deleting closed jobs failed: ${deleteError}`);
+  if (deleteError) errors.push(`${label}: deleting closed jobs failed: ${deleteError}`);
 
   return errors;
 }
@@ -237,16 +189,10 @@ export async function syncCompanyName(
   } catch (err) {
     error = errorMessage(err);
   }
-  return error
-    ? { name: company.name, error: `renaming to "${renamed}" failed: ${error}` }
-    : { name: renamed, error: null };
+  return error ? { name: company.name, error: `renaming to "${renamed}" failed: ${error}` } : { name: renamed, error: null };
 }
 
-async function recordFetched(
-  companyId: string,
-  listsAustralianJobs: boolean,
-  fetchedAt: string,
-): Promise<string | null> {
+async function recordFetched(companyId: string, listsAustralianJobs: boolean, fetchedAt: string): Promise<string | null> {
   try {
     return await updateCompany(companyId, {
       fetch_failures: 0,
@@ -268,37 +214,24 @@ async function countFailedNight(companyId: string): Promise<string | null> {
   }
 }
 
-async function fillDescriptions(
-  company: Company,
-  board: DescriptionBoard,
-  rows: JobRow[],
-): Promise<void> {
+async function fillDescriptions(company: Company, board: DescriptionBoard, rows: JobRow[]): Promise<void> {
   const label = `${company.job_board}/${company.company_board_id}`;
-  const missing = rows.filter(
-    (row) => typeof row.raw_data.description !== "string",
-  );
+  const missing = rows.filter((row) => typeof row.raw_data.description !== "string");
   if (missing.length === 0) return;
 
   let fetched = 0;
   const failures: string[] = [];
   for (const row of missing) {
     await sleep(PAGE_INTERVAL_MS);
-    const res = await fetchDescription(
-      board,
-      company.company_board_id,
-      row.board_job_id,
-    );
+    const res = await fetchDescription(board, company.company_board_id, row.board_job_id);
     if (!res.ok) failures.push(`${row.board_job_id}: ${res.reason}`);
-    else if (!res.description)
-      failures.push(`${row.board_job_id}: detail has no description`);
+    else if (!res.description) failures.push(`${row.board_job_id}: detail has no description`);
     else {
       row.raw_data = { ...row.raw_data, description: res.description };
       fetched++;
     }
   }
-  console.log(
-    `${label}: fetched ${fetched}/${missing.length} missing descriptions`,
-  );
+  console.log(`${label}: fetched ${fetched}/${missing.length} missing descriptions`);
   if (failures.length > 0)
     console.warn(
       `${label}: descriptions not fetched, tried again next night: ${failures.slice(0, 5).join("; ")}${failures.length > 5 ? ` and ${failures.length - 5} more` : ""}`,
@@ -319,16 +252,8 @@ export function filterJobs(
     if (isNotAnOpeningTitle(job.title)) continue; // an expression of interest or talent pool, not one open job
     // Every job still listed is kept, however old. One the board gives no date for (BambooHR lists none) is dated
     // when first stored, so its date stays the same while it's listed.
-    const lastUpdated =
-      job.updatedAt ??
-      storedDates.get(job.boardJobId) ??
-      new Date(now).toISOString();
-    const row = toJobRow(
-      companyId,
-      job,
-      lastUpdated,
-      storedDescriptions.get(job.boardJobId),
-    );
+    const lastUpdated = job.updatedAt ?? storedDates.get(job.boardJobId) ?? new Date(now).toISOString();
+    const row = toJobRow(companyId, job, lastUpdated, storedDescriptions.get(job.boardJobId));
     if (seenKeys.has(row.duplicate_key)) continue;
     seenKeys.add(row.duplicate_key);
     rows.push(row);
@@ -336,32 +261,17 @@ export function filterJobs(
   return rows;
 }
 
-function toJobRow(
-  companyId: string,
-  job: AtsJob,
-  lastUpdated: string,
-  storedDescription?: string,
-): JobRow {
+function toJobRow(companyId: string, job: AtsJob, lastUpdated: string, storedDescription?: string): JobRow {
   return {
     company_id: companyId,
     board_job_id: job.boardJobId,
-    duplicate_key: duplicateKey(
-      job.title,
-      companyId,
-      job.city,
-      job.state,
-      job.sharedId,
-      job.locationText,
-    ),
+    duplicate_key: duplicateKey(job.title, companyId, job.city, job.state, job.sharedId, job.locationText),
     title: job.title,
     city: job.city,
     state: job.state,
     remote: job.remote,
     apply_url: webUrlOrNull(job.applyUrl),
-    raw_data:
-      storedDescription && job.raw.description === undefined
-        ? { ...job.raw, description: storedDescription }
-        : job.raw,
+    raw_data: storedDescription && job.raw.description === undefined ? { ...job.raw, description: storedDescription } : job.raw,
     last_updated: lastUpdated,
   };
 }
@@ -375,28 +285,16 @@ function duplicateKey(
   locationText?: string | null,
 ): string {
   return createHash("sha256")
-    .update(
-      (sharedId ?? title.toLowerCase() + companyId) +
-        (
-          locationText ??
-          (city ? `${city}, ${state}` : state) ??
-          ""
-        ).toLowerCase(),
-    )
+    .update((sharedId ?? title.toLowerCase() + companyId) + (locationText ?? (city ? `${city}, ${state}` : state) ?? "").toLowerCase())
     .digest("hex");
 }
 
-async function rekeyStoredJobs(
-  companyId: string,
-  rows: JobRow[],
-  storedJobs: StoredJobs,
-): Promise<string | null> {
+async function rekeyStoredJobs(companyId: string, rows: JobRow[], storedJobs: StoredJobs): Promise<string | null> {
   try {
     const failures: string[] = [];
     for (const row of rows) {
       const stored = storedJobs.get(row.board_job_id);
-      if (stored === undefined || stored.duplicateKey === row.duplicate_key)
-        continue;
+      if (stored === undefined || stored.duplicateKey === row.duplicate_key) continue;
       const error = await rekeyJob(companyId, row.board_job_id, row.duplicate_key);
       if (error) failures.push(`job ${row.board_job_id}: ${error}`);
     }
@@ -424,8 +322,7 @@ async function saveBatch(batch: JobRow[]): Promise<string | null> {
   const rowErrors: string[] = [];
   for (const row of batch) {
     const rowError = await upsertJobs([row]);
-    if (rowError)
-      rowErrors.push(`job ${row.board_job_id} ("${row.title}"): ${rowError}`);
+    if (rowError) rowErrors.push(`job ${row.board_job_id} ("${row.title}"): ${rowError}`);
   }
   return rowErrors.length > 0 ? rowErrors.join("; ") : null;
 }
@@ -438,10 +335,7 @@ async function upsertJobs(rows: JobRow[]): Promise<string | null> {
   }
 }
 
-async function deleteClosedJobs(
-  company: Company,
-  liveIds: Set<string>,
-): Promise<string | null> {
+async function deleteClosedJobs(company: Company, liveIds: Set<string>): Promise<string | null> {
   try {
     if (liveIds.size === 0) {
       await deleteCompanyJobs(company.id);

@@ -5,7 +5,9 @@ import { WorkingDialog } from "./WorkingDialog";
 
 describe("upload dialogs", () => {
   it("shows a file problem as an alert", () => {
-    render(<ChooseResumeDialog state={{ kind: "choose", reason: "", error: "That file isn’t a PDF or Word document." }} onFile={vi.fn()} />);
+    render(
+      <ChooseResumeDialog state={{ kind: "choose", reason: "", error: "That file isn’t a PDF or Word document." }} onFile={vi.fn()} />,
+    );
     expect(screen.getByRole("alert")).toHaveTextContent("That file isn’t a PDF or Word document.");
     expect(screen.getByText(/Every job gets a match score/)).toBeInTheDocument();
   });

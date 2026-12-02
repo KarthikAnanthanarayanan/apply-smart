@@ -58,9 +58,7 @@ describe("touch_last_active", { skip }, () => {
 
     await setLastActive("now() - interval '23 hours'");
     await client.query("select touch_last_active($1)", [user]);
-    const { rows } = await client.query("select last_active_at > now() - interval '1 minute' as fresh from profiles where id = $1", [
-      user,
-    ]);
+    const { rows } = await client.query("select last_active_at > now() - interval '1 minute' as fresh from profiles where id = $1", [user]);
     assert.equal(rows[0].fresh, true);
   });
 

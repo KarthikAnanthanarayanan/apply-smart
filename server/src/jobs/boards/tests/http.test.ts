@@ -89,7 +89,15 @@ describe("webUrlOrNull", () => {
   it("keeps http and https links and drops every other kind", () => {
     assert.equal(webUrlOrNull("https://boards.greenhouse.io/acme/jobs/1"), "https://boards.greenhouse.io/acme/jobs/1");
     assert.equal(webUrlOrNull("http://acme.bamboohr.com/careers/1"), "http://acme.bamboohr.com/careers/1");
-    for (const url of ["javascript:alert(document.cookie)", " JavaScript:alert(1)", "data:text/html,<script>x</script>", "/jobs/1", "", null, 5]) {
+    for (const url of [
+      "javascript:alert(document.cookie)",
+      " JavaScript:alert(1)",
+      "data:text/html,<script>x</script>",
+      "/jobs/1",
+      "",
+      null,
+      5,
+    ]) {
       assert.equal(webUrlOrNull(url), null, String(url));
     }
   });

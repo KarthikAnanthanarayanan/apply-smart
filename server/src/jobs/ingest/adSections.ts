@@ -27,7 +27,10 @@ const BOILERPLATE_LINE =
 
 // The heading's side when the line is a heading, or null.
 export function headingSide(line: string): Side | null {
-  const text = line.trim().replace(/[:：]\s*$/, "").replace(/^[#*\s]+|[*\s]+$/g, "");
+  const text = line
+    .trim()
+    .replace(/[:：]\s*$/, "")
+    .replace(/^[#*\s]+|[*\s]+$/g, "");
   if (text.length === 0 || text.length > 70 || /^[-•*\d]/.test(line.trim())) return null;
   if (/[.!]$/.test(text) && !/:\s*$/.test(line)) return null; // a sentence, not a heading
   for (const [side, pattern] of HEADINGS) if (pattern.test(text)) return side;
@@ -58,10 +61,8 @@ export function pickSides(text: string, maxChars: number): string {
   if (involves.length === 0 && requires.length === 0) return joined(take(lines, all, maxChars), all.length);
 
   const room = maxChars - 2; // for a closing "…" line
-  const half = Math.floor(room / 2);
   const [involvesLength, requiresLength] = [lengthOf(involves), lengthOf(requires)];
-  const involvesBudget = involvesLength <= half ? involvesLength : requiresLength <= half ? room - requiresLength : half;
-  const chosen = new Map(take(lines, involves, involvesBudget));
+  const chosen = new Map(take(lines, involves, involvesRoom(involvesLength, requiresLength, room)));
   for (const [i, line] of take(lines, requires, room - charsOf(chosen))) chosen.set(i, line);
   for (const [i, line] of take(lines, indexes("opening"), room - charsOf(chosen))) chosen.set(i, line);
   return joined(chosen, all.length);
@@ -71,6 +72,13 @@ const charsOf = (chosen: Map<number, string>) => [...chosen.values()].reduce((su
 
 // The lines at these indexes, in order, while they fit. The first line that doesn't fit is cut at a word if a useful
 // part of it does.
+function involvesRoom(involvesLength: number, requiresLength: number, room: number): number {
+  const half = Math.floor(room / 2);
+  if (involvesLength <= half) return involvesLength;
+  if (requiresLength <= half) return room - requiresLength;
+  return half;
+}
+
 function take(lines: { text: string }[], indexes: number[], budget: number): [number, string][] {
   const taken: [number, string][] = [];
   let used = 0;

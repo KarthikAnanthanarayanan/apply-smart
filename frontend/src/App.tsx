@@ -18,7 +18,15 @@ import { PersonalMatchesBar } from "./features/feed/PersonalMatchesBar";
 import { useInfiniteScroll } from "./features/feed/useInfiniteScroll";
 import { useJobList } from "./features/feed/useJobList";
 import { useLiveScoring } from "./features/feed/useLiveScoring";
-import { blankDraft, draftChanged, draftFromProfile, draftFromResume, draftProblem, profileFromDraft, type Draft } from "./features/profile/draft";
+import {
+  blankDraft,
+  draftChanged,
+  draftFromProfile,
+  draftFromResume,
+  draftProblem,
+  profileFromDraft,
+  type Draft,
+} from "./features/profile/draft";
 import { ProfileVisitor } from "./features/profile/ProfileVisitor";
 import { ReviewBar } from "./features/profile/ReviewBar";
 import { UnsavedChangesBar } from "./features/profile/UnsavedChangesBar";
@@ -98,7 +106,13 @@ export default function App() {
 
   const search = useSearch(showToast);
   const jobs = useJobList({ enabled: loaded, ready, token, userId, chips: search.chips });
-  const scoring = useLiveScoring({ token, chips: search.chips, itemCount: jobs.list.items.length, setList: jobs.setList, onProfile: setSaved });
+  const scoring = useLiveScoring({
+    token,
+    chips: search.chips,
+    itemCount: jobs.list.items.length,
+    setList: jobs.setList,
+    onProfile: setSaved,
+  });
   const { docked, showTop } = useHeroScroll(heroRef, hasProfile);
   const welcome = useVisible<HTMLDivElement>(true);
 
@@ -478,7 +492,12 @@ export default function App() {
       {toast && <Toast text={toast} />}
       <BackToTop shown={showTop} raised={showWelcomeBar} />
       {dialog && (
-        <Modal origin={origin} closable={dialog.kind !== "working"} focusKey={dialog.kind === "signin" ? `signin-${dialog.stage}` : dialog.kind} close={closeDialog}>
+        <Modal
+          origin={origin}
+          closable={dialog.kind !== "working"}
+          focusKey={dialog.kind === "signin" ? `signin-${dialog.stage}` : dialog.kind}
+          close={closeDialog}
+        >
           {dialog.kind === "choose" && <ChooseResumeDialog state={dialog} onFile={onFile} />}
           {dialog.kind === "working" && <WorkingDialog state={dialog} />}
           {dialog.kind === "signin" && (

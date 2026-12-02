@@ -54,7 +54,9 @@ describe("htmlToText", () => {
 
   it("decodes typographic entities, even when Greenhouse escaped them twice", () => {
     assert.equal(
-      jobDescription({ content: "&lt;p&gt;$133,488 &amp;mdash; $183,546 AUD. Display&amp;rsquo;s &amp;ldquo;care&amp;rdquo;&amp;hellip;&lt;/p&gt;" }),
+      jobDescription({
+        content: "&lt;p&gt;$133,488 &amp;mdash; $183,546 AUD. Display&amp;rsquo;s &amp;ldquo;care&amp;rdquo;&amp;hellip;&lt;/p&gt;",
+      }),
       "$133,488 \u2014 $183,546 AUD. Display\u2019s \u201ccare\u201d\u2026",
     );
   });
@@ -62,7 +64,13 @@ describe("htmlToText", () => {
 
 describe("htmlToText on hostile HTML", () => {
   it("strips a long run of unclosed tags quickly", () => {
-    for (const html of ["<".repeat(100_000), "<li".repeat(33_000), "<br".repeat(33_000), "<script>".repeat(100_000), "<style x>".repeat(100_000)]) {
+    for (const html of [
+      "<".repeat(100_000),
+      "<li".repeat(33_000),
+      "<br".repeat(33_000),
+      "<script>".repeat(100_000),
+      "<style x>".repeat(100_000),
+    ]) {
       const started = performance.now();
       htmlToText(html);
       assert.ok(performance.now() - started < 500, `took ${performance.now() - started}ms for ${html.slice(0, 6)}...`);

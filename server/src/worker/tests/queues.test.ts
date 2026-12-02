@@ -164,7 +164,11 @@ describe("runStep", () => {
 
   it("queues the next step after the step succeeds", async () => {
     const queued: unknown[] = [];
-    await runStep(attempt(0), async () => {}, async (error) => queued.push(error));
+    await runStep(
+      attempt(0),
+      async () => {},
+      async (error) => queued.push(error),
+    );
     assert.deepEqual(queued, [null]);
   });
 
@@ -172,7 +176,13 @@ describe("runStep", () => {
     const queued: unknown[] = [];
     await quietly(() =>
       assert.rejects(
-        runStep(attempt(0), async () => { throw new Error("Gemini 503"); }, async (error) => queued.push(error)),
+        runStep(
+          attempt(0),
+          async () => {
+            throw new Error("Gemini 503");
+          },
+          async (error) => queued.push(error),
+        ),
         /Gemini 503/,
       ),
     );
@@ -183,7 +193,13 @@ describe("runStep", () => {
     const queued: unknown[] = [];
     await quietly(() =>
       assert.rejects(
-        runStep(attempt(1), async () => { throw new Error("Gemini 503"); }, async (error) => queued.push(error)),
+        runStep(
+          attempt(1),
+          async () => {
+            throw new Error("Gemini 503");
+          },
+          async (error) => queued.push(error),
+        ),
         /Gemini 503/,
       ),
     );
@@ -192,6 +208,14 @@ describe("runStep", () => {
   });
 
   it("finishes the step when the next one can't be queued", async () => {
-    await quietly(() => runStep(attempt(0), async () => {}, async () => { throw new Error("database down"); }));
+    await quietly(() =>
+      runStep(
+        attempt(0),
+        async () => {},
+        async () => {
+          throw new Error("database down");
+        },
+      ),
+    );
   });
 });

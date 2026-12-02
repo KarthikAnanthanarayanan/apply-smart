@@ -37,7 +37,10 @@ describe("scoringKey", () => {
   });
 
   it("never joins two companies' ads, even word for word the same", () => {
-    assert.notEqual(scoringKey({ ...AD("Cairns", "Casual", "$45"), company_name: "Blue Care Agency" }), scoringKey(AD("Cairns", "Casual", "$45")));
+    assert.notEqual(
+      scoringKey({ ...AD("Cairns", "Casual", "$45"), company_name: "Blue Care Agency" }),
+      scoringKey(AD("Cairns", "Casual", "$45")),
+    );
   });
 
   it("differs for a different role at the same company", () => {
@@ -67,7 +70,20 @@ describe("scoringKey", () => {
   it("is the same when the ad names its own suburb, region, state and postcode anywhere in the text", () => {
     const keys = new Set([
       scoringKey(AGED_CARE("Rockhampton", "Queensland", "Join our centre based in Rockhampton & surrounding areas, QLD 4700.")),
-      scoringKey({ ...AGED_CARE("Erina", "New South Wales", "Join our centre located in Erina and surrounding suburbs on the Central Coast, NSW 2250."), raw_data: { description: AGED_CARE("Erina", "New South Wales", "Join our centre located in Erina and surrounding suburbs on the Central Coast, NSW 2250.").raw_data.description.replace("Positions Available: 4", "Positions Available: 3") } }),
+      scoringKey({
+        ...AGED_CARE(
+          "Erina",
+          "New South Wales",
+          "Join our centre located in Erina and surrounding suburbs on the Central Coast, NSW 2250.",
+        ),
+        raw_data: {
+          description: AGED_CARE(
+            "Erina",
+            "New South Wales",
+            "Join our centre located in Erina and surrounding suburbs on the Central Coast, NSW 2250.",
+          ).raw_data.description.replace("Positions Available: 4", "Positions Available: 3"),
+        },
+      }),
       scoringKey(AGED_CARE("Collaroy", "New South Wales", "Join our centre based in Collaroy on Sydney's Northern Beaches.")),
     ]);
     assert.equal(keys.size, 1);
@@ -92,4 +108,3 @@ describe("scoringKey", () => {
     assert.notEqual(scoringKey(driver), scoringKey(none));
   });
 });
-

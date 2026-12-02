@@ -6,8 +6,7 @@ import mammoth from "mammoth";
 import { PDFParse } from "pdf-parse";
 
 const PDF_MIME = "application/pdf";
-const DOCX_MIME =
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
 export type ResumeFormat = { mime: string; extension: "pdf" | "docx" };
 
@@ -22,14 +21,8 @@ export function detectFormat(bytes: Uint8Array): ResumeFormat | null {
   return null;
 }
 
-export async function extractText(
-  bytes: Uint8Array,
-  format: ResumeFormat,
-): Promise<string> {
-  const text =
-    format.extension === "pdf"
-      ? await extractPdf(bytes)
-      : await extractDocx(bytes);
+export async function extractText(bytes: Uint8Array, format: ResumeFormat): Promise<string> {
+  const text = format.extension === "pdf" ? await extractPdf(bytes) : await extractDocx(bytes);
   return normaliseWhitespace(text);
 }
 
@@ -65,7 +58,8 @@ export function docxSizeProblem(bytes: Uint8Array): string | null {
   // mammoth's zip library reads a different directory from the one checked here when these say to look for a zip64
   // one, or when the directory doesn't end where the end record starts (it then shifts every offset by the gap). No
   // resume needs either.
-  const zip64 = [4, 6, 8, 10].some((field) => zip.readUInt16LE(end + field) === 0xffff) || directorySize === 0xffffffff || at === 0xffffffff;
+  const zip64 =
+    [4, 6, 8, 10].some((field) => zip.readUInt16LE(end + field) === 0xffff) || directorySize === 0xffffffff || at === 0xffffffff;
   if (zip64 || at + directorySize !== end) return "The file's zip directory isn't one we can read.";
   let total = 0;
   // Every header the library reads: it goes on while the next one starts with the header signature, whatever count the

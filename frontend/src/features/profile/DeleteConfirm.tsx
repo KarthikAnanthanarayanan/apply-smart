@@ -9,7 +9,20 @@ interface Props {
 
 export function DeleteConfirm({ deleting, cancelRef, cancel, confirm }: Props) {
   return (
-    <div role="alertdialog" aria-labelledby="del-t" aria-describedby="del-d" style={{ border: "1.5px solid var(--danger)", background: "var(--surface)", borderRadius: "var(--r-md)", padding: "16px 18px", display: "flex", flexDirection: "column", gap: 10 }}>
+    <div
+      role="alertdialog"
+      aria-labelledby="del-t"
+      aria-describedby="del-d"
+      style={{
+        border: "1.5px solid var(--danger)",
+        background: "var(--surface)",
+        borderRadius: "var(--r-md)",
+        padding: "16px 18px",
+        display: "flex",
+        flexDirection: "column",
+        gap: 10,
+      }}
+    >
       <p id="del-t" style={{ margin: 0, fontWeight: 700, color: "var(--ink)" }}>
         Delete your account?
       </p>
@@ -20,7 +33,13 @@ export function DeleteConfirm({ deleting, cancelRef, cancel, confirm }: Props) {
         <button type="button" className="lp-ghost" ref={cancelRef} onClick={cancel} disabled={deleting}>
           Keep my account
         </button>
-        <button type="button" className="lp-choose" onClick={confirm} disabled={deleting} style={{ minHeight: 48, padding: "0 20px", border: 0, background: "var(--danger)" }}>
+        <button
+          type="button"
+          className="lp-choose"
+          onClick={confirm}
+          disabled={deleting}
+          style={{ minHeight: 48, padding: "0 20px", border: 0, background: "var(--danger)" }}
+        >
           {deleting ? "Deleting…" : "Delete and start over"}
         </button>
       </div>

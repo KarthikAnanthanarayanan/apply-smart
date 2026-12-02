@@ -14,7 +14,16 @@ export function StepMark({ done }: { done: boolean }) {
         transition: "background 240ms var(--ease)",
       }}
     >
-      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" style={{ stroke: "var(--surface)", opacity: done ? 1 : 0 }}>
+      <svg
+        width="12"
+        height="12"
+        viewBox="0 0 24 24"
+        fill="none"
+        strokeWidth="3.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        style={{ stroke: "var(--surface)", opacity: done ? 1 : 0 }}
+      >
         <path d="M5 12l5 5L20 7" />
       </svg>
     </span>

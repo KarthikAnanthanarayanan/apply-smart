@@ -27,14 +27,22 @@ describe("jobadder readJobList", () => {
       "10107/team-rehab-solutions",
     );
     assert.deepEqual(jobs, [
-      { id: "1136391", title: "Speech Pathologist | Brisbane", date: "2026-12-02T00:00:00.000Z", details: ["Clinical", "Brisbane", "Permanent / Full Time"] },
+      {
+        id: "1136391",
+        title: "Speech Pathologist | Brisbane",
+        date: "2026-12-02T00:00:00.000Z",
+        details: ["Clinical", "Brisbane", "Permanent / Full Time"],
+      },
     ]);
   });
 
   it("decodes the title and ignores links to other clients", () => {
     const other = card(5, "Elsewhere", "1st May, 2026", []).replaceAll("/10107/team-rehab-solutions/", "/999/other/");
     const jobs = readJobList(page(card(7, "R&amp;D Lead", "1st May, 2026", []), other), "10107/team-rehab-solutions");
-    assert.deepEqual(jobs.map((j) => j.title), ["R&D Lead"]);
+    assert.deepEqual(
+      jobs.map((j) => j.title),
+      ["R&D Lead"],
+    );
   });
 });
 
@@ -60,12 +68,15 @@ describe("jobadder fetchJobs", () => {
       )) as typeof fetch;
     const res = await fetchJobs("10107/team-rehab-solutions");
     assert.ok(res.ok);
-    assert.deepEqual(res.jobs.map((j) => [j.boardJobId, j.city, j.state, j.country, j.remote]), [
-      ["1", "Melbourne", "Victoria", "Australia", false],
-      ["2", null, null, "Australia", true],
-      ["3", null, null, null, false],
-      ["4", null, null, null, false],
-    ]);
+    assert.deepEqual(
+      res.jobs.map((j) => [j.boardJobId, j.city, j.state, j.country, j.remote]),
+      [
+        ["1", "Melbourne", "Victoria", "Australia", false],
+        ["2", null, null, "Australia", true],
+        ["3", null, null, null, false],
+        ["4", null, null, null, false],
+      ],
+    );
     assert.equal(res.jobs[0]!.applyUrl, "https://clientapps.jobadder.com/10107/team-rehab-solutions/1");
     assert.equal(res.companyName, "Team Rehab Solutions");
   });

@@ -36,7 +36,10 @@ describe("renamedTo", () => {
     assert.equal(renamedTo(company, bellroy), "Bellroy");
     const workday = { job_board: "workday" as const, company_board_id: "heinz.wd1/KraftHeinz_Careers" };
     assert.equal(renamedTo({ ...workday, name: "Heinz" }, { ...withName, companyName: "Kraft Heinz" }), "Kraft Heinz");
-    assert.equal(renamedTo({ ...workday, name: "heinz.wd1/KraftHeinz_Careers" }, { ...withName, companyName: "Kraft Heinz" }), "Kraft Heinz");
+    assert.equal(
+      renamedTo({ ...workday, name: "heinz.wd1/KraftHeinz_Careers" }, { ...withName, companyName: "Kraft Heinz" }),
+      "Kraft Heinz",
+    );
   });
 
   it("leaves a name that's been set properly, whatever the board now says", () => {

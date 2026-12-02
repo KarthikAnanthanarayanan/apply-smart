@@ -63,7 +63,10 @@ describe("personio fetchJobs", () => {
     assert.deepEqual([j!.city, j!.state, j!.country], ["Sydney", "New South Wales", "Australia"]);
     assert.equal(j!.applyUrl, "https://acme.jobs.personio.com/job/2879605?language=en");
     assert.equal(j!.updatedAt, "2026-11-06T17:10:47.000Z");
-    assert.equal(j!.raw.description, "<h3>Your role</h3><p>Build <b>things</b> &amp; more</p>\n<h3>Your profile</h3><ul><li>Python</li></ul>");
+    assert.equal(
+      j!.raw.description,
+      "<h3>Your role</h3><p>Build <b>things</b> &amp; more</p>\n<h3>Your profile</h3><ul><li>Python</li></ul>",
+    );
     assert.equal(res.companyName, "Acme Energy");
   });
 
@@ -76,12 +79,16 @@ describe("personio fetchJobs", () => {
     }) as typeof fetch;
     const res = await fetchJobs("acme");
     assert.ok(res.ok);
-    assert.deepEqual(requested.slice(0, 2), ["https://acme.jobs.personio.com/xml?language=en", "https://acme.jobs.personio.de/xml?language=en"]);
+    assert.deepEqual(requested.slice(0, 2), [
+      "https://acme.jobs.personio.com/xml?language=en",
+      "https://acme.jobs.personio.de/xml?language=en",
+    ]);
     assert.equal(res.jobs[0]!.applyUrl, "https://acme.jobs.personio.de/job/7?language=en");
   });
 
   it("says a company on neither domain isn't found, even when a page answers 200", async () => {
-    globalThis.fetch = (async () => new Response("<html>Page Not Found</html>", { headers: { "content-type": "text/html" } })) as typeof fetch;
+    globalThis.fetch = (async () =>
+      new Response("<html>Page Not Found</html>", { headers: { "content-type": "text/html" } })) as typeof fetch;
     const res = await fetchJobs("nobody");
     assert.equal(res.ok, false);
     assert.match(res.ok ? "" : res.reason, /not found/);
@@ -90,10 +97,18 @@ describe("personio fetchJobs", () => {
   it("marks a job remote only when every office says remote", async () => {
     globalThis.fetch = (async (url: string) =>
       String(url).includes("/xml")
-        ? xml(feed(position("1", "Sydney (Remote)"), position("2", "Sydney", "<additionalOffices><office>Remote</office></additionalOffices>")))
+        ? xml(
+            feed(
+              position("1", "Sydney (Remote)"),
+              position("2", "Sydney", "<additionalOffices><office>Remote</office></additionalOffices>"),
+            ),
+          )
         : new Response("", { status: 404 })) as typeof fetch;
     const res = await fetchJobs("acme");
     assert.ok(res.ok);
-    assert.deepEqual(res.jobs.map((j) => j.remote), [true, false]);
+    assert.deepEqual(
+      res.jobs.map((j) => j.remote),
+      [true, false],
+    );
   });
 });

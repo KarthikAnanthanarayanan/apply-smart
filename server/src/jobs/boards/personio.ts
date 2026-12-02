@@ -1,14 +1,5 @@
 import { XMLParser } from "fast-xml-parser";
-import {
-  getTextRetrying,
-  isRecord,
-  jobDate,
-  records,
-  stringOrNull,
-  validJob,
-  type AtsJob,
-  type FetchJobsResult,
-} from "./shared/http.js";
+import { getTextRetrying, isRecord, jobDate, records, stringOrNull, validJob, type AtsJob, type FetchJobsResult } from "./shared/http.js";
 import { getText, pageName, withCompanyName } from "./shared/names.js";
 import { placeJob } from "../location/normalise.js";
 
@@ -71,10 +62,13 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
   });
   const subcompany = feed.positions.map((position) => stringOrNull(position.subcompany)).find(Boolean) ?? null;
   return withCompanyName(jobs, [
-    ["page", async () => {
-      const html = await getText(boardUrl(companyBoardId, domain));
-      return html && pageName(html);
-    }],
+    [
+      "page",
+      async () => {
+        const html = await getText(boardUrl(companyBoardId, domain));
+        return html && pageName(html);
+      },
+    ],
     ["board", subcompany],
   ]);
 }

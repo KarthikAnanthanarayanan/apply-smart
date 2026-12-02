@@ -113,7 +113,10 @@ describe("ashby company name", () => {
   it("is the hiring organisation on a job's page", async () => {
     serve([
       [/posting-api\/job-board\/lorikeet$/, board],
-      [/jobs\.ashbyhq\.com\/lorikeet\/a$/, () => html(jsonLd({ "@type": "JobPosting", hiringOrganization: { "@type": "Organization", name: "Lorikeet" } }))],
+      [
+        /jobs\.ashbyhq\.com\/lorikeet\/a$/,
+        () => html(jsonLd({ "@type": "JobPosting", hiringOrganization: { "@type": "Organization", name: "Lorikeet" } })),
+      ],
     ]);
     const res = await fetchJobs("ashby", "lorikeet");
     assert.ok(res.ok);
@@ -143,7 +146,9 @@ describe("ashby company name", () => {
 
 describe("lever company name", () => {
   const postings = () =>
-    json([{ id: "1", text: "NOC Engineer", country: "AU", categories: { location: "Sydney" }, hostedUrl: "https://jobs.lever.co/megaport/1" }]);
+    json([
+      { id: "1", text: "NOC Engineer", country: "AU", categories: { location: "Sydney" }, hostedUrl: "https://jobs.lever.co/megaport/1" },
+    ]);
 
   it("is the hiring organisation on a job's page, then the board page's title", async () => {
     serve([
@@ -208,7 +213,16 @@ describe("workable company name", () => {
 
 describe("bamboohr company name", () => {
   const list = () =>
-    json({ result: [{ id: "109", jobOpeningName: "Coach", location: { city: "Sydney", state: "New South Wales" }, atsLocation: { country: "Australia" } }] });
+    json({
+      result: [
+        {
+          id: "109",
+          jobOpeningName: "Coach",
+          location: { city: "Sydney", state: "New South Wales" },
+          atsLocation: { country: "Australia" },
+        },
+      ],
+    });
 
   it("is the careers company info, then the careers page's og:site_name", async () => {
     serve([
@@ -221,7 +235,10 @@ describe("bamboohr company name", () => {
 
     serve([
       [/careers\/list$/, list],
-      [/hapana\.bamboohr\.com\/careers$/, () => html('<meta property="og:title" content="Current Openings"><meta property="og:site_name" content="Hapana">')],
+      [
+        /hapana\.bamboohr\.com\/careers$/,
+        () => html('<meta property="og:title" content="Current Openings"><meta property="og:site_name" content="Hapana">'),
+      ],
     ]);
     res = await fetchJobs("bamboohr", "hapana");
     assert.ok(res.ok);
@@ -233,7 +250,15 @@ describe("bamboohr company name", () => {
 describe("workday company name", () => {
   it("fetches a job's page for its hiring organisation and the site's page to confirm it", async () => {
     serve([
-      [/\/jobs$/, () => json({ total: 1, facets: [], jobPostings: [{ title: "Scientist", externalPath: "/job/Sydney/Scientist_1", locationsText: "Sydney, Australia" }] })],
+      [
+        /\/jobs$/,
+        () =>
+          json({
+            total: 1,
+            facets: [],
+            jobPostings: [{ title: "Scientist", externalPath: "/job/Sydney/Scientist_1", locationsText: "Sydney, Australia" }],
+          }),
+      ],
       [/abbottcareers\/job\/Sydney\/Scientist_1$/, () => html(jsonLd({ hiringOrganization: { name: "1225 Abbott Australasia Pty Ltd" } }))],
       [/abbottcareers$/, () => html('<meta property="og:description" content="Abbott is about the power of health."/>')],
     ]);
@@ -248,8 +273,14 @@ describe("workday company name", () => {
 
   it("keeps the hiring organisation's words that the site's page uses or that spell the board", () => {
     assert.equal(name("Australia: Mastercard Asia/Pacific (Australia) Pty Ltd", [], "mastercard", "CorporateCareers"), "Mastercard");
-    assert.equal(name("0000050573 Royal Bank of Canada, Sydney branch", ["Royal Bank of Canada is a global bank"], "rbc", "RBCGLOBAL1"), "Royal Bank of Canada");
-    assert.equal(name("7515-Johnson & Johnson Medical Pty Ltd Legal Entity", ["At Johnson &amp;amp; Johnson, we believe"], "jj", "JJ"), "Johnson & Johnson");
+    assert.equal(
+      name("0000050573 Royal Bank of Canada, Sydney branch", ["Royal Bank of Canada is a global bank"], "rbc", "RBCGLOBAL1"),
+      "Royal Bank of Canada",
+    );
+    assert.equal(
+      name("7515-Johnson & Johnson Medical Pty Ltd Legal Entity", ["At Johnson &amp;amp; Johnson, we believe"], "jj", "JJ"),
+      "Johnson & Johnson",
+    );
     assert.equal(name("Commonwealth Bank of Australia", [], "cba", "Private_Ad"), "Commonwealth Bank of Australia");
   });
 
@@ -268,24 +299,45 @@ describe("workday company name", () => {
     assert.equal(name(null, [null, "Levi Strauss &amp;amp; Co. Careers"], "levistraussandco", "External"), "Levi Strauss & Co");
     assert.equal(name("00604 Citigroup Pty Limited", [], "citi", "2"), "Citigroup");
     assert.equal(name("5002 WME Asia Pacific Pty Ltd", [], "wmeimg", "PRIVATE"), "WME");
-    assert.equal(name(null, [null, null, null, "Our purpose at Kohl&#39;s is to take care of families"], "kohls", "kohlscareers"), "Kohl's");
+    assert.equal(
+      name(null, [null, null, null, "Our purpose at Kohl&#39;s is to take care of families"], "kohls", "kohlscareers"),
+      "Kohl's",
+    );
     assert.equal(name(null, [null, null, null, "RTX is an aerospace and defense company"], "globalhr", "REC_RTX_Ext_Gateway"), "RTX");
     assert.equal(name(null, [null, null, null, "At BDO we are always looking ahead"], "bdoau", "BDOEarlyCareers"), "BDO");
-    assert.equal(name(null, [null, null, null, "We are Universal Music Group, the world's leading music company"], "umusic", "UMGAPAC"), "Universal Music Group");
+    assert.equal(
+      name(null, [null, null, null, "We are Universal Music Group, the world's leading music company"], "umusic", "UMGAPAC"),
+      "Universal Music Group",
+    );
     assert.equal(name(null, [null, null, null, "VF Corporation habille les consommateurs"], "vfc", "vfc_careers"), "VF Corporation");
     assert.equal(name("Fortuity Pty. Ltd.", [null, "WW Careers"], "ww", "careers"), "WW");
     assert.equal(name(null, [null, "Careers at dentsu"], "dentsuaegis", "DAN_GLOBAL"), "dentsu");
   });
 
   it("confirms by the page only a run from the organisation's first naming word, written the same way there", () => {
-    assert.equal(name("Maersk Logistics & Services Australia Pty Ltd", ["Maersk Logistics careers"], "maersk", "Maersk_Careers"), "Maersk Logistics");
+    assert.equal(
+      name("Maersk Logistics & Services Australia Pty Ltd", ["Maersk Logistics careers"], "maersk", "Maersk_Careers"),
+      "Maersk Logistics",
+    );
     assert.equal(name("Maersk Logistics Australia Pty Ltd", ["Join Logistics"], "xyz", "Careers"), null);
     assert.equal(name("Arxada Protect Pty Ltd", ["Innovative solutions that protect our world"], "lsi", "Careers"), null);
-    assert.equal(name("Travel and Leisure Australia Pty Ltd", ["Travel + Leisure Co. is the world's leading"], "wynd", "External"), "Travel and Leisure");
-    assert.equal(name("Fisher & Paykel Australia Pty Ltd", ["Fisher &amp;amp; Paykel Australia has been designing"], "haier", "Careers"), "Fisher & Paykel");
-    assert.equal(name("Estate Master Pty Limited", ["the most influential Commercial Real Estate firms"], "altusgroup", "AltusGroup"), null);
+    assert.equal(
+      name("Travel and Leisure Australia Pty Ltd", ["Travel + Leisure Co. is the world's leading"], "wynd", "External"),
+      "Travel and Leisure",
+    );
+    assert.equal(
+      name("Fisher & Paykel Australia Pty Ltd", ["Fisher &amp;amp; Paykel Australia has been designing"], "haier", "Careers"),
+      "Fisher & Paykel",
+    );
+    assert.equal(
+      name("Estate Master Pty Limited", ["the most influential Commercial Real Estate firms"], "altusgroup", "AltusGroup"),
+      null,
+    );
     assert.equal(name("7-Eleven Stores Pty Ltd", [], "7eleven", "7elevenv2"), "7-Eleven");
-    assert.equal(name("University of Sydney", ["University of Sydney Career Site"], "usyd", "USYD_EXTERNAL_CAREER_SITE"), "University of Sydney");
+    assert.equal(
+      name("University of Sydney", ["University of Sydney Career Site"], "usyd", "USYD_EXTERNAL_CAREER_SITE"),
+      "University of Sydney",
+    );
     assert.equal(name("SOTIAUS Pty Ltd", [], "soti", "Careers"), null);
     assert.equal(name("CARLYLE INVESTMENT MANAGEMENT", ["Carlyle is a global investment firm"], "carlyle", "Carlyle"), "Carlyle");
   });
@@ -300,7 +352,10 @@ describe("workday company name", () => {
 describe("workday nameMatchingBoard", () => {
   it("takes the words that spell the host or the site id, in their own case", () => {
     assert.equal(nameMatchingBoard(["Shell Energy Operations Pty Ltd careers"], "shellenergy", "shellenergy-aus"), "Shell Energy");
-    assert.equal(nameMatchingBoard(["Careers", null, "Welcome to Simpro! Together with AroFlo"], "simpro", "Simpro_External_Careers"), "Simpro");
+    assert.equal(
+      nameMatchingBoard(["Careers", null, "Welcome to Simpro! Together with AroFlo"], "simpro", "Simpro_External_Careers"),
+      "Simpro",
+    );
     assert.equal(nameMatchingBoard(["Careers at Kraft Heinz", "Heinz"], "heinz", "KraftHeinz_Careers"), "Kraft Heinz");
     assert.equal(nameMatchingBoard(["Better Together", "Mars careers"], "mars", "bettertogether"), "Mars");
     assert.equal(nameMatchingBoard(["Careers", "Jobs Portal"], "cc", "ChanelCareers"), null);

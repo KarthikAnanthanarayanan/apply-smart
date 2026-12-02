@@ -153,7 +153,9 @@ describe("boardIdsIn", () => {
   });
 
   it("reads a Pinpoint company from its subdomain", () => {
-    assert.deepEqual(boardIdsIn("pinpoint", ["https://nccgroup.pinpointhq.com/en/postings/4706d777", "https://www.pinpointhq.com/"]), ["nccgroup"]);
+    assert.deepEqual(boardIdsIn("pinpoint", ["https://nccgroup.pinpointhq.com/en/postings/4706d777", "https://www.pinpointhq.com/"]), [
+      "nccgroup",
+    ]);
   });
 
   it("reads a Personio company from either domain, once", () => {
@@ -209,7 +211,11 @@ describe("boardIdsIn", () => {
 
   it("marks a Lever board on the EU instance", () => {
     assert.deepEqual(
-      boardIdsIn("lever", ["https://jobs.eu.lever.co/InnoGames/abc", "https://jobs.lever.co/acme", "https://jobs.eu.lever.co/acme-referrals/1"]),
+      boardIdsIn("lever", [
+        "https://jobs.eu.lever.co/InnoGames/abc",
+        "https://jobs.lever.co/acme",
+        "https://jobs.eu.lever.co/acme-referrals/1",
+      ]),
       ["acme", "eu/innogames"],
     );
   });

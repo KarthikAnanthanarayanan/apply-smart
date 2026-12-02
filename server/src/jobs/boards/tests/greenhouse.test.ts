@@ -24,13 +24,19 @@ describe("greenhouse fetchJobs", () => {
     serve([job(1, 4456653005), job(2, "77")]);
     const res = await fetchJobs("acme");
     assert.ok(res.ok);
-    assert.deepEqual(res.jobs.map((j) => j.sharedId), ["greenhouse:4456653005", "greenhouse:77"]);
+    assert.deepEqual(
+      res.jobs.map((j) => j.sharedId),
+      ["greenhouse:4456653005", "greenhouse:77"],
+    );
   });
 
   it("gives no shared id for an empty or missing internal_job_id, so those jobs aren't merged", async () => {
     serve([job(1, ""), job(2, "  "), job(3, null)]);
     const res = await fetchJobs("acme");
     assert.ok(res.ok);
-    assert.deepEqual(res.jobs.map((j) => j.sharedId), [null, null, null]);
+    assert.deepEqual(
+      res.jobs.map((j) => j.sharedId),
+      [null, null, null],
+    );
   });
 });

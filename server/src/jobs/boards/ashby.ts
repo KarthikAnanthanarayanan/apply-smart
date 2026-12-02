@@ -14,9 +14,7 @@ import { getText, hiringOrganization, jobPageOn, pageName, withCompanyName } fro
 import { joinAddress, placeJob } from "../location/normalise.js";
 
 export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult> {
-  const res = await getJsonRetrying(
-    `https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(companyBoardId)}`,
-  );
+  const res = await getJsonRetrying(`https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(companyBoardId)}`);
   if (!res.ok) return res;
   if (!isRecord(res.body) || !Array.isArray(res.body.jobs)) return unexpectedShape("{ jobs: [...] }");
 
@@ -58,19 +56,25 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
           return html && hiringOrganization(html);
         }),
     ],
-    ["board", async () => {
-    const res = await postJson("https://jobs.ashbyhq.com/api/non-user-graphql?op=ApiOrganizationFromHostedJobsPageName", {
-      operationName: "ApiOrganizationFromHostedJobsPageName",
-      variables: { organizationHostedJobsPageName: companyBoardId, searchContext: "JobBoard" },
-      query:
-        "query ApiOrganizationFromHostedJobsPageName($organizationHostedJobsPageName: String!, $searchContext: OrganizationSearchContext) { organization: organizationFromHostedJobsPageName(organizationHostedJobsPageName: $organizationHostedJobsPageName, searchContext: $searchContext) { name } }",
-    });
-    if (!res.ok || !isRecord(res.body) || !isRecord(res.body.data)) return null;
-    return isRecord(res.body.data.organization) ? stringOrNull(res.body.data.organization.name) : null;
-    }],
-    ["page", async () => {
-      const html = await getText(`https://jobs.ashbyhq.com/${encodeURIComponent(companyBoardId)}`);
-      return html && pageName(html);
-    }],
+    [
+      "board",
+      async () => {
+        const res = await postJson("https://jobs.ashbyhq.com/api/non-user-graphql?op=ApiOrganizationFromHostedJobsPageName", {
+          operationName: "ApiOrganizationFromHostedJobsPageName",
+          variables: { organizationHostedJobsPageName: companyBoardId, searchContext: "JobBoard" },
+          query:
+            "query ApiOrganizationFromHostedJobsPageName($organizationHostedJobsPageName: String!, $searchContext: OrganizationSearchContext) { organization: organizationFromHostedJobsPageName(organizationHostedJobsPageName: $organizationHostedJobsPageName, searchContext: $searchContext) { name } }",
+        });
+        if (!res.ok || !isRecord(res.body) || !isRecord(res.body.data)) return null;
+        return isRecord(res.body.data.organization) ? stringOrNull(res.body.data.organization.name) : null;
+      },
+    ],
+    [
+      "page",
+      async () => {
+        const html = await getText(`https://jobs.ashbyhq.com/${encodeURIComponent(companyBoardId)}`);
+        return html && pageName(html);
+      },
+    ],
   ]);
 }

@@ -51,8 +51,7 @@ export function resumeRoutes(deps: ApiDeps): Hono<ApiEnv> {
       form = {};
     }
     const parsed = UploadSchema.safeParse(form);
-    if (!parsed.success)
-      return c.json({ error: validationMessage(parsed.error) }, 400);
+    if (!parsed.success) return c.json({ error: validationMessage(parsed.error) }, 400);
     const bytes = new Uint8Array(await parsed.data.file.arrayBuffer());
     const result = await deps.uploadResume(c.get("userId"), bytes);
     if (!result.ok) return c.json({ error: result.reason }, 400);

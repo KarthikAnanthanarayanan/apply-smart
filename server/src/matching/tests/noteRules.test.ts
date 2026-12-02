@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { bannedWordList, checkProblem, closestAcceptable, isCompleteSentence, MET_REQUIREMENT, missesRequiredExperience, noteProblem, withoutLabel } from "../noteRules.js";
+import {
+  bannedWordList,
+  checkProblem,
+  closestAcceptable,
+  isCompleteSentence,
+  MET_REQUIREMENT,
+  missesRequiredExperience,
+  noteProblem,
+  withoutLabel,
+} from "../noteRules.js";
 
 describe("noteProblem", () => {
   for (const note of [
@@ -122,7 +131,8 @@ describe("closestAcceptable", () => {
   });
 
   it("never keeps a sentence cut off before its main clause, falling back to the original", () => {
-    const original = "They list EWP and Working at Heights as highly regarded, and while you have these, the role involves travel to regional sites";
+    const original =
+      "They list EWP and Working at Heights as highly regarded, and while you have these, the role involves travel to regional sites";
     assert.equal(closestAcceptable(original), original);
   });
 
@@ -159,7 +169,7 @@ describe("isCompleteSentence", () => {
     "Your C and Python skills cover the game engine tasks they need help with",
     "While you have Civil 3D on your resume, they ask for 12d Model on their road designs",
     "12 months of acute ward experience is what they ask for, and your placements total 10 weeks.",
-    "They list \"Revit\" as desirable, and your resume shows AutoCAD (not Revit)",
+    'They list "Revit" as desirable, and your resume shows AutoCAD (not Revit)',
   ]) {
     it(`accepts "${note}"`, () => assert.equal(isCompleteSentence(note), true));
   }

@@ -8,10 +8,7 @@ dotenv.config({ path: path.resolve(import.meta.dirname, "../server/.env") });
 const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY } = process.env;
 
 // Worded as server/src/shared/env.ts requireEnv words it; this package can't import from the server.
-const missing = [
-  !SUPABASE_URL && "SUPABASE_URL",
-  !SUPABASE_SERVICE_ROLE_KEY && "SUPABASE_SERVICE_ROLE_KEY",
-].filter(Boolean);
+const missing = [!SUPABASE_URL && "SUPABASE_URL", !SUPABASE_SERVICE_ROLE_KEY && "SUPABASE_SERVICE_ROLE_KEY"].filter(Boolean);
 
 if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
   throw new Error(

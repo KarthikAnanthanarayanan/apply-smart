@@ -80,7 +80,10 @@ describe("uploadResume racing the account's deletion", () => {
       throw new Error("Could not save resume: violates foreign key constraint");
     };
     store.removeResumeFiles = async (paths) => void removed.push(paths);
-    await assert.rejects(uploadResume(async () => {}, "u1", PDF, store), /foreign key/);
+    await assert.rejects(
+      uploadResume(async () => {}, "u1", PDF, store),
+      /foreign key/,
+    );
     assert.equal(removed.length, 1);
     assert.match(removed[0]![0]!, /^u1\/[0-9a-f]{64}\.pdf$/);
   });
@@ -93,21 +96,35 @@ describe("uploadResume racing the account's deletion", () => {
       throw new Error("Could not save resume: fetch failed");
     };
     store.removeResumeFiles = async (paths) => void removed.push(paths);
-    await assert.rejects(uploadResume(async () => {}, "u1", PDF, store), /fetch failed/);
+    await assert.rejects(
+      uploadResume(async () => {}, "u1", PDF, store),
+      /fetch failed/,
+    );
     assert.deepEqual(removed, []);
   });
 
   it("keeps the file when another upload of it saved its row", async () => {
     const removed: string[][] = [];
     let lookups = 0;
-    const row = { id: "r1", user_id: "u1", file_path: "p", file_hash: "h", uploaded_at: "", parse_status: "parsing", parse_error: null } as ResumeRow;
+    const row = {
+      id: "r1",
+      user_id: "u1",
+      file_path: "p",
+      file_hash: "h",
+      uploaded_at: "",
+      parse_status: "parsing",
+      parse_error: null,
+    } as ResumeRow;
     const store = fakeStore(row);
     store.loadResume = async () => (lookups++ === 0 ? null : row);
     store.insertResume = async () => {
       throw new Error("violates foreign key constraint");
     };
     store.removeResumeFiles = async (paths) => void removed.push(paths);
-    await assert.rejects(uploadResume(async () => {}, "u1", PDF, store), /foreign key/);
+    await assert.rejects(
+      uploadResume(async () => {}, "u1", PDF, store),
+      /foreign key/,
+    );
     assert.deepEqual(removed, []);
   });
 });

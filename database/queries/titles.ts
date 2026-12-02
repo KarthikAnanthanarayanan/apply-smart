@@ -24,8 +24,7 @@ export async function loadUnmatchedTitles(titles: string[]): Promise<Map<string,
       .select("title, unmatched_at")
       .filter("title", "in", inList(batch))
       .not("unmatched_at", "is", null);
-    if (error)
-      throw new Error(`Could not load unmatched titles: ${error.message}`);
+    if (error) throw new Error(`Could not load unmatched titles: ${error.message}`);
     for (const row of data) unmatched.set(row.title as string, row.unmatched_at as string);
   }
   return unmatched;
@@ -35,25 +34,16 @@ export async function loadUnmatchedTitles(titles: string[]): Promise<Map<string,
 export async function loadEmbeddedTitles(titles: string[]): Promise<Set<string>> {
   const known = new Set<string>();
   for (const batch of inListBatches(titles)) {
-    const { data, error } = await supabase
-      .from("titles")
-      .select("title")
-      .filter("title", "in", inList(batch))
-      .not("embedding", "is", null);
-    if (error)
-      throw new Error(`Could not load title embeddings: ${error.message}`);
+    const { data, error } = await supabase.from("titles").select("title").filter("title", "in", inList(batch)).not("embedding", "is", null);
+    if (error) throw new Error(`Could not load title embeddings: ${error.message}`);
     for (const row of data) known.add(row.title as string);
   }
   return known;
 }
 
 // Sets each title's embedding, keeping when it was last unmatched.
-export async function saveTitleEmbeddings(
-  rows: { title: string; embedding: string }[],
-): Promise<void> {
-  const { error } = await supabase
-    .from("titles")
-    .upsert(rows, { onConflict: "title" });
+export async function saveTitleEmbeddings(rows: { title: string; embedding: string }[]): Promise<void> {
+  const { error } = await supabase.from("titles").upsert(rows, { onConflict: "title" });
   if (error) throw new Error(`saving embeddings failed: ${error.message}`);
 }
 
@@ -80,14 +70,11 @@ export async function forgetUnmatchedBefore(cutoff: string): Promise<number> {
     .delete({ count: "exact" })
     .lt("unmatched_at", cutoff)
     .is("embedding", null);
-  if (error)
-    throw new Error(`Could not delete stale unmatched titles: ${error.message}`);
+  if (error) throw new Error(`Could not delete stale unmatched titles: ${error.message}`);
   const { count: cleared, error: clearError } = await supabase
     .from("titles")
     .update({ unmatched_at: null }, { count: "exact" })
     .lt("unmatched_at", cutoff);
-  if (clearError)
-    throw new Error(`Could not clear stale unmatched titles: ${clearError.message}`);
+  if (clearError) throw new Error(`Could not clear stale unmatched titles: ${clearError.message}`);
   return (deleted ?? 0) + (cleared ?? 0);
 }
-

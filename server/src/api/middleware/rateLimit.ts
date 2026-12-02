@@ -28,14 +28,10 @@ export function rateLimit({
     if (requests.size >= pruneAt && !requests.has(userId)) {
       for (const [user, times] of requests) if (times.at(-1)! <= time - windowMs) requests.delete(user);
     }
-    const recent = (requests.get(userId) ?? []).filter(
-      (at) => at > time - windowMs,
-    );
+    const recent = (requests.get(userId) ?? []).filter((at) => at > time - windowMs);
     if (recent.length >= limit) {
       requests.set(userId, recent);
-      const retryAfterSeconds = Math.ceil(
-        (recent[0]! + windowMs - time) / 1000,
-      );
+      const retryAfterSeconds = Math.ceil((recent[0]! + windowMs - time) / 1000);
       c.header("Retry-After", String(retryAfterSeconds));
       return c.json(
         {

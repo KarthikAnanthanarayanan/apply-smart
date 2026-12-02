@@ -23,7 +23,10 @@ describe("request", () => {
   it("returns nothing for 204 and explains a network failure", async () => {
     respondWith(204);
     await expect(request("/account", { method: "DELETE" })).resolves.toBeUndefined();
-    vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new TypeError("offline"))));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Promise.reject(new TypeError("offline"))),
+    );
     await expect(request("/stats")).rejects.toMatchObject({ status: 0, message: expect.stringContaining("couldn't reach") });
   });
 

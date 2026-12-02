@@ -18,7 +18,18 @@ export function ProjectsCard({ projects }: { projects: Project[] }) {
       <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
         {projects.map((project, i) => (
           <article key={`${project.name}-${i}`} className="lp-item">
-            <p style={{ margin: 0, fontFamily: "Inter, system-ui, sans-serif", fontSize: 15, fontWeight: 500, lineHeight: 1.55, color: "var(--ink)" }}>{projectText(project)}</p>
+            <p
+              style={{
+                margin: 0,
+                fontFamily: "Inter, system-ui, sans-serif",
+                fontSize: 15,
+                fontWeight: 500,
+                lineHeight: 1.55,
+                color: "var(--ink)",
+              }}
+            >
+              {projectText(project)}
+            </p>
           </article>
         ))}
       </div>

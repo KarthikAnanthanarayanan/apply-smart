@@ -3,7 +3,12 @@ import dotenv from "dotenv";
 import { PgBoss, type ConstructorOptions, type JobWithMetadata, type Queue } from "pg-boss";
 import type { JobBoard } from "../jobs/boards/shared/http.js";
 import type { ParseResumeData } from "../resumes/resumes.js";
-import { countUnfinishedJobs, countUnfinishedUserJobs, deleteQueuedJobsForUser, raiseQueuedPriority } from "../../../database/queries/pgboss.js";
+import {
+  countUnfinishedJobs,
+  countUnfinishedUserJobs,
+  deleteQueuedJobsForUser,
+  raiseQueuedPriority,
+} from "../../../database/queries/pgboss.js";
 import { errorMessage } from "../shared/errors.js";
 import { requireEnv } from "../shared/env.js";
 
@@ -71,10 +76,7 @@ export const SYNC_CONCURRENCY: Partial<Record<JobBoard, number>> = {
 
 const HOUR = 60 * 60;
 
-type QueueSettings = Pick<
-  Queue,
-  "policy" | "retryLimit" | "retryDelay" | "expireInSeconds" | "heartbeatSeconds"
->;
+type QueueSettings = Pick<Queue, "policy" | "retryLimit" | "retryDelay" | "expireInSeconds" | "heartbeatSeconds">;
 
 // pg-boss refreshes a running job's heartbeat every minute; a job whose worker died stops getting one and is failed
 // (then retried) after this long, instead of staying active, and blocking its singleton, until it expires.
@@ -146,9 +148,7 @@ export const QUEUE_SETTINGS: Record<string, QueueSettings> = {
 
 // Starts everything
 // options: e.g. a smaller pool and no maintenance for a process that only sends jobs.
-export async function startBoss(
-  options: Omit<ConstructorOptions, "connectionString"> = {},
-): Promise<PgBoss> {
+export async function startBoss(options: Omit<ConstructorOptions, "connectionString"> = {}): Promise<PgBoss> {
   const [DATABASE_URL] = requireEnv("DATABASE_URL");
 
   const boss = new PgBoss({ connectionString: DATABASE_URL, ...options });
@@ -176,20 +176,13 @@ export async function startBoss(
 }
 
 // One message per user for parsing their resume but can be multiple waiting
-export async function queueResumeParse(
-  boss: PgBoss,
-  data: ParseResumeData,
-): Promise<void> {
+export async function queueResumeParse(boss: PgBoss, data: ParseResumeData): Promise<void> {
   await boss.send(PARSE_RESUME, data, { singletonKey: `user:${data.userId}` });
 }
 
 // Puts 1 message per user in the queue and has greater priorty over scheduled runs!
 export async function queueMatchScoring(boss: PgBoss, userId: string, queue = SCORE_MATCHES): Promise<void> {
-  const id = await boss.send(
-    queue,
-    { userId },
-    { singletonKey: scoringKey(userId), priority: ON_DEMAND_PRIORITY },
-  );
+  const id = await boss.send(queue, { userId }, { singletonKey: scoringKey(userId), priority: ON_DEMAND_PRIORITY });
   if (id === null) await raiseQueuedPriority(boss.getDb(), queue, scoringKey(userId), ON_DEMAND_PRIORITY);
 }
 
@@ -260,10 +253,7 @@ export async function runStep(
 }
 
 // Logs a failed job under its queue's name, then rethrows it so pg-boss retries it.
-export async function logFailure(
-  name: string,
-  run: () => Promise<void>,
-): Promise<void> {
+export async function logFailure(name: string, run: () => Promise<void>): Promise<void> {
   try {
     await run();
   } catch (err) {

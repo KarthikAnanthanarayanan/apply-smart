@@ -1,11 +1,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { gunzipSync } from "node:zlib";
 import { loadSavedBoards, upsertCompanies } from "../../../../database/queries/companies.js";
-import {
-  getSetting,
-  LAST_CC_INDEX,
-  setSetting,
-} from "../../../../database/queries/settings.js";
+import { getSetting, LAST_CC_INDEX, setSetting } from "../../../../database/queries/settings.js";
 import { fetchJobs } from "../boards/index.js";
 import type { JobBoard } from "../boards/shared/http.js";
 import { isTransientFailure, type FetchJobsResult } from "../boards/shared/http.js";
@@ -138,8 +134,7 @@ export function isPrivateBoard(jobBoard: JobBoard, boardId: string): boolean {
 }
 
 const VALID_SEGMENT = /^[a-z0-9][a-z0-9 ._-]*$/;
-const FILE_EXTENSION =
-  /\.(txt|xml|ico|js|css|map|png|jpe?g|gif|svg|webp|json|html?|php)$/;
+const FILE_EXTENSION = /\.(txt|xml|ico|js|css|map|png|jpe?g|gif|svg|webp|json|html?|php)$/;
 
 const CC_DELAY_MS = 1_000;
 const CC_RETRY_DELAY_MS = 5_000;
@@ -148,9 +143,7 @@ const CC_TIMEOUT_MS = 120_000; // cluster.idx is about 100MB
 const VERIFY_DELAY_MS = 1_000;
 const VERIFY_RETRY_PAUSE_MS = 60_000; // before boards that failed for a passing reason are tried again
 
-type CcResult =
-  | { ok: true; body: Buffer }
-  | { ok: false; status: number | null; reason: string };
+type CcResult = { ok: true; body: Buffer } | { ok: false; status: number | null; reason: string };
 
 let lastCcRequestEndedAt = 0;
 
@@ -224,8 +217,7 @@ interface Block {
 
 async function loadBlocks(indexId: string): Promise<Block[]> {
   const res = await ccGet(`${CC_INDEXES_URL}/${indexId}/indexes/cluster.idx`);
-  if (!res.ok)
-    throw new Error(`${indexId}: could not fetch cluster.idx: ${res.reason}`);
+  if (!res.ok) throw new Error(`${indexId}: could not fetch cluster.idx: ${res.reason}`);
   return res.body
     .toString()
     .split("\n")
@@ -245,9 +237,7 @@ async function loadBlocks(indexId: string): Promise<Block[]> {
 // "apply.workable.com/*" -> "com,workable,apply)/", "*.teamtailor.com" -> "com,teamtailor," (subdomains only).
 function surtPrefix(query: string): string {
   const reverse = (host: string) => host.split(".").reverse().join(",");
-  return query.startsWith("*.")
-    ? `${reverse(query.slice(2))},`
-    : `${reverse(query.replace(/\/\*$/, ""))})/`;
+  return query.startsWith("*.") ? `${reverse(query.slice(2))},` : `${reverse(query.replace(/\/\*$/, ""))})/`;
 }
 
 // The blocks that can hold keys starting with prefix: the one the prefix starts in, then each block starting with it.
@@ -260,19 +250,10 @@ function blocksFor(blocks: Block[], prefix: string): Block[] {
 }
 
 // The captured URLs in a block whose keys start with prefix, or null when the block couldn't be read.
-export async function readBlock(
-  indexId: string,
-  block: Block,
-  prefix: string,
-): Promise<string[] | null> {
-  const res = await ccGet(
-    `${CC_INDEXES_URL}/${indexId}/indexes/${block.file}`,
-    `${block.offset}-${block.offset + block.length - 1}`,
-  );
+export async function readBlock(indexId: string, block: Block, prefix: string): Promise<string[] | null> {
+  const res = await ccGet(`${CC_INDEXES_URL}/${indexId}/indexes/${block.file}`, `${block.offset}-${block.offset + block.length - 1}`);
   if (!res.ok) {
-    console.warn(
-      `${indexId} ${block.file}@${block.offset}: ${res.reason}, skipped`,
-    );
+    console.warn(`${indexId} ${block.file}@${block.offset}: ${res.reason}, skipped`);
     return null;
   }
 
@@ -331,9 +312,7 @@ function subdomain(url: URL): string | null {
   const labels = url.hostname.toLowerCase().split(".");
   if (labels.length !== 3) return null;
   const id = labels[0]!;
-  return /^[a-z0-9][a-z0-9-]*$/.test(id) && !NON_COMPANY_SUBDOMAINS.has(id)
-    ? id
-    : null;
+  return /^[a-z0-9][a-z0-9-]*$/.test(id) && !NON_COMPANY_SUBDOMAINS.has(id) ? id : null;
 }
 
 // ats.rippling.com/en-AU/acme/jobs/123 -> "acme": the first path segment after any locale.
@@ -360,33 +339,21 @@ function personioBoard(url: URL): string | null {
 
 // nvidia.wd5.myworkdayjobs.com/en-US/NVIDIAExternalCareerSite/job/... -> "nvidia.wd5/NVIDIAExternalCareerSite"
 function workdayBoard(url: URL): string | null {
-  const [, host, dataCentre] =
-    url.hostname
-      .toLowerCase()
-      .match(/^([a-z0-9-]+)\.(wd\d+)\.myworkdayjobs\.com$/) ?? [];
+  const [, host, dataCentre] = url.hostname.toLowerCase().match(/^([a-z0-9-]+)\.(wd\d+)\.myworkdayjobs\.com$/) ?? [];
   if (!host || !dataCentre) return null;
   const segments = url.pathname.split("/").filter((s) => s !== "");
-  const site = /^[a-z]{2}(-[a-z]{2})?$/i.test(segments[0] ?? "")
-    ? segments[1]
-    : segments[0];
-  if (!site || !/^[A-Za-z0-9_-]+$/.test(site) || site.toLowerCase() === "wday")
-    return null;
+  const site = /^[a-z]{2}(-[a-z]{2})?$/i.test(segments[0] ?? "") ? segments[1] : segments[0];
+  if (!site || !/^[A-Za-z0-9_-]+$/.test(site) || site.toLowerCase() === "wday") return null;
   return `${host}.${dataCentre}/${site}`;
 }
 
 // The boards captured in the snapshot, on every job board. verifyCandidates names the ones it keeps.
-async function discoverCandidates(
-  indexId: string,
-  sources = SOURCES,
-): Promise<CompanyCandidate[]> {
+async function discoverCandidates(indexId: string, sources = SOURCES): Promise<CompanyCandidate[]> {
   const seen = new Set<string>();
   const candidates: CompanyCandidate[] = [];
   const failedBlocks: { source: (typeof SOURCES)[number]; block: Block }[] = [];
 
-  const addCandidates = (
-    urls: string[],
-    { jobBoard, extract }: (typeof SOURCES)[number],
-  ) => {
+  const addCandidates = (urls: string[], { jobBoard, extract }: (typeof SOURCES)[number]) => {
     for (const url of urls) {
       let boardId: string | null;
       try {
@@ -427,9 +394,7 @@ async function discoverCandidates(
   }
   // The snapshot isn't recorded as processed, so the queue's retry, or next week's run, searches it again.
   if (recovered < failedBlocks.length)
-    throw new Error(
-      `${indexId}: ${failedBlocks.length - recovered} of ${failedBlocks.length} failed blocks still failed on retry`,
-    );
+    throw new Error(`${indexId}: ${failedBlocks.length - recovered} of ${failedBlocks.length} failed blocks still failed on retry`);
 
   return candidates;
 }
@@ -478,10 +443,7 @@ async function verifyEach(
 ) {
   const byBoard = new Map<JobBoard, CompanyCandidate[]>();
   for (const candidate of candidates) {
-    byBoard.set(candidate.job_board, [
-      ...(byBoard.get(candidate.job_board) ?? []),
-      candidate,
-    ]);
+    byBoard.set(candidate.job_board, [...(byBoard.get(candidate.job_board) ?? []), candidate]);
   }
 
   await Promise.all(
@@ -515,9 +477,7 @@ export async function discoverCompanies(): Promise<DiscoveryResult> {
   const indexId = await getNewestIndexId();
   const lastProcessed = await getSetting<string>(LAST_CC_INDEX);
   if (lastProcessed === indexId) {
-    console.log(
-      `Common Crawl's newest index ${indexId} was already processed, nothing to discover`,
-    );
+    console.log(`Common Crawl's newest index ${indexId} was already processed, nothing to discover`);
     return {
       indexId,
       skippedAsProcessed: true,
@@ -529,23 +489,14 @@ export async function discoverCompanies(): Promise<DiscoveryResult> {
   }
 
   const saved = await loadSavedBoards();
-  const candidates = (await discoverCandidates(indexId)).filter(
-    (c) => !saved.has(`${c.job_board}:${c.company_board_id.toLowerCase()}`),
-  );
-  console.log(
-    `${indexId}: ${candidates.length} boards not in companies yet, verifying`,
-  );
+  const candidates = (await discoverCandidates(indexId)).filter((c) => !saved.has(`${c.job_board}:${c.company_board_id.toLowerCase()}`));
+  console.log(`${indexId}: ${candidates.length} boards not in companies yet, verifying`);
   const { kept, skipped } = await verifyCandidates(candidates);
   const { inserted, failedBatches, failedRows } = await upsertCompanies(kept);
-  if (failedBatches > 0)
-    throw new Error(
-      `${indexId}: ${failedRows} of ${kept.length} verified boards failed to save`,
-    );
+  if (failedBatches > 0) throw new Error(`${indexId}: ${failedRows} of ${kept.length} verified boards failed to save`);
 
   await setSetting(LAST_CC_INDEX, indexId);
-  console.log(
-    `${indexId}: ${candidates.length} discovered, ${kept.length} with an Australian job, ${skipped} skipped, ${inserted} new`,
-  );
+  console.log(`${indexId}: ${candidates.length} discovered, ${kept.length} with an Australian job, ${skipped} skipped, ${inserted} new`);
   return {
     indexId,
     skippedAsProcessed: false,
@@ -581,4 +532,3 @@ function matchesQuery(url: URL, query: string): boolean {
   const [queryHost, ...path] = query.replace(/\/\*$/, "").split("/");
   return host === queryHost && url.pathname.startsWith(`/${path.join("/")}`);
 }
-

@@ -13,10 +13,7 @@ import {
 } from "../ai/prompts/jobScoring.js";
 import { scoringKey } from "./scoringKey.js";
 import { checkProblem, closestAcceptable, missesRequiredExperience, noteProblem, withoutLabel } from "./noteRules.js";
-import {
-  mapRolesToStandardTitles,
-  matchedFieldsChanged,
-} from "../resumes/confirmProfile.js";
+import { mapRolesToStandardTitles, matchedFieldsChanged } from "../resumes/confirmProfile.js";
 import { loadLatestResumeProfile } from "../resumes/resumes.js";
 import { GeminiDailyQuotaError } from "../ai/llm/client/errors.js";
 import { generateStructured } from "../ai/llm/structured.js";
@@ -87,7 +84,9 @@ export function tieBroken(score: number, requirementsMet: number): number {
 
 // How many stated requirements a score's notes show they meet: matches that meet one, and checks about one they meet.
 export function requirementsMet(score: Pick<Score, "matches" | "checks">): number {
-  return score.matches.filter((match) => match.meets_requirement).length + score.checks.filter((check) => check.resume_shows === "yes").length;
+  return (
+    score.matches.filter((match) => match.meets_requirement).length + score.checks.filter((check) => check.resume_shows === "yes").length
+  );
 }
 
 // Job matches structure that is saved to job_matches
@@ -125,12 +124,7 @@ export const scoringDeps = {
 // How a run ended, for the nightly log: "nothing to score" is a user not ready to score (no confirmed profile, parsed
 // resume or mapped role), "nothing new" one whose candidates have all been scored, "generation used up" one left for
 // the next run because the day's generation quota or budget ran out.
-type ScoringOutcome =
-  | "scored"
-  | "nothing to score"
-  | "nothing new"
-  | "profile changed"
-  | "generation used up";
+type ScoringOutcome = "scored" | "nothing to score" | "nothing new" | "profile changed" | "generation used up";
 
 interface ScoringResult {
   outcome: ScoringOutcome;
@@ -138,10 +132,7 @@ interface ScoringResult {
 }
 
 // Scores the user's next candidate jobs and saves them to job_matches, which Realtime pushes to their feed.
-export async function scoreMatches(
-  userId: string,
-  deps = scoringDeps,
-): Promise<ScoringResult> {
+export async function scoreMatches(userId: string, deps = scoringDeps): Promise<ScoringResult> {
   const errors: string[] = [];
   if (deps.generationPausedUntil() !== null) {
     console.log(`user ${userId}: generation is used up for the day, scoring waits for the next run`);
@@ -181,14 +172,10 @@ export async function scoreMatches(
         outcome = "generation used up";
         break;
       }
-      errors.push(
-        `${label}: ${errorMessage(err)}`,
-      );
+      errors.push(`${label}: ${errorMessage(err)}`);
     }
   }
-  console.log(
-    `user ${userId}: scored ${saved}/${prepared.postings} candidate jobs, ${prepared.summary}`,
-  );
+  console.log(`user ${userId}: scored ${saved}/${prepared.postings} candidate jobs, ${prepared.summary}`);
   if (held.size > 0 && outcome === "scored") {
     const rewriteOutcome = await rewriteHeldNotes(userId, profile, prepared, held, errors, deps);
     if (rewriteOutcome) outcome = rewriteOutcome;
@@ -231,9 +218,7 @@ async function prepareScoring(
   try {
     found = (await deps.loadMatchCandidates(userId, titles, CANDIDATE_FETCH_LIMIT)) as Candidate[];
   } catch (err) {
-    errors.push(
-      `loading candidates failed: ${errorMessage(err)}`,
-    );
+    errors.push(`loading candidates failed: ${errorMessage(err)}`);
     return "nothing to score";
   }
 
@@ -284,7 +269,10 @@ async function scoredKeys(
 ): Promise<Map<string, ScoredMatch>> {
   let matches: ScoredMatch[];
   try {
-    matches = await deps.loadScoredMatches(userId, [...groups.values()].map((group) => group[0]!.company_name));
+    matches = await deps.loadScoredMatches(
+      userId,
+      [...groups.values()].map((group) => group[0]!.company_name),
+    );
   } catch (err) {
     errors.push(`loading scored matches failed: ${errorMessage(err)}`);
     return new Map();
@@ -337,10 +325,7 @@ async function saveScores(
   deps: typeof scoringDeps,
 ): Promise<number | string> {
   const { scores, dropped } = validScores(answer);
-  if (dropped > 0)
-    console.warn(
-      `${label}: dropped ${dropped} of ${answer.length} invalid scores`,
-    );
+  if (dropped > 0) console.warn(`${label}: dropped ${dropped} of ${answer.length} invalid scores`);
 
   // The user changed their roles or level while Gemini was scoring so the run stops and that run takes over.
   if (await profileChanged(userId, profile, deps)) {
@@ -375,11 +360,7 @@ async function loadProfile(userId: string, deps: typeof scoringDeps): Promise<Pr
   return parsed.success ? parsed.data : null;
 }
 
-async function profileChanged(
-  userId: string,
-  scoredFor: Profile,
-  deps: typeof scoringDeps,
-): Promise<boolean> {
+async function profileChanged(userId: string, scoredFor: Profile, deps: typeof scoringDeps): Promise<boolean> {
   const current = await loadProfile(userId, deps);
   return !current || matchedFieldsChanged(scoredFor, current);
 }
@@ -404,12 +385,7 @@ export function validScores(answer: unknown[]): {
   return { scores, dropped: answer.length - scores.length };
 }
 
-export function toMatchRows(
-  userId: string,
-  batch: Pick<Candidate, "id">[],
-  scores: Score[],
-  scoredAt: string,
-): MatchRow[] {
+export function toMatchRows(userId: string, batch: Pick<Candidate, "id">[], scores: Score[], scoredAt: string): MatchRow[] {
   const rows = new Map<string, MatchRow>();
   for (const score of scores) {
     const job = batch[score.job];
@@ -516,7 +492,13 @@ async function rewriteHeldNotes(
   deps: typeof scoringDeps,
 ): Promise<ScoringOutcome | null> {
   const notes = [...held.values()].flatMap(({ job, ad, reasons, broken }) =>
-    [...broken].map(([note, problem]) => ({ kind: reasons.includes(note) ? ("match" as const) : ("check" as const), job, ad, note, problem })),
+    [...broken].map(([note, problem]) => ({
+      kind: reasons.includes(note) ? ("match" as const) : ("check" as const),
+      job,
+      ad,
+      note,
+      problem,
+    })),
   );
   const label = `user ${userId}: rewriting ${notes.length} notes`;
   const rewritten = new Map<string, { text: string; usable: boolean }>();
@@ -546,7 +528,9 @@ async function rewriteHeldNotes(
   if (await profileChanged(userId, profile, deps)) return "profile changed";
   const rows = [...held.values()].flatMap(({ row, reasons, checks, broken }) => {
     const changed = [...broken.keys()].some((note) => rewritten.has(note));
-    return changed ? [{ ...row, gemini_reasons: keptNotes(reasons, broken, rewritten), gemini_checks: keptNotes(checks, broken, rewritten) }] : [];
+    return changed
+      ? [{ ...row, gemini_reasons: keptNotes(reasons, broken, rewritten), gemini_checks: keptNotes(checks, broken, rewritten) }]
+      : [];
   });
   const { error } = await saveExisting(forEveryPosting(rows, prepared), deps);
   if (error) errors.push(`${label}: saving rewritten notes failed: ${error}`);

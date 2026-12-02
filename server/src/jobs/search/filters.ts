@@ -16,11 +16,17 @@ export type JobType = keyof typeof JOB_TYPES;
 const MAX_WORDS = 8;
 const MAX_ROLES = 20;
 
-const list = (values: string[] | undefined) => (values ?? []).flatMap((value) => value.split(",")).map((value) => value.trim()).filter(Boolean);
+const list = (values: string[] | undefined) =>
+  (values ?? [])
+    .flatMap((value) => value.split(","))
+    .map((value) => value.trim())
+    .filter(Boolean);
 
 const FiltersSchema = z.object({
   role: z.array(z.uuid({ message: "role must be a standard title id." })).max(MAX_ROLES, { message: `At most ${MAX_ROLES} roles.` }),
-  type: z.array(z.enum(Object.keys(JOB_TYPES) as [JobType, ...JobType[]], { message: `type must be one of ${Object.keys(JOB_TYPES).join(", ")}.` })),
+  type: z.array(
+    z.enum(Object.keys(JOB_TYPES) as [JobType, ...JobType[]], { message: `type must be one of ${Object.keys(JOB_TYPES).join(", ")}.` }),
+  ),
   remote: z.enum(["true", "false"], { message: "remote must be true or false." }).optional(),
   state: z.string().max(60).optional(),
   company: z.string().trim().min(1).max(200, { message: "company can be at most 200 characters." }).optional(),

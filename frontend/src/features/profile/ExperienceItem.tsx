@@ -15,7 +15,10 @@ export function ExperienceItem({ role }: { role: ResumeRole }) {
       {role.highlights.length > 0 && (
         <ul style={{ margin: 0, padding: "0 0 0 18px", display: "flex", flexDirection: "column", gap: 4 }}>
           {role.highlights.map((point) => (
-            <li key={point} style={{ fontFamily: "Inter, system-ui, sans-serif", fontSize: 15, fontWeight: 500, lineHeight: 1.5, color: "var(--ink)" }}>
+            <li
+              key={point}
+              style={{ fontFamily: "Inter, system-ui, sans-serif", fontSize: 15, fontWeight: 500, lineHeight: 1.5, color: "var(--ink)" }}
+            >
               {point}
             </li>
           ))}

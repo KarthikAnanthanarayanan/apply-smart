@@ -7,8 +7,7 @@ afterEach(() => {
   globalThis.fetch = realFetch;
 });
 
-const json = (body: unknown) =>
-  new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
+const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
 
 // Serves the first page (with facets) and a filtered page, recording the facets each request applied.
 function serve(stateFacets: string[], filtered: { locationsText: string }[]): Record<string, string[]>[] {
@@ -91,8 +90,15 @@ describe("workday Australian facet", () => {
     globalThis.fetch = (async () =>
       json({
         total: 1,
-        facets: [{ facetParameter: "locationMainGroup", values: [{ facetParameter: "locationCountry", values: [{ descriptor: "United Kingdom", id: "uk" }] }] }],
-        jobPostings: [{ title: "Team Member", externalPath: "/job/Aldgate/Team-Member_JR1398", postedOn: "Posted Today", locationsText: "Aldgate" }],
+        facets: [
+          {
+            facetParameter: "locationMainGroup",
+            values: [{ facetParameter: "locationCountry", values: [{ descriptor: "United Kingdom", id: "uk" }] }],
+          },
+        ],
+        jobPostings: [
+          { title: "Team Member", externalPath: "/job/Aldgate/Team-Member_JR1398", postedOn: "Posted Today", locationsText: "Aldgate" },
+        ],
       })) as typeof fetch;
     const res = await fetchJobs("pret.wd3/PretCareers");
     assert.ok(res.ok);
@@ -155,7 +161,11 @@ describe("workday dates", () => {
 
   it("stores the posting without its relative postedOn text, which changes every night", async () => {
     globalThis.fetch = (async () =>
-      json({ total: 1, facets: [], jobPostings: [{ title: "Nurse", externalPath: "/job/Sydney/Nurse_JR1", postedOn: "Posted Today" }] })) as typeof fetch;
+      json({
+        total: 1,
+        facets: [],
+        jobPostings: [{ title: "Nurse", externalPath: "/job/Sydney/Nurse_JR1", postedOn: "Posted Today" }],
+      })) as typeof fetch;
     const res = await fetchJobs("acme.wd3/careers");
     assert.ok(res.ok);
     assert.equal("postedOn" in res.jobs[0]!.raw, false);
@@ -216,11 +226,9 @@ describe("workday jobs outside Australia under a look-alike location facet", () 
   });
 
   it("keeps a job its detail places in Australia, with the detail's description", async () => {
-    serveSite(
-      ["Vancouver", "Toronto", "Dublin", "Sydney"],
-      [{ locationsText: "Sydney", externalPath: "/job/Sydney/Engineer_1" }],
-      { "/job/Sydney/Engineer_1": "Australia" },
-    );
+    serveSite(["Vancouver", "Toronto", "Dublin", "Sydney"], [{ locationsText: "Sydney", externalPath: "/job/Sydney/Engineer_1" }], {
+      "/job/Sydney/Engineer_1": "Australia",
+    });
     const res = await fetchJobs("clio.wd3/ClioCareerSite", async () => {});
     assert.ok(res.ok);
     assert.equal(res.jobs[0]!.country, "Australia");
@@ -238,7 +246,11 @@ describe("workday jobs outside Australia under a look-alike location facet", () 
     assert.equal(res.jobs[0]!.country, "Australia");
     assert.deepEqual(details, []);
 
-    details = serveSite(["Angle Vale", "Albany Creek", "Artarmon", "Charlotte"], [{ locationsText: "Angle Vale", externalPath: "/job/Angle-Vale/Groomer_1" }], {});
+    details = serveSite(
+      ["Angle Vale", "Albany Creek", "Artarmon", "Charlotte"],
+      [{ locationsText: "Angle Vale", externalPath: "/job/Angle-Vale/Groomer_1" }],
+      {},
+    );
     res = await fetchJobs("petstock.wd105/Petstock", async () => {});
     assert.ok(res.ok);
     assert.equal(res.jobs[0]!.city, "Angle Vale");
@@ -254,13 +266,21 @@ describe("workday jobs listed in more places than any one country has", () => {
         total: 2,
         facets: [{ facetParameter: "locationCountry", values: [{ descriptor: "Australia", id: "au" }] }],
         jobPostings: [
-          { title: "Quality Leader", externalPath: "/job/Wemding/Quality-Leader_REQ1", locationsText: "216 Locations", postedOn: "Posted Today" },
+          {
+            title: "Quality Leader",
+            externalPath: "/job/Wemding/Quality-Leader_REQ1",
+            locationsText: "216 Locations",
+            postedOn: "Posted Today",
+          },
           { title: "Groomer", externalPath: "/job/Angle-Vale/Groomer_JR2", locationsText: "60 Locations", postedOn: "Posted Today" },
         ],
       });
     }) as typeof fetch;
     const res = await fetchJobs("valeo.wd3/valeo_jobs", async () => {});
     assert.ok(res.ok);
-    assert.deepEqual(res.jobs.map((job) => job.country), [null, "Australia"]);
+    assert.deepEqual(
+      res.jobs.map((job) => job.country),
+      [null, "Australia"],
+    );
   });
 });

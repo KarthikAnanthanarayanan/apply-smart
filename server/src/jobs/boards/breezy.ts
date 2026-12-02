@@ -56,10 +56,13 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
   });
   return withCompanyName(jobs, [
     ["board", boardName],
-    ["page", async () => {
-      const html = await getText(boardUrl(companyBoardId));
-      return html && pageName(html);
-    }],
+    [
+      "page",
+      async () => {
+        const html = await getText(boardUrl(companyBoardId));
+        return html && pageName(html);
+      },
+    ],
   ]);
 }
 

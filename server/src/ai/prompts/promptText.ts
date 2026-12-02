@@ -20,7 +20,5 @@ export function oneLine(text: string): string {
 //   > ---
 //   We use React.
 export function withoutBlockMarkers(text: string): string {
-  return text
-    .replace(/[\v\f\u0085]/g, "\n")
-    .replace(/^[ \t]*(?=job\s*\d+\s*:|-{3,})/gim, "> ");
+  return text.replace(/[\v\f\u0085]/g, "\n").replace(/^[ \t]*(?=job\s*\d+\s*:|-{3,})/gim, "> ");
 }

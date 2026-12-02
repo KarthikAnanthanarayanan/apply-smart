@@ -4,10 +4,7 @@ import {
   loadParsedProfile as loadParsedProfileRow,
   type ParseStatus,
 } from "../../../database/queries/resumes.js";
-import {
-  ResumeProfileSchema,
-  type ResumeProfile,
-} from "./profile.js";
+import { ResumeProfileSchema, type ResumeProfile } from "./profile.js";
 
 export interface ParseResumeData {
   userId: string;
@@ -34,8 +31,7 @@ export async function loadResumeStatus(
   if (latest.parse_status === "parsing" && now - Date.parse(latest.uploaded_at) > STALE_PARSE_MS) {
     return { resumeId: latest.id, status: "failed", error: PARSE_LOST, profile: null };
   }
-  const profile =
-    latest.parse_status === "ready" ? await loadParsedProfile(latest.id) : null;
+  const profile = latest.parse_status === "ready" ? await loadParsedProfile(latest.id) : null;
   return {
     resumeId: latest.id,
     status: latest.parse_status,
@@ -48,17 +44,12 @@ const STALE_PARSE_MS = 60 * 60_000;
 export const PARSE_LOST = "We couldn't read your resume just now. Please upload it again.";
 
 // The newest parsed resume. While a newer upload is still parsing, or failed, this is the one before it.
-export async function loadLatestResumeProfile(
-  userId: string,
-): Promise<ResumeProfile | null> {
+export async function loadLatestResumeProfile(userId: string): Promise<ResumeProfile | null> {
   const parsed = ResumeProfileSchema.safeParse(await loadLatestParsedProfile(userId));
   return parsed.success ? parsed.data : null;
 }
 
-async function loadParsedProfile(
-  resumeId: string,
-): Promise<ResumeProfile | null> {
+async function loadParsedProfile(resumeId: string): Promise<ResumeProfile | null> {
   const parsed = ResumeProfileSchema.safeParse(await loadParsedProfileRow(resumeId));
   return parsed.success ? parsed.data : null;
 }
-

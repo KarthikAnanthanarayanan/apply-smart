@@ -62,10 +62,7 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
         title: valid.title,
         ...placeJob(
           {
-            locations: [
-              { address: country && joinAddress(location, country), text: location },
-              ...allLocations.map((text) => ({ text })),
-            ],
+            locations: [{ address: country && joinAddress(location, country), text: location }, ...allLocations.map((text) => ({ text }))],
           },
           companyBoardId,
         ),
@@ -89,9 +86,12 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
           return html && hiringOrganization(html);
         }),
     ],
-    ["page", async () => {
-      const html = await getText(`https://${jobsHost}/${encodeURIComponent(slug)}`);
-      return html && pageName(html);
-    }],
+    [
+      "page",
+      async () => {
+        const html = await getText(`https://${jobsHost}/${encodeURIComponent(slug)}`);
+        return html && pageName(html);
+      },
+    ],
   ]);
 }

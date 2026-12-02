@@ -23,21 +23,44 @@ const item = (id: string, place: Record<string, unknown>) => ({
   url: `https://ats.rippling.com/acme/jobs/${id}`,
   locations: [place],
 });
-const melbourne = { name: "Port Melbourne, VIC", country: "Australia", countryCode: "AU", state: "Victoria", city: "Port Melbourne", workplaceType: "ON_SITE" };
-const remoteUs = { name: "Remote (United States)", country: "United States", countryCode: "US", state: null, city: null, workplaceType: "REMOTE" };
+const melbourne = {
+  name: "Port Melbourne, VIC",
+  country: "Australia",
+  countryCode: "AU",
+  state: "Victoria",
+  city: "Port Melbourne",
+  workplaceType: "ON_SITE",
+};
+const remoteUs = {
+  name: "Remote (United States)",
+  country: "United States",
+  countryCode: "US",
+  state: null,
+  city: null,
+  workplaceType: "REMOTE",
+};
 
 describe("rippling fetchJobs", () => {
   it("merges a job listed once per location, and places it in Australia when one location is", async () => {
     globalThis.fetch = (async (url: string) =>
       String(url).includes("/jobs?")
-        ? json({ items: [item("a", remoteUs), item("a", melbourne), item("b", remoteUs)], page: 0, pageSize: 1000, totalItems: 3, totalPages: 1 })
+        ? json({
+            items: [item("a", remoteUs), item("a", melbourne), item("b", remoteUs)],
+            page: 0,
+            pageSize: 1000,
+            totalItems: 3,
+            totalPages: 1,
+          })
         : json({ companyName: "Acme Robotics", description: {} })) as typeof fetch;
     const res = await fetchJobs("acme", noWait);
     assert.ok(res.ok);
-    assert.deepEqual(res.jobs.map((j) => [j.boardJobId, j.country, j.city, j.remote]), [
-      ["a", "Australia", "Port Melbourne", false],
-      ["b", null, null, true],
-    ]);
+    assert.deepEqual(
+      res.jobs.map((j) => [j.boardJobId, j.country, j.city, j.remote]),
+      [
+        ["a", "Australia", "Port Melbourne", false],
+        ["b", null, null, true],
+      ],
+    );
     assert.equal(res.jobs[0]!.updatedAt, null);
     assert.equal(res.companyName, "Acme Robotics");
   });

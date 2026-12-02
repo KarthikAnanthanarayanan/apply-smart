@@ -34,14 +34,19 @@ describe("a job two companies' boards share", { skip: !DATABASE_URL && "DATABASE
 
   const sharedRows = async () =>
     (
-      await client.query<{ id: string; company_id: string }>(
-        "select id, company_id from jobs where company_id = any($1) and title = $2",
-        [[companies.a.id, companies.b.id], sharedTitle],
-      )
+      await client.query<{ id: string; company_id: string }>("select id, company_id from jobs where company_id = any($1) and title = $2", [
+        [companies.a.id, companies.b.id],
+        sharedTitle,
+      ])
     ).rows;
 
   const matchesOf = async (jobId: string) =>
-    (await client.query<{ user_id: string; match_score: number }>("select user_id, match_score from job_matches where job_id = $1 order by user_id", [jobId])).rows;
+    (
+      await client.query<{ user_id: string; match_score: number }>(
+        "select user_id, match_score from job_matches where job_id = $1 order by user_id",
+        [jobId],
+      )
+    ).rows;
 
   const night = async (order: ("a" | "b")[]) => {
     for (const key of order) assert.deepEqual(await ingestCompany(companies[key]), [], `${key} synced with errors`);
@@ -61,10 +66,11 @@ describe("a job two companies' boards share", { skip: !DATABASE_URL && "DATABASE
     }
     for (const company of Object.values(companies)) {
       company.id = (
-        await client.query<{ id: string }>(
-          "insert into companies (name, job_board, company_board_id) values ($1, $2, $3) returning id",
-          [company.name, company.job_board, company.company_board_id],
-        )
+        await client.query<{ id: string }>("insert into companies (name, job_board, company_board_id) values ($1, $2, $3) returning id", [
+          company.name,
+          company.job_board,
+          company.company_board_id,
+        ])
       ).rows[0]!.id;
     }
   });
@@ -91,7 +97,11 @@ describe("a job two companies' boards share", { skip: !DATABASE_URL && "DATABASE
       [users[0], users[1], row.id],
     );
 
-    for (const order of [["b", "a"], ["a", "b"], ["b", "a"]] as const) {
+    for (const order of [
+      ["b", "a"],
+      ["a", "b"],
+      ["b", "a"],
+    ] as const) {
       await night([...order]);
       const rows = await sharedRows();
       assert.equal(rows.length, 1, `one row after ${order.join(" then ")}`);
@@ -102,7 +112,6 @@ describe("a job two companies' boards share", { skip: !DATABASE_URL && "DATABASE
       );
     }
   });
-
 
   it("is deleted once no company lists it", async () => {
     await night(["a", "b"]);

@@ -60,8 +60,7 @@ describe("scoringDescription on real ads", () => {
 });
 
 describe("pickSides", () => {
-  const lines = (prefix: string, count: number) =>
-    Array.from({ length: count }, (_, i) => `${prefix} line ${i} ${"x".repeat(40)}`);
+  const lines = (prefix: string, count: number) => Array.from({ length: count }, (_, i) => `${prefix} line ${i} ${"x".repeat(40)}`);
 
   it("splits the limit evenly when both sides are long, keeping each side's first lines", () => {
     const text = ["Opening line", "Responsibilities", ...lines("duty", 40), "Requirements", ...lines("need", 40)].join("\n");
@@ -81,7 +80,9 @@ describe("pickSides", () => {
   });
 
   it("fills space left over with the opening, kept in its place before the sections", () => {
-    const text = ["We build bridges.", "About the role", "You will design culverts.", "About you", "- A civil engineering degree"].join("\n");
+    const text = ["We build bridges.", "About the role", "You will design culverts.", "About you", "- A civil engineering degree"].join(
+      "\n",
+    );
     assert.equal(pickSides(text, 1_000), text);
   });
 
@@ -118,7 +119,17 @@ describe("headingSide", () => {
   it("reads common headings for what the job involves and requires", () => {
     for (const heading of ["About the role", "Key Responsibilities:", "What you'll do", "Your day", "Tech stack", "The team"])
       assert.equal(headingSide(heading), "involves", heading);
-    for (const heading of ["Requirements", "About you", "Essential", "Desirable:", "Qualifications", "Skills and experience", "What you’ll need", "Who you are", "Eligibility"])
+    for (const heading of [
+      "Requirements",
+      "About you",
+      "Essential",
+      "Desirable:",
+      "Qualifications",
+      "Skills and experience",
+      "What you’ll need",
+      "Who you are",
+      "Eligibility",
+    ])
       assert.equal(headingSide(heading), "requires", heading);
     for (const heading of ["About Us", "Benefits", "How to apply", "Why join us?", "Equal Opportunity Employer"])
       assert.equal(headingSide(heading), "boilerplate", heading);

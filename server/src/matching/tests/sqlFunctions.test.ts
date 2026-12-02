@@ -25,7 +25,9 @@ describe("matching SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn't 
       await client.query("insert into profiles (id) values ($1)", [id]);
     }
     company = (
-      await client.query("insert into companies (name, job_board, company_board_id) values ('Acme', 'lever', $1) returning id", [`test-${alice}`])
+      await client.query("insert into companies (name, job_board, company_board_id) values ('Acme', 'lever', $1) returning id", [
+        `test-${alice}`,
+      ])
     ).rows[0].id;
     const standard = (await client.query("insert into standard_titles (name) values ($1) returning id", [title])).rows[0].id;
     await client.query("insert into title_synonyms (title, standard_title_id, rank) values ($1, $2, 1)", [title, standard]);
@@ -58,22 +60,34 @@ describe("matching SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn't 
 
   const list = async (userId: string, limit: number, after: [number, string, string] | null = null) =>
     (
-      await client.query<{ job_id: string; match_score: number; scored_at: Date }>(
-        "select * from list_matches($1, $2, $3, $4, $5)",
-        [userId, limit, after?.[0] ?? null, after?.[1] ?? null, after?.[2] ?? null],
-      )
+      await client.query<{ job_id: string; match_score: number; scored_at: Date }>("select * from list_matches($1, $2, $3, $4, $5)", [
+        userId,
+        limit,
+        after?.[0] ?? null,
+        after?.[1] ?? null,
+        after?.[2] ?? null,
+      ])
     ).rows;
 
   it("lists only the user's matches, best score first, then newest", async () => {
-    assert.deepEqual((await list(alice, 10)).map((r) => r.job_id), [jobs.inState, jobs.unknown, jobs.remote]);
-    assert.deepEqual((await list(bob, 10)).map((r) => r.job_id), [jobs.elsewhere]);
+    assert.deepEqual(
+      (await list(alice, 10)).map((r) => r.job_id),
+      [jobs.inState, jobs.unknown, jobs.remote],
+    );
+    assert.deepEqual(
+      (await list(bob, 10)).map((r) => r.job_id),
+      [jobs.elsewhere],
+    );
   });
 
   it("pages from a row without repeating or skipping one, through tied scores", async () => {
     const [first] = await list(alice, 1);
     const [second] = await list(alice, 1, [first!.match_score, first!.scored_at.toISOString(), first!.job_id]);
     const [third] = await list(alice, 1, [second!.match_score, second!.scored_at.toISOString(), second!.job_id]);
-    assert.deepEqual([first, second, third].map((r) => r!.job_id), [jobs.inState, jobs.unknown, jobs.remote]);
+    assert.deepEqual(
+      [first, second, third].map((r) => r!.job_id),
+      [jobs.inState, jobs.unknown, jobs.remote],
+    );
     assert.deepEqual(await list(alice, 1, [third!.match_score, third!.scored_at.toISOString(), third!.job_id]), []);
   });
 
@@ -86,7 +100,10 @@ describe("matching SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn't 
         await client.query("update jobs set last_updated = $2 where id = $1", [id, `2026-11-2${i}`]);
       }
       const { rows } = await client.query<{ id: string }>("select id from match_candidates($1, $2, 10)", [alice, [title]]);
-      assert.deepEqual(rows.map((r) => r.id), order.reverse());
+      assert.deepEqual(
+        rows.map((r) => r.id),
+        order.reverse(),
+      );
     } finally {
       await client.query("rollback to savepoint candidates");
     }
@@ -115,10 +132,16 @@ describe("matching SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn't 
          ($1, $3, 4), ($2, $3, 1)`,
         [role, `rank four job ${alice}`, other],
       );
-      await client.query(
-        "insert into titles (title, embedding) values ($1, $3), ($2, $4), ($5, $6), ($7, $8)",
-        [role, `similar job ${alice}`, vector(0), vector(0, 0.3), `different job ${alice}`, vector(1), `mapped similar ${alice}`, vector(0, 0.2)],
-      );
+      await client.query("insert into titles (title, embedding) values ($1, $3), ($2, $4), ($5, $6), ($7, $8)", [
+        role,
+        `similar job ${alice}`,
+        vector(0),
+        vector(0, 0.3),
+        `different job ${alice}`,
+        vector(1),
+        `mapped similar ${alice}`,
+        vector(0, 0.2),
+      ]);
       await client.query(
         "insert into title_synonyms (title, standard_title_id, rank) values ($1, (select id from standard_titles where name = $2), 1)",
         [`mapped similar ${alice}`, title],
@@ -138,16 +161,23 @@ describe("matching SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn't 
       await add(`different job ${alice}`, "2026-11-27");
       await add(`mapped similar ${alice}`, "2026-11-28");
 
-      const { rows } = await client.query<{ id: string; best_rank: number }>(
-        "select id, best_rank from match_candidates($1, $2, 10)",
-        [alice, [role]],
-      );
+      const { rows } = await client.query<{ id: string; best_rank: number }>("select id, best_rank from match_candidates($1, $2, 10)", [
+        alice,
+        [role],
+      ]);
       assert.deepEqual(
         rows.map((r) => [r.id, r.best_rank]),
-        [[sameNew, 1], [sameOld, 1], [rankFour, 4]],
+        [
+          [sameNew, 1],
+          [sameOld, 1],
+          [rankFour, 4],
+        ],
       );
       const limited = await client.query("select id from match_candidates($1, $2, 2)", [alice, [role]]);
-      assert.deepEqual(limited.rows.map((r) => r.id), [sameNew, sameOld]);
+      assert.deepEqual(
+        limited.rows.map((r) => r.id),
+        [sameNew, sameOld],
+      );
     } finally {
       await client.query("rollback to savepoint wider");
     }
@@ -177,17 +207,20 @@ describe("matching SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn't 
     try {
       const untagged = `Untagged ${alice} `; // stored normalised, as untagged ${alice}
       for (const jobTitle of [untagged, `recently unmatched ${alice}`, `unmatched long ago ${alice}`]) await addJob(jobTitle);
-      await client.query(
-        "insert into titles (title, unmatched_at) values ($1, '2026-11-30'), ($2, '2026-11-01')",
-        [`recently unmatched ${alice}`, `unmatched long ago ${alice}`],
-      );
+      await client.query("insert into titles (title, unmatched_at) values ($1, '2026-11-30'), ($2, '2026-11-01')", [
+        `recently unmatched ${alice}`,
+        `unmatched long ago ${alice}`,
+      ]);
       const { rows } = await client.query<{ title: string; unmatched_at: Date | null }>(
         "select * from untagged_titles('2026-11-23') where title like $1",
         [`%${alice}`],
       );
       assert.deepEqual(
         rows.map((r) => [r.title, r.unmatched_at?.toISOString().slice(0, 10) ?? null]),
-        [[`unmatched long ago ${alice}`, "2026-11-01"], [`untagged ${alice}`, null]],
+        [
+          [`unmatched long ago ${alice}`, "2026-11-01"],
+          [`untagged ${alice}`, null],
+        ],
       );
     } finally {
       await client.query("rollback to savepoint untagged");

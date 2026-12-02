@@ -94,7 +94,13 @@ describe("docxSizeProblem", () => {
       const lying = Buffer.from(bomb);
       lying.writeUInt16LE(count, lying.length - 22 + 8);
       lying.writeUInt16LE(count, lying.length - 22 + 10);
-      const twoHeaders = count === 1 ? zip([{ name: "a.xml", content: Buffer.from("x") }, { name: "word/document.xml", content: big, declaredSize: 10 }]) : null;
+      const twoHeaders =
+        count === 1
+          ? zip([
+              { name: "a.xml", content: Buffer.from("x") },
+              { name: "word/document.xml", content: big, declaredSize: 10 },
+            ])
+          : null;
       if (twoHeaders) Buffer.from(twoHeaders.buffer).writeUInt16LE(1, twoHeaders.byteLength - 22 + 10);
       assert.match(docxSizeProblem(new Uint8Array(twoHeaders ?? lying)) ?? "", /too large/, `count ${count}`);
     }

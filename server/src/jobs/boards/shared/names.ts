@@ -1,13 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import {
-  isRecord,
-  PAGE_INTERVAL_MS,
-  stringOrNull,
-  TIMEOUT_MS,
-  type AtsJob,
-  type FetchJobsResult,
-  type NameKind,
-} from "./http.js";
+import { jsonLdNodes } from "./jsonLd.js";
+import { isRecord, PAGE_INTERVAL_MS, stringOrNull, TIMEOUT_MS, type AtsJob, type FetchJobsResult, type NameKind } from "./http.js";
 
 // Fetches a page's text, or null when it can't. For a board's name, which no fetch fails over.
 export async function getText(url: string): Promise<string | null> {
@@ -78,7 +71,10 @@ export function acceptName(value: unknown): string | null {
   const cleaned = cleanName(value);
   const name = cleaned && withoutPageAffixes(cleaned).replace(/\s+(apac|anz|emea|global)$/i, "");
   if (!name) return null;
-  const words = name.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const words = name
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean);
   if (words.length === 0 || words.every((word) => LABEL_WORDS.has(word))) return null;
   if (LABEL_PHRASES.test(name)) return null;
   if (/\.wd\d|\//.test(name) || /^\d+$/.test(name) || /^[A-Z]{1,5}\d{2,}$/.test(name)) return null;
@@ -114,26 +110,18 @@ export function pageName(html: string): string | null {
 
 // The hiring organisation's name in a job page's schema.org JobPosting (JSON-LD), or null.
 export function hiringOrganization(html: string): string | null {
-  for (const [, block] of html.matchAll(/<script[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
-    let data: unknown;
-    try {
-      data = JSON.parse(block!);
-    } catch {
-      continue;
-    }
-    const nodes = Array.isArray(data) ? data : isRecord(data) && Array.isArray(data["@graph"]) ? data["@graph"] : [data];
-    for (const node of nodes) {
-      if (!isRecord(node)) continue;
-      const org = node.hiringOrganization;
-      const name = isRecord(org) ? stringOrNull(org.name) : stringOrNull(org);
-      if (name) return name;
-    }
+  for (const node of jsonLdNodes(html)) {
+    if (!isRecord(node)) continue;
+    const org = node.hiringOrganization;
+    const name = isRecord(org) ? stringOrNull(org.name) : stringOrNull(org);
+    if (name) return name;
   }
   return null;
 }
 
 // A legal form ending a name: "Wiz, Inc.", "Zip Co Limited", "EWOR GmbH", "Acme Pty Ltd", "Dingli Machinery Co.,ltd".
-const LEGAL_SUFFIX = /,?\s+(inc|llc|gmbh|ltd|limited|pty\.?\s+ltd|pty\.?\s+limited|plc|co\.?,?\s*ltd|ag|se|kg|gmbh\s*&\s*co\.?\s*kg|b\.\s?v|bv|n\.\s?v|s\.\s?l|s\.\s?r\.\s?l|sas|sarl|a\/s|oy)\.?$/i;
+const LEGAL_SUFFIX =
+  /,?\s+(inc|llc|gmbh|ltd|limited|pty\.?\s+ltd|pty\.?\s+limited|plc|co\.?,?\s*ltd|ag|se|kg|gmbh\s*&\s*co\.?\s*kg|b\.\s?v|bv|n\.\s?v|s\.\s?l|s\.\s?r\.\s?l|sas|sarl|a\/s|oy)\.?$/i;
 
 // A name as one trimmed line with HTML entities decoded and no legal form, or null when nothing's left. Entities are
 // decoded twice, as Workday encodes them twice ("Levi Strauss &amp;amp; Co."), invisible format characters (a
@@ -188,12 +176,15 @@ export function spelledName(texts: (string | null)[], key: string, prefix = fals
         const name = () => trimPunctuation(words.slice(start, end + 1).join(" "));
         // "Kohl's" spells "kohls" as well as "kohl".
         const possessive = spelled + words[end]!.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
-        if (possessive === key) return words.slice(start, end + 1).join(" ").replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
+        if (possessive === key)
+          return words
+            .slice(start, end + 1)
+            .join(" ")
+            .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
         spelled += wordKey(words[end]!);
         if (!key.startsWith(spelled)) break;
         if (spelled === key) return name();
-        if (prefix && spelled.length >= MIN_PREFIX && spelled.length > (best?.length ?? 0))
-          best = { length: spelled.length, name: name() };
+        if (prefix && spelled.length >= MIN_PREFIX && spelled.length > (best?.length ?? 0)) best = { length: spelled.length, name: name() };
       }
     }
   }

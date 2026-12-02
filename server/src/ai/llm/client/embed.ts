@@ -17,35 +17,23 @@ function limits(): WorkLimits {
 
 // One embedding per text
 export async function embedContent(texts: string[]): Promise<number[][]> {
-  if (texts.length > MAX_EMBED_TEXTS)
-    throw new Error(`At most ${MAX_EMBED_TEXTS} texts per embedding request`);
+  if (texts.length > MAX_EMBED_TEXTS) throw new Error(`At most ${MAX_EMBED_TEXTS} texts per embedding request`);
   const model = geminiSettings().embeddingModel;
-  const response = await withRetries(
-    "embedding",
-    texts.length,
-    limits(),
-    (ai) =>
-      ai.models.embedContent({
-        model,
-        contents: texts.map((text) => ({ role: "user", parts: [{ text }] })),
-        config: { outputDimensionality: EMBEDDING_DIMENSIONS },
-      }),
+  const response = await withRetries("embedding", texts.length, limits(), (ai) =>
+    ai.models.embedContent({
+      model,
+      contents: texts.map((text) => ({ role: "user", parts: [{ text }] })),
+      config: { outputDimensionality: EMBEDDING_DIMENSIONS },
+    }),
   );
   const vectors = (response.embeddings ?? []).map((e) => e.values ?? []);
-  if (
-    vectors.length !== texts.length ||
-    vectors.some((v) => v.length !== EMBEDDING_DIMENSIONS)
-  ) {
-    throw new Error(
-      `Gemini returned ${vectors.length} embeddings for ${texts.length} texts`,
-    );
+  if (vectors.length !== texts.length || vectors.some((v) => v.length !== EMBEDDING_DIMENSIONS)) {
+    throw new Error(`Gemini returned ${vectors.length} embeddings for ${texts.length} texts`);
   }
   return vectors;
 }
 
 // Texts for embedding dynamcially changed per onDemand and background
 export function embedBatchSize(): number {
-  return isOnDemand()
-    ? MAX_EMBED_TEXTS
-    : Math.min(MAX_EMBED_TEXTS, usableLimit(limits().perMinute, false));
+  return isOnDemand() ? MAX_EMBED_TEXTS : Math.min(MAX_EMBED_TEXTS, usableLimit(limits().perMinute, false));
 }

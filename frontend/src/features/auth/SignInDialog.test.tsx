@@ -3,7 +3,16 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { SignInDialog, type SignInState } from "./SignInDialog";
 
-const state = (patch: Partial<SignInState> = {}): SignInState => ({ kind: "signin", stage: "email", email: "", code: "", busy: false, error: "", notice: "", ...patch });
+const state = (patch: Partial<SignInState> = {}): SignInState => ({
+  kind: "signin",
+  stage: "email",
+  email: "",
+  code: "",
+  busy: false,
+  error: "",
+  notice: "",
+  ...patch,
+});
 
 function renderSignIn(signIn: SignInState, googleEnabled = true) {
   const props = { onEmail: vi.fn(), onCode: vi.fn(), sendCode: vi.fn(), verifyCode: vi.fn(), useAnotherEmail: vi.fn(), google: vi.fn() };

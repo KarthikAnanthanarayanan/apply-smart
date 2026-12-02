@@ -39,9 +39,7 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
     if (!valid) return [];
     // The schema.org JobPosting embedded in each item: its addresses, then the countries applicants must be in.
     const posting = isRecord(item._jobposting) ? item._jobposting : {};
-    const addresses = records(posting.jobLocation).map((location) =>
-      isRecord(location.address) ? location.address : {},
-    );
+    const addresses = records(posting.jobLocation).map((location) => (isRecord(location.address) ? location.address : {}));
     return [
       {
         boardJobId: valid.id,
@@ -69,15 +67,20 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
   // Each item's JobPosting names its hiring organisation, the feed's title is the company, and so is the careers
   // site's og:site_name.
   const hiring = items
-    .map((item) => (isRecord(item._jobposting) && isRecord(item._jobposting.hiringOrganization) ? item._jobposting.hiringOrganization.name : null))
+    .map((item) =>
+      isRecord(item._jobposting) && isRecord(item._jobposting.hiringOrganization) ? item._jobposting.hiringOrganization.name : null,
+    )
     .find((name) => stringOrNull(name));
   return withCompanyName(jobs, [
     ["hiring organisation", stringOrNull(hiring)],
     ["board", stringOrNull(feedTitle)],
-    ["page", async () => {
-      const html = await getText(new URL(first).origin);
-      return html && pageName(html);
-    }],
+    [
+      "page",
+      async () => {
+        const html = await getText(new URL(first).origin);
+        return html && pageName(html);
+      },
+    ],
   ]);
 }
 

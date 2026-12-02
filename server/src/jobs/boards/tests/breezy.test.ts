@@ -43,7 +43,10 @@ describe("breezy fetchJobs", () => {
     assert.ok(res.ok);
     assert.deepEqual(requested, ["https://acme.breezy.hr/json"]);
     const [j] = res.jobs;
-    assert.deepEqual([j!.boardJobId, j!.city, j!.state, j!.country, j!.remote], ["02d1eeef3ada", "Brisbane", "Queensland", "Australia", false]);
+    assert.deepEqual(
+      [j!.boardJobId, j!.city, j!.state, j!.country, j!.remote],
+      ["02d1eeef3ada", "Brisbane", "Queensland", "Australia", false],
+    );
     assert.equal(j!.updatedAt, "2026-11-12T08:32:19.409Z");
     assert.equal(j!.applyUrl, "https://acme.breezy.hr/p/02d1eeef3ada-registered-nurse");
     assert.equal(res.companyName, "Acme Care");
@@ -57,7 +60,13 @@ describe("breezy fetchJobs", () => {
       ])) as typeof fetch;
     const res = await fetchJobs("acme");
     assert.ok(res.ok);
-    assert.deepEqual(res.jobs.map((j) => [j.boardJobId, j.country, j.remote]), [["1", null, false], ["2", "Australia", true]]);
+    assert.deepEqual(
+      res.jobs.map((j) => [j.boardJobId, j.country, j.remote]),
+      [
+        ["1", null, false],
+        ["2", "Australia", true],
+      ],
+    );
   });
 
   it("treats a 403 as no board, once, not as rate limiting", async () => {

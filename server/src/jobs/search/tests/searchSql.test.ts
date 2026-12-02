@@ -25,11 +25,22 @@ describe("job search SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn'
     await client.connect();
     await client.query("begin");
     const companyId = (
-      await client.query("insert into companies (name, job_board, company_board_id) values ($1, 'lever', $2) returning id", [company, `test-${tag}`])
+      await client.query("insert into companies (name, job_board, company_board_id) values ($1, 'lever', $2) returning id", [
+        company,
+        `test-${tag}`,
+      ])
     ).rows[0].id;
-    standard = (await client.query("insert into standard_titles (name, embedding) values ($1, $2) returning id", [`welder ${tag}`, vector(0)])).rows[0].id;
-    other = (await client.query("insert into standard_titles (name, embedding) values ($1, $2) returning id", [`coder ${tag}`, vector(1)])).rows[0].id;
-    await client.query("insert into titles (title, embedding) values ($1, $3), ($2, $4)", [`welder ${tag}`, `nurse ${tag}`, vector(0, 0.1), vector(2)]);
+    standard = (
+      await client.query("insert into standard_titles (name, embedding) values ($1, $2) returning id", [`welder ${tag}`, vector(0)])
+    ).rows[0].id;
+    other = (await client.query("insert into standard_titles (name, embedding) values ($1, $2) returning id", [`coder ${tag}`, vector(1)]))
+      .rows[0].id;
+    await client.query("insert into titles (title, embedding) values ($1, $3), ($2, $4)", [
+      `welder ${tag}`,
+      `nurse ${tag}`,
+      vector(0, 0.1),
+      vector(2),
+    ]);
     await client.query(
       "insert into title_synonyms (title, standard_title_id, rank) values ($1, $3, 1), ($2, $4, 1), ($5, $3, 2), ($6, $3, 3)",
       [`welder ${tag}`, `nurse ${tag}`, standard, other, `graduate welder ${tag}`, `loose welder ${tag}`],
@@ -114,7 +125,10 @@ describe("job search SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn'
     ]);
     assert.deepEqual(
       rows.map((r) => [r.phrase, r.kind]),
-      [[company.toLowerCase(), "company"], [`welder ${tag}`, "role"]],
+      [
+        [company.toLowerCase(), "company"],
+        [`welder ${tag}`, "role"],
+      ],
     );
     assert.equal(rows[1].id, standard);
   });

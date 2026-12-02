@@ -15,7 +15,10 @@ describe("inListBatches", () => {
   it("keeps every value, in order, in batches of at most 100", () => {
     const values = Array.from({ length: 250 }, (_, i) => `t${i}`);
     const batches = inListBatches(values);
-    assert.deepEqual(batches.map((b) => b.length), [100, 100, 50]);
+    assert.deepEqual(
+      batches.map((b) => b.length),
+      [100, 100, 50],
+    );
     assert.deepEqual(batches.flat(), values);
   });
 

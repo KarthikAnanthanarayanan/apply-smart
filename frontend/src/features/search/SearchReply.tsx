@@ -17,7 +17,13 @@ export function SearchReply({ asked, reply, chips, removeChip, startOver }: Prop
       <div className="lp-aichips" role="group" aria-label="What I searched for">
         <span className="lp-aichips-label">Searching for</span>
         {chips.map((chip, i) => (
-          <button key={`${chip.param}-${chip.value}`} type="button" className="lp-aichip" onClick={() => removeChip(i)} aria-label={`Remove ${chip.label} from your search`}>
+          <button
+            key={`${chip.param}-${chip.value}`}
+            type="button"
+            className="lp-aichip"
+            onClick={() => removeChip(i)}
+            aria-label={`Remove ${chip.label} from your search`}
+          >
             {chip.label}
             <Cross size={12} strokeWidth={2.6} />
           </button>

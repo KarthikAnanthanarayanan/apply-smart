@@ -21,5 +21,9 @@ export function fetchProfile(token: string) {
 }
 
 export function confirmProfile(token: string, profile: ConfirmedProfile) {
-  return request<{ ok: true; unmappedRoles: string[]; errors: string[] }>("/profile/confirm", { method: "POST", token, ...jsonBody(profile) });
+  return request<{ ok: true; unmappedRoles: string[]; errors: string[] }>("/profile/confirm", {
+    method: "POST",
+    token,
+    ...jsonBody(profile),
+  });
 }

@@ -19,9 +19,7 @@ export const MAX_FILE_BYTES = 10 * 1024 * 1024; // the bucket's file_size_limit
 export const UNSUPPORTED_FILE = "Please upload a PDF or Word (.docx) file.";
 export const FILE_TOO_LARGE = "The file is larger than 10 MB.";
 
-export type UploadResult =
-  | { ok: true; resumeId: string; status: "parsing" | "ready" }
-  | { ok: false; reason: string };
+export type UploadResult = { ok: true; resumeId: string; status: "parsing" | "ready" } | { ok: false; reason: string };
 
 // Database and storage calls, passed in so tests can run without them.
 export interface ResumeStore {
@@ -53,10 +51,8 @@ export async function uploadResume(
   bytes: Uint8Array,
   store: ResumeStore = resumeStore,
 ): Promise<UploadResult> {
-  if (bytes.byteLength === 0)
-    return { ok: false, reason: "The file is empty." };
-  if (bytes.byteLength > MAX_FILE_BYTES)
-    return { ok: false, reason: FILE_TOO_LARGE };
+  if (bytes.byteLength === 0) return { ok: false, reason: "The file is empty." };
+  if (bytes.byteLength > MAX_FILE_BYTES) return { ok: false, reason: FILE_TOO_LARGE };
   const format = detectFormat(bytes);
   if (!format) return { ok: false, reason: UNSUPPORTED_FILE };
 
@@ -103,8 +99,7 @@ async function reuploaded(
   const isLatest = latest?.id === existing.id;
   // existing comes from current fileHash which is built using its contents
   // so if the current file has already been stored and is latest, just return as no parsing etc. is needed
-  if (existing.parse_status === "ready" && isLatest)
-    return { ok: true, resumeId: existing.id, status: "ready" };
+  if (existing.parse_status === "ready" && isLatest) return { ok: true, resumeId: existing.id, status: "ready" };
 
   await store.uploadResumeFile(existing.file_path, bytes, mime);
 
@@ -118,8 +113,7 @@ async function reuploaded(
     update.parse_error = null;
   }
   const uploadedAt = await store.updateResume(existing.id, update);
-  if (uploadedAt === null)
-    throw new Error("This resume was deleted while it was being uploaded");
+  if (uploadedAt === null) throw new Error("This resume was deleted while it was being uploaded");
   const row = {
     ...existing,
     ...update,

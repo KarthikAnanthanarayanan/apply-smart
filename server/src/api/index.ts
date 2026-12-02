@@ -4,13 +4,7 @@ import { listMatches } from "../matching/listMatches.js";
 import { confirmProfile } from "../resumes/confirmProfile.js";
 import { loadResumeStatus } from "../resumes/resumes.js";
 import { uploadResume } from "../resumes/uploadResume.js";
-import {
-  deleteQueuedUserJobs,
-  isScoring,
-  queueMatchScoring,
-  queueResumeParse,
-  startBoss,
-} from "../worker/queues.js";
+import { deleteQueuedUserJobs, isScoring, queueMatchScoring, queueResumeParse, startBoss } from "../worker/queues.js";
 import { API_PREFIX, createApp, readApiPort } from "./app.js";
 import { userIdFromToken } from "./middleware/auth.js";
 import { activityRecorder } from "./middleware/activity.js";
@@ -36,10 +30,8 @@ const app = createApp({
   userIdFromToken,
   recordActivity: activityRecorder(touchLastActive),
   loadResumeStatus,
-  uploadResume: (userId, bytes) =>
-    uploadResume((data) => queueResumeParse(boss, data), userId, bytes),
-  confirmProfile: (userId, body) =>
-    confirmProfile((id) => queueMatchScoring(boss, id), userId, body),
+  uploadResume: (userId, bytes) => uploadResume((data) => queueResumeParse(boss, data), userId, bytes),
+  confirmProfile: (userId, body) => confirmProfile((id) => queueMatchScoring(boss, id), userId, body),
   listMatches: (userId, query, filterQuery) => listMatches(userId, query, undefined, filterQuery),
   loadProfile: async (userId) => {
     const [saved, matches, scoring] = await Promise.all([loadProfile(userId), countMatches(userId), isScoring(boss, userId)]);
@@ -76,9 +68,7 @@ function cachedStats(): () => Promise<JobStats> {
 }
 
 const port = readApiPort(process.env.API_PORT);
-const server = serve({ fetch: app.fetch, port }, () =>
-  console.log(`API listening on http://localhost:${port}${API_PREFIX}`),
-);
+const server = serve({ fetch: app.fetch, port }, () => console.log(`API listening on http://localhost:${port}${API_PREFIX}`));
 
 // Graceful shutdown
 let stopping = false;

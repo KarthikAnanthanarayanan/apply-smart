@@ -8,7 +8,10 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("chipParams", () => {
   it("repeats filters, joins words into one q and adds paging", () => {
-    const params = chipParams([chip("role", "a"), chip("q", "react"), chip("role", "b"), chip("q", "remote")], { limit: "20", cursor: null });
+    const params = chipParams([chip("role", "a"), chip("q", "react"), chip("role", "b"), chip("q", "remote")], {
+      limit: "20",
+      cursor: null,
+    });
     expect(params.getAll("role")).toEqual(["a", "b"]);
     expect(params.get("q")).toBe("react remote");
     expect(params.get("limit")).toBe("20");

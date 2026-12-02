@@ -55,9 +55,12 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
     ];
   });
   return withCompanyName(jobs, [
-    ["page", async () => {
-      const html = await getText(boardUrl(companyBoardId));
-      return html && pageName(html);
-    }],
+    [
+      "page",
+      async () => {
+        const html = await getText(boardUrl(companyBoardId));
+        return html && pageName(html);
+      },
+    ],
   ]);
 }

@@ -13,8 +13,7 @@ export async function deleteUserRows(userId: string): Promise<void> {
 
 export async function deleteAuthUser(userId: string): Promise<void> {
   const { error } = await supabase.auth.admin.deleteUser(userId);
-  if (error && error.status !== 404)
-    throw new Error(`Could not delete the user: ${error.message}`);
+  if (error && error.status !== 404) throw new Error(`Could not delete the user: ${error.message}`);
 }
 
 export async function getAuthUser(token: string) {

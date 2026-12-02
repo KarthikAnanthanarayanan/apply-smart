@@ -5,10 +5,7 @@ import { allPages } from "./pages.js";
 export async function createProfileIfMissing(userId: string): Promise<void> {
   const { error } = await supabase
     .from("profiles")
-    .upsert(
-      { id: userId, last_active_at: new Date().toISOString() },
-      { onConflict: "id", ignoreDuplicates: true },
-    );
+    .upsert({ id: userId, last_active_at: new Date().toISOString() }, { onConflict: "id", ignoreDuplicates: true });
   if (error) throw new Error(`Could not create profile: ${error.message}`);
 }
 
@@ -19,19 +16,12 @@ export async function touchLastActive(userId: string): Promise<void> {
 }
 
 export async function loadProfile(userId: string): Promise<unknown> {
-  const { data, error } = await supabase
-    .from("profiles")
-    .select("wanted_roles, city, state, level")
-    .eq("id", userId)
-    .maybeSingle();
+  const { data, error } = await supabase.from("profiles").select("wanted_roles, city, state, level").eq("id", userId).maybeSingle();
   if (error) throw new Error(`Could not load profile: ${error.message}`);
   return data;
 }
 
-export async function saveProfile(
-  userId: string,
-  profile: Record<string, unknown>,
-): Promise<void> {
+export async function saveProfile(userId: string, profile: Record<string, unknown>): Promise<void> {
   const { error } = await supabase
     .from("profiles")
     .upsert({ id: userId, ...profile, last_active_at: new Date().toISOString() }, { onConflict: "id" });

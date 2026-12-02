@@ -18,16 +18,25 @@ describe("a sync that can't read the company's stored jobs", { skip: !DATABASE_U
   before(async () => {
     await client.connect();
     company.id = (
-      await client.query<{ id: string }>(
-        "insert into companies (name, job_board, company_board_id) values ($1, $2, $3) returning id",
-        [company.name, company.job_board, company.company_board_id],
-      )
+      await client.query<{ id: string }>("insert into companies (name, job_board, company_board_id) values ($1, $2, $3) returning id", [
+        company.name,
+        company.job_board,
+        company.company_board_id,
+      ])
     ).rows[0]!.id;
     globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
       const url = String(input instanceof Request ? input.url : input);
       if (url.startsWith("https://boards-api.greenhouse.io/")) {
         return Response.json({
-          jobs: [{ id: 1, title: "Nurse", company_name: "Stored Jobs Test", location: { name: "Sydney, NSW" }, updated_at: new Date().toISOString() }],
+          jobs: [
+            {
+              id: 1,
+              title: "Nurse",
+              company_name: "Stored Jobs Test",
+              location: { name: "Sydney, NSW" },
+              updated_at: new Date().toISOString(),
+            },
+          ],
         });
       }
       if (url.includes("/rest/v1/jobs?") && url.includes("select=board_job_id") && (init?.method ?? "GET") === "GET") {
@@ -52,7 +61,8 @@ describe("a sync that can't read the company's stored jobs", { skip: !DATABASE_U
 
   it("counts a last attempt that couldn't read them as a failed night, so a company stuck this way is still cleansed", async () => {
     const failures = async () =>
-      (await client.query<{ fetch_failures: number }>("select fetch_failures from companies where id = $1", [company.id])).rows[0]!.fetch_failures;
+      (await client.query<{ fetch_failures: number }>("select fetch_failures from companies where id = $1", [company.id])).rows[0]!
+        .fetch_failures;
     const before = await failures();
     await ingestCompany(company, false);
     assert.equal(await failures(), before);

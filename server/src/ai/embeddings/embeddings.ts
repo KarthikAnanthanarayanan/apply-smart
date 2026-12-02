@@ -1,7 +1,4 @@
-import {
-  loadEmbeddedTitles,
-  saveTitleEmbeddings,
-} from "../../../../database/queries/titles.js";
+import { loadEmbeddedTitles, saveTitleEmbeddings } from "../../../../database/queries/titles.js";
 import { embedBatchSize, embedContent } from "../llm/client/embed.js";
 import { GeminiDailyQuotaError } from "../llm/client/errors.js";
 import { queryText, toVector } from "./texts.js";
@@ -34,9 +31,7 @@ async function embedInBatches<T>(
         result.quotaReached = true;
         break;
       }
-      result.errors.push(
-        `${label} ${start + 1}-${start + batch.length}: ${errorMessage(err)}`,
-      );
+      result.errors.push(`${label} ${start + 1}-${start + batch.length}: ${errorMessage(err)}`);
     }
   }
   return result;
@@ -49,10 +44,7 @@ export async function embedTitles(titles: string[]): Promise<EmbedResult> {
   return embedInBatches(
     missing,
     queryText,
-    (batch, vectors) =>
-      saveTitleEmbeddings(
-        batch.map((title, i) => ({ title, embedding: toVector(vectors[i]!) })),
-      ),
+    (batch, vectors) => saveTitleEmbeddings(batch.map((title, i) => ({ title, embedding: toVector(vectors[i]!) }))),
     "titles",
   );
 }

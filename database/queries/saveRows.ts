@@ -11,12 +11,10 @@ export async function saveRows(
 ): Promise<string | null> {
   const failures: string[] = [];
   for (let start = 0; start < rows.length; start += LINK_BATCH_SIZE) {
-    const { error } = await supabase
-      .from(table)
-      .upsert(rows.slice(start, start + LINK_BATCH_SIZE), {
-        onConflict,
-        ignoreDuplicates: !update,
-      });
+    const { error } = await supabase.from(table).upsert(rows.slice(start, start + LINK_BATCH_SIZE), {
+      onConflict,
+      ignoreDuplicates: !update,
+    });
     if (error) failures.push(error.message);
   }
   return failures.length > 0 ? failures.join("; ") : null;

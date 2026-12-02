@@ -21,23 +21,16 @@ export async function loadStandardTitles(): Promise<StandardTitle[]> {
 }
 
 // title -> its closest k standard titles, closest first.
-export async function loadNearestStandardTitles(
-  titles: string[],
-  k: number,
-): Promise<Map<string, Neighbour[]>> {
+export async function loadNearestStandardTitles(titles: string[], k: number): Promise<Map<string, Neighbour[]>> {
   const nearest = new Map<string, Neighbour[]>();
   for (let start = 0; start < titles.length; start += LOOKUP_BATCH_SIZE) {
     const { data, error } = await supabase.rpc("nearest_standard_titles", {
       p_titles: titles.slice(start, start + LOOKUP_BATCH_SIZE),
       p_k: k,
     });
-    if (error)
-      throw new Error(`Could not find nearest standard titles: ${error.message}`);
+    if (error) throw new Error(`Could not find nearest standard titles: ${error.message}`);
     for (const row of data as (Neighbour & { title: string })[]) {
-      nearest.set(row.title, [
-        ...(nearest.get(row.title) ?? []),
-        { standard_title_id: row.standard_title_id, similarity: row.similarity },
-      ]);
+      nearest.set(row.title, [...(nearest.get(row.title) ?? []), { standard_title_id: row.standard_title_id, similarity: row.similarity }]);
     }
   }
   return nearest;

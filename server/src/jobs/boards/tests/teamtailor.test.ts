@@ -9,7 +9,11 @@ afterEach(() => {
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-const item = (id: string) => ({ id, title: "Nurse", _jobposting: { jobLocation: { address: { addressLocality: "Sydney", addressCountry: "AU" } } } });
+const item = (id: string) => ({
+  id,
+  title: "Nurse",
+  _jobposting: { jobLocation: { address: { addressLocality: "Sydney", addressCountry: "AU" } } },
+});
 
 describe("teamtailor fetchJobs", () => {
   it("doesn't follow a next_url to another host, port or scheme", async () => {

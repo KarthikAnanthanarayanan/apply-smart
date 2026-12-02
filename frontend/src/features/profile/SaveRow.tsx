@@ -9,7 +9,12 @@ export function SaveRow({ dirty, discard, save }: { dirty: boolean; discard: () 
           <button type="button" className="lp-ghost" onClick={discard}>
             Discard
           </button>
-          <button type="button" className="lp-choose" onClick={save} style={{ minHeight: 48, padding: "0 22px", fontSize: 15, border: 0, background: "var(--brand)" }}>
+          <button
+            type="button"
+            className="lp-choose"
+            onClick={save}
+            style={{ minHeight: 48, padding: "0 22px", fontSize: 15, border: 0, background: "var(--brand)" }}
+          >
             Save and rescore
           </button>
         </>

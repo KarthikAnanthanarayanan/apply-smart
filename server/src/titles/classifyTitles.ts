@@ -2,15 +2,8 @@ import { z } from "zod";
 import { loadStandardTitles } from "../../../database/queries/standardTitles.js";
 import { clearUnmatched } from "../../../database/queries/titles.js";
 import { saveRows } from "../../../database/queries/saveRows.js";
-import {
-  lookupStandardTitleIds,
-  normaliseTitle,
-  type TitleMapping,
-} from "../../../database/queries/titleSynonyms.js";
-import {
-  buildClassificationInstruction,
-  buildClassificationRequest,
-} from "../ai/prompts/titleClassification.js";
+import { lookupStandardTitleIds, normaliseTitle, type TitleMapping } from "../../../database/queries/titleSynonyms.js";
+import { buildClassificationInstruction, buildClassificationRequest } from "../ai/prompts/titleClassification.js";
 import { generationPausedUntil } from "../ai/llm/client/generate.js";
 import { generateStructured } from "../ai/llm/structured.js";
 import { GeminiDailyQuotaError } from "../ai/llm/client/errors.js";
@@ -21,24 +14,16 @@ const GEMINI_BATCH_SIZE = 150; // titles attributed per Gemini request.
 const MAX_STANDARD_TITLES = 5;
 
 // custom_title -> [standard_title_id, ...].
-export async function classifyWithGemini(
-  titles: string[],
-  errors: string[],
-): Promise<TitleMapping> {
+export async function classifyWithGemini(titles: string[], errors: string[]): Promise<TitleMapping> {
   const mapping: TitleMapping = new Map(); // custom_title -> ["standard_title_1", "standard_title_2"...]
   if (generationPausedUntil() !== null) {
     logCarriedOver(titles.length);
     return mapping;
   }
   const labels = await loadStandardTitles();
-  const idsByName = new Map(
-    labels.map((label) => [normaliseTitle(label.name), label.id]),
-  );
+  const idsByName = new Map(labels.map((label) => [normaliseTitle(label.name), label.id]));
   // The numbered label list goes first and is identical on every request, CACHE!
-  const systemInstruction = buildClassificationInstruction(
-    labels,
-    MAX_STANDARD_TITLES,
-  );
+  const systemInstruction = buildClassificationInstruction(labels, MAX_STANDARD_TITLES);
 
   for (let start = 0; start < titles.length; start += GEMINI_BATCH_SIZE) {
     const batch = titles.slice(start, start + GEMINI_BATCH_SIZE);
@@ -76,10 +61,7 @@ export async function classifyWithGemini(
       );
 
       // Saved to title_synonyms with rank
-      const saveError = await retrySave(
-        () => saveRows("title_synonyms", synonyms, "title,standard_title_id"),
-        saveFailed,
-      );
+      const saveError = await retrySave(() => saveRows("title_synonyms", synonyms, "title,standard_title_id"), saveFailed);
       if (saveError) errors.push(`saving Gemini titles failed: ${saveError}`);
       else {
         // Set unmatched = null so they aren't retried by gemini and uselessly wasted!
@@ -87,8 +69,7 @@ export async function classifyWithGemini(
           () => clearUnmatched([...batchMapping.keys()]),
           (failures) => failures.length > 0,
         );
-        for (const clearError of clearErrors)
-          errors.push(`clearing matched titles failed: ${clearError}`);
+        for (const clearError of clearErrors) errors.push(`clearing matched titles failed: ${clearError}`);
       }
       for (const [title, ids] of batchMapping) mapping.set(title, ids);
 
@@ -97,12 +78,8 @@ export async function classifyWithGemini(
         // stamp last tried for unmatched titles
         (title) => ({ title, unmatched_at: lastTried }),
       );
-      const unmatchedError = await retrySave(
-        () => saveRows("titles", unmatched, "title", true),
-        saveFailed,
-      );
-      if (unmatchedError)
-        errors.push(`saving unmatched titles failed: ${unmatchedError}`);
+      const unmatchedError = await retrySave(() => saveRows("titles", unmatched, "title", true), saveFailed);
+      if (unmatchedError) errors.push(`saving unmatched titles failed: ${unmatchedError}`);
     } catch (err) {
       // The rest are tried again on a later run, once the quota resets.
       if (err instanceof GeminiDailyQuotaError) {
@@ -119,18 +96,12 @@ export async function classifyWithGemini(
 }
 
 function logCarriedOver(count: number): void {
-  console.log(
-    `Generation is used up for the day: ${count} titles wait for Gemini until the next run`,
-  );
+  console.log(`Generation is used up for the day: ${count} titles wait for Gemini until the next run`);
 }
 
 // The batch's titles Gemini answered for without a standard title. A title it left out of its answer (a cut-short or
 // partial list) wasn't judged, so it's tried again on the next run rather than skipped for a week.
-export function unmatchedTitles(
-  batch: string[],
-  answers: Map<number, string[]>,
-  mapping: TitleMapping,
-): string[] {
+export function unmatchedTitles(batch: string[], answers: Map<number, string[]>, mapping: TitleMapping): string[] {
   return batch.filter((title, i) => answers.has(i) && !mapping.has(title));
 }
 
@@ -143,10 +114,7 @@ const ClassificationSchema = z.object({
 
 const comparable = (title: string) => title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 
-export async function requestClassification(
-  systemInstruction: string,
-  titles: string[],
-): Promise<Map<number, string[]>> {
+export async function requestClassification(systemInstruction: string, titles: string[]): Promise<Map<number, string[]>> {
   const answer = await generateStructured(
     z.array(z.unknown()),
     systemInstruction,

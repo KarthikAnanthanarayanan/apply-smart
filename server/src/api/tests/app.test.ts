@@ -293,18 +293,27 @@ describe("GET /api/v1/matches", () => {
     });
     assert.equal(res.status, 200);
     const page = (await res.json()) as Page;
-    assert.deepEqual(page.matches.map((m) => m.title), ["alice job 1", "alice job 3", "alice job 5"]);
+    assert.deepEqual(
+      page.matches.map((m) => m.title),
+      ["alice job 1", "alice job 3", "alice job 5"],
+    );
     assert.deepEqual(asked, ["alice"]);
   });
 
   it("pages with the cursor, still only the user's own", async () => {
     const first = (await (await matchesApp().request("/api/v1/matches?limit=2", { headers: auth("alice-token") })).json()) as Page;
-    assert.deepEqual(first.matches.map((m) => m.title), ["alice job 1", "alice job 3"]);
+    assert.deepEqual(
+      first.matches.map((m) => m.title),
+      ["alice job 1", "alice job 3"],
+    );
     assert.ok(first.nextCursor);
     const second = (await (
       await matchesApp().request(`/api/v1/matches?limit=2&cursor=${first.nextCursor}`, { headers: auth("alice-token") })
     ).json()) as Page;
-    assert.deepEqual(second.matches.map((m) => m.title), ["alice job 5"]);
+    assert.deepEqual(
+      second.matches.map((m) => m.title),
+      ["alice job 5"],
+    );
     assert.equal(second.nextCursor, null);
   });
 
@@ -313,8 +322,19 @@ describe("GET /api/v1/matches", () => {
       matches: Record<string, unknown>[];
     };
     assert.deepEqual(Object.keys(page.matches[0]!).sort(), [
-      "applyUrl", "checks", "city", "company", "jobId", "lastUpdated", "location", "matchScore", "reasons", "remote",
-      "scoredAt", "state", "title",
+      "applyUrl",
+      "checks",
+      "city",
+      "company",
+      "jobId",
+      "lastUpdated",
+      "location",
+      "matchScore",
+      "reasons",
+      "remote",
+      "scoredAt",
+      "state",
+      "title",
     ]);
   });
 
@@ -327,17 +347,23 @@ describe("GET /api/v1/matches", () => {
       { headers: auth("alice-token") },
     );
     const page = (await res.json()) as { matches: { location: string | null; city: string | null; state: string | null }[] };
-    assert.deepEqual(page.matches.map((m) => [m.location, m.city, m.state]), [
-      ["Cairns, Queensland", "Cairns", "Queensland"],
-      [null, null, null],
-      [null, null, null],
-    ]);
+    assert.deepEqual(
+      page.matches.map((m) => [m.location, m.city, m.state]),
+      [
+        ["Cairns, Queensland", "Cairns", "Queensland"],
+        [null, null, null],
+        [null, null, null],
+      ],
+    );
   });
 
   const cursor = (value: unknown) => `cursor=${Buffer.from(JSON.stringify(value)).toString("base64url")}`;
   const job = "00000000-0000-4000-8000-000000000001";
   for (const query of [
-    "limit=0", "limit=101", "limit=ten", "cursor=nope",
+    "limit=0",
+    "limit=101",
+    "limit=ten",
+    "cursor=nope",
     // Forged cursors Postgres would reject: a score past smallint, and dates V8 reads but Postgres doesn't.
     cursor([999999, "2026-11-30T00:00:00+00:00", job]),
     cursor([50, "1", job]),
@@ -499,7 +525,11 @@ describe("public routes", () => {
     const api = app();
     assert.equal((await api.request("/api/v1/jobs")).status, 200);
     assert.equal((await api.request("/api/v1/stats")).status, 200);
-    const search = await api.request("/api/v1/search", { method: "POST", body: JSON.stringify({ text: "nurse" }), headers: { "content-type": "application/json" } });
+    const search = await api.request("/api/v1/search", {
+      method: "POST",
+      body: JSON.stringify({ text: "nurse" }),
+      headers: { "content-type": "application/json" },
+    });
     assert.equal(search.status, 200);
     assert.equal((await api.request("/api/v1/profile")).status, 401);
     assert.equal((await api.request("/api/v1/matches")).status, 401);
@@ -561,11 +591,19 @@ describe("GET /profile", () => {
     const seen: string[] = [];
     const loadProfile = async (userId: string) => {
       seen.push(userId);
-      return { profile: { wanted_roles: ["Electrician"], city: null, state: "Queensland", level: "mid" as const }, matches: 4, scoring: true };
+      return {
+        profile: { wanted_roles: ["Electrician"], city: null, state: "Queensland", level: "mid" as const },
+        matches: 4,
+        scoring: true,
+      };
     };
     const res = await app({ loadProfile }).request("/api/v1/profile", { headers: auth("bob-token") });
     assert.equal(res.status, 200);
-    assert.deepEqual(await res.json(), { profile: { wanted_roles: ["Electrician"], city: null, state: "Queensland", level: "mid" }, matches: 4, scoring: true });
+    assert.deepEqual(await res.json(), {
+      profile: { wanted_roles: ["Electrician"], city: null, state: "Queensland", level: "mid" },
+      matches: 4,
+      scoring: true,
+    });
     assert.deepEqual(seen, ["bob"]);
   });
 });

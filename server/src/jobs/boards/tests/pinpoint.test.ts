@@ -47,7 +47,10 @@ describe("pinpoint fetchJobs", () => {
     assert.ok(res.ok);
     assert.equal(requested[0], "https://acme.pinpointhq.com/postings.json");
     const [j] = res.jobs;
-    assert.deepEqual([j!.boardJobId, j!.city, j!.state, j!.country, j!.remote], ["583795", "Sydney", "New South Wales", "Australia", false]);
+    assert.deepEqual(
+      [j!.boardJobId, j!.city, j!.state, j!.country, j!.remote],
+      ["583795", "Sydney", "New South Wales", "Australia", false],
+    );
     assert.equal(j!.applyUrl, "https://acme.pinpointhq.com/en/postings/ea5476ed");
     assert.equal(
       j!.raw.description,
@@ -73,7 +76,13 @@ describe("pinpoint fetchJobs", () => {
     ]);
     const res = await fetchJobs("acme");
     assert.ok(res.ok);
-    assert.deepEqual(res.jobs.map((j) => [j.boardJobId, j.country, j.remote]), [["1", null, false], ["2", "Australia", true]]);
+    assert.deepEqual(
+      res.jobs.map((j) => [j.boardJobId, j.country, j.remote]),
+      [
+        ["1", null, false],
+        ["2", "Australia", true],
+      ],
+    );
   });
 
   it("says a company that isn't a customer isn't found", async () => {

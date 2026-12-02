@@ -43,7 +43,9 @@ export function SignInDialog(props: Props) {
         {askingEmail ? "Sign in to save your profile" : "Check your email"}
       </h2>
       <p style={{ margin: 0, maxWidth: 380, fontSize: 15, lineHeight: 1.5, color: "var(--slate)" }}>
-        {askingEmail ? "Your resume, profile and matches are kept under your account." : `Enter the 6-digit code we sent to ${state.email}.`}
+        {askingEmail
+          ? "Your resume, profile and matches are kept under your account."
+          : `Enter the 6-digit code we sent to ${state.email}.`}
       </p>
       <form onSubmit={submit} style={{ alignSelf: "stretch", display: "flex", flexDirection: "column", gap: 10, marginTop: 6 }}>
         {askingEmail ? (

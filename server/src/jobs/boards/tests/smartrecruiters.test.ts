@@ -54,7 +54,10 @@ describe("smartrecruiters fetchJobs", () => {
       json({ totalFound: 2, content: [posting(1, { visibility: "INTERNAL" }), posting(2, { visibility: "PUBLIC" })] })) as typeof fetch;
     const res = await fetchJobs("acme", noWait);
     assert.ok(res.ok);
-    assert.deepEqual(res.jobs.map((j) => j.boardJobId), ["2"]);
+    assert.deepEqual(
+      res.jobs.map((j) => j.boardJobId),
+      ["2"],
+    );
   });
 
   it("finds no jobs for a company that isn't a customer", async () => {

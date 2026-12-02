@@ -43,16 +43,9 @@ interface Match {
   scoredAt: string;
 }
 
-export type MatchPage =
-  | { ok: true; matches: Match[]; nextCursor: string | null }
-  | { ok: false; reason: string };
+export type MatchPage = { ok: true; matches: Match[]; nextCursor: string | null } | { ok: false; reason: string };
 
-export type LoadMatchRows = (args: {
-  userId: string;
-  limit: number;
-  after: Cursor | null;
-  filters?: JobFilterArgs;
-}) => Promise<MatchRow[]>;
+export type LoadMatchRows = (args: { userId: string; limit: number; after: Cursor | null; filters?: JobFilterArgs }) => Promise<MatchRow[]>;
 
 // One page of the user's matches with their jobs, best score first, then newest. query is the request's query string:
 // limit (default 50, at most 100) and cursor (nextCursor from the page before).
@@ -63,8 +56,7 @@ export async function listMatches(
   filterQuery: Record<string, string[] | undefined> = {},
 ): Promise<MatchPage> {
   const parsed = MatchQuerySchema.safeParse(query);
-  if (!parsed.success)
-    return { ok: false, reason: validationMessage(parsed.error) };
+  if (!parsed.success) return { ok: false, reason: validationMessage(parsed.error) };
   const { limit, cursor } = parsed.data;
   const filters = readJobFilters(filterQuery);
   if (!filters.ok) return filters;

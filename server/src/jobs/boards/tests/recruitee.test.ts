@@ -66,7 +66,10 @@ describe("recruitee fetchJobs", () => {
     ]);
     const res = await fetchJobs("acme");
     assert.ok(res.ok);
-    assert.deepEqual(res.jobs.map((j) => [j.boardJobId, j.country]), [["2", null]]);
+    assert.deepEqual(
+      res.jobs.map((j) => [j.boardJobId, j.country]),
+      [["2", null]],
+    );
   });
 
   it("uses the offer's own place when it lists no locations, and reads remote", async () => {

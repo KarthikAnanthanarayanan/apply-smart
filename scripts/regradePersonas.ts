@@ -41,7 +41,9 @@ const option = (name: string) => {
   return at === -1 ? undefined : args.splice(at, 2)[1];
 };
 const cap = Number(option("--cap") ?? Infinity);
-const out = option("--out") ?? path.resolve(import.meta.dirname, `../server/data/regrade/${new Date().toISOString().slice(0, 16).replace(/:/g, "")}.json`);
+const out =
+  option("--out") ??
+  path.resolve(import.meta.dirname, `../server/data/regrade/${new Date().toISOString().slice(0, 16).replace(/:/g, "")}.json`);
 const personas = (JSON.parse(readFileSync(path.join(PERSONAS_DIR, "personas.json"), "utf8")) as Persona[]).filter(
   (p) => args.length === 0 || args.includes(p.key),
 );
@@ -74,12 +76,23 @@ const matchRows = (userId: string) =>
     supabase.from("job_matches").select("job_id, match_score, gemini_reasons, gemini_checks").eq("user_id", userId).order("job_id"),
   );
 
-type JobRow = { id: string; title: string; city: string | null; state: string | null; remote: boolean; raw_data: unknown; companies: { name: string; job_board: string } };
+type JobRow = {
+  id: string;
+  title: string;
+  city: string | null;
+  state: string | null;
+  remote: boolean;
+  raw_data: unknown;
+  companies: { name: string; job_board: string };
+};
 async function jobsById(ids: string[]): Promise<Map<string, JobRow>> {
   const jobs = new Map<string, JobRow>();
   for (let start = 0; start < ids.length; start += 100) {
     const rows = await query<JobRow[]>(
-      supabase.from("jobs").select("id, title, city, state, remote, raw_data, companies(name, job_board)").in("id", ids.slice(start, start + 100)),
+      supabase
+        .from("jobs")
+        .select("id, title, city, state, remote, raw_data, companies(name, job_board)")
+        .in("id", ids.slice(start, start + 100)),
     );
     for (const row of rows) jobs.set(row.id, row);
   }
@@ -87,7 +100,10 @@ async function jobsById(ids: string[]): Promise<Map<string, JobRow>> {
 }
 
 async function regrade(persona: Persona, created: string[]) {
-  const { data, error } = await supabase.auth.admin.createUser({ email: `regrade-${persona.key}-${randomUUID().slice(0, 8)}@example.com`, email_confirm: true });
+  const { data, error } = await supabase.auth.admin.createUser({
+    email: `regrade-${persona.key}-${randomUUID().slice(0, 8)}@example.com`,
+    email_confirm: true,
+  });
   if (error) throw error;
   const userId = data.user.id;
   created.push(userId);
@@ -96,11 +112,20 @@ async function regrade(persona: Persona, created: string[]) {
   phase = `${persona.key}:parse`;
   const resume = await readProfile(`Resume:\n${readFileSync(path.join(PERSONAS_DIR, `${persona.key}.txt`), "utf8")}`);
   const resumeRow = await query<{ id: string }>(
-    supabase.from("resumes").insert({ user_id: userId, file_path: `${userId}/regrade.txt`, file_hash: randomUUID() }).select("id").single(),
+    supabase
+      .from("resumes")
+      .insert({ user_id: userId, file_path: `${userId}/regrade.txt`, file_hash: randomUUID() })
+      .select("id")
+      .single(),
   );
   await saveParsedProfile(resumeRow.id, resume);
   phase = `${persona.key}:confirm`;
-  const confirmed = await confirmProfile(async () => {}, userId, { wanted_roles: persona.roles, city: persona.city, state: persona.state, level: persona.level });
+  const confirmed = await confirmProfile(async () => {}, userId, {
+    wanted_roles: persona.roles,
+    city: persona.city,
+    state: persona.state,
+    level: persona.level,
+  });
   if (!confirmed.ok) throw new Error(`confirming ${persona.key} failed: ${confirmed.reason}`);
 
   // The first pass's candidates fix the pool; later passes only fill in its keys that weren't scored.

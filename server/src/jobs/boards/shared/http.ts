@@ -43,17 +43,14 @@ export interface AtsJob {
 
 export type FetchJobsResult =
   // companyName: the company's name ("Bellroy"), when one was found, and which kind of source gave it.
-  | { ok: true; jobs: AtsJob[]; companyName?: string; companyNameSource?: NameKind }
-  | { ok: false; reason: string; status?: number };
+  { ok: true; jobs: AtsJob[]; companyName?: string; companyNameSource?: NameKind } | { ok: false; reason: string; status?: number };
 
 // Where a company's name came from: a job's schema.org hiring organisation, the board's own company or account name,
 // or the careers page's name or title.
 export type NameKind = "hiring organisation" | "board" | "page";
 
 // A job's description HTML from its detail page, for boards whose listing has none. null when the page has none.
-export type FetchDescriptionResult =
-  | { ok: true; description: string | null }
-  | { ok: false; reason: string; status?: number };
+export type FetchDescriptionResult = { ok: true; description: string | null } | { ok: false; reason: string; status?: number };
 
 export const TIMEOUT_MS = 15_000;
 // Boards that page wait this long between pages, so one company's host still gets at most a request a second.
@@ -63,9 +60,7 @@ export const NOT_JSON = "response wasn't JSON";
 const TIMED_OUT = "timed out";
 const NETWORK_ERROR = "network error";
 
-type JsonResult =
-  | { ok: true; body: unknown }
-  | { ok: false; reason: string; status?: number; retryAfterMs?: number | null };
+type JsonResult = { ok: true; body: unknown } | { ok: false; reason: string; status?: number; retryAfterMs?: number | null };
 
 // One GET request, with every kind of failure returned as a reason instead of thrown.
 export function getJson(url: string, timeoutMs = TIMEOUT_MS): Promise<JsonResult> {
@@ -100,8 +95,7 @@ async function retrying<T extends { ok: boolean; status?: number; retryAfterMs?:
 ): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     const res = await request();
-    if (res.ok || !RETRY_STATUSES.has(res.status ?? 0) || attempt >= retries)
-      return res;
+    if (res.ok || !RETRY_STATUSES.has(res.status ?? 0) || attempt >= retries) return res;
     await sleep(retryWaitMs(attempt, res.retryAfterMs ?? null));
   }
 }
@@ -146,11 +140,7 @@ async function requestText(url: string, timeoutMs: number): Promise<TextResult> 
   }
 }
 
-async function requestJson(
-  url: string,
-  init: RequestInit,
-  timeoutMs = TIMEOUT_MS,
-): Promise<JsonResult> {
+async function requestJson(url: string, init: RequestInit, timeoutMs = TIMEOUT_MS): Promise<JsonResult> {
   let res: Response;
   try {
     res = await fetch(url, {
@@ -166,8 +156,7 @@ async function requestJson(
 
   // An unread body holds its connection until it's garbage collected.
   if (!res.ok) await res.body?.cancel();
-  if (res.status === 404)
-    return { ok: false, reason: "board not found (404)", status: 404 };
+  if (res.status === 404) return { ok: false, reason: "board not found (404)", status: 404 };
   if (!res.ok)
     return {
       ok: false,
@@ -234,20 +223,11 @@ export function stringOrNull(value: unknown): string | null {
 }
 
 // Every fetcher skips invalid records with this check and no other.
-export function validJob(
-  id: unknown,
-  title: unknown,
-  hidden = false,
-): { id: string; title: string } | null {
-  const validId =
-    typeof id === "number" && Number.isFinite(id)
-      ? String(id)
-      : stringOrNull(id);
+export function validJob(id: unknown, title: unknown, hidden = false): { id: string; title: string } | null {
+  const validId = typeof id === "number" && Number.isFinite(id) ? String(id) : stringOrNull(id);
   // On one line: a title is one line of the prompt that classifies it (see promptText.ts).
   const validTitle = oneLine(stringOrNull(title) ?? "").trim();
-  return validId && validTitle && !hidden
-    ? { id: validId, title: validTitle }
-    : null;
+  return validId && validTitle && !hidden ? { id: validId, title: validTitle } : null;
 }
 
 export function unexpectedShape(expected: string): {

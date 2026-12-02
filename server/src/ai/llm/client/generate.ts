@@ -1,7 +1,4 @@
-import type {
-  GenerateContentParameters,
-  GenerateContentResponse,
-} from "@google/genai";
+import type { GenerateContentParameters, GenerateContentResponse } from "@google/genai";
 import { geminiSettings, numberSettings } from "../../../shared/env.js";
 import { dailyLimitResetsAt } from "./dailyQuota.js";
 import { isOnDemand } from "./gate.js";
@@ -15,13 +12,9 @@ function limits(): WorkLimits {
   };
 }
 
-export async function generateContent(
-  params: Omit<GenerateContentParameters, "model">,
-): Promise<GenerateContentResponse> {
+export async function generateContent(params: Omit<GenerateContentParameters, "model">): Promise<GenerateContentResponse> {
   const { model } = geminiSettings();
-  return withRetries("generation", 1, limits(), (ai) =>
-    ai.models.generateContent({ ...params, model }),
-  );
+  return withRetries("generation", 1, limits(), (ai) => ai.models.generateContent({ ...params, model }));
 }
 
 // When generation stops being refused, while the day's quota (or, for background work, its budget) is used up: nightly

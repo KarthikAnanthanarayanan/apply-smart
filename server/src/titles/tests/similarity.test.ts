@@ -24,10 +24,7 @@ describe("decideLink", () => {
   });
 
   it("ranks the confident ones by similarity, whatever order they come in", () => {
-    assert.deepEqual(
-      decideLink([n("c", 0.81), n("a", 0.95), n("d", 0.6), n("b", 0.9)], THRESHOLDS),
-      ["a", "b", "c"],
-    );
+    assert.deepEqual(decideLink([n("c", 0.81), n("a", 0.95), n("d", 0.6), n("b", 0.9)], THRESHOLDS), ["a", "b", "c"]);
   });
 });
 

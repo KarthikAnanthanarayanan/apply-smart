@@ -5,14 +5,7 @@ import { retryAfterMs, retryDelayMs } from "../retries.js";
 describe("retryAfterMs", () => {
   it("reads Retry-After in seconds or as a date", () => {
     assert.equal(retryAfterMs("7", ""), 7000);
-    assert.equal(
-      retryAfterMs(
-        "Thu, 01 Jan 2026 00:00:10 GMT",
-        "",
-        Date.parse("2026-01-01T00:00:00Z"),
-      ),
-      10_000,
-    );
+    assert.equal(retryAfterMs("Thu, 01 Jan 2026 00:00:10 GMT", "", Date.parse("2026-01-01T00:00:00Z")), 10_000);
   });
 
   it("falls back to Gemini's retryDelay in the error body", () => {

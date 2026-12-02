@@ -9,7 +9,9 @@ describe("countText", () => {
 
   it("counts a visitor's jobs against the total", () => {
     expect(countText({ count: 19, more: false, ready: false, filtersActive: true, totalJobs: 14774 })).toBe("19 of 14,774 roles shown");
-    expect(countText({ count: 14774, more: false, ready: false, filtersActive: false, totalJobs: 14774 })).toBe("Showing the newest of 14,774 roles");
+    expect(countText({ count: 14774, more: false, ready: false, filtersActive: false, totalJobs: 14774 })).toBe(
+      "Showing the newest of 14,774 roles",
+    );
   });
 });
 

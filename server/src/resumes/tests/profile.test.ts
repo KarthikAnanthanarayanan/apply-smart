@@ -68,7 +68,10 @@ describe("ResumeProfileSchema", () => {
     });
     assert.deepEqual(
       parsed.experience.map((r) => [r.title, r.highlights]),
-      [["Nurse", []], ["", ["Ran night shifts"]]],
+      [
+        ["Nurse", []],
+        ["", ["Ran night shifts"]],
+      ],
     );
   });
 });
@@ -170,7 +173,10 @@ describe("buildScoringInstruction", () => {
     const instruction = buildScoringInstruction(candidate({ work_rights: "permanent_resident" }));
     assert.doesNotMatch(instruction, /Work rights:|permanent resident/i);
     assert.doesNotMatch(instruction, /Good: "They need Australian citizenship/);
-    assert.match(instruction, /Never write a note, match or check, about: .*citizenship, permanent residency, visas, work rights or security clearance/);
+    assert.match(
+      instruction,
+      /Never write a note, match or check, about: .*citizenship, permanent residency, visas, work rights or security clearance/,
+    );
   });
 
   it("asks for any whole-number score, ranked by requirements met, with far-too-senior roles capped at 30", () => {
@@ -178,12 +184,18 @@ describe("buildScoringInstruction", () => {
     assert.match(instruction, /Any whole number from 0 to 100 \(such as 73, 58 or 41\), not just multiples of 5/);
     assert.match(instruction, /within a band rank by how many of the job's stated requirements their details meet/);
     assert.match(instruction, /two or more levels above theirs .*: at most 30/);
-    assert.match(instruction, /skill, qualification, registration, licence or amount of experience their details clearly don't show: at most 70/);
+    assert.match(
+      instruction,
+      /skill, qualification, registration, licence or amount of experience their details clearly don't show: at most 70/,
+    );
   });
 
   it("raises experience for graduate roles only as the ad states it, and allows police and screening checks", () => {
     const instruction = buildScoringInstruction(candidate({}));
-    assert.match(instruction, /For graduate and intern roles, raise experience only when the ad explicitly asks for it, quoting the amount and kind/);
+    assert.match(
+      instruction,
+      /For graduate and intern roles, raise experience only when the ad explicitly asks for it, quoting the amount and kind/,
+    );
     assert.match(instruction, /Never "you're entry level"/);
     assert.match(instruction, /Police checks, working with children checks and NDIS worker screening are fine as checks/);
     assert.match(instruction, /Don't lean on stock connectors like "is a strong match for" or "is relevant to"/);
@@ -194,10 +206,19 @@ describe("buildScoringInstruction", () => {
     const instruction = buildScoringInstruction(candidate({}));
     assert.match(instruction, /at least one match and at least one check/);
     assert.match(instruction, /Every job gets at least one match: the most genuine positive, even on a weak job/);
-    assert.match(instruction, /Every job gets at least one check: the most important gap or thing to confirm\. A check is always a genuine gap: never a requirement their resume shows they meet/);
-    assert.match(instruction, /On a strong job where they meet every stated requirement, use a "desirable" or "preferred" item that isn't on their resume, or else the most demanding stated requirement they only partly show/);
+    assert.match(
+      instruction,
+      /Every job gets at least one check: the most important gap or thing to confirm\. A check is always a genuine gap: never a requirement their resume shows they meet/,
+    );
+    assert.match(
+      instruction,
+      /On a strong job where they meet every stated requirement, use a "desirable" or "preferred" item that isn't on their resume, or else the most demanding stated requirement they only partly show/,
+    );
     assert.match(instruction, /Label every match with meets_requirement .* and every check with resume_shows/);
-    assert.match(instruction, /For a score under 40, give exactly one match .* and exactly one check: a short "why not" naming this job's specific mismatch/);
+    assert.match(
+      instruction,
+      /For a score under 40, give exactly one match .* and exactly one check: a short "why not" naming this job's specific mismatch/,
+    );
     assert.doesNotMatch(instruction, /give no matches|or none\)/);
   });
 
@@ -205,7 +226,10 @@ describe("buildScoringInstruction", () => {
     const instruction = buildScoringInstruction(candidate({}));
     assert.match(instruction, /Within this request, never reuse a sentence, or start two notes the same way, across different jobs/);
     assert.match(instruction, /tie it each time to what that job's own ad asks for/);
-    assert.match(instruction, /Use different details from their resume for different jobs where they have them: a different project, employer, course, tool or result/);
+    assert.match(
+      instruction,
+      /Use different details from their resume for different jobs where they have them: a different project, employer, course, tool or result/,
+    );
     assert.match(instruction, /A "why not" names that job's own mismatch/);
     assert.match(instruction, /Never vary a note by swapping in synonyms or adding filler/);
   });
@@ -220,8 +244,14 @@ describe("buildScoringInstruction", () => {
   it("leaves out where they live and tells Gemini a job's location doesn't count", () => {
     const instruction = buildScoringInstruction(candidate({}));
     assert.doesNotMatch(instruction, /Lives in|New South Wales|Sydney/);
-    assert.match(instruction, /Where a job is never matters: never lower a score because of its city, state, office days, travel or remote setup/);
-    assert.match(instruction, /Never write a note, match or check, about: where they live or where the job is, being based anywhere, travel or travel radius, relocating, commuting/);
+    assert.match(
+      instruction,
+      /Where a job is never matters: never lower a score because of its city, state, office days, travel or remote setup/,
+    );
+    assert.match(
+      instruction,
+      /Never write a note, match or check, about: where they live or where the job is, being based anywhere, travel or travel radius, relocating, commuting/,
+    );
   });
 
   it("says when there are no projects to go on", () => {
@@ -235,7 +265,10 @@ describe("studyStage", () => {
   const JUN_2026 = new Date("2026-06-15T01:00:00Z");
 
   it("says a student finishing next year is in their penultimate year this year, never counting from when they started", () => {
-    const stage = studyStage(["Bachelor of Computer Science, University of New South Wales (2027)", "HSC, Cabramatta High School (2023)"], DEC_2026);
+    const stage = studyStage(
+      ["Bachelor of Computer Science, University of New South Wales (2027)", "HSC, Cabramatta High School (2023)"],
+      DEC_2026,
+    );
     assert.equal(
       stage,
       "- Study: Bachelor of Computer Science, University of New South Wales, finishing in November 2027: 2027 is their final year, 2026 is their penultimate year; 2026's teaching year is over, so the next year they start is 2027. A graduate intake starting in 2028 is theirs. They meet a requirement to be in their penultimate or final year, so it's a match, never a check.",
@@ -243,7 +276,7 @@ describe("studyStage", () => {
     assert.doesNotMatch(stage!, /second year|four-year/);
   });
 
-  it("reads \"expected\" and counts back from the year they finish during the year", () => {
+  it('reads "expected" and counts back from the year they finish during the year', () => {
     assert.match(
       studyStage(["Bachelor of Engineering, Monash University (expected 2028)"], JUN_2026)!,
       /finishing in November 2028: 2028 is their final year, 2027 is their penultimate year, 2026 is their third-last year; they're studying in 2026 now/,
@@ -252,7 +285,10 @@ describe("studyStage", () => {
 
   it("treats a qualification ending this year as their final year, finished once December comes", () => {
     const entry = ["Bachelor of Engineering (Honours) (Civil), The University of Queensland (completing November 2026)"];
-    assert.match(studyStage(entry, JUN_2026)!, /finishing in November 2026, so 2026 is their final year and a graduate intake starting in 2027 is theirs/);
+    assert.match(
+      studyStage(entry, JUN_2026)!,
+      /finishing in November 2026, so 2026 is their final year and a graduate intake starting in 2027 is theirs/,
+    );
     assert.match(studyStage(entry, DEC_2026)!, /finished in November 2026/);
     assert.match(studyStage(entry, JUN_2026)!, /They meet a requirement to be in their penultimate or final year/);
     assert.doesNotMatch(studyStage(entry, DEC_2026)!, /They meet a requirement/);
@@ -271,7 +307,10 @@ describe("studyStage", () => {
   });
 
   it("says nothing for finished qualifications or none", () => {
-    assert.equal(studyStage(["Bachelor of Nursing, Deakin University (2025)", "Certificate III in Electrotechnology (2014)"], DEC_2026), null);
+    assert.equal(
+      studyStage(["Bachelor of Nursing, Deakin University (2025)", "Certificate III in Electrotechnology (2014)"], DEC_2026),
+      null,
+    );
     assert.equal(studyStage(["Bachelor of Nursing, Deakin University (2026)"], DEC_2026), null);
     assert.equal(studyStage([], DEC_2026), null);
   });
@@ -285,11 +324,17 @@ describe("studyStage", () => {
       },
       DEC_2026,
     );
-    assert.match(instruction, /- Study: Bachelor of Computer Science, UNSW, finishing in November 2027: 2027 is their final year, 2026 is their penultimate year/);
+    assert.match(
+      instruction,
+      /- Study: Bachelor of Computer Science, UNSW, finishing in November 2027: 2027 is their final year, 2026 is their penultimate year/,
+    );
     assert.match(instruction, /use it exactly and never count their year of study any other way/);
   });
 
-  it("asks the resume parser to keep \"expected\" on unfinished qualifications", () => {
-    assert.match(buildResumeParsingInstruction(DEC_2026), /"Qualification, Institution \(expected year\)" when they're still studying for it/);
+  it('asks the resume parser to keep "expected" on unfinished qualifications', () => {
+    assert.match(
+      buildResumeParsingInstruction(DEC_2026),
+      /"Qualification, Institution \(expected year\)" when they're still studying for it/,
+    );
   });
 });

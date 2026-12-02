@@ -41,14 +41,8 @@ Examples:
 - "Join our Talent Community": empty list`;
 
 // The full system instruction: every ESCO occupation, then the rules.
-export function buildClassificationInstruction(
-  labels: { name: string }[],
-  maxStandardTitles: number,
-): string {
-  return (
-    `ESCO occupations:\n${labels.map((label) => label.name).join("\n")}\n\n` +
-    classificationRules(maxStandardTitles)
-  );
+export function buildClassificationInstruction(labels: { name: string }[], maxStandardTitles: number): string {
+  return `ESCO occupations:\n${labels.map((label) => label.name).join("\n")}\n\n` + classificationRules(maxStandardTitles);
 }
 
 // The message: the numbered titles to map, one per line, each kept to one line so it can't forge another.

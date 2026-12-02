@@ -10,33 +10,13 @@ const quotaBody = (quotaId: string) =>
 
 describe("isDailyQuota", () => {
   it("tells a daily quota from a per-minute one by its quotaId", () => {
-    assert.equal(
-      isDailyQuota(
-        quotaBody("GenerateRequestsPerDayPerProjectPerModel-FreeTier"),
-      ),
-      true,
-    );
-    assert.equal(
-      isDailyQuota(
-        quotaBody(
-          "EmbedContentRequestsPerDayPerUserPerProjectPerModel-FreeTier",
-        ),
-      ),
-      true,
-    );
-    assert.equal(
-      isDailyQuota(
-        quotaBody("GenerateRequestsPerMinutePerProjectPerModel-FreeTier"),
-      ),
-      false,
-    );
+    assert.equal(isDailyQuota(quotaBody("GenerateRequestsPerDayPerProjectPerModel-FreeTier")), true);
+    assert.equal(isDailyQuota(quotaBody("EmbedContentRequestsPerDayPerUserPerProjectPerModel-FreeTier")), true);
+    assert.equal(isDailyQuota(quotaBody("GenerateRequestsPerMinutePerProjectPerModel-FreeTier")), false);
   });
 
   it("ignores PerDay anywhere but a quotaId", () => {
-    assert.equal(
-      isDailyQuota(JSON.stringify({ error: { message: "PerDay" } })),
-      false,
-    );
+    assert.equal(isDailyQuota(JSON.stringify({ error: { message: "PerDay" } })), false);
     assert.equal(isDailyQuota("PerDay, not JSON"), false);
   });
 });

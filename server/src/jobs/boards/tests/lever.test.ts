@@ -30,12 +30,19 @@ describe("lever fetchJobs", () => {
     const requested: string[] = [];
     globalThis.fetch = (async (url: string) => {
       requested.push(url);
-      if (url.startsWith("https://api.eu.lever.co/v0/postings/innogames?")) return json([{ ...posting(1), hostedUrl: "https://jobs.eu.lever.co/innogames/1" }]);
+      if (url.startsWith("https://api.eu.lever.co/v0/postings/innogames?"))
+        return json([{ ...posting(1), hostedUrl: "https://jobs.eu.lever.co/innogames/1" }]);
       return new Response("", { status: 404 });
     }) as typeof fetch;
     const res = await fetchJobs("eu/innogames");
     assert.ok(res.ok);
-    assert.deepEqual(res.jobs.map((j) => j.boardJobId), ["1"]);
-    assert.ok(requested.every((url) => new URL(url).hostname.includes(".eu.")), requested.join(", "));
+    assert.deepEqual(
+      res.jobs.map((j) => j.boardJobId),
+      ["1"],
+    );
+    assert.ok(
+      requested.every((url) => new URL(url).hostname.includes(".eu.")),
+      requested.join(", "),
+    );
   });
 });

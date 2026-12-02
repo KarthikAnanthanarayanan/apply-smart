@@ -21,10 +21,7 @@ const API = "https://api.smartrecruiters.com/v1/companies";
 
 // The posting API lists public postings only, here those in Australia (each posting has one location). A company that
 // isn't a customer has none: { totalFound: 0 }.
-export async function fetchJobs(
-  companyBoardId: string,
-  wait: (ms: number) => Promise<unknown> = sleep,
-): Promise<FetchJobsResult> {
+export async function fetchJobs(companyBoardId: string, wait: (ms: number) => Promise<unknown> = sleep): Promise<FetchJobsResult> {
   const postings: Record<string, unknown>[] = [];
   for (let page = 0; page < MAX_PAGES; page++) {
     if (page > 0) await wait(PAGE_INTERVAL_MS);

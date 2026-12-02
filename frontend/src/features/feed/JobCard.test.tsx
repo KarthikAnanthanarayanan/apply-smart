@@ -28,7 +28,13 @@ describe("JobCard", () => {
   });
 
   it("shows the score, reasons and checks for a match", () => {
-    const match: Match = { ...job, matchScore: 82, reasons: ["Licensed in Queensland."], checks: ["Ask about the night roster."], scoredAt: "2026-12-01T00:00:00Z" };
+    const match: Match = {
+      ...job,
+      matchScore: 82,
+      reasons: ["Licensed in Queensland."],
+      checks: ["Ask about the night roster."],
+      scoredAt: "2026-12-01T00:00:00Z",
+    };
     render(<JobCard job={match} locked={false} arriving onLocked={vi.fn()} />);
     expect(screen.getByRole("img", { name: "Match score 82 out of 100" })).toBeInTheDocument();
     expect(screen.getByText("Licensed in Queensland.")).toBeInTheDocument();

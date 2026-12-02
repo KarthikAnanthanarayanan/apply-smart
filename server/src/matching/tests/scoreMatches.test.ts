@@ -3,15 +3,7 @@ import { describe, it } from "node:test";
 import { saveRetryPacing } from "../../shared/retrySave.js";
 import { GeminiDailyQuotaError } from "../../ai/llm/client/errors.js";
 import type { ResumeProfile } from "../../resumes/profile.js";
-import {
-  requirementsMet,
-  scoreMatches,
-  tieBroken,
-  toMatchRows,
-  validScores,
-  type Candidate,
-  scoringDeps,
-} from "../scoreMatches.js";
+import { requirementsMet, scoreMatches, tieBroken, toMatchRows, validScores, type Candidate, scoringDeps } from "../scoreMatches.js";
 import type { ScoredMatch } from "../../../../database/queries/matches.js";
 
 const AT = "2026-11-30T00:00:00.000Z";
@@ -49,7 +41,10 @@ describe("toMatchRows", () => {
       ],
       AT,
     );
-    assert.deepEqual(rows.map((row) => [row.job_id, row.match_score]), [["a", 70]]);
+    assert.deepEqual(
+      rows.map((row) => [row.job_id, row.match_score]),
+      [["a", 70]],
+    );
   });
 });
 
@@ -59,13 +54,30 @@ describe("toMatchRows: missing required experience", () => {
       "user",
       [{ id: "a" }, { id: "b" }, { id: "c" }],
       [
-        { job: 0, score: 82, matches: M(MATCH), checks: C("They require 3 years of post-trade maintenance experience, and your resume shows commercial work") },
+        {
+          job: 0,
+          score: 82,
+          matches: M(MATCH),
+          checks: C("They require 3 years of post-trade maintenance experience, and your resume shows commercial work"),
+        },
         { job: 1, score: 82, matches: M(MATCH), checks: C("They prefer 3 years of Go, and your resume shows none") },
-        { job: 2, score: 82, matches: M(MATCH), checks: [{ note: "They require 5 years in maintenance, and your resume shows 8 years of it", resume_shows: "yes" as const }] },
+        {
+          job: 2,
+          score: 82,
+          matches: M(MATCH),
+          checks: [{ note: "They require 5 years in maintenance, and your resume shows 8 years of it", resume_shows: "yes" as const }],
+        },
       ],
       AT,
     );
-    assert.deepEqual(rows.map((row) => [row.job_id, row.match_score]), [["a", 70], ["b", 82], ["c", 83]]);
+    assert.deepEqual(
+      rows.map((row) => [row.job_id, row.match_score]),
+      [
+        ["a", 70],
+        ["b", 82],
+        ["c", 83],
+      ],
+    );
   });
 });
 
@@ -98,8 +110,16 @@ describe("requirementsMet", () => {
   it("counts matches that meet a stated requirement and checks about one they meet", () => {
     assert.equal(
       requirementsMet({
-        matches: [{ note: "a", meets_requirement: true }, { note: "b", meets_requirement: false }, { note: "c", meets_requirement: true }],
-        checks: [{ note: "d", resume_shows: "yes" }, { note: "e", resume_shows: "partly" }, { note: "f", resume_shows: "no" }],
+        matches: [
+          { note: "a", meets_requirement: true },
+          { note: "b", meets_requirement: false },
+          { note: "c", meets_requirement: true },
+        ],
+        checks: [
+          { note: "d", resume_shows: "yes" },
+          { note: "e", resume_shows: "partly" },
+          { note: "f", resume_shows: "no" },
+        ],
       }),
       3,
     );
@@ -117,7 +137,10 @@ describe("validScores", () => {
       { job: 4, score: 60, matches: M("Node.js"), checks: C() },
       { job: 5, score: 60, matches: M(" "), checks: C("Wants Go") },
     ]);
-    assert.deepEqual(scores.map((score) => score.job), [0, 3]);
+    assert.deepEqual(
+      scores.map((score) => score.job),
+      [0, 3],
+    );
     assert.equal(dropped, 5);
   });
 });
@@ -218,8 +241,14 @@ describe("scoreMatches", () => {
     const sent: string[][] = [];
     const { deps, calls } = fakes(many(260), { generateStructured: batchAnswers(sent) });
     assert.deepEqual(await scoreMatches("user", deps), { outcome: "scored", errors: [] });
-    assert.deepEqual(sent.map((batch) => batch.length), [63, 63, 63, 61]);
-    assert.deepEqual(sent[0], Array.from({ length: 63 }, (_, i) => `t${i}`));
+    assert.deepEqual(
+      sent.map((batch) => batch.length),
+      [63, 63, 63, 61],
+    );
+    assert.deepEqual(
+      sent[0],
+      Array.from({ length: 63 }, (_, i) => `t${i}`),
+    );
     assert.equal(calls.saved.length, 250);
   });
 
@@ -293,13 +322,19 @@ describe("scoreMatches", () => {
     it("copies the score and notes of the user's match with the same scoring key instead of asking Gemini", async () => {
       const sent: string[][] = [];
       const companies: string[][] = [];
-      const { deps, calls } = fakes([posted("new", "Mildura", "Victoria"), posted("other", "Mildura", "Victoria", "Run our ICU night shift.")], {
-        generateStructured: batchAnswers(sent),
-        loadScoredMatches: async (_user, names) => {
-          companies.push(names);
-          return [scoredMatch("old", "Ballarat", "Victoria", 61, "2026-11-01T00:00:00Z"), scoredMatch("older", "Cairns", "Queensland", 55, "2026-10-01T00:00:00Z")];
+      const { deps, calls } = fakes(
+        [posted("new", "Mildura", "Victoria"), posted("other", "Mildura", "Victoria", "Run our ICU night shift.")],
+        {
+          generateStructured: batchAnswers(sent),
+          loadScoredMatches: async (_user, names) => {
+            companies.push(names);
+            return [
+              scoredMatch("old", "Ballarat", "Victoria", 61, "2026-11-01T00:00:00Z"),
+              scoredMatch("older", "Cairns", "Queensland", 55, "2026-10-01T00:00:00Z"),
+            ];
+          },
         },
-      });
+      );
       assert.deepEqual(await scoreMatches("user", deps), { outcome: "scored", errors: [] });
       assert.deepEqual(companies, [["Health Co", "Health Co"]]);
       assert.equal(sent.flat().length, 1, "only the other ad goes to Gemini");
@@ -450,11 +485,17 @@ describe("scoreMatches", () => {
       }) as unknown as (typeof scoringDeps)["generateStructured"];
 
     // An ad for the notes below to name.
-    const advertised = (id: string) => ({ ...job(id), raw_data: { description: "Our 2027 graduate intake builds in Go, Next.js and React, with Streamlit dashboards" } });
+    const advertised = (id: string) => ({
+      ...job(id),
+      raw_data: { description: "Our 2027 graduate intake builds in Go, Next.js and React, with Streamlit dashboards" },
+    });
 
     it("sends no rewrite request when every note is fine, and strips labels", async () => {
       const { deps, calls } = fakes([advertised("a")], {
-        generateStructured: scored(["Eligibility: You finish at UNSW in 2027, inside their intake"], ["They want 3 years of Go, and you have 1 (eligibility)"]),
+        generateStructured: scored(
+          ["Eligibility: You finish at UNSW in 2027, inside their intake"],
+          ["They want 3 years of Go, and you have 1 (eligibility)"],
+        ),
       });
       assert.deepEqual(await scoreMatches("user", deps), { outcome: "scored", errors: [] });
       const [row] = calls.saved as { gemini_reasons: string[]; gemini_checks: string[] }[];
@@ -467,7 +508,14 @@ describe("scoreMatches", () => {
       const generateStructured = (async (_schema: unknown, instruction: string, request: string) => {
         requests.push({ instruction, request });
         if (requests.length === 1)
-          return [{ job: 0, score: 70, matches: M("Your React work aligned with their stack", "You built UniEats in Next.js"), checks: C("Check if you have Streamlit experience") }];
+          return [
+            {
+              job: 0,
+              score: 70,
+              matches: M("Your React work aligned with their stack", "You built UniEats in Next.js"),
+              checks: C("Check if you have Streamlit experience"),
+            },
+          ];
         return [
           { note: 0, text: "UniEats is built in React, the stack they use" },
           { note: 1, text: "Confirm whether you know Streamlit" }, // still breaks a rule, so dropped
@@ -506,8 +554,18 @@ describe("scoreMatches", () => {
       let n = 0;
       const generateStructured = (async () => {
         if (n++ === 0)
-          return [{ job: 0, score: 70, matches: M("You built UniEats in Next.js", "You'd relocate to Sydney"), checks: C("They want Go, and you have TypeScript", "Travel to Perth is required") }];
-        return [{ note: 0, text: "Moving to Sydney works" }, { note: 1, text: "" }];
+          return [
+            {
+              job: 0,
+              score: 70,
+              matches: M("You built UniEats in Next.js", "You'd relocate to Sydney"),
+              checks: C("They want Go, and you have TypeScript", "Travel to Perth is required"),
+            },
+          ];
+        return [
+          { note: 0, text: "Moving to Sydney works" },
+          { note: 1, text: "" },
+        ];
       }) as unknown as (typeof scoringDeps)["generateStructured"];
       const { deps, calls } = fakes([advertised("a")], { generateStructured });
       await scoreMatches("user", deps);
@@ -520,8 +578,18 @@ describe("scoreMatches", () => {
       let n = 0;
       const generateStructured = (async () => {
         if (n++ === 0)
-          return [{ job: 0, score: 70, matches: M("UniEats is in React, the stack their team uses, and you're based in Sydney"), checks: C("They need Go for their API, and the job needs you to relocate") }];
-        return [{ note: 0, text: "" }, { note: 1, text: "Relocating is needed" }];
+          return [
+            {
+              job: 0,
+              score: 70,
+              matches: M("UniEats is in React, the stack their team uses, and you're based in Sydney"),
+              checks: C("They need Go for their API, and the job needs you to relocate"),
+            },
+          ];
+        return [
+          { note: 0, text: "" },
+          { note: 1, text: "Relocating is needed" },
+        ];
       }) as unknown as (typeof scoringDeps)["generateStructured"];
       const { deps, calls } = fakes([advertised("a")], { generateStructured });
       await scoreMatches("user", deps);
@@ -552,7 +620,17 @@ describe("scoreMatches", () => {
       const generateStructured = (async (_schema: unknown, _instruction: string, request: string) => {
         requests.push(request);
         if (requests.length === 1)
-          return [{ job: 0, score: 76, matches: M(MATCH), checks: [{ note: met, resume_shows: "yes" }, { note: CHECK, resume_shows: "no" }] }];
+          return [
+            {
+              job: 0,
+              score: 76,
+              matches: M(MATCH),
+              checks: [
+                { note: met, resume_shows: "yes" },
+                { note: CHECK, resume_shows: "no" },
+              ],
+            },
+          ];
         return [{ note: 0, text: gap }];
       }) as unknown as (typeof scoringDeps)["generateStructured"];
       const { deps, calls } = fakes([advertised("a")], { generateStructured });
@@ -596,7 +674,12 @@ describe("scoreMatches", () => {
         requests++;
         if (instruction.startsWith("You fix notes")) return [];
         const count = [...request.matchAll(/^Job (\d+):/gm)].length;
-        return Array.from({ length: count }, (_, i) => ({ job: i, score: 50, matches: M("Your skills align with theirs"), checks: C("They want Go") }));
+        return Array.from({ length: count }, (_, i) => ({
+          job: i,
+          score: 50,
+          matches: M("Your skills align with theirs"),
+          checks: C("They want Go"),
+        }));
       }) as unknown as (typeof scoringDeps)["generateStructured"];
       const { deps } = fakes(many(300), { generateStructured });
       await scoreMatches("user", deps);

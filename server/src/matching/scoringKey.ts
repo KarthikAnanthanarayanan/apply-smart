@@ -67,8 +67,7 @@ const PLACE_NAMES = (() => {
 let placePattern: RegExp | null = null;
 // Words that only lead into a place: "in", "on the", "across".
 const INTO_PLACE = "(?:(?:in|on|at|near|around|across|throughout|from|to|of)\\s+(?:the\\s+)?)*";
-const placeWith = (names: string[]) =>
-  new RegExp(`\\b${INTO_PLACE}(?:${names.map(escape).join("|")})s?\\b`, "g");
+const placeWith = (names: string[]) => new RegExp(`\\b${INTO_PLACE}(?:${names.map(escape).join("|")})s?\\b`, "g");
 // One pattern for every place name, longest first so "north sydney" goes before "sydney", with the words leading into
 // it and a possessive ("sydneys").
 function placeNames(): RegExp {
@@ -120,7 +119,11 @@ export function scoringKey(job: KeyedJob): string {
 }
 
 function squash(text: string): string {
-  return text.toLowerCase().replace(/[’']/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  return text
+    .toLowerCase()
+    .replace(/[’']/g, "")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
 }
 function escape(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

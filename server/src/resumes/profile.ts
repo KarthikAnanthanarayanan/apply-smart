@@ -65,13 +65,16 @@ export const ConfirmedProfileSchema = z.object(
         z
           .string({ message: "Each wanted role must be text." })
           .transform(toOneLine) // a role is one line of the prompt that classifies it
-          .pipe(z.string()
-          .trim()
-          .min(1, { message: "A wanted role can't be empty." })
-          .max(100, {
-            message: "A wanted role can be at most 100 characters.",
-          })
-          .refine(isPrintable, { message: "A wanted role can't contain control characters." })),
+          .pipe(
+            z
+              .string()
+              .trim()
+              .min(1, { message: "A wanted role can't be empty." })
+              .max(100, {
+                message: "A wanted role can be at most 100 characters.",
+              })
+              .refine(isPrintable, { message: "A wanted role can't contain control characters." }),
+          ),
         { message: "wanted_roles must be a list of roles." },
       )
       .min(1, { message: "Choose at least 1 wanted role." })

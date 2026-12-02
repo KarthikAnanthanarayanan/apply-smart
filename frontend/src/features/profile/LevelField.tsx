@@ -7,7 +7,17 @@ export function LevelField({ level, onLevel }: { level: Level; onLevel: (level: 
       <span className="lp-h3" aria-hidden="true">
         Level
       </span>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 4, background: "var(--tint)", borderRadius: "var(--r-md)", padding: 4, alignSelf: "flex-start" }}>
+      <div
+        style={{
+          display: "flex",
+          flexWrap: "wrap",
+          gap: 4,
+          background: "var(--tint)",
+          borderRadius: "var(--r-md)",
+          padding: 4,
+          alignSelf: "flex-start",
+        }}
+      >
         {LEVELS.map((option) => {
           const on = level === option;
           return (

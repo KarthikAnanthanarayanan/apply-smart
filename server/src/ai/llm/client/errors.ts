@@ -20,9 +20,7 @@ export class GeminiDailyQuotaError extends Error {
     readonly work: GeminiWork,
     readonly resetsAt: number,
   ) {
-    super(
-      `Gemini's daily ${work} quota is used up until ${new Date(resetsAt).toISOString()}`,
-    );
+    super(`Gemini's daily ${work} quota is used up until ${new Date(resetsAt).toISOString()}`);
   }
 }
 
@@ -34,16 +32,13 @@ export function isDailyQuota(body: string): boolean {
   } catch {
     return false;
   }
-  const details = (parsed as { error?: { details?: unknown } } | null)?.error
-    ?.details;
+  const details = (parsed as { error?: { details?: unknown } } | null)?.error?.details;
   if (!Array.isArray(details)) return false;
   return details.some(
     (detail: { violations?: unknown }) =>
       Array.isArray(detail?.violations) &&
       detail.violations.some(
-        (violation: { quotaId?: unknown }) =>
-          typeof violation?.quotaId === "string" &&
-          violation.quotaId.includes("PerDay"),
+        (violation: { quotaId?: unknown }) => typeof violation?.quotaId === "string" && violation.quotaId.includes("PerDay"),
       ),
   );
 }

@@ -33,7 +33,10 @@ describe("filterJobs", () => {
       ],
       NOW,
     );
-    assert.deepEqual(rows.map((row) => row.board_job_id), ["1", "3"]);
+    assert.deepEqual(
+      rows.map((row) => row.board_job_id),
+      ["1", "3"],
+    );
   });
 
   it("skips expressions of interest and talent pools", () => {
@@ -46,13 +49,19 @@ describe("filterJobs", () => {
       ],
       NOW,
     );
-    assert.deepEqual(rows.map((row) => row.board_job_id), ["3"]);
+    assert.deepEqual(
+      rows.map((row) => row.board_job_id),
+      ["3"],
+    );
   });
 
   it("keeps postings in different states apart when neither has a city", () => {
     // Databricks: "Queensland, Australia" and "Australia" are separate Solutions Architect postings.
     const rows = filterJobs("company", [job({ boardJobId: "1", state: "Queensland" }), job({ boardJobId: "2" })], NOW);
-    assert.deepEqual(rows.map((row) => row.board_job_id), ["1", "2"]);
+    assert.deepEqual(
+      rows.map((row) => row.board_job_id),
+      ["1", "2"],
+    );
   });
 
   it("keeps postings at different sites apart when no city could be read", () => {
@@ -66,7 +75,10 @@ describe("filterJobs", () => {
       ],
       NOW,
     );
-    assert.deepEqual(rows.map((row) => row.board_job_id), ["1", "2"]);
+    assert.deepEqual(
+      rows.map((row) => row.board_job_id),
+      ["1", "2"],
+    );
   });
 
   it("treats one Greenhouse job posted under different titles as the same job", () => {
@@ -79,7 +91,10 @@ describe("filterJobs", () => {
       ],
       NOW,
     );
-    assert.deepEqual(rows.map((row) => row.board_job_id), ["1"]);
+    assert.deepEqual(
+      rows.map((row) => row.board_job_id),
+      ["1"],
+    );
   });
 
   it("keeps same-named cities in different states apart", () => {
@@ -89,7 +104,10 @@ describe("filterJobs", () => {
       [job({ boardJobId: "1", city: "Hamilton", state: "Victoria" }), job({ boardJobId: "2", city: "Hamilton", state: "New South Wales" })],
       NOW,
     );
-    assert.deepEqual(rows.map((row) => row.board_job_id), ["1", "2"]);
+    assert.deepEqual(
+      rows.map((row) => row.board_job_id),
+      ["1", "2"],
+    );
   });
 
   it("keeps sites in one city apart when the board names them", () => {
@@ -102,7 +120,10 @@ describe("filterJobs", () => {
       ],
       NOW,
     );
-    assert.deepEqual(rows.map((row) => row.board_job_id), ["1", "2"]);
+    assert.deepEqual(
+      rows.map((row) => row.board_job_id),
+      ["1", "2"],
+    );
   });
 
   it("treats one Workday requisition on several of a tenant's sites as the same job", () => {
@@ -115,7 +136,10 @@ describe("filterJobs", () => {
       ],
       NOW,
     );
-    assert.deepEqual(rows.map((row) => row.board_job_id), ["1"]);
+    assert.deepEqual(
+      rows.map((row) => row.board_job_id),
+      ["1"],
+    );
   });
 
   it("keeps a job the board gives no date for while it's listed, dated when first stored", () => {
@@ -127,7 +151,10 @@ describe("filterJobs", () => {
       NOW,
       new Map([["old", new Date(NOW - 40 * day).toISOString()]]),
     );
-    assert.deepEqual(rows.map((row) => row.board_job_id), ["old", "new"]);
+    assert.deepEqual(
+      rows.map((row) => row.board_job_id),
+      ["old", "new"],
+    );
     assert.deepEqual(
       rows.map((row) => row.last_updated),
       [new Date(NOW - 40 * day).toISOString(), new Date(NOW).toISOString()],
@@ -155,7 +182,10 @@ describe("filterJobs", () => {
       NOW,
       new Map([["1", new Date(NOW - 30 * day).toISOString()]]),
     );
-    assert.deepEqual(rows.map((row) => row.board_job_id), ["1"]);
+    assert.deepEqual(
+      rows.map((row) => row.board_job_id),
+      ["1"],
+    );
   });
 
   it("keeps every listed job however old the board dates it", () => {
@@ -169,7 +199,10 @@ describe("filterJobs", () => {
       ],
       NOW,
     );
-    assert.deepEqual(rows.map((row) => row.board_job_id), ["1", "2", "3"]);
+    assert.deepEqual(
+      rows.map((row) => row.board_job_id),
+      ["1", "2", "3"],
+    );
     assert.equal(rows[2]!.last_updated, new Date(NOW - 400 * day).toISOString());
   });
 
@@ -201,17 +234,27 @@ describe("rowsToSave", () => {
 
   it("saves new jobs, and skips the ones saved unchanged last time", () => {
     const first = rowsToSave(rows(), new Map());
-    assert.deepEqual(first.map((r) => r.board_job_id), ["1", "2"]);
-    const stored = new Map(first.map((r) => [r.board_job_id, { duplicateKey: r.duplicate_key, lastUpdated: r.last_updated, contentHash: r.content_hash! }]));
+    assert.deepEqual(
+      first.map((r) => r.board_job_id),
+      ["1", "2"],
+    );
+    const stored = new Map(
+      first.map((r) => [r.board_job_id, { duplicateKey: r.duplicate_key, lastUpdated: r.last_updated, contentHash: r.content_hash! }]),
+    );
     assert.deepEqual(rowsToSave(rows(), stored as never), []);
   });
 
   it("saves a job when anything about it changed", () => {
     const first = rowsToSave(rows(), new Map());
-    const stored = new Map(first.map((r) => [r.board_job_id, { duplicateKey: r.duplicate_key, lastUpdated: r.last_updated, contentHash: r.content_hash! }]));
+    const stored = new Map(
+      first.map((r) => [r.board_job_id, { duplicateKey: r.duplicate_key, lastUpdated: r.last_updated, contentHash: r.content_hash! }]),
+    );
     const next = rows();
     next[1]!.raw_data = { description: "edited" };
-    assert.deepEqual(rowsToSave(next, stored as never).map((r) => r.board_job_id), ["2"]);
+    assert.deepEqual(
+      rowsToSave(next, stored as never).map((r) => r.board_job_id),
+      ["2"],
+    );
   });
 });
 
@@ -220,10 +263,17 @@ describe("withoutOwnPostings", () => {
     const row = (title: string, city: string | null, state: string | null) => ({ title, city, state }) as never;
     const own = new Set([postingKey("registered nurse", "Sydney", "New South Wales")]);
     const kept = withoutOwnPostings(
-      [row(" Registered Nurse", "sydney", "New South Wales"), row("Registered Nurse", "Perth", "Western Australia"), row("Enrolled Nurse", "Sydney", "New South Wales")],
+      [
+        row(" Registered Nurse", "sydney", "New South Wales"),
+        row("Registered Nurse", "Perth", "Western Australia"),
+        row("Enrolled Nurse", "Sydney", "New South Wales"),
+      ],
       own,
     );
-    assert.deepEqual(kept.map((r) => `${r.title.trim()} ${r.city}`), ["Registered Nurse Perth", "Enrolled Nurse Sydney"]);
+    assert.deepEqual(
+      kept.map((r) => `${r.title.trim()} ${r.city}`),
+      ["Registered Nurse Perth", "Enrolled Nurse Sydney"],
+    );
   });
 });
 
@@ -289,9 +339,7 @@ describe("syncCompanyName", () => {
   });
 
   it("leaves a corrected name alone", async () => {
-    const result = await syncCompanyName({ ...company, name: "Bellroy Australia" }, fetched("Bellroy"), async () =>
-      assert.fail("renamed"),
-    );
+    const result = await syncCompanyName({ ...company, name: "Bellroy Australia" }, fetched("Bellroy"), async () => assert.fail("renamed"));
     assert.deepEqual(result, { name: "Bellroy Australia", error: null });
   });
 

@@ -13,10 +13,7 @@ export type StoredJobs = Map<
   }
 >;
 
-export async function loadStoredJobs(
-  companyId: string,
-  withDescriptions = false,
-): Promise<StoredJobs> {
+export async function loadStoredJobs(companyId: string, withDescriptions = false): Promise<StoredJobs> {
   const jobs: StoredJobs = new Map();
   const columns = `board_job_id, duplicate_key, last_updated, content_hash${withDescriptions ? ", description:raw_data->>description" : ""}`;
   for (let from = 0; ; from += PAGE_SIZE) {
@@ -41,11 +38,7 @@ export async function loadStoredJobs(
 }
 
 // The error's message, or null when it saved.
-export async function rekeyJob(
-  companyId: string,
-  boardJobId: string,
-  duplicateKey: string,
-): Promise<string | null> {
+export async function rekeyJob(companyId: string, boardJobId: string, duplicateKey: string): Promise<string | null> {
   const { error } = await supabase
     .from("jobs")
     .update({ duplicate_key: duplicateKey })
@@ -55,33 +48,19 @@ export async function rekeyJob(
 }
 
 // The error's message, or null when they saved.
-export async function upsertJobRows(
-  rows: object[],
-): Promise<string | null> {
-  const { error } = await supabase
-    .from("jobs")
-    .upsert(rows, { onConflict: "duplicate_key" }); // When a job is reposted etc. just update it instead of adding a new entry/erroring.
+export async function upsertJobRows(rows: object[]): Promise<string | null> {
+  const { error } = await supabase.from("jobs").upsert(rows, { onConflict: "duplicate_key" }); // When a job is reposted etc. just update it instead of adding a new entry/erroring.
   return error ? error.message : null;
 }
 
 export async function deleteCompanyJobs(companyId: string): Promise<void> {
-  const { error } = await supabase
-    .from("jobs")
-    .delete()
-    .eq("company_id", companyId);
+  const { error } = await supabase.from("jobs").delete().eq("company_id", companyId);
   if (error) throw new Error(`Could not delete jobs: ${error.message}`);
 }
 
-export async function deleteCompanyJobsById(
-  companyId: string,
-  boardJobIds: string[],
-): Promise<void> {
+export async function deleteCompanyJobsById(companyId: string, boardJobIds: string[]): Promise<void> {
   for (const batch of inListBatches(boardJobIds)) {
-    const { error } = await supabase
-      .from("jobs")
-      .delete()
-      .eq("company_id", companyId)
-      .filter("board_job_id", "in", inList(batch));
+    const { error } = await supabase.from("jobs").delete().eq("company_id", companyId).filter("board_job_id", "in", inList(batch));
     if (error) throw new Error(`Could not delete closed jobs: ${error.message}`);
   }
 }
@@ -104,8 +83,8 @@ export async function loadOwnPostingKeys(companyName: string, excludedBoards: re
     .limit(10_000);
   if (error) throw new Error(`Could not load the company's own postings: ${error.message}`);
   return new Set(
-    (data as { normalised_title: string; city: string | null; state: string | null }[]).map(
-      (row) => postingKey(row.normalised_title, row.city, row.state),
+    (data as { normalised_title: string; city: string | null; state: string | null }[]).map((row) =>
+      postingKey(row.normalised_title, row.city, row.state),
     ),
   );
 }

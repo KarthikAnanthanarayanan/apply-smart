@@ -1,7 +1,4 @@
-import {
-  loadNearestStandardTitles,
-  type Neighbour,
-} from "../../../database/queries/standardTitles.js";
+import { loadNearestStandardTitles, type Neighbour } from "../../../database/queries/standardTitles.js";
 import { saveRows } from "../../../database/queries/saveRows.js";
 import type { TitleMapping } from "../../../database/queries/titleSynonyms.js";
 import { embedTitles } from "../ai/embeddings/embeddings.js";
@@ -15,15 +12,11 @@ const SIMILARITY_THRESHOLDS = {
 };
 
 // Decides if at least one standard title is enough to link to a custom one
-export function decideLink(
-  neighbours: Neighbour[],
-  thresholds = SIMILARITY_THRESHOLDS,
-): string[] | null {
+export function decideLink(neighbours: Neighbour[], thresholds = SIMILARITY_THRESHOLDS): string[] | null {
   const sorted = [...neighbours].sort((a, b) => b.similarity - a.similarity);
   const [best, runnerUp] = sorted;
   if (!best || best.similarity < thresholds.minSimilarity) return null;
-  if (runnerUp && best.similarity - runnerUp.similarity < thresholds.minMargin)
-    return null;
+  if (runnerUp && best.similarity - runnerUp.similarity < thresholds.minMargin) return null;
   return sorted
     .filter((n) => n.similarity >= thresholds.minSimilarity)
     .slice(0, MAX_STANDARD_TITLES)
@@ -34,8 +27,7 @@ export function decideLink(
 export const similarityDeps = {
   embedTitles,
   nearest: loadNearest,
-  save: (rows: Record<string, string | number>[]) =>
-    saveRows("title_synonyms", rows, "title,standard_title_id"),
+  save: (rows: Record<string, string | number>[]) => saveRows("title_synonyms", rows, "title,standard_title_id"),
 };
 
 // links customTitles with standardTitles that are really close in similarlity
@@ -74,8 +66,6 @@ export async function linkBySimilarity(
 }
 
 // title -> its closest standard titles, closest first. One more than we'd link, so the runner-up is known.
-function loadNearest(
-  titles: string[],
-): Promise<Map<string, Neighbour[]>> {
+function loadNearest(titles: string[]): Promise<Map<string, Neighbour[]>> {
   return loadNearestStandardTitles(titles, MAX_STANDARD_TITLES + 1);
 }

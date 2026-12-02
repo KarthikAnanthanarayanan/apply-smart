@@ -16,8 +16,7 @@ const RUNS = {
 
 async function main(): Promise<void> {
   const name = process.argv[2];
-  if (name !== "pipeline" && name !== "discover")
-    throw new Error(`Usage: tsx ../scripts/queue-run.ts pipeline|discover, got "${name}"`);
+  if (name !== "pipeline" && name !== "discover") throw new Error(`Usage: tsx ../scripts/queue-run.ts pipeline|discover, got "${name}"`);
   const { queue, singletonKey } = RUNS[name];
 
   // It only sends one job: a small pool, no maintenance or scheduling, as the API runs it.
@@ -25,9 +24,7 @@ async function main(): Promise<void> {
   try {
     const jobId = await boss.send(queue, {}, { singletonKey });
     console.log(
-      jobId
-        ? `Queued ${queue} (job ${jobId}), the worker will pick it up`
-        : `${queue} is already queued or running, nothing queued`,
+      jobId ? `Queued ${queue} (job ${jobId}), the worker will pick it up` : `${queue} is already queued or running, nothing queued`,
     );
   } finally {
     await boss.stop({ graceful: true });

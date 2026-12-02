@@ -174,7 +174,10 @@ describe("placeJob leaves ambiguous locations rejected", () => {
 describe("placeJob with offices", () => {
   it("uses an office only when the job's own location doesn't say", () => {
     const melbourne = { address: "Melbourne, Victoria, Australia" };
-    assert.equal(placeJob({ locations: [{ text: "Multiple" }], offices: [{ text: "Kitchener, ON, Canada" }, melbourne] }).city, "Melbourne");
+    assert.equal(
+      placeJob({ locations: [{ text: "Multiple" }], offices: [{ text: "Kitchener, ON, Canada" }, melbourne] }).city,
+      "Melbourne",
+    );
     assert.equal(placeJob({ locations: [{ text: "United States" }], offices: [melbourne] }).country, null);
   });
 
@@ -214,15 +217,7 @@ describe("placeJob confirms an ambiguous state or territory before calling a job
     it(text, () => assert.deepEqual(place(text), { city, state, country: "Australia" }));
   }
 
-  for (const text of [
-    "Canberra",
-    "Perth",
-    "Adelaide",
-    "Darwin",
-    "Hobart",
-    "Melbourne",
-    "Hobart, TAS / London, UK",
-  ]) {
+  for (const text of ["Canberra", "Perth", "Adelaide", "Darwin", "Hobart", "Melbourne", "Hobart, TAS / London, UK"]) {
     it(`${text} (a capital on its own or next to a foreign office)`, () => assert.equal(isAustralian(text), true));
   }
 
@@ -274,12 +269,7 @@ describe("placeJob on very long text", () => {
 });
 
 describe("placeJob with a US state or Canadian province", () => {
-  for (const text of [
-    "Orlando, FL (Maitland)",
-    "1107 Pompano Beach, FL - Melbourne",
-    "USA FL - Maitland",
-    "USA CA - Brisbane",
-  ]) {
+  for (const text of ["Orlando, FL (Maitland)", "1107 Pompano Beach, FL - Melbourne", "USA FL - Maitland", "USA CA - Brisbane"]) {
     it(`${text} is in that state, not the Australian place of the same name`, () => assert.equal(isAustralian(text), false));
   }
 
@@ -287,7 +277,12 @@ describe("placeJob with a US state or Canadian province", () => {
     it(`${text} is in that country, as Workday writes "Country - City"`, () => assert.equal(place(text).country, null));
   }
 
-  for (const text of ["North America > USA > Washington > Perth", "EMEA > UK > Scotland > Perth", "Europe > Perth", "United States > Perth"]) {
+  for (const text of [
+    "North America > USA > Washington > Perth",
+    "EMEA > UK > Scotland > Perth",
+    "Europe > Perth",
+    "United States > Perth",
+  ]) {
     it(`${text} is inside the country it names`, () => assert.equal(place(text).country, null));
   }
 
@@ -300,7 +295,23 @@ describe("placeJob with a US state or Canadian province", () => {
     assert.equal(placed.country, "Australia");
   });
 
-  for (const text of ["AUS Sydney NSW", "Canada Bay", "Jordan Springs", "Hong Kong, Sydney", "ST LEONARDS, NSW", "MT GRAVATT, QLD", "AU Sydney", "AU Melbourne, VIC", "LA PEROUSE NSW", "LA PEROUSE, NSW", "GIN GIN", "BEN BOYD, NSW", "LA TROBE, VIC 3086", "BEN NEVIS, VIC 3375", "LA TROBE VIC Australia"]) {
+  for (const text of [
+    "AUS Sydney NSW",
+    "Canada Bay",
+    "Jordan Springs",
+    "Hong Kong, Sydney",
+    "ST LEONARDS, NSW",
+    "MT GRAVATT, QLD",
+    "AU Sydney",
+    "AU Melbourne, VIC",
+    "LA PEROUSE NSW",
+    "LA PEROUSE, NSW",
+    "GIN GIN",
+    "BEN BOYD, NSW",
+    "LA TROBE, VIC 3086",
+    "BEN NEVIS, VIC 3375",
+    "LA TROBE VIC Australia",
+  ]) {
     it(`${text} stays Australian`, () => assert.equal(isAustralian(text), true));
   }
 });

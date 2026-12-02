@@ -33,15 +33,11 @@ export async function generateStructured<T extends z.ZodType>(
   try {
     json = JSON.parse(response.text ?? "");
   } catch {
-    throw new Error(
-      `Gemini returned invalid JSON (finish reason ${response.candidates?.[0]?.finishReason})`,
-    );
+    throw new Error(`Gemini returned invalid JSON (finish reason ${response.candidates?.[0]?.finishReason})`);
   }
   const parsed = schema.safeParse(json);
   if (!parsed.success) {
-    throw new Error(
-      `Gemini's answer failed validation: ${z.prettifyError(parsed.error)}`,
-    );
+    throw new Error(`Gemini's answer failed validation: ${z.prettifyError(parsed.error)}`);
   }
   return parsed.data;
 }

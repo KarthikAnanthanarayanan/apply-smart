@@ -19,10 +19,7 @@ import { joinAddress, placeJob } from "../location/normalise.js";
 
 const careersUrl = (companyBoardId: string) => `https://${encodeURIComponent(companyBoardId)}.bamboohr.com/careers`;
 
-export async function fetchJobs(
-  companyBoardId: string,
-  wait: (ms: number) => Promise<unknown> = sleep,
-): Promise<FetchJobsResult> {
+export async function fetchJobs(companyBoardId: string, wait: (ms: number) => Promise<unknown> = sleep): Promise<FetchJobsResult> {
   const base = careersUrl(companyBoardId);
   const res = await getJsonRetrying(`${base}/list`);
   // A tenant that doesn't exist redirects to bamboohr.com's home page, an HTML page with status 200.
@@ -72,14 +69,20 @@ export async function fetchJobs(
   // BambooHR's job pages have no JSON-LD. The careers company info ({ result: { name: "Hapana" } }), then the careers
   // page's og:site_name.
   return withCompanyName(jobs, [
-    ["board", async () => {
-      const info = await getJson(`${base}/company-info`);
-      return info.ok && isRecord(info.body) && isRecord(info.body.result) ? stringOrNull(info.body.result.name) : null;
-    }],
-    ["page", async () => {
-      const html = await getText(base);
-      return html && pageName(html);
-    }],
+    [
+      "board",
+      async () => {
+        const info = await getJson(`${base}/company-info`);
+        return info.ok && isRecord(info.body) && isRecord(info.body.result) ? stringOrNull(info.body.result.name) : null;
+      },
+    ],
+    [
+      "page",
+      async () => {
+        const html = await getText(base);
+        return html && pageName(html);
+      },
+    ],
   ]);
 }
 

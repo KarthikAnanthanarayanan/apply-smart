@@ -3,21 +3,14 @@ interface BossDb {
   executeSql: (text: string, values?: unknown[]) => Promise<{ rows: unknown[] }>;
 }
 
-export async function deleteQueuedJobsForUser(
-  db: BossDb,
-  queues: string[],
-  userId: string,
-): Promise<void> {
-  await db.executeSql(
-    `delete from pgboss.job where name = any($1) and state in ('created', 'retry') and data->>'userId' = $2`,
-    [queues, userId],
-  );
+export async function deleteQueuedJobsForUser(db: BossDb, queues: string[], userId: string): Promise<void> {
+  await db.executeSql(`delete from pgboss.job where name = any($1) and state in ('created', 'retry') and data->>'userId' = $2`, [
+    queues,
+    userId,
+  ]);
 }
 
-export async function countUnfinishedJobs(
-  db: BossDb,
-  queues: string[],
-): Promise<number> {
+export async function countUnfinishedJobs(db: BossDb, queues: string[]): Promise<number> {
   const { rows } = await db.executeSql(
     `select count(*)::int as count from pgboss.job
      where name = any($1) and state in ('created', 'retry', 'active')`,
@@ -26,12 +19,7 @@ export async function countUnfinishedJobs(
   return (rows[0] as { count: number }).count;
 }
 
-export async function raiseQueuedPriority(
-  db: BossDb,
-  queue: string,
-  singletonKey: string,
-  priority: number,
-): Promise<void> {
+export async function raiseQueuedPriority(db: BossDb, queue: string, singletonKey: string, priority: number): Promise<void> {
   await db.executeSql(
     `update pgboss.job set priority = $3
      where name = $1 and singleton_key = $2 and state in ('created', 'retry') and priority < $3`,
@@ -39,11 +27,7 @@ export async function raiseQueuedPriority(
   );
 }
 
-export async function countUnfinishedUserJobs(
-  db: BossDb,
-  queues: string[],
-  userId: string,
-): Promise<number> {
+export async function countUnfinishedUserJobs(db: BossDb, queues: string[], userId: string): Promise<number> {
   const { rows } = await db.executeSql(
     `select count(*)::int as count from pgboss.job
      where name = any($1) and state in ('created', 'retry', 'active') and data->>'userId' = $2`,

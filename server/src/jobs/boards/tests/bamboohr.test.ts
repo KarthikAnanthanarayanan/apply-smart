@@ -62,11 +62,24 @@ describe("bamboohr placing a job its list names only by town", () => {
     const res = await fetchJobs("peakssc", async () => {});
     assert.ok(res.ok);
     assert.deepEqual(asked, []);
-    assert.deepEqual(res.jobs.map((j) => j.country), ["Australia", "Australia"]);
+    assert.deepEqual(
+      res.jobs.map((j) => j.country),
+      ["Australia", "Australia"],
+    );
   });
 
   it("reads the province when the ATS state is an empty string", async () => {
-    serve([{ id: "7", jobOpeningName: "Ranger", location: { city: null, state: null }, atsLocation: { city: null, state: "", province: "Western Australia", country: "Australia" } }], {});
+    serve(
+      [
+        {
+          id: "7",
+          jobOpeningName: "Ranger",
+          location: { city: null, state: null },
+          atsLocation: { city: null, state: "", province: "Western Australia", country: "Australia" },
+        },
+      ],
+      {},
+    );
     const res = await fetchJobs("acme", async () => {});
     assert.ok(res.ok);
     assert.equal(res.jobs[0]!.state, "Western Australia");

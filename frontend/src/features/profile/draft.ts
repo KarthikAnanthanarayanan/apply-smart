@@ -54,5 +54,10 @@ export function draftProblem(profile: ConfirmedProfile): { message: string; fiel
 
 export function draftChanged(draft: Draft, saved: ConfirmedProfile): boolean {
   const edited = profileFromDraft(draft);
-  return !sameRoles(edited.wanted_roles, saved.wanted_roles) || edited.level !== saved.level || edited.state !== saved.state || edited.city !== (saved.city ?? null);
+  return (
+    !sameRoles(edited.wanted_roles, saved.wanted_roles) ||
+    edited.level !== saved.level ||
+    edited.state !== saved.state ||
+    edited.city !== (saved.city ?? null)
+  );
 }

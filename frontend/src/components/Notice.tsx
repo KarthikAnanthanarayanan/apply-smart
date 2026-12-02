@@ -24,7 +24,9 @@ export function Notice({ title, text, alert = false, textMaxWidth, children }: P
         textAlign: "center",
       }}
     >
-      <h3 style={{ margin: 0, fontFamily: "Figtree, Inter, system-ui, sans-serif", fontWeight: 700, fontSize: 18, color: "var(--ink)" }}>{title}</h3>
+      <h3 style={{ margin: 0, fontFamily: "Figtree, Inter, system-ui, sans-serif", fontWeight: 700, fontSize: 18, color: "var(--ink)" }}>
+        {title}
+      </h3>
       <p style={{ margin: 0, fontSize: 15, color: "var(--slate)", maxWidth: textMaxWidth }}>{text}</p>
       {children}
     </div>

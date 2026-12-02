@@ -1,11 +1,7 @@
 import type { JobWithMetadata } from "pg-boss";
 import { loadScorableUsers } from "../../../database/queries/profiles.js";
 import { pickActiveUsers } from "../matching/activeUsers.js";
-import {
-  ingestCompany,
-  loadCompanies,
-  type Company,
-} from "../jobs/ingest/ingestJobs.js";
+import { ingestCompany, loadCompanies, type Company } from "../jobs/ingest/ingestJobs.js";
 import { standardiseTitles } from "../titles/standardiseTitles.js";
 import { cleanseData } from "../maintenance/cleanseData.js";
 import { discoverCompanies } from "../jobs/discovery/discoverCompanies.js";
@@ -52,18 +48,8 @@ checkSettings();
 const boss = await startBoss();
 
 // The nightly chain starts at 3am; every later step is queued by the one before it.
-await boss.schedule(
-  DISPATCH_JOB_SYNCS,
-  NIGHTLY_CRON,
-  {},
-  { tz: SCHEDULE_TIME_ZONE, singletonKey: DISPATCH_SINGLETON_KEY },
-);
-await boss.schedule(
-  DISCOVER_COMPANIES,
-  WEEKLY_DISCOVERY_CRON,
-  {},
-  { tz: SCHEDULE_TIME_ZONE, singletonKey: DISCOVER_SINGLETON_KEY },
-);
+await boss.schedule(DISPATCH_JOB_SYNCS, NIGHTLY_CRON, {}, { tz: SCHEDULE_TIME_ZONE, singletonKey: DISPATCH_SINGLETON_KEY });
+await boss.schedule(DISCOVER_COMPANIES, WEEKLY_DISCOVERY_CRON, {}, { tz: SCHEDULE_TIME_ZONE, singletonKey: DISCOVER_SINGLETON_KEY });
 
 // Reads the triggered message above and gets companies and puts them in job-specific queues.
 await boss.work(DISPATCH_JOB_SYNCS, () =>
@@ -80,19 +66,13 @@ await boss.work(DISPATCH_JOB_SYNCS, () =>
     // Queues each company in the required board queue in batches.
     let queued = 0;
     for (const [board, boardCompanies] of byBoard) {
-      for (
-        let start = 0;
-        start < boardCompanies.length;
-        start += INSERT_BATCH_SIZE
-      ) {
+      for (let start = 0; start < boardCompanies.length; start += INSERT_BATCH_SIZE) {
         const ids = await boss.insert(
           SYNC_JOBS_QUEUES[board],
-          boardCompanies
-            .slice(start, start + INSERT_BATCH_SIZE)
-            .map((company) => ({
-              data: company,
-              singletonKey: `company:${company.id}`, // per-company/board singleton key so same one isn't repeated concurrently.
-            })),
+          boardCompanies.slice(start, start + INSERT_BATCH_SIZE).map((company) => ({
+            data: company,
+            singletonKey: `company:${company.id}`, // per-company/board singleton key so same one isn't repeated concurrently.
+          })),
           { returnId: true }, // without it insert resolves to null and the count below reads 0.
         );
         queued += ids?.length ?? 0;
@@ -104,31 +84,24 @@ await boss.work(DISPATCH_JOB_SYNCS, () =>
 );
 
 // Workers per board queue as SYNC_CONCURRENCY says! (per company per board)
-for (const [board, queue] of Object.entries(SYNC_JOBS_QUEUES) as [
-  JobBoard,
-  string,
-][]) {
+for (const [board, queue] of Object.entries(SYNC_JOBS_QUEUES) as [JobBoard, string][]) {
   const options = {
     includeMetadata: true,
     localConcurrency: SYNC_CONCURRENCY[board] ?? 1,
   } as const;
-  await boss.work<Company, void, { includeMetadata: true }>(
-    queue,
-    options,
-    async ([job]) => {
-      const lastAttempt = isLastAttempt(job!);
-      await runStep(
-        job!,
-        async () => {
-          const errors = await ingestCompany(job!.data, lastAttempt);
-          if (errors.length > 0) throw new Error(errors.join("\n"));
-        },
-        async (error) => {
-          await queueTaggingIfSyncsDone(boss, job!, error);
-        },
-      );
-    },
-  );
+  await boss.work<Company, void, { includeMetadata: true }>(queue, options, async ([job]) => {
+    const lastAttempt = isLastAttempt(job!);
+    await runStep(
+      job!,
+      async () => {
+        const errors = await ingestCompany(job!.data, lastAttempt);
+        if (errors.length > 0) throw new Error(errors.join("\n"));
+      },
+      async (error) => {
+        await queueTaggingIfSyncsDone(boss, job!, error);
+      },
+    );
+  });
 }
 
 await boss.work(TAG_JOB_TITLES, { includeMetadata: true }, async ([job]) => {
@@ -150,8 +123,7 @@ await boss.work(CLEANSE_DATA, { includeMetadata: true }, async ([job]) => {
     async () => {
       await cleanseData();
     },
-    () =>
-      queueNext(boss, DISPATCH_MATCH_SCORING, DISPATCH_SCORING_SINGLETON_KEY),
+    () => queueNext(boss, DISPATCH_MATCH_SCORING, DISPATCH_SCORING_SINGLETON_KEY),
   );
 });
 
@@ -160,19 +132,12 @@ await boss.work(DISPATCH_MATCH_SCORING, () =>
   logFailure(DISPATCH_MATCH_SCORING, async () => {
     const pausedUntil = generationPausedUntil();
     if (pausedUntil !== null) {
-      console.log(
-        `Generation is used up for the day: nightly scoring waits for the next run (${new Date(pausedUntil).toISOString()})`,
-      );
+      console.log(`Generation is used up for the day: nightly scoring waits for the next run (${new Date(pausedUntil).toISOString()})`);
       return;
     }
     const days = numberSettings.activeUserDays();
-    const { active: userIds, inactive } = pickActiveUsers(
-      await loadScorableUsers(),
-      days,
-    );
-    console.log(
-      `Skipping ${inactive} users who haven't used the API in ${days} days`,
-    );
+    const { active: userIds, inactive } = pickActiveUsers(await loadScorableUsers(), days);
+    console.log(`Skipping ${inactive} users who haven't used the API in ${days} days`);
     let queued = 0;
     for (let start = 0; start < userIds.length; start += INSERT_BATCH_SIZE) {
       const ids = await boss.insert(
@@ -207,32 +172,16 @@ const scoreMatchesJob = async ([job]: JobWithMetadata<{
 // HELPERS
 
 await boss.work(SCORE_MATCHES, { includeMetadata: true }, scoreMatchesJob);
-await boss.work(
-  SCORE_MATCHES,
-  { includeMetadata: true, minPriority: ON_DEMAND_PRIORITY },
-  scoreMatchesJob,
-);
+await boss.work(SCORE_MATCHES, { includeMetadata: true, minPriority: ON_DEMAND_PRIORITY }, scoreMatchesJob);
 
 // A user is waiting on every parse, so its Gemini request goes ahead of nightly work.
 const parseOptions = {
   includeMetadata: true,
   localConcurrency: PARSE_CONCURRENCY,
 } as const;
-await boss.work<ParseResumeData, void, { includeMetadata: true }>(
-  PARSE_RESUME,
-  parseOptions,
-  async ([job]) => {
-    await logFailure(job!.name, () =>
-      runOnDemand(() =>
-        parseResume(
-          (data) => queueResumeParse(boss, data),
-          job!.data,
-          isLastAttempt(job!),
-        ),
-      ),
-    );
-  },
-);
+await boss.work<ParseResumeData, void, { includeMetadata: true }>(PARSE_RESUME, parseOptions, async ([job]) => {
+  await logFailure(job!.name, () => runOnDemand(() => parseResume((data) => queueResumeParse(boss, data), job!.data, isLastAttempt(job!))));
+});
 
 await boss.work(DISCOVER_COMPANIES, () =>
   logFailure(DISCOVER_COMPANIES, async () => {

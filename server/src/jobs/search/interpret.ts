@@ -143,7 +143,9 @@ async function interpret(text: string, deps: InterpretDeps): Promise<Interpretat
     const rows = await deps.lookup(roles);
     const aiChips = roleChips(roles, rows);
     const unmatched = roles.filter((role) => !rows.some((row) => row.phrase === role && row.kind === "role"));
-    const keywords = [...(aiChips.length ? [] : unmatched.flatMap(searchWords)), ...answer.keywords.flatMap(searchWords)].filter((word) => !STOP_WORDS.has(word));
+    const keywords = [...(aiChips.length ? [] : unmatched.flatMap(searchWords)), ...answer.keywords.flatMap(searchWords)].filter(
+      (word) => !STOP_WORDS.has(word),
+    );
     if (aiChips.length === 0 && keywords.length === 0) return { chips: withText(chips, found.leftover), source: "rules" };
     return { chips: withText([...chips, ...aiChips], [...new Set(keywords)]), source: "ai" };
   } catch (err) {
@@ -156,7 +158,8 @@ function findPlace(words: string[]): { at: number; length: number; state: string
   for (let length = 3; length >= 1; length--) {
     for (let at = 0; at + length <= words.length; at++) {
       const phrase = words.slice(at, at + length).join(" ");
-      const state = CITY_STATES[phrase] ?? (phrase.length > 2 || /^(nsw|vic|qld|act|wa|sa|nt|tas)$/.test(phrase) ? australianStateName(phrase) : null);
+      const state =
+        CITY_STATES[phrase] ?? (phrase.length > 2 || /^(nsw|vic|qld|act|wa|sa|nt|tas)$/.test(phrase) ? australianStateName(phrase) : null);
       if (state) return { at, length, state };
     }
   }
@@ -181,7 +184,7 @@ async function matchPhrases(words: string[], deps: InterpretDeps): Promise<{ chi
     for (let at = 0; at + length <= words.length; at++) {
       if (used.slice(at, at + length).some(Boolean)) continue;
       const phrase = words.slice(at, at + length).join(" ");
-      const match = known.has(phrase) ? phrase : known.has(singular(phrase)) ? singular(phrase) : null;
+      const match = [phrase, singular(phrase)].find((candidate) => known.has(candidate));
       if (!match) continue;
       const company = rows.find((row) => row.phrase === match && row.kind === "company");
       const roles = roleChips([match], rows);
@@ -198,7 +201,14 @@ function roleChips(phrases: string[], rows: PhraseRow[]): SearchChip[] {
   return phrases.flatMap((phrase) => {
     const ids = [...new Set(rows.filter((row) => row.phrase === phrase && row.kind === "role").map((row) => row.id))].sort();
     if (ids.length === 0) return [];
-    return [{ kind: "role", label: `${phrase[0]!.toUpperCase()}${phrase.slice(1)} roles`, param: "role", value: ids.join(",") } satisfies SearchChip];
+    return [
+      {
+        kind: "role",
+        label: `${phrase[0]!.toUpperCase()}${phrase.slice(1)} roles`,
+        param: "role",
+        value: ids.join(","),
+      } satisfies SearchChip,
+    ];
   });
 }
 

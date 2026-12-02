@@ -10,7 +10,12 @@ describe("jobLocation", () => {
   });
 
   it("is null when nothing is known, blank or missing, so a card shows no location at all", () => {
-    for (const [city, state] of [[null, null], ["", ""], ["  ", null], [null, " "]] as const)
+    for (const [city, state] of [
+      [null, null],
+      ["", ""],
+      ["  ", null],
+      [null, " "],
+    ] as const)
       assert.equal(jobLocation(city, state, false), null);
   });
 
