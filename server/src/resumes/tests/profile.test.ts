@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { ParsedResumeSchema, ResumeProfileSchema } from "../profile.js";
-import { buildNoteRewriteInstruction, buildScoringInstruction, studyStage } from "../../ai/prompts/jobScoring.js";
+import { buildNoteRewriteInstruction, buildScoringInstruction, meetsStudyStage, studyStage } from "../../ai/prompts/jobScoring.js";
 import { buildResumeParsingInstruction } from "../../ai/prompts/resumeParsing.js";
 import { responseJsonSchema } from "../../ai/llm/structured.js";
 
@@ -262,6 +262,12 @@ describe("studyStage", () => {
     const entry = ["Bachelor of Engineering, Monash University (expected 2028)"];
     assert.doesNotMatch(studyStage(entry, JUN_2026)!, /They meet a requirement/);
     assert.match(studyStage(entry, DEC_2026)!, /They meet a requirement to be in their penultimate or final year/);
+  });
+
+  it("tells code whether they meet a penultimate-or-final-year requirement", () => {
+    assert.equal(meetsStudyStage(["Bachelor of Computer Science, UNSW (expected 2027)"], DEC_2026), true);
+    assert.equal(meetsStudyStage(["Bachelor of Engineering, Monash University (expected 2028)"], JUN_2026), false);
+    assert.equal(meetsStudyStage(["Bachelor of Nursing, Deakin University (2025)"], DEC_2026), false);
   });
 
   it("says nothing for finished qualifications or none", () => {

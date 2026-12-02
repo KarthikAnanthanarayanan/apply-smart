@@ -20,6 +20,11 @@ const ORDINAL_FROM_END = ["final", "penultimate", "third-last", "fourth-last", "
 // For a student in their penultimate or final year now, or from the next year they start.
 const MEETS_STAGE = "They meet a requirement to be in their penultimate or final year, so it's a match, never a check.";
 
+// Whether they're in their penultimate or final year of study, now or from the next year they start.
+export function meetsStudyStage(education: string[], today = new Date()): boolean {
+  return studyStage(education, today)?.includes(MEETS_STAGE) ?? false;
+}
+
 // Where someone still studying is in their course, worked out from the year their qualification ends so Gemini never
 // has to: Australian university years run February to November, so finishing in a year makes it their final year and
 // the year before their penultimate one. Null when nothing in their education is unfinished.
@@ -87,7 +92,7 @@ const SYDNEY_DATE = new Intl.DateTimeFormat("en-AU", {
 });
 
 // Changed whenever the scoring instruction or request changes, so scores cached under the old one are scored again.
-export const SCORING_PROMPT_VERSION = 12;
+export const SCORING_PROMPT_VERSION = 13;
 
 // Very detailed system instruction. Today's date lets Gemini work out year-of-study rules ("penultimate year").
 export function buildScoringInstruction(

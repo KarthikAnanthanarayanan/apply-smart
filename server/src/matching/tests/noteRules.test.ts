@@ -189,6 +189,12 @@ describe("checkProblem", () => {
     it(`accepts the gap "${check}"`, () => assert.equal(checkProblem(check), null));
   }
 
+  it("flags a penultimate-or-final-year check only for a student in that year", () => {
+    const check = "They require you to be in your penultimate or final year of study, and your degree finishes in 2027";
+    assert.equal(checkProblem(check, false, true), MET_REQUIREMENT);
+    assert.equal(checkProblem(check), null);
+  });
+
   it("flags a check Gemini labelled as met, and a note's own problems first", () => {
     assert.equal(checkProblem("Their sites need a QLD licence, and your resume lists one", true), MET_REQUIREMENT);
     assert.match(checkProblem("Which is not stated in your details.", true) ?? "", /complete sentence/);

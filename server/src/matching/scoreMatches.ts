@@ -10,6 +10,7 @@ import {
   buildNoteRewriteRequest,
   buildScoringInstruction,
   buildScoringRequest,
+  meetsStudyStage,
   SCORING_PROMPT_VERSION,
   type CandidateContext,
 } from "../ai/prompts/jobScoring.js";
@@ -378,7 +379,7 @@ async function saveScores(
   const rows = toMatchRows(userId, batch, scores, new Date().toISOString());
   if (rows.length < batch.length)
     console.warn(`${label}: Gemini scored ${rows.length} of ${batch.length} jobs, the rest wait for the next run`);
-  holdBrokenNotes(rows, batch, held, metChecks(batch, scores));
+  holdBrokenNotes(rows, batch, held, metChecks(batch, scores), meetsStudyStage(prepared.candidate.resume.education));
   for (const row of rows) prepared.scored.set(row.job_id, row);
   const { saved, error } = await saveExisting(forEveryPosting(rows, prepared), deps);
   if (error) return `${label}: saving matches failed: ${error}`;
@@ -476,6 +477,7 @@ export function holdBrokenNotes(
   batch: Pick<Candidate, "id" | "title" | "company_name" | "raw_data">[],
   held: HeldNotes,
   met: Map<string, Set<string>> = new Map(),
+  meetsStudyYear = false,
 ): void {
   for (const row of rows) {
     const reasons = row.gemini_reasons.map(withoutLabel).filter(Boolean);
@@ -486,7 +488,7 @@ export function holdBrokenNotes(
       if (problem) broken.set(note, problem);
     }
     for (const note of checks) {
-      const problem = checkProblem(note, met.get(row.job_id)?.has(note) ?? false);
+      const problem = checkProblem(note, met.get(row.job_id)?.has(note) ?? false, meetsStudyYear);
       if (problem && !broken.has(note)) broken.set(note, problem);
     }
     if (broken.size === 0) {
@@ -551,7 +553,8 @@ async function rewriteHeldNotes(
       const original = parsed.success ? notes[parsed.data.note] : undefined;
       if (!parsed.success || !original || rewritten.has(original.note)) continue;
       const text = withoutLabel(parsed.data.text);
-      const problem = original.kind === "check" ? checkProblem(text) : noteProblem(text);
+      const problem =
+        original.kind === "check" ? checkProblem(text, false, meetsStudyStage(prepared.candidate.resume.education)) : noteProblem(text);
       if (text) rewritten.set(original.note, { text, usable: !problem });
     }
   } catch (err) {

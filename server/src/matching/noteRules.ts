@@ -84,15 +84,19 @@ const THEIR_YEARS = /\b(?:you have|you've got|you bring|your (?:resume|details) 
 // A count in years, from "12 months" or "one year".
 const inYears = (count: number, unit: string) => (/^months?$/i.test(unit) ? count / 12 : count);
 
+// "... penultimate or final year of study": a year-of-study requirement, which a student in that year meets.
+const STUDY_YEAR = /\b(penultimate|final)[- ]year\b/i;
+
 export const MET_REQUIREMENT =
   "names a requirement their resume shows they meet, which isn't a gap: use a \"desirable\" item from the ad their resume doesn't show, or the most demanding stated requirement they only partly show";
 
 // Why a check can't be shown as written, or null when it can: a note's problems, or a requirement they already meet
-// (as Gemini labelled it, or as the check itself says: "which you have", or as many years as the ad asks for).
-export function checkProblem(note: string, labelledMet = false): string | null {
+// (as Gemini labelled it, or as the check itself says: "which you have", or as many years as the ad asks for), or a
+// penultimate-or-final-year requirement when they're in that year of study.
+export function checkProblem(note: string, labelledMet = false, meetsStudyYear = false): string | null {
   const problem = noteProblem(note);
   if (problem) return problem;
-  if (labelledMet || SAYS_THEY_MEET.test(note)) return MET_REQUIREMENT;
+  if (labelledMet || SAYS_THEY_MEET.test(note) || (meetsStudyYear && STUDY_YEAR.test(note))) return MET_REQUIREMENT;
   const asked = note.match(ASKED_YEARS);
   const theirs = note.match(THEIR_YEARS);
   if (asked && theirs && asked.index! < theirs.index! && inYears(yearsIn(theirs[1]!), theirs[2]!) >= inYears(Number(asked[1]), asked[2]!))

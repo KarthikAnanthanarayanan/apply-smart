@@ -552,6 +552,21 @@ describe("scoreMatches", () => {
       assert.equal(saved[1]!.match_score, 77);
     });
 
+    it("holds a penultimate-or-final-year check for a student in that year, whatever its label", async () => {
+      const stage = "They require you to be in your penultimate or final year of study, and your resume does not state your current year";
+      const generateStructured = (async (_schema: unknown, instruction: string) => {
+        if (instruction.startsWith("You fix notes")) return [{ note: 0, text: stage }];
+        return [{ job: 0, score: 76, matches: M(MATCH), checks: C(stage, CHECK) }];
+      }) as unknown as (typeof scoringDeps)["generateStructured"];
+      const finishing = `Bachelor of Computer Science, UNSW (expected ${new Date().getFullYear() + 1})`;
+      const { deps, calls } = fakes([advertised("a")], {
+        generateStructured,
+        loadLatestResumeProfile: async () => ({ ...RESUME, education: [finishing] }),
+      });
+      await scoreMatches("user", deps);
+      for (const row of calls.saved as { gemini_checks: string[] }[]) assert.deepEqual(row.gemini_checks, [CHECK]);
+    });
+
     it("holds a check that says in its own words they meet it, whatever its label", async () => {
       const generateStructured = (async (_schema: unknown, instruction: string) => {
         if (instruction.startsWith("You fix notes")) return [{ note: 0, text: "They require a QLD electrical licence, which you have" }];
