@@ -113,7 +113,8 @@ describe("workday pathPlace", () => {
   it("reads the place from a posting's path", () => {
     assert.equal(pathPlace("/job/Melbourne/Nurse_JR1"), "Melbourne");
     assert.equal(pathPlace("/job/Sydney-NSW-Australia/Nurse_JR1"), "Sydney NSW Australia");
-    assert.equal(pathPlace("/job/Melbourne---Australia/Nurse_JR1"), "Melbourne Australia");
+    assert.equal(pathPlace("/job/Melbourne---Australia/Nurse_JR1"), "Melbourne - Australia");
+    assert.equal(pathPlace("/job/Australia---Sydney/Nurse_JR1"), "Australia - Sydney");
     assert.equal(pathPlace("/Nurse_JR1"), null);
   });
 

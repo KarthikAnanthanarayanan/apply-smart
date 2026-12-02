@@ -386,7 +386,9 @@ function parseBoardId(
 // "/job/Sydney-NSW-Australia/Nurse_JR1" -> "Sydney NSW Australia".
 export function pathPlace(externalPath: string): string | null {
   const [, segment] = externalPath.match(/^\/job\/([^/]+)\//) ?? [];
-  return segment ? segment.replace(/-+/g, " ").trim() || null : null;
+  if (!segment) return null;
+  const parts = segment.split("---").map((part) => part.replace(/-+/g, " ").trim()).filter(Boolean);
+  return parts.join(" - ") || null;
 }
 
 const MAX_REQUISITION_TAIL = 100; // characters; requisition ids are a dozen or so

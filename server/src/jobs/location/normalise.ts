@@ -34,6 +34,7 @@ export function placeJob(
   let place: AustralianPlace | null;
   if (own) {
     place = own.bareSuburb && !office && foreignOffice ? null : own; // weak suburb loses to all-foreign offices
+    if (place && !place.city && !place.state) place = { ...place, ...placeInWords(locations) };
   } else {
     const parsed = locations.map(parse);
     if (parsed.some((p) => p !== null && p !== NAMESAKE))
@@ -304,6 +305,63 @@ function splitParts(
     );
   }
   return { parts: result, postcode };
+}
+
+const MAX_PLACE_WORDS = 4;
+
+function placeInWords(locations: LocationCandidate[]): { city: string | null; state: string | null } {
+  const states: State[] = [];
+  const cities: { key: string; cities: City[] }[] = [];
+  const suburbs: string[] = [];
+  const texts = locations.flatMap((candidate) => [candidate.address, candidate.text]);
+  for (const text of texts) {
+    if (!text) continue;
+    for (const piece of text.slice(0, MAX_LOCATION_CHARS).split(/[/|;]|\s+or\s+/i)) {
+      if (!piece.trim()) continue;
+      const parsed = parseOneLocation(piece.trim(), "", false);
+      if (parsed === ELSEWHERE || parsed === UNCONFIRMED || parsed === NAMESAKE) continue;
+      suburbs.push(...wholeSegmentPlaces(piece));
+      const words = piece.split(/[^\p{L}']+/u).filter(Boolean);
+      for (let i = 0; i < words.length; i++) {
+        for (let n = Math.min(MAX_PLACE_WORDS, words.length - i); n >= 1; n--) {
+          const key = toKey(words.slice(i, i + n).join(" "));
+          const state = statesByName.get(key);
+          const found = australianCities.get(key);
+          if (!state && !found) continue;
+          if (state) states.push(state);
+          else cities.push({ key, cities: found! });
+          i += n - 1;
+          break;
+        }
+      }
+    }
+  }
+  const state = states[0];
+  if (state) {
+    const city = cities.flatMap((hit) => hit.cities).find((c) => c.adminCode === state.adminCode);
+    return { city: city?.name ?? null, state: state.name };
+  }
+  for (const hit of cities) {
+    const city = hit.cities[0]!;
+    if (city.population >= MAJOR_CITY_POPULATION && city.population >= (biggestElsewhere.get(hit.key) ?? 0))
+      return { city: city.name, state: statesByAdminCode.get(city.adminCode)?.name ?? null };
+  }
+  for (const key of suburbs) {
+    const found = australianCities.get(key)!;
+    const city = found[0]!;
+    if (found.every((c) => c.adminCode === city.adminCode) && city.population >= (biggestElsewhere.get(key) ?? 0))
+      return { city: city.name, state: statesByAdminCode.get(city.adminCode)?.name ?? null };
+  }
+  return { city: null, state: null };
+}
+
+const FACILITY_WORDS_AFTER = /\s+(campus|office|warehouse|store|plant|branch|hospital|airport|community|depot|site|centre|center)$/;
+
+function wholeSegmentPlaces(piece: string): string[] {
+  return piece
+    .split(/[,():>]|\s+[-–]\s*|\s*[-–]\s+/)
+    .map((segment) => toKey(segment).replace(/^.*\bat\s+/, "").replace(FACILITY_WORDS_AFTER, ""))
+    .filter((key) => australianCities.has(key));
 }
 
 function pickCity(

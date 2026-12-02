@@ -356,3 +356,43 @@ describe("placeJob with a town that's also overseas and a short state that's als
     });
   }
 });
+
+describe("placeJob finds the place in an Australian location's words", () => {
+  const inAustralia = (text: string) => placeJob({ locations: [{ text }, { address: "Australia" }] });
+
+  for (const [text, city, state] of [
+    ["Sydney-New South Wales-Australia", "Sydney", "New South Wales"],
+    ["Coffs Harbour-New South Wales-Australia", "Coffs Harbour", "New South Wales"],
+    ["Australia | CQ | Rockhampton Branch", "Rockhampton", "Queensland"],
+    ["Australia | NT | Alice Springs Branch", "Alice Springs", "Northern Territory"],
+    ["AUS Work-at-Home New South Wales", null, "New South Wales"],
+    ["Australia Pyrmont New South Wales", "Pyrmont", "New South Wales"],
+  ] as const) {
+    it(text, () => assert.deepEqual(place(text), { city, state, country: "Australia" }));
+  }
+
+  for (const [text, city, state] of [
+    ["Sydney International House 3 Sussex St", "Sydney", "New South Wales"],
+    ["Melbourne 161 Collins Street Level 5", "Melbourne", "Victoria"],
+    ["Mascot", "Mascot", "New South Wales"],
+    ["Kallangur Community", "Kallangur", "Queensland"],
+    ["Busy Bees at Pimpama", "Pimpama", "Queensland"],
+    ["Porter Lodge, Minto", "Minto", "New South Wales"],
+  ] as const) {
+    it(`${text}, under an Australian listing`, () => assert.deepEqual(inAustralia(text), { city, state, country: "Australia" }));
+  }
+
+  for (const text of [
+    "Tonsley | Higher Education Officer Level 6 | Closes 07 Dec 2026",
+    "Gateshead, Lake Macquarie",
+    "Campus Flinders",
+    "Freshwater",
+  ]) {
+    it(`leaves ${text} without a place rather than guess`, () =>
+      assert.deepEqual(inAustralia(text), { city: null, state: null, country: "Australia" }));
+  }
+
+  it("never takes a place from a foreign location in the same text", () => {
+    assert.deepEqual(place("Australia; Perth, Scotland"), { city: null, state: null, country: "Australia" });
+  });
+});
