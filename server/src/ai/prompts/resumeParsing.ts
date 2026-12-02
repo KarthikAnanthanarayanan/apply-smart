@@ -40,7 +40,8 @@ EXPERIENCE AND PROJECTS
     Bad: "Responsible for various duties" / "Developed software solutions"
 
 EDUCATION
-12. education lists each qualification as "Qualification, Institution (year completed or expected)", most recent first, including degrees, diplomas, trade certificates and professional certifications.
+12. education lists each qualification as "Qualification, Institution (year completed)", or "Qualification, Institution (expected year)" when they're still studying for it, most recent first, including degrees, diplomas, trade certificates and professional certifications. Keep "expected" for anything not yet finished, so it's never mistaken for a finished qualification.
+    Good, for "Bachelor of Computer Science, UNSW, 2024 - 2027 (expected)": "Bachelor of Computer Science, UNSW (expected 2027)"
 
 SUMMARY
 13. summary is two sentences without a subject: what they do, and what they're strongest at, naming a specific skill, project or result. Never their name, and never a pronoun for them (he, she, they, his, her, their).

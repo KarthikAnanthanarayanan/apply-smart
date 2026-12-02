@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { ParsedResumeSchema, ResumeProfileSchema } from "../profile.js";
-import { buildNoteRewriteInstruction, buildScoringInstruction } from "../../ai/prompts/jobScoring.js";
+import { buildNoteRewriteInstruction, buildScoringInstruction, studyStage } from "../../ai/prompts/jobScoring.js";
 import { buildResumeParsingInstruction } from "../../ai/prompts/resumeParsing.js";
 import { responseJsonSchema } from "../../ai/llm/structured.js";
 
@@ -218,5 +218,55 @@ describe("buildScoringInstruction", () => {
   it("says when there are no projects to go on", () => {
     const instruction = buildScoringInstruction(candidate({}));
     assert.match(instruction, /- Projects:\n {2}- none stated/);
+  });
+});
+
+describe("studyStage", () => {
+  const DEC_2026 = new Date("2026-12-02T01:00:00Z");
+  const JUN_2026 = new Date("2026-06-15T01:00:00Z");
+
+  it("says a student finishing next year is in their penultimate year this year, never counting from when they started", () => {
+    const stage = studyStage(["Bachelor of Computer Science, University of New South Wales (2027)", "HSC, Cabramatta High School (2023)"], DEC_2026);
+    assert.equal(
+      stage,
+      "- Study: Bachelor of Computer Science, University of New South Wales, finishing in November 2027: 2027 is their final year, 2026 is their penultimate year; 2026's teaching year is over, so the next year they start is 2027. A graduate intake starting in 2028 is theirs.",
+    );
+    assert.doesNotMatch(stage!, /second year|four-year/);
+  });
+
+  it("reads \"expected\" and counts back from the year they finish during the year", () => {
+    assert.match(
+      studyStage(["Bachelor of Engineering, Monash University (expected 2028)"], JUN_2026)!,
+      /finishing in November 2028: 2028 is their final year, 2027 is their penultimate year, 2026 is their third-last year; they're studying in 2026 now/,
+    );
+  });
+
+  it("treats a qualification ending this year as their final year, finished once December comes", () => {
+    const entry = ["Bachelor of Engineering (Honours) (Civil), The University of Queensland (completing November 2026)"];
+    assert.match(studyStage(entry, JUN_2026)!, /finishing in November 2026, so 2026 is their final year and a graduate intake starting in 2027 is theirs/);
+    assert.match(studyStage(entry, DEC_2026)!, /finished in November 2026/);
+  });
+
+  it("says nothing for finished qualifications or none", () => {
+    assert.equal(studyStage(["Bachelor of Nursing, Deakin University (2025)", "Certificate III in Electrotechnology (2014)"], DEC_2026), null);
+    assert.equal(studyStage(["Bachelor of Nursing, Deakin University (2026)"], DEC_2026), null);
+    assert.equal(studyStage([], DEC_2026), null);
+  });
+
+  it("is in the scoring instruction, which tells Gemini to use it rather than count years itself", () => {
+    const instruction = buildScoringInstruction(
+      {
+        resume: ResumeProfileSchema.parse({ ...OLDER_PROFILE, education: ["Bachelor of Computer Science, UNSW (expected 2027)"] }),
+        wantedRoles: ["Software Engineer"],
+        level: "entry",
+      },
+      DEC_2026,
+    );
+    assert.match(instruction, /- Study: Bachelor of Computer Science, UNSW, finishing in November 2027: 2027 is their final year, 2026 is their penultimate year/);
+    assert.match(instruction, /use it exactly and never count their year of study any other way/);
+  });
+
+  it("asks the resume parser to keep \"expected\" on unfinished qualifications", () => {
+    assert.match(buildResumeParsingInstruction(DEC_2026), /"Qualification, Institution \(expected year\)" when they're still studying for it/);
   });
 });

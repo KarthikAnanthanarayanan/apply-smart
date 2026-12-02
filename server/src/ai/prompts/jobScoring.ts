@@ -14,7 +14,37 @@ const line = (text: string | null | undefined): string =>
 const list = (items: string[], separator = ", "): string =>
   items.map(line).filter(Boolean).join(separator);
 
-export function describeCandidate(candidate: CandidateContext): string {
+const SYDNEY_YEAR_MONTH = new Intl.DateTimeFormat("en-AU", { year: "numeric", month: "numeric", timeZone: "Australia/Sydney" });
+const UNFINISHED = /\b(expected|expecting|completing|current(ly)?|ongoing|in progress|present|now)\b/i;
+const ORDINAL_FROM_END = ["final", "penultimate", "third-last", "fourth-last", "fifth-last"];
+
+// Where someone still studying is in their course, worked out from the year their qualification ends so Gemini never
+// has to: Australian university years run February to November, so finishing in a year makes it their final year and
+// the year before their penultimate one. Null when nothing in their education is unfinished.
+export function studyStage(education: string[], today = new Date()): string | null {
+  const parts = Object.fromEntries(SYDNEY_YEAR_MONTH.formatToParts(today).map((part) => [part.type, Number(part.value)]));
+  const thisYear = parts.year!;
+  const yearOver = parts.month! === 12; // December: this year's teaching is finished
+  for (const entry of education) {
+    const years = (entry.match(/\b(19|20)\d{2}\b/g) ?? []).map(Number);
+    if (years.length === 0) continue;
+    const ends = Math.max(...years);
+    if (ends < thisYear || (ends === thisYear && !UNFINISHED.test(entry))) continue;
+    const qualification = line(entry.replace(/\s*\([^)]*\)\s*$/, ""));
+    if (ends === thisYear)
+      return `- Study: ${qualification}, ${yearOver ? "finished" : "finishing"} in November ${ends}, so ${ends} is their final year and a graduate intake starting in ${ends + 1} is theirs.`;
+    const stages = [];
+    for (let year = ends; year >= thisYear && ends - year < ORDINAL_FROM_END.length; year--)
+      stages.push(`${year} is their ${ORDINAL_FROM_END[ends - year]} year`);
+    const now = yearOver
+      ? `${thisYear}'s teaching year is over, so the next year they start is ${thisYear + 1}`
+      : `they're studying in ${thisYear} now`;
+    return `- Study: ${qualification}, finishing in November ${ends}: ${stages.join(", ")}; ${now}. A graduate intake starting in ${ends + 1} is theirs.`;
+  }
+  return null;
+}
+
+export function describeCandidate(candidate: CandidateContext, today = new Date()): string {
   const { resume } = candidate;
   const years =
     resume.years_experience !== null
@@ -44,7 +74,10 @@ export function describeCandidate(candidate: CandidateContext): string {
     `- Experience:\n${experience || "  - none stated"}`,
     `- Projects:\n${projects || "  - none stated"}`,
     `- Education: ${list(resume.education, "; ") || "not stated"}`,
-  ].join("\n");
+    studyStage(resume.education, today),
+  ]
+    .filter(Boolean)
+    .join("\n");
 }
 
 const SYDNEY_DATE = new Intl.DateTimeFormat("en-AU", {
@@ -55,7 +88,7 @@ const SYDNEY_DATE = new Intl.DateTimeFormat("en-AU", {
 });
 
 // Changed whenever the scoring instruction or request changes, so scores cached under the old one are scored again.
-export const SCORING_PROMPT_VERSION = 8;
+export const SCORING_PROMPT_VERSION = 9;
 
 // Very detailed system instruction. Today's date lets Gemini work out year-of-study rules ("penultimate year").
 export function buildScoringInstruction(
@@ -69,7 +102,7 @@ Today is ${SYDNEY_DATE.format(today)}.
 Write like an experienced friend in the industry who has read their resume closely and this job ad carefully, and is telling them straight. Not like a recruiter, a chatbot or a report.
 
 <candidate>
-${describeCandidate(candidate)}
+${describeCandidate(candidate, today)}
 </candidate>
 
 For each numbered job, return its number, a score, at least one match and at least one check.
@@ -123,7 +156,7 @@ CHECKS: what to check before applying (1 to 3)
    Bad: "You are at the entry level" (says nothing the ad asks for)
 16. Order: eligibility first (year-of-study or graduation rules, and registrations or licences the job requires), then required skills or experience their details don't show.
 17. Eligibility is a check only when their details show they don't meet it, or don't say. When they clearly meet it, it isn't a check: leave it out, or make it a match if it's a real reason to apply. Only raise an eligibility rule the job actually states.
-18. Work out year-of-study and graduation rules from today's date. Australian university years run February to November, so a student finishing in November of a year is in their final year that year and their penultimate year the year before. Graduate programs usually start the year after someone finishes.
+18. Work out year-of-study and graduation rules from the "Study" line in <candidate> when there is one: it already says which year is their final year and which their penultimate year, so use it exactly and never count their year of study any other way (never "second year of a four-year degree"). Without one, use today's date: Australian university years run February to November, so a student finishing in November of a year is in their final year that year and their penultimate year the year before. Graduate programs usually start the year after someone finishes.
    Good: "It's only for final-year students, and you don't finish until 2029"
    Good (as a match): "You finish next year, so you're in the penultimate-year intake their summer internship is hiring for"
    Bad (as a check): "It's for penultimate or final-year students, and you graduate in 2027" (someone finishing in 2027 qualifies either way, so it isn't a check)
