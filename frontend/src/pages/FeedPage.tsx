@@ -8,9 +8,6 @@ import { SkeletonCard } from "../features/feed/SkeletonCard";
 import { VisitorWelcome } from "../features/feed/VisitorWelcome";
 import { NoResults } from "../features/search/NoResults";
 import { SearchBox } from "../features/search/SearchBox";
-import { SearchNotUnderstood } from "../features/search/SearchNotUnderstood";
-import { SearchReply } from "../features/search/SearchReply";
-import { SearchWaiting } from "../features/search/SearchWaiting";
 import type { useSearch } from "../features/search/useSearch";
 import type { DropZone } from "../features/upload/useDropZone";
 
@@ -25,12 +22,11 @@ interface Props {
   search: ReturnType<typeof useSearch>;
   shown: (Job | Match)[];
   status: string;
-  reply: string;
-  searching: boolean;
   filtersActive: boolean;
   loading: boolean;
   error: string | null;
   retry: () => void;
+  retryWaiting: boolean;
   live: LiveScoring | null;
   arrivals: Set<string>;
   sentinel: RefObject<HTMLDivElement | null>;
@@ -39,7 +35,7 @@ interface Props {
 export function FeedPage(props: Props) {
   const { ready, search, shown, live } = props;
   const isEmpty = shown.length === 0 && !live && !props.loading && !props.error;
-  const runSearch = () => void search.runSearch();
+  const runSearch = search.runSearch;
   return (
     <>
       {ready ? (
@@ -98,20 +94,7 @@ export function FeedPage(props: Props) {
         <p role="status" className="lp-sr">
           {props.loading ? "Loading jobs" : props.status}
         </p>
-        {props.searching && <SearchWaiting asked={search.asked} />}
-        {!props.searching && search.chips.length > 0 && (
-          <SearchReply
-            asked={search.asked}
-            reply={props.reply}
-            chips={search.chips}
-            removeChip={search.removeChip}
-            startOver={search.clear}
-          />
-        )}
-        {!props.searching && search.asked && search.chips.length === 0 && !search.busy && shown.length > 0 && (
-          <SearchNotUnderstood asked={search.asked} />
-        )}
-        {isEmpty && (props.filtersActive || !ready) && <NoResults trySearch={(text) => void search.runSearch(text)} clear={search.clear} />}
+        {isEmpty && (props.filtersActive || !ready) && <NoResults applied={search.applied} clear={search.clear} />}
         {isEmpty && ready && !props.filtersActive && (
           <Notice
             title="No matches yet"
@@ -125,7 +108,7 @@ export function FeedPage(props: Props) {
         )}
         {props.error && (
           <Notice title="We couldn’t load jobs" text={props.error} alert>
-            <button type="button" className="lp-ghost" onClick={props.retry}>
+            <button type="button" className="lp-ghost" onClick={props.retry} disabled={props.retryWaiting}>
               Try again
             </button>
           </Notice>

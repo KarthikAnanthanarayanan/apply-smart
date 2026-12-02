@@ -11,13 +11,13 @@ checked in the browser. Items the backend has no data for are listed at the end 
 - [x] The drawer's figures come from `GET /api/v1/stats` and, when signed in, `GET /api/v1/profile`
 - [x] Visitor: "Add your resume" button, which opens the profile view with the toast "Add your resume to unlock your scores and reasons."
 - [x] Ready: initials avatar, ringed while the profile view is showing
-- [x] Header turns solid with a bottom line once scrolled past the hero, and the docked search ("Ask for a role…") appears in it on the feed
+- [x] Header turns solid with a bottom line once scrolled past the hero, and the docked search ("Search jobs…") appears in it on the feed
 
 ## Visitor feed
 
 - [x] Hero: mountain, dotted trail, climber placed along the trail and climbing as you scroll, waving flag, drifting rocket (smaller hero for returning visitors)
 - [x] Upload card: "Your next climb starts here.", the line about 11,000+ jobs from 1,000+ employers, and "Create my profile"
-- [x] Big search box ("What kind of role are you after?…") with "Powered by" Gemini mark and arrow button
+- [x] Big search box ("Search by job title or company") with an arrow button
 - [x] Newest jobs from `GET /api/v1/jobs`, more pages loaded as you scroll
 - [x] Job card: locked "Your match" ring, title, company initial, company and location, Apply link to the employer's site
 - [x] Blurred preview with "See why you'd fit", which goes to the profile view with the toast
@@ -27,12 +27,10 @@ checked in the browser. Items the backend has no data for are listed at the end 
 
 ## Search
 
-- [x] Enter or the arrow button sends the words to `POST /api/v1/search`
-- [x] While waiting: the question in a bubble and "Looking through today's roles…"
-- [x] Reply: "Here are N roles that fit." (and "Your best matches are first." when signed in), then the chips it searched for
-- [x] Removing a chip searches again without it; "Start over" clears the search
-- [x] Nothing found: "Nothing matches that search", three example searches, "Clear search"
-- [x] The same chips filter a signed-in user's matches through `GET /api/v1/matches`
+- [x] Keyword search: Enter or the arrow button lists the jobs whose title or company contains every word (`GET /api/v1/jobs?q=`)
+- [x] Emptying the box clears the search
+- [x] Nothing found: "Nothing matches that search" and "Clear search"
+- [x] The same keywords filter a signed-in user's matches through `GET /api/v1/matches?q=`
 
 ## Sign in (added: the prototype has no sign-in step)
 

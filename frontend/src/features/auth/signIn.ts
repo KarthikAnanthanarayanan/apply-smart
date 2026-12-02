@@ -10,8 +10,14 @@ export function emailProblem(email: string): string | null {
 }
 
 export async function sendSignInCode(email: string): Promise<string | null> {
-  const { error } = await supabase.auth.signInWithOtp({ email, options: { shouldCreateUser: true } });
-  return error ? error.message : null;
+  writeStored("local", STORAGE_KEYS.afterSignIn, "1");
+  const { error } = await supabase.auth.signInWithOtp({
+    email,
+    options: { shouldCreateUser: true, emailRedirectTo: window.location.origin },
+  });
+  if (!error) return null;
+  writeStored("local", STORAGE_KEYS.afterSignIn, null);
+  return error.message;
 }
 
 export function codeProblem(code: string): string | null {
@@ -25,9 +31,9 @@ export async function verifySignInCode(email: string, code: string): Promise<{ s
 }
 
 export async function startGoogleSignIn(): Promise<string | null> {
-  writeStored("session", STORAGE_KEYS.afterSignIn, "1");
+  writeStored("local", STORAGE_KEYS.afterSignIn, "1");
   const { error } = await supabase.auth.signInWithOAuth({ provider: "google", options: { redirectTo: window.location.origin } });
   if (!error) return null;
-  writeStored("session", STORAGE_KEYS.afterSignIn, null);
+  writeStored("local", STORAGE_KEYS.afterSignIn, null);
   return error.message;
 }

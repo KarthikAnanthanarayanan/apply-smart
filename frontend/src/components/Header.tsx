@@ -75,12 +75,12 @@ export function Header(props: Props) {
           <div className="lp-dock lp-search" role="search">
             <SearchIcon />
             <label htmlFor="lp-qd" className="lp-sr">
-              Describe the jobs you want, in plain words
+              Search jobs by title or company
             </label>
             <input
               id="lp-qd"
               type="search"
-              placeholder="Ask for a role…"
+              placeholder="Search jobs…"
               value={props.query}
               onChange={(e) => props.onQuery(e.target.value)}
               onKeyDown={props.onSearchKey}

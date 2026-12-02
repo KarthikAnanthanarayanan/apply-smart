@@ -68,12 +68,12 @@ describe("listFeed", () => {
   it("counts each set of filters once in ten minutes", async () => {
     let now = 0;
     const { d, counts } = deps([], { now: () => now });
-    await listFeed({ remote: ["true"] }, d);
-    await listFeed({ remote: ["true"], limit: ["5"] }, d);
-    await listFeed({ remote: ["false"] }, d);
+    await listFeed({ q: ["nurse"] }, d);
+    await listFeed({ q: ["nurse"], limit: ["5"] }, d);
+    await listFeed({ q: ["welder"] }, d);
     assert.equal(counts(), 2);
     now = 10 * 60_000 + 1;
-    await listFeed({ remote: ["true"] }, d);
+    await listFeed({ q: ["nurse"] }, d);
     assert.equal(counts(), 3);
   });
 
@@ -82,7 +82,7 @@ describe("listFeed", () => {
     [{ limit: ["two"] }, /must be a number/],
     [{ cursor: ["nope"] }, /cursor isn't valid/],
     [{ cursor: [Buffer.from(JSON.stringify(["yesterday", ID(1)])).toString("base64url")] }, /cursor isn't valid/],
-    [{ state: ["Ontario"] }, /isn't an Australian state/],
+    [{ q: ["x".repeat(301)] }, /at most 300/],
   ] as [Record<string, string[]>, RegExp][]) {
     it(`refuses ${JSON.stringify(query)}`, async () => {
       const { d, loads } = deps([]);

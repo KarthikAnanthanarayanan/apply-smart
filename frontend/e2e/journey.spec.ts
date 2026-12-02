@@ -64,13 +64,11 @@ test("a visitor browses, signs in, adds a resume, gets scored matches, edits the
   await expect(page.locator("#lp-engine")).toContainText("jobs read overnight");
   await page.getByRole("button", { name: "How it works" }).click();
 
-  await page.locator("#lp-q").fill("electrician in Brisbane");
+  await page.locator("#lp-q").fill("electrician");
   await page.locator("#lp-q").press("Enter");
-  const chips = page.getByRole("group", { name: "What I searched for" });
-  await expect(chips).toContainText("Queensland");
-  await expect(page.locator(".lp-reply-me")).toContainText(/Here (are|’s) \d/);
-  await chips.getByRole("button", { name: "Start over" }).click();
-  await expect(chips).toHaveCount(0);
+  await expect(page.locator("article.lp-job").first()).toContainText(/electrician/i);
+  await page.locator("#lp-q").fill("");
+  await expect(page.getByRole("status").filter({ hasText: /Showing the newest of/ })).toHaveCount(1);
 
   await page.getByRole("button", { name: "Create my profile" }).first().click();
   await expect(page.getByRole("status").filter({ hasText: "Add your resume to unlock your scores and reasons." })).toBeVisible();

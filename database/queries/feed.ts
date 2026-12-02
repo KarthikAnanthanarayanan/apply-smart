@@ -1,11 +1,6 @@
 import { supabase } from "../client.js";
 
 export interface JobFilterArgs {
-  p_standard_titles: string[] | null;
-  p_remote: boolean | null;
-  p_state: string | null;
-  p_title_patterns: string[] | null;
-  p_company: string | null;
   p_words: string[] | null;
 }
 
@@ -35,20 +30,6 @@ export async function countFeed(filters: JobFilterArgs): Promise<number> {
   const { data, error } = await supabase.rpc("feed_count", { ...filters });
   if (error) throw new Error(`Could not count jobs: ${error.message}`);
   return Number(data);
-}
-
-export interface PhraseRow {
-  phrase: string;
-  kind: "role" | "company";
-  id: string;
-  label: string;
-}
-
-export async function searchPhrases(phrases: string[]): Promise<PhraseRow[]> {
-  if (phrases.length === 0) return [];
-  const { data, error } = await supabase.rpc("search_phrases", { p_phrases: phrases });
-  if (error) throw new Error(`Could not look up search words: ${error.message}`);
-  return data as PhraseRow[];
 }
 
 export async function countRows(table: "companies" | "standard_titles"): Promise<number> {

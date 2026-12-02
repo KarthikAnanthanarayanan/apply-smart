@@ -11,7 +11,6 @@ import { activityRecorder } from "./middleware/activity.js";
 import { touchLastActive } from "../../../database/queries/profiles.js";
 import { checkSettings } from "../shared/env.js";
 import { listFeed } from "../jobs/search/listFeed.js";
-import { interpretSearch } from "../jobs/search/interpret.js";
 import { countFeed, countRows } from "../../../database/queries/feed.js";
 import { countMatches } from "../../../database/queries/matches.js";
 import { loadProfile } from "../../../database/queries/profiles.js";
@@ -39,7 +38,6 @@ const app = createApp({
     return { profile: parsed.success ? parsed.data : null, matches, scoring };
   },
   listFeed: (query) => listFeed(query),
-  interpretSearch: (text) => interpretSearch(text),
   loadStats: cachedStats(),
   clientAddress,
   deleteAccount: (userId) =>
@@ -53,11 +51,9 @@ function cachedStats(): () => Promise<JobStats> {
   let cached: { at: number; stats: Promise<JobStats> } | null = null;
   return () => {
     if (!cached || Date.now() - cached.at > 10 * 60_000) {
-      const stats = Promise.all([
-        countFeed({ p_standard_titles: null, p_remote: null, p_state: null, p_title_patterns: null, p_company: null, p_words: null }),
-        countRows("companies"),
-        countRows("standard_titles"),
-      ]).then(([jobs, employers, standardTitles]) => ({ jobs, employers, standardTitles }));
+      const stats = Promise.all([countFeed({ p_words: null }), countRows("companies"), countRows("standard_titles")]).then(
+        ([jobs, employers, standardTitles]) => ({ jobs, employers, standardTitles }),
+      );
       stats.catch(() => {
         cached = null;
       });

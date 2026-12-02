@@ -4,7 +4,6 @@ import type { UploadResult } from "../resumes/uploadResume.js";
 import type { MatchPage } from "../matching/listMatches.js";
 import type { Context } from "hono";
 import type { FeedPage } from "../jobs/search/listFeed.js";
-import type { Interpretation } from "../jobs/search/interpret.js";
 import type { ConfirmedProfile } from "../resumes/profile.js";
 
 // Everything the routes need, passed in so tests can run the app without Supabase or pg-boss.
@@ -33,7 +32,6 @@ export interface JobStats {
 
 export interface PublicDeps {
   listFeed: (query: Record<string, string[] | undefined>) => Promise<FeedPage>;
-  interpretSearch: (text: string) => Promise<Interpretation>;
   loadStats: () => Promise<JobStats>;
   clientAddress: (c: Context<ApiEnv>) => string;
 }

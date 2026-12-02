@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { deleteAccount } from "./api/account";
 import { errorMessage } from "./api/client";
@@ -18,6 +18,7 @@ import { PersonalMatchesBar } from "./features/feed/PersonalMatchesBar";
 import { useInfiniteScroll } from "./features/feed/useInfiniteScroll";
 import { useJobList } from "./features/feed/useJobList";
 import { useLiveScoring } from "./features/feed/useLiveScoring";
+import { useRetryCountdown } from "./features/feed/useRetryCountdown";
 import {
   blankDraft,
   draftChanged,
@@ -30,7 +31,7 @@ import {
 import { ProfileVisitor } from "./features/profile/ProfileVisitor";
 import { ReviewBar } from "./features/profile/ReviewBar";
 import { UnsavedChangesBar } from "./features/profile/UnsavedChangesBar";
-import { countText, replyText } from "./features/search/searchSummary";
+import { countText } from "./features/search/searchSummary";
 import { useSearch } from "./features/search/useSearch";
 import { ChooseResumeDialog, type ChooseState } from "./features/upload/ChooseResumeDialog";
 import { READING_STEPS, uploadAndRead } from "./features/upload/readResume";
@@ -49,6 +50,7 @@ import { ProfilePage } from "./pages/ProfilePage";
 type View = "feed" | "profile";
 type OpenDialog = ChooseState | SignInState | WorkingState;
 
+const LINK_FAILED = "That sign-in link didn’t work. Open it in the browser you asked for it from, or enter the code from the email.";
 const SIGNED_IN_REASON = "You’re signed in. Choose your resume to carry on.";
 const UNREADABLE = "We couldn’t read that resume. Try another file.";
 const signInStart: SignInState = { kind: "signin", stage: "email", email: "", code: "", busy: false, error: "", notice: "" };
@@ -72,7 +74,7 @@ function userName(session: Session | null): string {
 }
 
 export default function App() {
-  const { session, setSession, authReady, googleEnabled } = useSession();
+  const { session, setSession, authReady, googleEnabled, linkFailed } = useSession();
   const { toast, showToast } = useToast();
   const [loaded, setLoaded] = useState(false);
   const [view, setView] = useState<View>("profile");
@@ -104,11 +106,11 @@ export default function App() {
   const hasProfile = !!session && (ready || reviewing);
   const name = userName(session);
 
-  const search = useSearch(showToast);
-  const jobs = useJobList({ enabled: loaded, ready, token, userId, chips: search.chips });
+  const search = useSearch();
+  const jobs = useJobList({ enabled: loaded, ready, token, userId, q: search.applied });
   const scoring = useLiveScoring({
     token,
-    chips: search.chips,
+    q: search.applied,
     itemCount: jobs.list.items.length,
     setList: jobs.setList,
     onProfile: setSaved,
@@ -126,7 +128,7 @@ export default function App() {
     fetchStats().then(setStats, () => setStats(null));
   }, []);
 
-  const { clear: clearSearch, forget: forgetSearch } = search;
+  const { clear: clearSearch } = search;
   const { start: startScoring, resume: resumeScoring, stop: stopScoring } = scoring;
 
   const resetSignedOut = useCallback(() => {
@@ -135,10 +137,10 @@ export default function App() {
     setReviewing(false);
     setDraftState(blankDraft);
     stopScoring();
-    forgetSearch();
+    clearSearch();
     setConfirmingDelete(false);
     setJustRead(false);
-  }, [stopScoring, forgetSearch]);
+  }, [stopScoring, clearSearch]);
 
   useEffect(() => {
     if (!authReady) return;
@@ -167,8 +169,8 @@ export default function App() {
         } else {
           setView("profile");
         }
-        if (readStored("session", STORAGE_KEYS.afterSignIn) === "1") {
-          writeStored("session", STORAGE_KEYS.afterSignIn, null);
+        if (readStored("local", STORAGE_KEYS.afterSignIn) === "1") {
+          writeStored("local", STORAGE_KEYS.afterSignIn, null);
           if (!profile.profile && !fromResume) setDialog({ kind: "choose", reason: SIGNED_IN_REASON, error: "" });
         }
       } catch (err) {
@@ -186,6 +188,13 @@ export default function App() {
   const { list, loadPage } = jobs;
   const loadMore = useCallback(() => void loadPage(list.key, list.nextCursor), [loadPage, list.key, list.nextCursor]);
   const canLoadMore = !!list.nextCursor && !list.loading && !list.error && !scoring.live;
+  const retryList = useCallback(
+    () => void loadPage(jobs.listKey, list.items.length ? list.nextCursor : null),
+    [loadPage, jobs.listKey, list.items.length, list.nextCursor],
+  );
+  const retryIn = useRetryCountdown(jobs.current ? list.retryAt : null, retryList);
+  const listError =
+    retryIn === null ? list.error : `Too many requests right now. Trying again in ${retryIn} second${retryIn === 1 ? "" : "s"}.`;
   const sentinel = useInfiniteScroll(canLoadMore, loadMore, view);
 
   useEffect(() => scrollToTop(false), [view]);
@@ -274,6 +283,20 @@ export default function App() {
     [openDialog, startUpload],
   );
 
+  useEffect(() => {
+    if (linkFailed) showToast(LINK_FAILED);
+  }, [linkFailed, showToast]);
+
+  // Signing in through the emailed link in another tab reaches this tab as a session change.
+  useEffect(() => {
+    if (!session || dialog?.kind !== "signin" || dialog.busy) return;
+    writeStored("local", STORAGE_KEYS.afterSignIn, null);
+    const file = pendingFile.current;
+    pendingFile.current = null;
+    if (file) void startUpload(file, session.access_token);
+    else setDialog({ kind: "choose", reason: SIGNED_IN_REASON, error: "" });
+  }, [session, dialog, startUpload]);
+
   const { zone: drop, endDrag } = useDropZone(handleFile);
 
   const onFile = (event: ChangeEvent<HTMLInputElement>) => {
@@ -312,6 +335,7 @@ export default function App() {
       updateSignIn({ busy: false, error: result.error });
       return;
     }
+    writeStored("local", STORAGE_KEYS.afterSignIn, null);
     setSession(result.session);
     const file = pendingFile.current;
     pendingFile.current = null;
@@ -388,15 +412,10 @@ export default function App() {
     setView("feed");
   };
 
-  const typed = search.query.trim().toLowerCase();
-  const shown = useMemo(() => {
-    if (!typed) return list.items;
-    return list.items.filter((item) => `${item.title} ${item.company ?? ""} ${item.location ?? ""}`.toLowerCase().includes(typed));
-  }, [list.items, typed]);
-  const filtersActive = !!typed || search.chips.length > 0;
-  const count = ready || typed ? shown.length : (list.total ?? shown.length);
-  const more = ready && !!list.nextCursor && !typed;
-  const searching = search.busy || (search.chips.length > 0 && jobs.loading && shown.length === 0);
+  const shown = list.items;
+  const filtersActive = !!search.applied;
+  const count = ready ? shown.length : (list.total ?? shown.length);
+  const more = ready && !!list.nextCursor;
 
   const showWelcomeBar = !ready && view === "feed" && !welcome.visible && !barClosed && !dialog;
   const showReviewBar = reviewing && !!session && view === "profile" && !dialog;
@@ -449,12 +468,11 @@ export default function App() {
             search={search}
             shown={shown}
             status={countText({ count, more, ready, filtersActive, totalJobs: stats?.jobs ?? null })}
-            reply={replyText({ count, more, ready })}
-            searching={searching}
             filtersActive={filtersActive}
             loading={jobs.loading}
-            error={jobs.current ? list.error || null : null}
-            retry={() => void loadPage(jobs.listKey, list.items.length ? list.nextCursor : null)}
+            error={jobs.current ? listError || null : null}
+            retry={retryList}
+            retryWaiting={retryIn !== null}
             live={scoring.live}
             arrivals={scoring.arrivals}
             sentinel={sentinel}

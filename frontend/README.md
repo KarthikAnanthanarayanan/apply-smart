@@ -50,7 +50,7 @@ Tests sit next to what they test.
 - `src/pages/`: one per screen. `FeedPage` lists jobs or matches, and `ProfilePage` shows a signed-in profile.
 - `src/features/`: each feature's components, hooks and logic together.
   - `auth/`: sign-in dialog, Supabase sign-in calls, session hook.
-  - `search/`: search box, replies, empty state, the search hook and its wording.
+  - `search/`: search box, empty state, the search hook and its wording.
   - `feed/`: job card and its parts, live scoring, paging and infinite scroll.
   - `upload/`: choose and reading dialogs, file checks, drag and drop, upload and polling.
   - `profile/`: the profile cards and fields, review and unsaved bars, and the draft logic.

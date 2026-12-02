@@ -26,7 +26,6 @@ function app(overrides: Partial<ApiDeps & PublicDeps> = {}) {
     deleteAccount: async () => {},
     loadProfile: async () => ({ profile: null, matches: 0, scoring: false }),
     listFeed: async () => ({ ok: true, jobs: [], nextCursor: null, total: 0 }),
-    interpretSearch: async () => ({ chips: [], source: "rules" }),
     loadStats: async () => ({ jobs: 3, employers: 2, standardTitles: 1 }),
     clientAddress,
     ...overrides,
@@ -521,16 +520,10 @@ describe("on-demand Gemini", () => {
 });
 
 describe("public routes", () => {
-  it("serve the job list, search and stats without a token, while signed-in routes still need one", async () => {
+  it("serve the job list and stats without a token, while signed-in routes still need one", async () => {
     const api = app();
     assert.equal((await api.request("/api/v1/jobs")).status, 200);
     assert.equal((await api.request("/api/v1/stats")).status, 200);
-    const search = await api.request("/api/v1/search", {
-      method: "POST",
-      body: JSON.stringify({ text: "nurse" }),
-      headers: { "content-type": "application/json" },
-    });
-    assert.equal(search.status, 200);
     assert.equal((await api.request("/api/v1/profile")).status, 401);
     assert.equal((await api.request("/api/v1/matches")).status, 401);
   });
@@ -541,9 +534,9 @@ describe("public routes", () => {
       seen = { ...query };
       return { ok: true as const, jobs: [], nextCursor: "next", total: 9 };
     };
-    const res = await app({ listFeed }).request("/api/v1/jobs?role=a,b&role=c&remote=true&limit=5");
+    const res = await app({ listFeed }).request("/api/v1/jobs?q=react&limit=5");
     assert.deepEqual(await res.json(), { jobs: [], nextCursor: "next", total: 9 });
-    assert.deepEqual(seen, { role: ["a,b", "c"], remote: ["true"], limit: ["5"] });
+    assert.deepEqual(seen, { q: ["react"], limit: ["5"] });
   });
 
   it("answers a bad job list query with 400", async () => {
@@ -552,37 +545,14 @@ describe("public routes", () => {
     assert.deepEqual(await res.json(), { error: "limit must be at most 50." });
   });
 
-  it("checks the search text and interprets it on demand", async () => {
-    let onDemand = false;
-    const interpretSearch = async (text: string) => {
-      onDemand = isOnDemand();
-      return { chips: [{ kind: "text" as const, label: `“${text}”`, param: "q" as const, value: text }], source: "rules" as const };
-    };
-    const post = (body: string) =>
-      app({ interpretSearch }).request("/api/v1/search", { method: "POST", body, headers: { "content-type": "application/json" } });
-    assert.equal((await post("not json")).status, 400);
-    assert.equal((await post(JSON.stringify({ text: "  " }))).status, 400);
-    assert.equal((await post(JSON.stringify({ text: "x".repeat(301) }))).status, 400);
-    assert.equal((await post(JSON.stringify(["nurse"]))).status, 400);
-    const res = await post(JSON.stringify({ text: " solar " }));
-    assert.equal(res.status, 200);
-    assert.equal((await res.json()).chips[0].value, "solar");
-    assert.equal(onDemand, true);
-  });
-
-  it("limits searches per address, so one address can't use up another's", async () => {
+  it("limits job list requests per address, so one address can't use up another's", async () => {
     const api = app();
-    const search = (address: string) =>
-      api.request("/api/v1/search", {
-        method: "POST",
-        body: JSON.stringify({ text: "nurse" }),
-        headers: { "content-type": "application/json", "x-forwarded-for": `${address}, 10.0.0.1` },
-      });
-    for (let i = 0; i < 20; i++) assert.equal((await search("1.1.1.1")).status, 200);
-    const limited = await search("1.1.1.1");
+    const list = (address: string) => api.request("/api/v1/jobs", { headers: { "x-forwarded-for": `${address}, 10.0.0.1` } });
+    for (let i = 0; i < 120; i++) assert.equal((await list("1.1.1.1")).status, 200);
+    const limited = await list("1.1.1.1");
     assert.equal(limited.status, 429);
     assert.ok(Number(limited.headers.get("retry-after")) > 0);
-    assert.equal((await search("2.2.2.2")).status, 200);
+    assert.equal((await list("2.2.2.2")).status, 200);
   });
 });
 
@@ -615,7 +585,7 @@ describe("GET /matches filters", () => {
       seen = [userId, { ...(query as object) }, { ...filterQuery }];
       return { ok: true as const, matches: [], nextCursor: null };
     };
-    await app({ listMatches }).request("/api/v1/matches?limit=5&q=react&remote=true", { headers: auth("alice-token") });
-    assert.deepEqual(seen, ["alice", { limit: "5", q: "react", remote: "true" }, { limit: ["5"], q: ["react"], remote: ["true"] }]);
+    await app({ listMatches }).request("/api/v1/matches?limit=5&q=react", { headers: auth("alice-token") });
+    assert.deepEqual(seen, ["alice", { limit: "5", q: "react" }, { limit: ["5"], q: ["react"] }]);
   });
 });

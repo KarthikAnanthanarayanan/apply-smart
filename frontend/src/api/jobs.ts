@@ -1,4 +1,4 @@
-import { jsonBody, request } from "./client";
+import { request } from "./client";
 
 export interface Job {
   jobId: string;
@@ -10,13 +10,6 @@ export interface Job {
   location: string | null;
   applyUrl: string | null;
   lastUpdated: string;
-}
-
-export interface Chip {
-  kind: "role" | "type" | "remote" | "place" | "company" | "text";
-  label: string;
-  param: "role" | "type" | "remote" | "state" | "company" | "q";
-  value: string;
 }
 
 export interface Stats {
@@ -31,25 +24,17 @@ interface JobPage {
   total: number;
 }
 
-export function chipParams(chips: Chip[], extra: Record<string, string | null | undefined> = {}): URLSearchParams {
+// The job list's query string: the search keywords, if any, and paging.
+export function listParams(q: string, limit: number, cursor: string | null = null): URLSearchParams {
   const params = new URLSearchParams();
-  const words = chips.filter((chip) => chip.param === "q").map((chip) => chip.value);
-  for (const chip of chips) {
-    if (chip.param !== "q") params.append(chip.param, chip.value);
-  }
-  if (words.length) params.set("q", words.join(" "));
-  for (const [key, value] of Object.entries(extra)) {
-    if (value) params.set(key, value);
-  }
+  if (q) params.set("q", q);
+  params.set("limit", String(limit));
+  if (cursor) params.set("cursor", cursor);
   return params;
 }
 
 export function fetchJobs(params: URLSearchParams) {
   return request<JobPage>(`/jobs?${params}`);
-}
-
-export function searchJobs(text: string) {
-  return request<{ chips: Chip[]; source: "rules" | "ai" }>("/search", { method: "POST", ...jsonBody({ text }) });
 }
 
 export function fetchStats() {

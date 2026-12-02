@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
-import { chipParams, type Chip } from "../../api/jobs";
+import { listParams } from "../../api/jobs";
 import { fetchMatches, type Match } from "../../api/matches";
 import { fetchProfile, type SavedProfile } from "../../api/profile";
 import type { LiveScoring } from "./LiveScoringBar";
@@ -11,7 +11,7 @@ const MAX_REFRESHED = 100;
 
 interface Options {
   token: string | null;
-  chips: Chip[];
+  q: string;
   itemCount: number;
   setList: Dispatch<SetStateAction<ListState>>;
   onProfile: (profile: SavedProfile) => void;
@@ -22,7 +22,7 @@ function newIds(known: ListState["items"], fresh: Match[]): string[] {
   return fresh.filter((m) => !knownIds.has(m.jobId)).map((m) => m.jobId);
 }
 
-export function useLiveScoring({ token, chips, itemCount, setList, onProfile }: Options) {
+export function useLiveScoring({ token, q, itemCount, setList, onProfile }: Options) {
   const [live, setLive] = useState<LiveScoring | null>(null);
   const [arrivals, setArrivals] = useState<Set<string>>(() => new Set());
   const shownCount = useRef(itemCount);
@@ -35,13 +35,13 @@ export function useLiveScoring({ token, chips, itemCount, setList, onProfile }: 
     const tick = async () => {
       try {
         const limit = Math.max(PAGE_SIZE, Math.min(MAX_REFRESHED, shownCount.current));
-        const [profile, page] = await Promise.all([fetchProfile(token), fetchMatches(token, chipParams(chips, { limit: String(limit) }))]);
+        const [profile, page] = await Promise.all([fetchProfile(token), fetchMatches(token, listParams(q, limit))]);
         if (stopped) return;
         onProfile(profile);
         setList((l) => {
           const fresh = newIds(l.items, page.matches);
           if (fresh.length) setArrivals((a) => new Set([...a, ...fresh]));
-          return { ...l, items: page.matches, nextCursor: page.nextCursor, loading: false, error: "" };
+          return { ...l, items: page.matches, nextCursor: page.nextCursor, loading: false, error: "", retryAt: null };
         });
         setLive({ done: !profile.scoring, count: profile.matches });
       } catch {
@@ -54,7 +54,7 @@ export function useLiveScoring({ token, chips, itemCount, setList, onProfile }: 
       stopped = true;
       clearInterval(timer);
     };
-  }, [running, token, chips, setList, onProfile]);
+  }, [running, token, q, setList, onProfile]);
 
   useEffect(() => {
     if (!live?.done) return;
