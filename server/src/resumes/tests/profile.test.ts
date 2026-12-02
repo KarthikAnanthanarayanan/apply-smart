@@ -180,6 +180,7 @@ describe("buildScoringInstruction", () => {
     assert.match(instruction, /Never "you're entry level"/);
     assert.match(instruction, /Police checks, working with children checks and NDIS worker screening are fine as checks/);
     assert.match(instruction, /Don't lean on stock connectors like "is a strong match for" or "is relevant to"/);
+    assert.match(instruction, /Open each note with what's specific to this job .*never a stock start like "This is a", "They require"/);
   });
 
   it("gives today's date in Sydney so year-of-study rules can be worked out", () => {

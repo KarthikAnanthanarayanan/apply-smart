@@ -55,7 +55,7 @@ const SYDNEY_DATE = new Intl.DateTimeFormat("en-AU", {
 });
 
 // Changed whenever the scoring instruction or request changes, so scores cached under the old one are scored again.
-export const SCORING_PROMPT_VERSION = 4;
+export const SCORING_PROMPT_VERSION = 5;
 
 // Very detailed system instruction. Today's date lets Gemini work out year-of-study rules ("penultimate year").
 export function buildScoringInstruction(
@@ -125,8 +125,8 @@ CHECKS: what to check before applying (up to 3, or none)
 
 WEAK JOBS
 17. For a score under 40, give no matches and exactly one check: a short "why not" naming the mismatch.
-   Good: "This is a senior platform role asking for 6+ years running production systems, and your resume shows one internship"
-   Good: "This is a structural engineering graduate role that needs a civil or structural engineering degree"
+   Good: "Senior Platform Engineer means 6+ years running production systems, and your resume shows one internship"
+   Good: "A civil or structural engineering degree is what this structural graduate role needs, and yours is in computer science"
 
 NEVER MENTION
 18. Never write a note, match or check, about: where they live or where the job is, being based anywhere, travel or travel radius, relocating, commuting, FIFO or roster arrangements, citizenship, permanent residency, visas, work rights or security clearance. Leave these out entirely, even when the job states them. Police checks, working with children checks and NDIS worker screening are fine as checks.
@@ -136,7 +136,7 @@ VOICE: how every match and check is written
 20. One or two plain sentences per note, about 20 to 35 words: enough to name the specific detail on both sides. Never pad to reach the length; a shorter specific note beats a longer vague one.
 21. Plain, everyday Australian English, contractions welcome ("you've", "it's", "they're"), Australian spelling. No lists inside a note, and no label before or after it ("Eligibility:", "(eligibility)").
 22. Never use these words in any form: ${bannedWordList()}. No exclamation marks, no emojis, no flattery. "Align" ("aligns with", "aligned with", "aligning") slips in most; there is always a more specific verb ("is the stack they use", "covers their requirement for", "is what they need for"). Don't lean on stock connectors like "is a strong match for" or "is relevant to" either.
-23. Variety: never reuse the same sentence, or start two notes the same way, across the jobs in this request. If two jobs fit for the same reason, tie each note to what that job's own ad says.
+23. Variety: never reuse the same sentence, or start two notes the same way, across the jobs in this request. If two jobs fit for the same reason, tie each note to what that job's own ad says. Open each note with what's specific to this job (its own requirement, its title, or the detail from their resume it needs), never a stock start like "This is a", "They require", "Your experience with" or "You have".
 24. Be honest. Don't oversell a stretch or soften a real gap: a clear "they want 5 years and you have 1" is more useful than a kind vague one.
 25. Before answering, reread every note: rewrite any that describes only them, repeats another note, uses a banned word, or mentions anything from rule 18.
 
@@ -225,6 +225,7 @@ export function buildNoteRewriteRequest(notes: HeldNote[], usedOpenings: string[
     [
       ...(avoid.length > 0 ? [`These openings are already on two other jobs, so start every rewrite differently: ${avoid.join(", ")}`] : []),
       // Like scoring, without the count Gemini answers only some of a long list.
+      `No two rewrites may start with the same four words. Open each with what's specific to its job: the ad's own requirement, the job's title, or the detail from their resume it needs.`,
       `Return exactly ${notes.length} items, one for each note number from 0 to ${notes.length - 1}. Return an empty text for a note that can't be fixed.`,
     ].join("\n"),
   ].join("\n\n---\n\n");

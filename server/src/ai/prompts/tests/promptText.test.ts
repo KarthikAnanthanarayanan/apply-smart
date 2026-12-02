@@ -56,7 +56,8 @@ describe("buildNoteRewriteRequest", () => {
 
   it("asks for every note back by count, and names the openings to avoid", () => {
     const request = buildNoteRewriteRequest([note("Nurse at Acme", "one"), note("Nurse at Acme", "two")], ["your experience at bupa"]);
-    assert.match(request, /start every rewrite differently: "your experience at bupa…"\nReturn exactly 2 items, one for each note number from 0 to 1\./);
+    assert.match(request, /start every rewrite differently: "your experience at bupa…"\nNo two rewrites may start with the same four words\./);
+    assert.match(request, /Return exactly 2 items, one for each note number from 0 to 1\./);
   });
 });
 
