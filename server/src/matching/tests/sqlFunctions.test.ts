@@ -97,6 +97,13 @@ describe("matching SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn't 
     }
   });
 
+  it("never offers a job the user already has a match for, which another user still gets", async () => {
+    const candidates = async (userId: string) =>
+      (await client.query<{ id: string }>("select id from match_candidates($1, $2, 10)", [userId, [title]])).rows.map((r) => r.id);
+    assert.deepEqual(await candidates(alice), [jobs.elsewhere]);
+    assert.deepEqual((await candidates(bob)).sort(), [jobs.inState, jobs.remote, jobs.unknown].sort());
+  });
+
   // A 768-dimension vector pointing mostly along one axis, so cosine similarity is easy to set.
   const vector = (axis: number, lean = 0) =>
     `[${Array.from({ length: 768 }, (_, i) => (i === axis ? 1 : i === 767 ? lean : 0)).join(",")}]`;

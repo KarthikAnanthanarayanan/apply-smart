@@ -12,6 +12,7 @@ import {
   type Candidate,
   scoringDeps,
 } from "../scoreMatches.js";
+import type { ScoredMatch } from "../../../../database/queries/matches.js";
 
 const AT = "2026-11-30T00:00:00.000Z";
 const MATCH = "UniEats is built in Next.js, the stack their web team uses";
@@ -149,6 +150,7 @@ describe("scoreMatches", () => {
         return null;
       },
       loadExistingJobIds: async (ids) => new Set(ids),
+      loadScoredMatches: async () => [],
       generateStructured: (async () => {
         calls.requests++;
         return candidates.map((_, i) => ({ job: i, score: 50, matches: M(MATCH), checks: C(CHECK) }));
@@ -237,6 +239,85 @@ describe("scoreMatches", () => {
       await scoreMatches("user", deps);
       assert.equal(sent.flat().length, 250);
       assert.equal(calls.saved.length, 254);
+    });
+
+    // One nurse ad posted in two cities, and another ad, with scoring keys worked out from them.
+    const AD = "Care for patients on our surgical ward. AHPRA registration required.";
+    const posted = (id: string, city: string, state: string, description = AD): Candidate => {
+      const { scoring_key: _, ...rest } = job(id);
+      return { ...rest, title: "Nurse", company_name: "Health Co", city, state, raw_data: { description } };
+    };
+
+    it("sends identical ads posted in several places in one Gemini call, saving its answer for every posting", async () => {
+      const sent: string[][] = [];
+      const { deps, calls } = fakes([posted("p1", "Ballarat", "Victoria"), posted("p2", "Cairns", "Queensland")], {
+        generateStructured: batchAnswers(sent),
+      });
+      assert.deepEqual(await scoreMatches("user", deps), { outcome: "scored", errors: [] });
+      assert.equal(sent.flat().length, 1);
+      const rows = calls.saved as { job_id: string; match_score: number; gemini_reasons: string[] }[];
+      assert.deepEqual(rows.map((row) => row.job_id).sort(), ["p1", "p2"]);
+      assert.deepEqual(rows[0]!.gemini_reasons, rows[1]!.gemini_reasons);
+      assert.equal(rows[0]!.match_score, rows[1]!.match_score);
+    });
+
+    const scoredMatch = (id: string, city: string, state: string, score: number, scoredAt: string): ScoredMatch => ({
+      job_id: id,
+      match_score: score,
+      gemini_reasons: [`Copied match ${score}`],
+      gemini_checks: [`Copied check ${score}`],
+      scored_at: scoredAt,
+      title: "Nurse",
+      company_name: "Health Co",
+      city,
+      state,
+      raw_data: { description: AD },
+    });
+
+    it("copies the score and notes of the user's match with the same scoring key instead of asking Gemini", async () => {
+      const sent: string[][] = [];
+      const companies: string[][] = [];
+      const { deps, calls } = fakes([posted("new", "Mildura", "Victoria"), posted("other", "Mildura", "Victoria", "Run our ICU night shift.")], {
+        generateStructured: batchAnswers(sent),
+        loadScoredMatches: async (_user, names) => {
+          companies.push(names);
+          return [scoredMatch("old", "Ballarat", "Victoria", 61, "2026-11-01T00:00:00Z"), scoredMatch("older", "Cairns", "Queensland", 55, "2026-10-01T00:00:00Z")];
+        },
+      });
+      assert.deepEqual(await scoreMatches("user", deps), { outcome: "scored", errors: [] });
+      assert.deepEqual(companies, [["Health Co", "Health Co"]]);
+      assert.equal(sent.flat().length, 1, "only the other ad goes to Gemini");
+      const copied = (calls.saved as { job_id: string; match_score: number; gemini_reasons: string[]; gemini_checks: string[] }[]).find(
+        (row) => row.job_id === "new",
+      );
+      assert.deepEqual(
+        { score: copied?.match_score, reasons: copied?.gemini_reasons, checks: copied?.gemini_checks },
+        { score: 61, reasons: ["Copied match 61"], checks: ["Copied check 61"] },
+      );
+    });
+
+    it("sends no Gemini request when every scoring key is copied", async () => {
+      const sent: string[][] = [];
+      const { deps, calls } = fakes([posted("new", "Mildura", "Victoria")], {
+        generateStructured: batchAnswers(sent),
+        loadScoredMatches: async () => [scoredMatch("old", "Ballarat", "Victoria", 61, "2026-11-01T00:00:00Z")],
+      });
+      assert.deepEqual(await scoreMatches("user", deps), { outcome: "scored", errors: [] });
+      assert.equal(sent.length, 0);
+      assert.equal(calls.saved.length, 1);
+    });
+
+    it("scores with Gemini when loading the user's matches fails", async () => {
+      const sent: string[][] = [];
+      const { deps, calls } = fakes([posted("new", "Mildura", "Victoria")], {
+        generateStructured: batchAnswers(sent),
+        loadScoredMatches: async () => {
+          throw new Error("timeout");
+        },
+      });
+      assert.deepEqual(await scoreMatches("user", deps), { outcome: "scored", errors: ["loading scored matches failed: timeout"] });
+      assert.equal(sent.length, 1);
+      assert.equal(calls.saved.length, 1);
     });
 
     it("sends the same batches whatever order the candidates come in", async () => {

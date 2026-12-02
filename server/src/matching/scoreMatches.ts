@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { loadMatchCandidates, saveMatches } from "../../../database/queries/matches.js";
+import { loadMatchCandidates, loadScoredMatches, saveMatches, type ScoredMatch } from "../../../database/queries/matches.js";
 import { loadExistingJobIds } from "../../../database/queries/jobs.js";
 import { normaliseTitle } from "../../../database/queries/titleSynonyms.js";
 import { loadProfile as loadProfileRow } from "../../../database/queries/profiles.js";
@@ -117,6 +117,7 @@ export const scoringDeps = {
   loadMatchCandidates,
   saveMatches,
   loadExistingJobIds,
+  loadScoredMatches,
   generateStructured,
   generationPausedUntil,
 };
@@ -153,6 +154,9 @@ export async function scoreMatches(
   const held: HeldNotes = new Map();
   let saved = 0;
   let outcome: ScoringOutcome = "scored";
+  const copied = await saveCopiedRows(userId, prepared, deps);
+  if (typeof copied === "string") errors.push(copied);
+  else saved += copied;
   for (let start = 0; start < jobs.length; start += SCORING_BATCH_SIZE) {
     const batch = jobs.slice(start, start + SCORING_BATCH_SIZE);
     const label = `user ${userId}: scoring batch ${start / SCORING_BATCH_SIZE + 1}`;
@@ -197,6 +201,7 @@ interface PreparedScoring {
   candidate: CandidateContext;
   jobs: Candidate[]; // one posting per scoring key Gemini scores, in key order
   postingsByJob: Map<string, Candidate[]>; // each of those postings' scoring key's postings
+  copied: Map<string, { match: ScoredMatch; postings: Candidate[] }>; // scoring key -> the user's match with it, and its postings here
   postings: number;
   instruction: string;
   summary: string; // how the candidates were found, for the log
@@ -240,7 +245,8 @@ async function prepareScoring(
 
   const candidate = { resume, wantedRoles: profile.wanted_roles, level: profile.level };
   const groups = groupByScoringKey(found, CANDIDATE_LIMIT);
-  const toScore = [...groups].sort(([a], [b]) => (a < b ? -1 : 1));
+  const scored = await scoredKeys(userId, groups, errors, deps);
+  const toScore = [...groups].filter(([key]) => !scored.has(key)).sort(([a], [b]) => (a < b ? -1 : 1));
   const instruction = buildScoringInstruction(candidate);
   const postings = [...groups.values()].reduce((sum, group) => sum + group.length, 0);
   return {
@@ -248,9 +254,10 @@ async function prepareScoring(
     candidate,
     jobs: toScore.map(([, group]) => group[0]!),
     postingsByJob: new Map(toScore.map(([, group]) => [group[0]!.id, group])),
+    copied: new Map([...scored].map(([key, match]) => [key, { match, postings: groups.get(key)! }])),
     postings,
     instruction,
-    summary: `${mapping.size}/${titles.length} roles with standard titles, ${groups.size} scoring keys`,
+    summary: `${mapping.size}/${titles.length} roles with standard titles, ${groups.size} scoring keys, ${scored.size} copied from their matches`,
   };
 }
 
@@ -266,6 +273,51 @@ export function groupByScoringKey(candidates: Candidate[], limit: number): Map<s
   }
   for (const group of groups.values()) group.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   return groups;
+}
+
+// The user's match for each of these scoring keys, from a posting scored before. Of several, the latest scored.
+async function scoredKeys(
+  userId: string,
+  groups: Map<string, Candidate[]>,
+  errors: string[],
+  deps: typeof scoringDeps,
+): Promise<Map<string, ScoredMatch>> {
+  let matches: ScoredMatch[];
+  try {
+    matches = await deps.loadScoredMatches(userId, [...groups.values()].map((group) => group[0]!.company_name));
+  } catch (err) {
+    errors.push(`loading scored matches failed: ${errorMessage(err)}`);
+    return new Map();
+  }
+  const found = new Map<string, ScoredMatch>();
+  for (const match of matches) {
+    const key = scoringKey(match);
+    const kept = found.get(key);
+    if (!groups.has(key)) continue;
+    const newer = kept ? Date.parse(match.scored_at) - Date.parse(kept.scored_at) : 1;
+    if (newer < 0 || (newer === 0 && kept!.job_id < match.job_id)) continue;
+    found.set(key, match);
+  }
+  return found;
+}
+
+// Saves the copied score and notes for every posting of a scoring key the user has a match for. The number saved,
+// or why none were.
+async function saveCopiedRows(userId: string, prepared: PreparedScoring, deps: typeof scoringDeps): Promise<number | string> {
+  const scoredAt = new Date().toISOString();
+  const rows = [...prepared.copied.values()].flatMap(({ match, postings }) =>
+    postings.map((job) => ({
+      user_id: userId,
+      job_id: job.id,
+      match_score: match.match_score,
+      gemini_reasons: match.gemini_reasons,
+      gemini_checks: match.gemini_checks,
+      scored_at: scoredAt,
+    })),
+  );
+  if (rows.length === 0) return 0;
+  const { saved, error } = await saveExisting(rows, deps);
+  return error ? `user ${userId}: saving copied scores failed: ${error}` : saved;
 }
 
 // A row for every posting that shares the scored job's scoring key.

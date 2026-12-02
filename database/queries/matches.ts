@@ -1,4 +1,5 @@
 import { supabase } from "../client.js";
+import { inList, inListBatches } from "./inList.js";
 
 export interface MatchRow {
   job_id: string;
@@ -52,6 +53,45 @@ export async function loadMatchCandidates(
   });
   if (error) throw new Error(`Could not load match candidates: ${error.message}`);
   return data as unknown[];
+}
+
+export interface ScoredMatch {
+  job_id: string;
+  match_score: number;
+  gemini_reasons: string[];
+  gemini_checks: string[];
+  scored_at: string;
+  title: string;
+  company_name: string;
+  city: string | null;
+  state: string | null;
+  raw_data: unknown;
+}
+
+const PAGE_SIZE = 1_000;
+
+// The user's matches at these companies, with what their jobs' scoring keys are worked out from.
+export async function loadScoredMatches(userId: string, companyNames: string[]): Promise<ScoredMatch[]> {
+  type Row = Omit<ScoredMatch, "title" | "company_name" | "city" | "state" | "raw_data"> & {
+    jobs: { title: string; city: string | null; state: string | null; raw_data: unknown; companies: { name: string } };
+  };
+  const matches: ScoredMatch[] = [];
+  for (const names of inListBatches([...new Set(companyNames)])) {
+    for (let from = 0; ; from += PAGE_SIZE) {
+      const { data, error } = await supabase
+        .from("job_matches")
+        .select("job_id, match_score, gemini_reasons, gemini_checks, scored_at, jobs!inner(title, city, state, raw_data, companies!inner(name))")
+        .eq("user_id", userId)
+        .filter("jobs.companies.name", "in", inList(names))
+        .order("job_id")
+        .range(from, from + PAGE_SIZE - 1);
+      if (error) throw new Error(`Could not load scored matches: ${error.message}`);
+      for (const { jobs, ...match } of data as unknown as Row[])
+        matches.push({ ...match, title: jobs.title, company_name: jobs.companies.name, city: jobs.city, state: jobs.state, raw_data: jobs.raw_data });
+      if (data.length < PAGE_SIZE) break;
+    }
+  }
+  return matches;
 }
 
 // The error's message, or null when they saved.
