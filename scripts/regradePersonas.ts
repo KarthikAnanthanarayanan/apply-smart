@@ -194,10 +194,18 @@ async function main() {
   mkdirSync(path.dirname(out), { recursive: true });
   const results = [];
   const created: string[] = [];
+  const failed: { key: string; reason: string; phase: string }[] = [];
   try {
+    // A persona that fails (a parse Gemini never answers) is reported with its reason, and the rest still run.
     for (const persona of personas) {
-      results.push(await regrade(persona, created));
-      writeFileSync(out, JSON.stringify({ requests, scoringRequests, personas: results }, null, 1));
+      try {
+        results.push(await regrade(persona, created));
+      } catch (err) {
+        console.error(`${persona.label} failed:`, err);
+        failed.push({ key: persona.key, reason: String(err), phase });
+        process.exitCode = 1;
+      }
+      writeFileSync(out, JSON.stringify({ requests, scoringRequests, personas: results, failed }, null, 1));
     }
   } finally {
     phase = "cleanup";
@@ -205,7 +213,7 @@ async function main() {
     for (const id of created) await deleteAccount(id, store);
     const left = await query<{ user_id: string }[]>(supabase.from("job_matches").select("user_id").in("user_id", created));
     console.log(`deleted ${created.length} users, ${left.length} matches left behind; requests ${JSON.stringify(requests)}`);
-    writeFileSync(out, JSON.stringify({ requests, scoringRequests, personas: results }, null, 1));
+    writeFileSync(out, JSON.stringify({ requests, scoringRequests, personas: results, failed }, null, 1));
     console.log(`results in ${out}`);
   }
 }
