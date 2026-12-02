@@ -12,6 +12,8 @@ import {
 } from "../scoreMatches.js";
 
 const AT = "2026-11-30T00:00:00.000Z";
+const MATCH = "UniEats is built in Next.js, the stack their web team uses";
+const CHECK = "They want 3 years of Go, and your resume shows none";
 
 describe("toMatchRows", () => {
   it("maps each job number to its job in the batch", () => {
@@ -112,7 +114,7 @@ describe("scoreMatches", () => {
       },
       generateStructured: (async () => {
         calls.requests++;
-        return candidates.map((_, i) => ({ job: i, score: 50, matches: ["m"], checks: ["c"] }));
+        return candidates.map((_, i) => ({ job: i, score: 50, matches: [MATCH], checks: [CHECK] }));
       }) as (typeof scoringDeps)["generateStructured"],
       generationPausedUntil: () => null,
       ...overrides,
@@ -152,7 +154,7 @@ describe("scoreMatches", () => {
       if (sent.length >= failFrom) throw new GeminiDailyQuotaError("generation", Date.now() + 60_000);
       const titles = [...request.matchAll(/^Job (\d+): (\S+) at/gm)];
       sent.push(titles.map((m) => m[2]!));
-      return titles.map((m) => ({ job: Number(m[1]), score: 50, matches: ["m"], checks: ["c"] }));
+      return titles.map((m) => ({ job: Number(m[1]), score: 50, matches: [MATCH], checks: [CHECK] }));
     }) as unknown as (typeof scoringDeps)["generateStructured"];
   const many = (count: number) =>
     Array.from({ length: count }, (_, i) => ({ ...job(`j${i}`), title: `t${i}`, scoring_key: `key-${String(i).padStart(4, "0")}` }));
@@ -409,7 +411,8 @@ describe("scoreMatches", () => {
       // The only check, so its closest version stands in rather than leaving the card without one.
       assert.deepEqual(saved[0]!.gemini_checks, ["Check if you have Streamlit experience"]);
       assert.deepEqual(saved[1]!.gemini_reasons, ["UniEats is built in React, the stack they use", "You built UniEats in Next.js"]);
-      assert.deepEqual(saved[1]!.gemini_checks, ["Confirm whether you know Streamlit"]);
+      // Its rewrite still breaks a rule, so the original stays.
+      assert.deepEqual(saved[1]!.gemini_checks, ["Check if you have Streamlit experience"]);
     });
 
     it("keeps a card's only match in its closest acceptable version when the rewrite request fails", async () => {

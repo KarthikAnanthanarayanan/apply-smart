@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { bannedWordList, closestAcceptable, noteProblem, withoutLabel } from "../noteRules.js";
+import { bannedWordList, closestAcceptable, isCompleteSentence, noteProblem, withoutLabel } from "../noteRules.js";
 
 describe("noteProblem", () => {
   for (const note of [
@@ -111,7 +111,56 @@ describe("closestAcceptable", () => {
     assert.equal(closestAcceptable("They want Go for their payments API", "anything"), "They want Go for their payments API");
   });
 
-  it("never returns nothing, keeping the first candidate with plain words when none cleans up", () => {
+  it("never returns nothing, keeping the original with plain words when none cleans up", () => {
     assert.equal(closestAcceptable("Check if you have Streamlit experience"), "Check if you have Streamlit experience");
+    assert.equal(closestAcceptable("Relocating to Perth", "Check if your licence aligns with theirs"), "Check if your licence fits theirs");
   });
+
+  it("never keeps a clause from the middle of a sentence, falling back to the original", () => {
+    const original = "They require you to be based in Perth, which is not stated in your details.";
+    assert.equal(closestAcceptable(original), original);
+  });
+
+  it("never keeps a sentence cut off before its main clause, falling back to the original", () => {
+    const original = "They list EWP and Working at Heights as highly regarded, and while you have these, the role involves travel to regional sites";
+    assert.equal(closestAcceptable(original), original);
+  });
+
+  it("drops a trailing clause only when the start left is a complete sentence", () => {
+    assert.equal(
+      closestAcceptable("Your QLD Electrical Licence covers their licence requirement for commercial sites; FIFO rosters apply"),
+      "Your QLD Electrical Licence covers their licence requirement for commercial sites",
+    );
+  });
+});
+
+describe("isCompleteSentence", () => {
+  for (const note of [
+    "Which is not stated in your details.",
+    "Which is not mentioned in your resume.",
+    "They list EWP and Working at Heights as highly regarded, and while you have these",
+    "They list leadership acumen as desirable, and while you have experience as a Leading Hand",
+    "And your resume shows Revit",
+    "While you have Civil 3D on your resume",
+    "They want 12d Model, and",
+    "Your DRAINS modelling covers their stormwater work (for the",
+    "They want Go for their",
+    "Too short",
+  ]) {
+    it(`rejects "${note}"`, () => {
+      assert.equal(isCompleteSentence(note), false);
+      assert.match(noteProblem(note) ?? "", /complete sentence/);
+    });
+  }
+
+  for (const note of [
+    "They require 2+ years of experience operating production systems, which you do not have",
+    "Your clinical placement at University Hospital Geelong involved multidisciplinary teams, the setting they work in",
+    "Your C and Python skills cover the game engine tasks they need help with",
+    "While you have Civil 3D on your resume, they ask for 12d Model on their road designs",
+    "12 months of acute ward experience is what they ask for, and your placements total 10 weeks.",
+    "They list \"Revit\" as desirable, and your resume shows AutoCAD (not Revit)",
+  ]) {
+    it(`accepts "${note}"`, () => assert.equal(isCompleteSentence(note), true));
+  }
 });

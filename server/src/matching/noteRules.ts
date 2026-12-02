@@ -38,8 +38,34 @@ export function withoutLabel(note: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+// Words a sentence never opens with: a relative pronoun or conjunction means it's the tail of another sentence.
+const FRAGMENT_START = /^\W*(which|who|whom|whose|and|but|or|nor|plus|including|especially|such as)\b/i;
+// A sentence opening with one of these needs a main clause after its comma ("While you have X, they want Y").
+const SUBORDINATE_START = /^\W*(while|although|though|whereas|because|since|if|unless|as)\b/i;
+// A sentence that ends on one of these, or on ", and while ..." with nothing after, was cut off.
+const DANGLING_END = /\b(and|or|but|nor|while|although|though|whereas|because|unless|the|an?|your|their|than|including|such as|plus)\W*$/i;
+const UNFINISHED_CLAUSE = /,\s+(and|but|so|yet)\s+(while|although|though|whereas|because|since|if|unless|as|when)\b[^,;]*$/i;
+const MIN_SENTENCE_WORDS = 4;
+
+// Whether a note reads as one or more complete sentences: not the tail of another sentence, and not cut off.
+export function isCompleteSentence(note: string): boolean {
+  const text = note.trim();
+  if (text.split(/\s+/).length < MIN_SENTENCE_WORDS) return false;
+  if (!/^\W*[A-Z0-9]/.test(text) || FRAGMENT_START.test(text)) return false;
+  if (SUBORDINATE_START.test(text) && !/,\s+\S+\s+\S+\s+\S+/.test(text)) return false;
+  if (/[,;:(–—-]\s*$/.test(text) || DANGLING_END.test(text) || UNFINISHED_CLAUSE.test(text)) return false;
+  const count = (pattern: RegExp) => (text.match(pattern) ?? []).length;
+  return count(/\(/g) === count(/\)/g) && count(/"/g) % 2 === 0;
+}
+
 // Why a note can't be shown as written, or null when it can.
 export function noteProblem(note: string): string | null {
+  if (!isCompleteSentence(note)) return "isn't a complete sentence: it starts mid-sentence or is cut off";
+  return ruleProblem(note);
+}
+
+// The rule a piece of a note breaks with its words or topic, or null: whether it's a whole sentence isn't checked.
+function ruleProblem(note: string): string | null {
   const banned = BANNED_WORDS.find(({ pattern }) => pattern.test(note));
   if (banned) return `uses "${note.match(banned.pattern)![0]}", a banned word`;
   const topic = note.match(NEVER_MENTIONED);
@@ -80,28 +106,32 @@ const PLAIN_WORDS: [RegExp, string][] = [
 
 const withPlainWords = (note: string) => PLAIN_WORDS.reduce((text, [pattern, plain]) => text.replace(pattern, plain), note);
 const capitalised = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
-const MIN_KEPT_WORDS = 4;
 
-// The note with banned words swapped for plain ones and any sentence or clause that raises a banned topic, asks them
-// something or gives advice taken out, or null when nothing usable is left.
+// The note with banned words swapped for plain ones and any sentence, or trailing clause, that raises a banned topic,
+// asks them something or gives advice taken out, or null when what's left isn't a complete sentence with no problem.
+// Only trailing clauses go, so what's kept is always the start of a sentence, never a "which ..." from its middle.
 function cleaned(note: string): string | null {
   const plain = withPlainWords(note).trim();
   if (!noteProblem(plain)) return plain;
   const sentences = plain.split(/(?<=[.!?])\s+/).filter((sentence) => !noteProblem(sentence));
-  const clauses = (sentences.length > 0 ? sentences.join(" ") : plain)
-    .split(/,\s+|;\s+|\s+[—–]\s+/)
-    .filter((clause) => !noteProblem(clause));
-  const kept = capitalised(clauses.join(", ").replace(/^(and|but|so|while)\s+/i, "").trim());
-  return kept.split(/\s+/).length >= MIN_KEPT_WORDS && !noteProblem(kept) ? kept : null;
+  if (sentences.length > 0) return withoutProblem(sentences.join(" "));
+  const clauses = plain.split(/(?:,|;|\s+[—–])\s+/);
+  const firstBroken = clauses.findIndex((clause) => ruleProblem(clause) !== null);
+  return firstBroken > 0 ? withoutProblem(clauses.slice(0, firstBroken).join(", ")) : null;
+}
+
+function withoutProblem(text: string): string | null {
+  const kept = capitalised(text.trim().replace(/[,;:]\s*$/, ""));
+  return noteProblem(kept) ? null : kept;
 }
 
 // The closest version of a note that can be shown, for a card's last match or check: the first candidate (a rewrite,
-// then the original) that cleans up to something with no problem, or else the first with plain words, so the card is
-// never left without one.
+// then the original) that cleans up to a complete sentence with no problem, or else the original (the last candidate)
+// with plain words, so the card is never left without one and never shows a fragment.
 export function closestAcceptable(...candidates: string[]): string {
   for (const candidate of candidates) {
     const text = cleaned(candidate);
     if (text) return text;
   }
-  return capitalised(withPlainWords(candidates[0]!).trim());
+  return capitalised(withPlainWords(candidates.at(-1)!).trim());
 }

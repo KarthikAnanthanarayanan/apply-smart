@@ -55,7 +55,7 @@ const SYDNEY_DATE = new Intl.DateTimeFormat("en-AU", {
 });
 
 // Changed whenever the scoring instruction or request changes, so scores cached under the old one are scored again.
-export const SCORING_PROMPT_VERSION = 7;
+export const SCORING_PROMPT_VERSION = 8;
 
 // Very detailed system instruction. Today's date lets Gemini work out year-of-study rules ("penultimate year").
 export function buildScoringInstruction(
@@ -210,7 +210,7 @@ RULES
 3. Never a question to them, an instruction, or general advice ("Check if...", "Confirm...", "research their product", "tailor your cover letter", "be ready to discuss").
 4. Never use these words in any form: ${bannedWordList()}.
 5. Name employers, projects, courses and qualifications exactly as their details name them. Never one their details don't have.
-6. Speak to them warmly as "you". One or two sentences, about 20 to 35 words, plain Australian English, no label, no exclamation marks, and no stock connectors like "is a strong match for" or "is relevant to".
+6. Speak to them warmly as "you". One or two complete sentences, about 20 to 35 words, never a clause starting "Which" or "And", or a sentence cut off before it finishes, plain Australian English, no label, no exclamation marks, and no stock connectors like "is a strong match for" or "is relevant to".
 7. Never mention where they live or the job is, being based anywhere, travel, relocating, commuting, FIFO, citizenship, residency, visas, work rights or security clearance: rewrite around something else the ad asks for, leaving the topic out. Police checks, working with children checks and NDIS worker screening are fine.
 8. Only state facts that are in the note, their details or the job's ad. Never invent a requirement.
 
