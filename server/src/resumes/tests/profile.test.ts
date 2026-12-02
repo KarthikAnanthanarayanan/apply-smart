@@ -147,7 +147,8 @@ describe("buildScoringInstruction", () => {
     const instruction = buildScoringInstruction(candidate({}));
     assert.match(instruction, /Never use these words in any form: "align" \("aligns", "aligned", "aligning", "alignment"\)/);
     assert.match(instruction, /Name employers, projects, courses and qualifications exactly as their details name them/);
-    assert.match(instruction, /Each check states a fact: .* Never a question to them/);
+    assert.match(instruction, /Each check states a fact: the exact requirement the job states/);
+    assert.match(instruction, /Never a question to them \("Check if you have\.\.\."/);
     assert.doesNotMatch(instruction, /your casual role at the café", "your Python/);
   });
 
@@ -162,7 +163,7 @@ describe("buildScoringInstruction", () => {
     const instruction = buildScoringInstruction(candidate({ work_rights: "permanent_resident" }));
     assert.doesNotMatch(instruction, /Work rights:|permanent resident/i);
     assert.doesNotMatch(instruction, /Good: "They need Australian citizenship/);
-    assert.match(instruction, /Never write a note about citizenship, permanent residency, visas, work rights or security clearance/);
+    assert.match(instruction, /Never write a note, match or check, about: .*citizenship, permanent residency, visas, work rights or security clearance/);
   });
 
   it("gives today's date in Sydney so year-of-study rules can be worked out", () => {
@@ -175,7 +176,8 @@ describe("buildScoringInstruction", () => {
   it("leaves out where they live and tells Gemini a job's location doesn't count", () => {
     const instruction = buildScoringInstruction(candidate({}));
     assert.doesNotMatch(instruction, /Lives in|New South Wales|Sydney/);
-    assert.match(instruction, /Where a job is doesn't matter: never lower a score, add a check or mention moving/);
+    assert.match(instruction, /Where a job is never matters: never lower a score because of its city, state, office days, travel or remote setup/);
+    assert.match(instruction, /Never write a note, match or check, about: where they live or where the job is, being based anywhere, travel or travel radius, relocating, commuting/);
   });
 
   it("says when there are no projects to go on", () => {
