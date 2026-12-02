@@ -157,6 +157,7 @@ describe("buildScoringInstruction", () => {
     assert.match(instruction, /Never use these words in any form: "align"/);
     assert.match(instruction, /Never a question to them, an instruction, or general advice/);
     assert.match(instruction, /- Wants: Software Engineer/);
+    assert.match(instruction, /A check held because it names a requirement their resume shows they meet becomes a genuine gap/);
   });
 
   it("never passes work rights, even from an older profile that has them, and forbids notes about them", () => {
@@ -187,7 +188,9 @@ describe("buildScoringInstruction", () => {
     const instruction = buildScoringInstruction(candidate({}));
     assert.match(instruction, /at least one match and at least one check/);
     assert.match(instruction, /Every job gets at least one match: the most genuine positive, even on a weak job/);
-    assert.match(instruction, /Every job gets at least one check: the most important gap or thing to confirm\. On a strong job .*the most demanding stated requirement or preference they only partly show, or a "desirable" item/);
+    assert.match(instruction, /Every job gets at least one check: the most important gap or thing to confirm\. A check is always a genuine gap: never a requirement their resume shows they meet/);
+    assert.match(instruction, /On a strong job where they meet every stated requirement, use a "desirable" or "preferred" item that isn't on their resume, or else the most demanding stated requirement they only partly show/);
+    assert.match(instruction, /Label every match with meets_requirement .* and every check with resume_shows/);
     assert.match(instruction, /For a score under 40, give exactly one match .* and exactly one check: a short "why not" naming this job's specific mismatch/);
     assert.doesNotMatch(instruction, /give no matches|or none\)/);
   });

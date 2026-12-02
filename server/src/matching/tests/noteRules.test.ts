@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { bannedWordList, closestAcceptable, isCompleteSentence, noteProblem, withoutLabel } from "../noteRules.js";
+import { bannedWordList, checkProblem, closestAcceptable, isCompleteSentence, MET_REQUIREMENT, noteProblem, withoutLabel } from "../noteRules.js";
 
 describe("noteProblem", () => {
   for (const note of [
@@ -163,4 +163,30 @@ describe("isCompleteSentence", () => {
   ]) {
     it(`accepts "${note}"`, () => assert.equal(isCompleteSentence(note), true));
   }
+});
+
+describe("checkProblem", () => {
+  for (const check of [
+    "They require a QLD electrical licence, which you have",
+    "They require a minimum of 5 years' experience in electrical maintenance, and your resume shows 8 years of experience",
+    "They prefer 1-2 years of nursing experience in aged care, and you have one year",
+    "They list EWP and Working at Heights tickets, and you already hold both",
+  ]) {
+    it(`flags "${check}" as a requirement they meet`, () => assert.equal(checkProblem(check), MET_REQUIREMENT));
+  }
+
+  for (const check of [
+    "They require a WA Electrical Licence, and your resume shows a QLD Electrical Licence.",
+    "They require 2+ years of nursing practice, and you have one year",
+    "They want 3 years of Go, and you have 1",
+    "They require 2+ years of experience operating production systems, which you do not have",
+    "Revit is listed as desirable for their documentation work, and your resume shows AutoCAD but not Revit",
+  ]) {
+    it(`accepts the gap "${check}"`, () => assert.equal(checkProblem(check), null));
+  }
+
+  it("flags a check Gemini labelled as met, and a note's own problems first", () => {
+    assert.equal(checkProblem("Their sites need a QLD licence, and your resume lists one", true), MET_REQUIREMENT);
+    assert.match(checkProblem("Which is not stated in your details.", true) ?? "", /complete sentence/);
+  });
 });

@@ -14,7 +14,7 @@ import {
   type CandidateContext,
 } from "../ai/prompts/jobScoring.js";
 import { scoringKey } from "./scoringKey.js";
-import { closestAcceptable, noteProblem, withoutLabel } from "./noteRules.js";
+import { checkProblem, closestAcceptable, noteProblem, withoutLabel } from "./noteRules.js";
 import {
   mapRolesToStandardTitles,
   matchedFieldsChanged,
@@ -47,12 +47,30 @@ export interface Candidate {
   scoring_key?: string; // worked out from the job when not given
 }
 
-// Gemini structure for output
+// Gemini structure for output: each note with what it says about the job's stated requirements, for holding back a
+// check about a requirement they already meet.
+export const RESUME_SHOWS = ["no", "partly", "not stated", "yes"] as const;
 const ScoreSchema = z.object({
   job: z.number().int().min(0),
   score: z.number().int().min(0).max(100),
-  matches: z.array(z.string().trim().min(1)).min(1).max(3),
-  checks: z.array(z.string().trim().min(1)).min(1).max(3),
+  matches: z
+    .array(
+      z.object({
+        note: z.string().trim().min(1),
+        meets_requirement: z.boolean().describe("true when this match shows they meet a requirement the job's ad states"),
+      }),
+    )
+    .min(1)
+    .max(3),
+  checks: z
+    .array(
+      z.object({
+        note: z.string().trim().min(1),
+        resume_shows: z.enum(RESUME_SHOWS).describe("whether their resume shows the requirement this check names"),
+      }),
+    )
+    .min(1)
+    .max(3),
 });
 export type Score = z.infer<typeof ScoreSchema>;
 
@@ -342,7 +360,7 @@ async function saveScores(
   const rows = toMatchRows(userId, batch, scores, new Date().toISOString());
   if (rows.length < batch.length)
     console.warn(`${label}: Gemini scored ${rows.length} of ${batch.length} jobs, the rest wait for the next run`);
-  holdBrokenNotes(rows, batch, held);
+  holdBrokenNotes(rows, batch, held, metChecks(batch, scores));
   for (const row of rows) prepared.scored.set(row.job_id, row);
   const { saved, error } = await saveExisting(forEveryPosting(rows, prepared), deps);
   if (error) return `${label}: saving matches failed: ${error}`;
@@ -410,14 +428,23 @@ export function toMatchRows(
       user_id: userId,
       job_id: job.id,
       match_score: score.score,
-      gemini_reasons: score.matches
-        .map((reason) => reason.trim())
-        .filter(Boolean),
-      gemini_checks: score.checks.map((check) => check.trim()).filter(Boolean),
+      gemini_reasons: score.matches.map((match) => match.note.trim()).filter(Boolean),
+      gemini_checks: score.checks.map((check) => check.note.trim()).filter(Boolean),
       scored_at: scoredAt,
     });
   }
   return [...rows.values()];
+}
+
+// The checks Gemini said are about a requirement their resume shows they meet, by job id, as they're saved.
+export function metChecks(batch: Pick<Candidate, "id">[], scores: Score[]): Map<string, Set<string>> {
+  const met = new Map<string, Set<string>>();
+  for (const score of scores) {
+    const job = batch[score.job];
+    if (!job || met.has(job.id)) continue;
+    met.set(job.id, new Set(score.checks.filter((check) => check.resume_shows === "yes").map((check) => withoutLabel(check.note.trim()))));
+  }
+  return met;
 }
 
 // The notes a run held back because they broke a rule, by job id: saved without them, then rewritten in one request.
@@ -426,14 +453,23 @@ type HeldNotes = Map<string, { row: MatchRow; job: string; ad: string; reasons: 
 // Strips labels from every note and takes out the ones that break a rule, keeping each row's notes in order so a
 // rewritten note goes back where it was. A broken note is never saved as written: when it's the row's only match or
 // only check, its closest acceptable version stands in until the rewrite is back, so no card is left without one.
-export function holdBrokenNotes(rows: MatchRow[], batch: Pick<Candidate, "id" | "title" | "company_name" | "raw_data">[], held: HeldNotes): void {
+export function holdBrokenNotes(
+  rows: MatchRow[],
+  batch: Pick<Candidate, "id" | "title" | "company_name" | "raw_data">[],
+  held: HeldNotes,
+  met: Map<string, Set<string>> = new Map(),
+): void {
   for (const row of rows) {
     const reasons = row.gemini_reasons.map(withoutLabel).filter(Boolean);
     const checks = row.gemini_checks.map(withoutLabel).filter(Boolean);
     const broken = new Map<string, string>();
-    for (const note of [...reasons, ...checks]) {
+    for (const note of reasons) {
       const problem = noteProblem(note);
       if (problem) broken.set(note, problem);
+    }
+    for (const note of checks) {
+      const problem = checkProblem(note, met.get(row.job_id)?.has(note) ?? false);
+      if (problem && !broken.has(note)) broken.set(note, problem);
     }
     if (broken.size === 0) {
       row.gemini_reasons = reasons;
@@ -497,7 +533,8 @@ async function rewriteHeldNotes(
       const original = parsed.success ? notes[parsed.data.note] : undefined;
       if (!parsed.success || !original || rewritten.has(original.note)) continue;
       const text = withoutLabel(parsed.data.text);
-      if (text) rewritten.set(original.note, { text, usable: !noteProblem(text) });
+      const problem = original.kind === "check" ? checkProblem(text) : noteProblem(text);
+      if (text) rewritten.set(original.note, { text, usable: !problem });
     }
   } catch (err) {
     if (err instanceof GeminiDailyQuotaError) return "generation used up";

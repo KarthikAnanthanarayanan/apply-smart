@@ -14,6 +14,9 @@ import {
 const AT = "2026-11-30T00:00:00.000Z";
 const MATCH = "UniEats is built in Next.js, the stack their web team uses";
 const CHECK = "They want 3 years of Go, and your resume shows none";
+// Notes as Gemini labels them: matches that meet no stated requirement, and checks their resume doesn't show.
+const M = (...notes: string[]) => notes.map((note) => ({ note, meets_requirement: false }));
+const C = (...notes: string[]) => notes.map((note) => ({ note, resume_shows: "no" as const }));
 
 describe("toMatchRows", () => {
   it("maps each job number to its job in the batch", () => {
@@ -21,8 +24,8 @@ describe("toMatchRows", () => {
       "user",
       [{ id: "a" }, { id: "b" }],
       [
-        { job: 1, score: 80, matches: [" TypeScript "], checks: [] },
-        { job: 0, score: 20, matches: [], checks: ["Needs 10 years", ""] },
+        { job: 1, score: 80, matches: M(" TypeScript "), checks: C() },
+        { job: 0, score: 20, matches: M(), checks: C("Needs 10 years", "") },
       ],
       AT,
     );
@@ -37,9 +40,9 @@ describe("toMatchRows", () => {
       "user",
       [{ id: "a" }],
       [
-        { job: 0, score: 70, matches: [], checks: [] },
-        { job: 0, score: 10, matches: [], checks: [] },
-        { job: 5, score: 90, matches: [], checks: [] },
+        { job: 0, score: 70, matches: M(), checks: C() },
+        { job: 0, score: 10, matches: M(), checks: C() },
+        { job: 5, score: 90, matches: M(), checks: C() },
       ],
       AT,
     );
@@ -50,13 +53,13 @@ describe("toMatchRows", () => {
 describe("validScores", () => {
   it("keeps valid items and drops only the invalid ones", () => {
     const { scores, dropped } = validScores([
-      { job: 0, score: 75, matches: ["Node.js"], checks: ["Wants Go"] },
-      { job: 1, score: 101, matches: ["a"], checks: ["b"] },
-      { job: 2, score: 50, matches: ["a", "b", "c", "d"], checks: ["e"] },
+      { job: 0, score: 75, matches: M("Node.js"), checks: C("Wants Go") },
+      { job: 1, score: 101, matches: M("a"), checks: C("b") },
+      { job: 2, score: 50, matches: M("a", "b", "c", "d"), checks: C("e") },
       "not an object",
-      { job: 3, score: 10, matches: ["Your forklift work"], checks: ["Needs a forklift licence"] },
-      { job: 4, score: 60, matches: ["Node.js"], checks: [] },
-      { job: 5, score: 60, matches: [" "], checks: ["Wants Go"] },
+      { job: 3, score: 10, matches: M("Your forklift work"), checks: C("Needs a forklift licence") },
+      { job: 4, score: 60, matches: M("Node.js"), checks: C() },
+      { job: 5, score: 60, matches: M(" "), checks: C("Wants Go") },
     ]);
     assert.deepEqual(scores.map((score) => score.job), [0, 3]);
     assert.equal(dropped, 5);
@@ -114,7 +117,7 @@ describe("scoreMatches", () => {
       },
       generateStructured: (async () => {
         calls.requests++;
-        return candidates.map((_, i) => ({ job: i, score: 50, matches: [MATCH], checks: [CHECK] }));
+        return candidates.map((_, i) => ({ job: i, score: 50, matches: M(MATCH), checks: C(CHECK) }));
       }) as (typeof scoringDeps)["generateStructured"],
       generationPausedUntil: () => null,
       ...overrides,
@@ -154,7 +157,7 @@ describe("scoreMatches", () => {
       if (sent.length >= failFrom) throw new GeminiDailyQuotaError("generation", Date.now() + 60_000);
       const titles = [...request.matchAll(/^Job (\d+): (\S+) at/gm)];
       sent.push(titles.map((m) => m[2]!));
-      return titles.map((m) => ({ job: Number(m[1]), score: 50, matches: [MATCH], checks: [CHECK] }));
+      return titles.map((m) => ({ job: Number(m[1]), score: 50, matches: M(MATCH), checks: C(CHECK) }));
     }) as unknown as (typeof scoringDeps)["generateStructured"];
   const many = (count: number) =>
     Array.from({ length: count }, (_, i) => ({ ...job(`j${i}`), title: `t${i}`, scoring_key: `key-${String(i).padStart(4, "0")}` }));
@@ -245,8 +248,8 @@ describe("scoreMatches", () => {
       return [...request.matchAll(/^Job (\d+): (\S+) at/gm)].map((m) => ({
         job: Number(m[1]),
         score: 40 + (Number(m[2]!.slice(1)) % 50),
-        matches: [`Their ledger${m[2]!.slice(1).padStart(3, "0")} service needs your TypeScript work`],
-        checks: ["They want 3 years of Go, and you have 1"],
+        matches: M(`Their ledger${m[2]!.slice(1).padStart(3, "0")} service needs your TypeScript work`),
+        checks: C("They want 3 years of Go, and you have 1"),
       }));
     }) as unknown as (typeof scoringDeps)["generateStructured"];
 
@@ -373,7 +376,7 @@ describe("scoreMatches", () => {
     const scored = (matches: string[], checks: string[]) =>
       (async (_schema: unknown, instruction: string) => {
         if (instruction.startsWith("You fix notes")) throw new Error("unexpected rewrite");
-        return [{ job: 0, score: 70, matches, checks }];
+        return [{ job: 0, score: 70, matches: M(...matches), checks: C(...checks) }];
       }) as unknown as (typeof scoringDeps)["generateStructured"];
 
     // An ad for the notes below to name.
@@ -394,7 +397,7 @@ describe("scoreMatches", () => {
       const generateStructured = (async (_schema: unknown, instruction: string, request: string) => {
         requests.push({ instruction, request });
         if (requests.length === 1)
-          return [{ job: 0, score: 70, matches: ["Your React work aligned with their stack", "You built UniEats in Next.js"], checks: ["Check if you have Streamlit experience"] }];
+          return [{ job: 0, score: 70, matches: M("Your React work aligned with their stack", "You built UniEats in Next.js"), checks: C("Check if you have Streamlit experience") }];
         return [
           { note: 0, text: "UniEats is built in React, the stack they use" },
           { note: 1, text: "Confirm whether you know Streamlit" }, // still breaks a rule, so dropped
@@ -418,7 +421,7 @@ describe("scoreMatches", () => {
     it("keeps a card's only match in its closest acceptable version when the rewrite request fails", async () => {
       let n = 0;
       const generateStructured = (async () => {
-        if (n++ === 0) return [{ job: 0, score: 70, matches: ["A robust fit"], checks: ["They want 3 years of Go, and you have 1"] }];
+        if (n++ === 0) return [{ job: 0, score: 70, matches: M("A robust fit"), checks: C("They want 3 years of Go, and you have 1") }];
         throw new Error("Gemini timed out");
       }) as unknown as (typeof scoringDeps)["generateStructured"];
       const { deps, calls } = fakes([job("a")], { generateStructured });
@@ -433,7 +436,7 @@ describe("scoreMatches", () => {
       let n = 0;
       const generateStructured = (async () => {
         if (n++ === 0)
-          return [{ job: 0, score: 70, matches: ["You built UniEats in Next.js", "You'd relocate to Sydney"], checks: ["They want Go, and you have TypeScript", "Travel to Perth is required"] }];
+          return [{ job: 0, score: 70, matches: M("You built UniEats in Next.js", "You'd relocate to Sydney"), checks: C("They want Go, and you have TypeScript", "Travel to Perth is required") }];
         return [{ note: 0, text: "Moving to Sydney works" }, { note: 1, text: "" }];
       }) as unknown as (typeof scoringDeps)["generateStructured"];
       const { deps, calls } = fakes([advertised("a")], { generateStructured });
@@ -447,7 +450,7 @@ describe("scoreMatches", () => {
       let n = 0;
       const generateStructured = (async () => {
         if (n++ === 0)
-          return [{ job: 0, score: 70, matches: ["UniEats is in React, the stack their team uses, and you're based in Sydney"], checks: ["They need Go for their API, and the job needs you to relocate"] }];
+          return [{ job: 0, score: 70, matches: M("UniEats is in React, the stack their team uses, and you're based in Sydney"), checks: C("They need Go for their API, and the job needs you to relocate") }];
         return [{ note: 0, text: "" }, { note: 1, text: "Relocating is needed" }];
       }) as unknown as (typeof scoringDeps)["generateStructured"];
       const { deps, calls } = fakes([advertised("a")], { generateStructured });
@@ -463,7 +466,7 @@ describe("scoreMatches", () => {
       let requests = 0;
       const generateStructured = (async () => {
         requests++;
-        return [0, 1, 2].map((job) => ({ job, score: 80 - job, matches: [same], checks: ["They want 3 years of Go, and you have 1"] }));
+        return [0, 1, 2].map((job) => ({ job, score: 80 - job, matches: M(same), checks: C("They want 3 years of Go, and you have 1") }));
       }) as unknown as (typeof scoringDeps)["generateStructured"];
       const { deps, calls } = fakes(["a", "b", "c"].map(advertised), { generateStructured });
       assert.deepEqual(await scoreMatches("user", deps), { outcome: "scored", errors: [] });
@@ -472,13 +475,41 @@ describe("scoreMatches", () => {
       assert.deepEqual(Object.fromEntries(last), { a: [same], b: [same], c: [same] });
     });
 
+    it("holds a check about a requirement they meet and puts a genuine gap in its place", async () => {
+      const met = "Their sites need a QLD electrical licence, and your resume lists your QLD Electrical Licence";
+      const gap = "Streamlit is listed for their dashboards, and it isn't on your resume";
+      const requests: string[] = [];
+      const generateStructured = (async (_schema: unknown, _instruction: string, request: string) => {
+        requests.push(request);
+        if (requests.length === 1)
+          return [{ job: 0, score: 76, matches: M(MATCH), checks: [{ note: met, resume_shows: "yes" }, { note: CHECK, resume_shows: "no" }] }];
+        return [{ note: 0, text: gap }];
+      }) as unknown as (typeof scoringDeps)["generateStructured"];
+      const { deps, calls } = fakes([advertised("a")], { generateStructured });
+      assert.deepEqual(await scoreMatches("user", deps), { outcome: "scored", errors: [] });
+      assert.match(requests[1]!, /Note 0 \(check; names a requirement their resume shows they meet/);
+      const saved = calls.saved as { match_score: number; gemini_checks: string[] }[];
+      assert.deepEqual(saved[0]!.gemini_checks, [CHECK]);
+      assert.deepEqual(saved[1]!.gemini_checks, [gap, CHECK]);
+    });
+
+    it("holds a check that says in its own words they meet it, whatever its label", async () => {
+      const generateStructured = (async (_schema: unknown, instruction: string) => {
+        if (instruction.startsWith("You fix notes")) return [{ note: 0, text: "They require a QLD electrical licence, which you have" }];
+        return [{ job: 0, score: 76, matches: M(MATCH), checks: C("They require a QLD electrical licence, which you have", CHECK) }];
+      }) as unknown as (typeof scoringDeps)["generateStructured"];
+      const { deps, calls } = fakes([advertised("a")], { generateStructured });
+      await scoreMatches("user", deps);
+      for (const row of calls.saved as { gemini_checks: string[] }[]) assert.deepEqual(row.gemini_checks, [CHECK]);
+    });
+
     it("costs at most five requests for a full run that needs a rewrite", async () => {
       let requests = 0;
       const generateStructured = (async (_schema: unknown, instruction: string, request: string) => {
         requests++;
         if (instruction.startsWith("You fix notes")) return [];
         const count = [...request.matchAll(/^Job (\d+):/gm)].length;
-        return Array.from({ length: count }, (_, i) => ({ job: i, score: 50, matches: ["Your skills align with theirs"], checks: ["They want Go"] }));
+        return Array.from({ length: count }, (_, i) => ({ job: i, score: 50, matches: M("Your skills align with theirs"), checks: C("They want Go") }));
       }) as unknown as (typeof scoringDeps)["generateStructured"];
       const { deps } = fakes(many(300), { generateStructured });
       await scoreMatches("user", deps);

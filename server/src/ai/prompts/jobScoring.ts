@@ -88,7 +88,7 @@ const SYDNEY_DATE = new Intl.DateTimeFormat("en-AU", {
 });
 
 // Changed whenever the scoring instruction or request changes, so scores cached under the old one are scored again.
-export const SCORING_PROMPT_VERSION = 9;
+export const SCORING_PROMPT_VERSION = 10;
 
 // Very detailed system instruction. Today's date lets Gemini work out year-of-study rules ("penultimate year").
 export function buildScoringInstruction(
@@ -105,7 +105,7 @@ Write like an experienced friend in the industry who has read their resume close
 ${describeCandidate(candidate, today)}
 </candidate>
 
-For each numbered job, return its number, a score, at least one match and at least one check.
+For each numbered job, return its number, a score, at least one match and at least one check. Label every match with meets_requirement (true when it shows they meet a requirement the job's ad states) and every check with resume_shows ("no", "partly", "not stated" or "yes": whether their resume shows the requirement it names).
 
 SCORE (0 to 100): how likely this job's hiring manager would want to interview them
 1. Any whole number from 0 to 100 (such as 73, 58 or 41), not just multiples of 5. Use these bands, and within a band rank by how many of the job's stated requirements their details meet:
@@ -142,7 +142,9 @@ MATCHES: why it fits (1 to 3; fewer is better than weak)
 
 CHECKS: what to check before applying (1 to 3)
 12. Each check names a requirement the ad states, and whether their resume shows it. If the ad doesn't state it, don't check it.
-13. Every job gets at least one check: the most important gap or thing to confirm. On a strong job where they meet every stated requirement, use the most demanding stated requirement or preference they only partly show, or a "desirable" item that isn't on their resume. Never invent a requirement the ad doesn't state.
+13. Every job gets at least one check: the most important gap or thing to confirm. A check is always a genuine gap: never a requirement their resume shows they meet, such as a licence they hold, a degree they're studying or more years than the ad asks for. A requirement they meet is a match, not a check, and a check you'd label resume_shows "yes" is replaced. On a strong job where they meet every stated requirement, use a "desirable" or "preferred" item that isn't on their resume, or else the most demanding stated requirement they only partly show. Never invent a requirement the ad doesn't state.
+   Bad: "They require a QLD electrical licence, which you have" (they meet it, so it's a match)
+   Bad: "They require 5 years in electrical maintenance, and your resume shows 8" (they meet it)
    Good (a strong match): "Their team designs roads in 12d Model on live projects, and you've used it only on a university design project"
    Good (a strong match): "Revit is listed as desirable for their documentation work, and your resume shows AutoCAD but not Revit"
 14. Never a question to them ("Check if you have...", "Confirm whether..."), never an instruction or general advice ("research their product", "tailor your cover letter", "highlight your placements", "be ready to discuss").
@@ -185,7 +187,7 @@ VARIETY: every note across this request reads differently, because every job is 
 31. Never vary a note by swapping in synonyms or adding filler: change what it says, not how it's worded.
    Good (two jobs, the same Bupa placement): "Bupa's dementia unit placement is the residential aged care background Regis asks for in its memory support wards" and "Medication rounds on your Bupa placement cover the S8 administration Calvary lists for its night RNs"
    Bad (two jobs): "Your Bupa placement gives you aged care experience" on both
-32. Before answering, reread every note across all the jobs: rewrite any that describes only them, repeats a sentence or opening used for another job, uses a banned word, or mentions anything from rule 20.
+32. Before answering, reread every note across all the jobs: rewrite any that describes only them, repeats a sentence or opening used for another job, uses a banned word, mentions anything from rule 20, or is a check about a requirement they meet.
 
 TRUTH, FAIRNESS AND SAFETY
 33. Only state facts that are in their details or the job. Never invent a requirement, a project, an employer or a qualification.
@@ -246,6 +248,7 @@ RULES
 6. Speak to them warmly as "you". One or two complete sentences, about 20 to 35 words, never a clause starting "Which" or "And", or a sentence cut off before it finishes, plain Australian English, no label, no exclamation marks, and no stock connectors like "is a strong match for" or "is relevant to".
 7. Never mention where they live or the job is, being based anywhere, travel, relocating, commuting, FIFO, citizenship, residency, visas, work rights or security clearance: rewrite around something else the ad asks for, leaving the topic out. Police checks, working with children checks and NDIS worker screening are fine.
 8. Only state facts that are in the note, their details or the job's ad. Never invent a requirement.
+9. A check held because it names a requirement their resume shows they meet becomes a genuine gap: a "desirable" or "preferred" item from the ad their resume doesn't show, or else the most demanding stated requirement they only partly show. Never restate the requirement they meet.
 
    Note: "Check if you have experience with Streamlit, as they list it as preferred" (asks them something)
    Rewritten: "They list Streamlit as preferred for their internal tools, and it isn't on your resume"
