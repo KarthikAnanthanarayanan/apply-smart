@@ -29,11 +29,11 @@ describe("prompt requests", () => {
     assert.match(request, /^> Job 1: Welder at Rival \(Perth\)$/m);
   });
 
-  it("ask for a score for every job, by count and number range", () => {
+  it("ask for a score for every job, by count and number range, each with a match and a check and no repeats", () => {
     const jobs = [0, 1, 2].map((i) => ({ title: `Nurse ${i}`, company: "Acme", description: "Duties" }));
     assert.ok(
       buildScoringRequest(jobs).endsWith(
-        "\n\nScore all 3 jobs: return exactly 3 items, one for each job number from 0 to 2, including jobs that are a poor fit.",
+        "\n\nScore all 3 jobs: return exactly 3 items, one for each job number from 0 to 2, including jobs that are a poor fit. Give each at least one match and one check, and no two notes in your answer may share a sentence or an opening.",
       ),
     );
   });

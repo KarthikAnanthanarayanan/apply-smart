@@ -192,6 +192,15 @@ describe("buildScoringInstruction", () => {
     assert.doesNotMatch(instruction, /give no matches|or none\)/);
   });
 
+  it("asks for variety across the request: no shared sentences or openings, each note tied to its own job's ad", () => {
+    const instruction = buildScoringInstruction(candidate({}));
+    assert.match(instruction, /Within this request, never reuse a sentence, or start two notes the same way, across different jobs/);
+    assert.match(instruction, /tie it each time to what that job's own ad asks for/);
+    assert.match(instruction, /Use different details from their resume for different jobs where they have them: a different project, employer, course, tool or result/);
+    assert.match(instruction, /A "why not" names that job's own mismatch/);
+    assert.match(instruction, /Never vary a note by swapping in synonyms or adding filler/);
+  });
+
   it("gives today's date in Sydney so year-of-study rules can be worked out", () => {
     // 1 Dec 2026 14:00 UTC is already 2 December in Sydney.
     const instruction = buildScoringInstruction(candidate({}), new Date("2026-12-01T14:00:00Z"));
