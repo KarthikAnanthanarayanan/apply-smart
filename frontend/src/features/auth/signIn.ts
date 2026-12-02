@@ -4,6 +4,7 @@ import { STORAGE_KEYS, writeStored } from "../../lib/storage";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const CODE = /^\d{6,10}$/;
+const EMAIL_LIMIT = "We’ve sent too many sign-in emails in the last hour. Use the code from an earlier email, or try again later.";
 
 export function emailProblem(email: string): string | null {
   return EMAIL.test(email) ? null : "Enter your email address.";
@@ -17,6 +18,7 @@ export async function sendSignInCode(email: string): Promise<string | null> {
   });
   if (!error) return null;
   writeStored("local", STORAGE_KEYS.afterSignIn, null);
+  if (error.code === "over_email_send_rate_limit" || error.status === 429) return EMAIL_LIMIT;
   return error.message;
 }
 
