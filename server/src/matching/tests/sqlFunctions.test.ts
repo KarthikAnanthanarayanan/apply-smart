@@ -103,7 +103,7 @@ describe("matching SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn't 
   const vector = (axis: number, lean = 0) =>
     `[${Array.from({ length: 768 }, (_, i) => (i === axis ? 1 : i === 767 ? lean : 0)).join(",")}]`;
 
-  it("offers every rank, the same title unmapped, and similar unmapped titles, closest first", async () => {
+  it("offers every rank and the same title unmapped, closest first, and never a title that is only similar", async () => {
     await client.query("savepoint wider");
     try {
       await client.query("delete from job_matches where user_id = $1", [alice]);
@@ -134,7 +134,7 @@ describe("matching SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn't 
       const sameOld = await add(role, "2026-11-01");
       const sameNew = await add(role, "2026-11-20");
       const rankFour = await add(`rank four job ${alice}`, "2026-11-25");
-      const similar = await add(`similar job ${alice}`, "2026-11-26");
+      await add(`similar job ${alice}`, "2026-11-26");
       await add(`different job ${alice}`, "2026-11-27");
       await add(`mapped similar ${alice}`, "2026-11-28");
 
@@ -144,7 +144,7 @@ describe("matching SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn't 
       );
       assert.deepEqual(
         rows.map((r) => [r.id, r.best_rank]),
-        [[sameNew, 1], [sameOld, 1], [similar, 3], [rankFour, 4]],
+        [[sameNew, 1], [sameOld, 1], [rankFour, 4]],
       );
       const limited = await client.query("select id from match_candidates($1, $2, 2)", [alice, [role]]);
       assert.deepEqual(limited.rows.map((r) => r.id), [sameNew, sameOld]);
