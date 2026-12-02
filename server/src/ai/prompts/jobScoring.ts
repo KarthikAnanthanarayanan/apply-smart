@@ -55,7 +55,7 @@ const SYDNEY_DATE = new Intl.DateTimeFormat("en-AU", {
 });
 
 // Changed whenever the scoring instruction or request changes, so scores cached under the old one are scored again.
-export const SCORING_PROMPT_VERSION = 2;
+export const SCORING_PROMPT_VERSION = 3;
 
 // Very detailed system instruction. Today's date lets Gemini work out year-of-study rules ("penultimate year").
 export function buildScoringInstruction(
