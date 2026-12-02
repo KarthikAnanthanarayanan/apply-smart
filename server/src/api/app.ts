@@ -4,7 +4,8 @@ import { accountRoutes } from "./routes/account.js";
 import { matchesRoutes } from "./routes/matches.js";
 import { profileRoutes } from "./routes/profile.js";
 import { resumeRoutes } from "./routes/resume.js";
-import type { ApiDeps, ApiEnv } from "./types.js";
+import { publicRoutes } from "./routes/public.js";
+import type { ApiDeps, ApiEnv, PublicDeps } from "./types.js";
 
 export const API_PREFIX = "/api/v1";
 const DEFAULT_PORT = 3001;
@@ -24,10 +25,11 @@ export function readApiPort(raw: string | undefined): number {
 
 // Constructor to create app
 
-export function createApp(deps: ApiDeps): Hono<ApiEnv> {
+export function createApp(deps: ApiDeps & PublicDeps): Hono<ApiEnv> {
   // Hono is a library for defining a router with middleware (app just holds v1 whcih holds API)
   const app = new Hono<ApiEnv>();
   const v1 = new Hono<ApiEnv>();
+  app.route(API_PREFIX, publicRoutes(deps));
 
   v1.use("*", async (c, next) => {
     // * says that for all route URLs coming in, run this auth middleware

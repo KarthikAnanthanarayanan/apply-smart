@@ -1,4 +1,5 @@
 import { supabase } from "../client.js";
+import type { JobFilterArgs } from "./feed.js";
 import { inList, inListBatches } from "./inList.js";
 
 export interface MatchRow {
@@ -20,10 +21,12 @@ export async function loadMatchRows({
   userId,
   limit,
   after,
+  filters,
 }: {
   userId: string;
   limit: number;
   after: [number, string, string] | null;
+  filters?: JobFilterArgs;
 }): Promise<MatchRow[]> {
   const { data, error } = await supabase.rpc("list_matches", {
     p_user_id: userId,
@@ -31,6 +34,7 @@ export async function loadMatchRows({
     p_after_score: after?.[0] ?? null,
     p_after_scored_at: after?.[1] ?? null,
     p_after_job_id: after?.[2] ?? null,
+    ...filters,
   });
   if (error) throw new Error(`Could not load matches: ${error.message}`);
   return data as MatchRow[];
@@ -107,4 +111,10 @@ export async function clearMatches(userId: string): Promise<void> {
     .delete()
     .eq("user_id", userId);
   if (error) throw new Error(`Could not clear old matches: ${error.message}`);
+}
+
+export async function countMatches(userId: string): Promise<number> {
+  const { count, error } = await supabase.from("job_matches").select("job_id", { count: "exact", head: true }).eq("user_id", userId);
+  if (error) throw new Error(`Could not count matches: ${error.message}`);
+  return count ?? 0;
 }

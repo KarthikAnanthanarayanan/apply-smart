@@ -1,4 +1,4 @@
-import type { MiddlewareHandler } from "hono";
+import type { Context, MiddlewareHandler } from "hono";
 import type { ApiEnv } from "../types.js";
 
 const PRUNE_AT = 10_000;
@@ -11,7 +11,9 @@ export function rateLimit({
   now = Date.now,
   pruneAt = PRUNE_AT,
   store,
+  key = (c) => c.get("userId"),
 }: {
+  key?: (c: Context<ApiEnv>) => string;
   name: string;
   limit: number;
   windowMs: number;
@@ -21,7 +23,7 @@ export function rateLimit({
 }): MiddlewareHandler<ApiEnv> {
   const requests = store ?? new Map<string, number[]>(); // userId -> request times in a window, oldest to newest reqs
   return async (c, next) => {
-    const userId = c.get("userId");
+    const userId = key(c);
     const time = now();
     if (requests.size >= pruneAt && !requests.has(userId)) {
       for (const [user, times] of requests) if (times.at(-1)! <= time - windowMs) requests.delete(user);

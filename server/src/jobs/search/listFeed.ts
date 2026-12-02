@@ -1,0 +1,111 @@
+import { z } from "zod";
+import { countFeed, loadFeedRows, type FeedRow, type JobFilterArgs } from "../../../../database/queries/feed.js";
+import { validationMessage } from "../../shared/errors.js";
+import { jobLocation } from "../location/jobLocation.js";
+import { readJobFilters } from "./filters.js";
+
+const DEFAULT_LIMIT = 20;
+const MAX_LIMIT = 50;
+const COUNT_CACHE_MS = 10 * 60_000;
+const COUNT_CACHE_SIZE = 200;
+
+const FeedQuerySchema = z.object({
+  limit: z.coerce
+    .number({ message: "limit must be a number." })
+    .int({ message: "limit must be a whole number." })
+    .min(1, { message: "limit must be at least 1." })
+    .max(MAX_LIMIT, { message: `limit must be at most ${MAX_LIMIT}.` })
+    .default(DEFAULT_LIMIT),
+  cursor: z.string().optional(),
+});
+
+const CursorSchema = z.tuple([z.iso.datetime({ offset: true }), z.uuid()]);
+type Cursor = z.infer<typeof CursorSchema>;
+
+export interface FeedJob {
+  jobId: string;
+  title: string;
+  company: string | null;
+  city: string | null;
+  state: string | null;
+  remote: boolean;
+  location: string | null;
+  applyUrl: string | null;
+  lastUpdated: string;
+}
+
+export type FeedPage = { ok: true; jobs: FeedJob[]; nextCursor: string | null; total: number } | { ok: false; reason: string };
+
+export interface FeedDeps {
+  load: (filters: JobFilterArgs, limit: number, after: Cursor | null) => Promise<FeedRow[]>;
+  count: (filters: JobFilterArgs) => Promise<number>;
+  now: () => number;
+}
+
+export const feedDeps: FeedDeps = { load: loadFeedRows, count: countFeed, now: Date.now };
+
+const counts = new Map<string, { at: number; total: number }>();
+
+export async function listFeed(query: Record<string, string[] | undefined>, deps: FeedDeps = feedDeps): Promise<FeedPage> {
+  const parsed = FeedQuerySchema.safeParse({ limit: query.limit?.at(-1), cursor: query.cursor?.at(-1) });
+  if (!parsed.success) return { ok: false, reason: validationMessage(parsed.error) };
+  const filters = readJobFilters(query);
+  if (!filters.ok) return filters;
+  const { limit, cursor } = parsed.data;
+
+  let after: Cursor | null = null;
+  if (cursor !== undefined) {
+    after = decodeCursor(cursor);
+    if (!after) return { ok: false, reason: "cursor isn't valid." };
+  }
+
+  const [rows, total] = await Promise.all([deps.load(filters.args, limit + 1, after), cachedCount(filters.key, filters.args, deps)]);
+  const page = rows.slice(0, limit);
+  const last = page.at(-1);
+  return {
+    ok: true,
+    jobs: page.map(toJob),
+    nextCursor: rows.length > limit && last ? encodeCursor([last.last_updated, last.job_id]) : null,
+    total,
+  };
+}
+
+export function clearFeedCounts(): void {
+  counts.clear();
+}
+
+async function cachedCount(key: string, filters: JobFilterArgs, deps: FeedDeps): Promise<number> {
+  const cached = counts.get(key);
+  if (cached && deps.now() - cached.at < COUNT_CACHE_MS) return cached.total;
+  const total = await deps.count(filters);
+  counts.set(key, { at: deps.now(), total });
+  if (counts.size > COUNT_CACHE_SIZE) counts.delete(counts.keys().next().value!);
+  return total;
+}
+
+function toJob(row: FeedRow): FeedJob {
+  return {
+    jobId: row.job_id,
+    title: row.title,
+    company: row.company,
+    city: row.city?.trim() || null,
+    state: row.state?.trim() || null,
+    remote: row.remote,
+    location: jobLocation(row.city, row.state, row.remote),
+    applyUrl: row.apply_url,
+    lastUpdated: row.last_updated,
+  };
+}
+
+function encodeCursor(cursor: Cursor): string {
+  return Buffer.from(JSON.stringify(cursor)).toString("base64url");
+}
+
+function decodeCursor(cursor: string): Cursor | null {
+  try {
+    const parsed = CursorSchema.safeParse(JSON.parse(Buffer.from(cursor, "base64url").toString()));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}

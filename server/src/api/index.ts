@@ -15,6 +15,14 @@ import { userIdFromToken } from "./middleware/auth.js";
 import { activityRecorder } from "./middleware/activity.js";
 import { touchLastActive } from "../../../database/queries/profiles.js";
 import { checkSettings } from "../shared/env.js";
+import { listFeed } from "../jobs/search/listFeed.js";
+import { interpretSearch } from "../jobs/search/interpret.js";
+import { countFeed, countRows } from "../../../database/queries/feed.js";
+import { countMatches } from "../../../database/queries/matches.js";
+import { loadProfile } from "../../../database/queries/profiles.js";
+import { ConfirmedProfileSchema } from "../resumes/profile.js";
+import { clientAddress } from "./routes/public.js";
+import type { JobStats } from "./types.js";
 
 // This connects boss to API
 
@@ -31,13 +39,40 @@ const app = createApp({
     uploadResume((data) => queueResumeParse(boss, data), userId, bytes),
   confirmProfile: (userId, body) =>
     confirmProfile((id) => queueMatchScoring(boss, id), userId, body),
-  listMatches: (userId, query) => listMatches(userId, query),
+  listMatches: (userId, query, filterQuery) => listMatches(userId, query, undefined, filterQuery),
+  loadProfile: async (userId) => {
+    const [saved, matches] = await Promise.all([loadProfile(userId), countMatches(userId)]);
+    const parsed = ConfirmedProfileSchema.safeParse(saved);
+    return { profile: parsed.success ? parsed.data : null, matches };
+  },
+  listFeed: (query) => listFeed(query),
+  interpretSearch: (text) => interpretSearch(text),
+  loadStats: cachedStats(),
+  clientAddress,
   deleteAccount: (userId) =>
     deleteAccount(
       userId,
       databaseStore((id) => deleteQueuedUserJobs(boss, id)),
     ),
 });
+
+function cachedStats(): () => Promise<JobStats> {
+  let cached: { at: number; stats: Promise<JobStats> } | null = null;
+  return () => {
+    if (!cached || Date.now() - cached.at > 10 * 60_000) {
+      const stats = Promise.all([
+        countFeed({ p_standard_titles: null, p_remote: null, p_state: null, p_title_patterns: null, p_company: null, p_words: null }),
+        countRows("companies"),
+        countRows("standard_titles"),
+      ]).then(([jobs, employers, standardTitles]) => ({ jobs, employers, standardTitles }));
+      stats.catch(() => {
+        cached = null;
+      });
+      cached = { at: Date.now(), stats };
+    }
+    return cached.stats;
+  };
+}
 
 const port = readApiPort(process.env.API_PORT);
 const server = serve({ fetch: app.fetch, port }, () =>
