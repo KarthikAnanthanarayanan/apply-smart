@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { ResumeProfile } from "../../resumes/profile.js";
-import { commonWords, genericProblem, opening, resumeTerms, varietyProblems, type FeedNotes } from "../noteVariety.js";
+import { commonWords, genericProblem, opening, resumeTerms, usedUpOpenings, varietyProblems, type FeedNotes } from "../noteVariety.js";
 
 const RESUME: ResumeProfile = {
   summary: "Graduate nurse",
@@ -84,5 +84,13 @@ describe("varietyProblems", () => {
     const a = varietyProblems(feed, TERMS);
     const b = varietyProblems([...feed].reverse(), TERMS);
     assert.deepEqual([...a].map(([k, v]) => [k, [...v]]).sort(), [...b].map(([k, v]) => [k, [...v]]).sort());
+  });
+});
+
+describe("usedUpOpenings", () => {
+  it("lists openings already on two scoring keys, leaving out the held notes", () => {
+    const feed = ["k1", "k2", "k3"].map((key) => entry(key, 80, [`Your wound care at Bupa suits the ${key} ward`, `${key} wants dressings`]));
+    const problems = varietyProblems(feed, TERMS);
+    assert.deepEqual(usedUpOpenings(feed, problems), ["your wound care at"]);
   });
 });

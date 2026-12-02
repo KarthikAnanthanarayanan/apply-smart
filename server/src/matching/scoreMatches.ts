@@ -15,7 +15,7 @@ import {
 } from "../ai/prompts/jobScoring.js";
 import { scoringKey } from "./scoringKey.js";
 import { noteProblem, withoutLabel } from "./noteRules.js";
-import { resumeTerms, varietyProblems, type FeedNotes } from "./noteVariety.js";
+import { resumeTerms, usedUpOpenings, varietyProblems, type FeedNotes } from "./noteVariety.js";
 import {
   mapRolesToStandardTitles,
   matchedFieldsChanged,
@@ -181,6 +181,7 @@ interface PreparedScoring {
   cached: Map<string, CachedScore>; // scoring key -> cached score and notes
   cachedPostings: Map<string, Candidate[]>; // scoring key -> postings scored from the cache
   scored: Map<string, MatchRow>; // the scores and notes saved this run for jobs, by job id
+  usedOpenings: string[]; // openings already on enough of the feed's jobs, for rewrites to avoid
   profileHash: string;
   postings: number;
   instruction: string;
@@ -244,6 +245,7 @@ async function prepareScoring(
     cached,
     cachedPostings: new Map([...groups].filter(([key]) => cached.has(key))),
     scored: new Map(),
+    usedOpenings: [],
     profileHash: hash,
     postings,
     instruction,
@@ -340,7 +342,9 @@ function feedNotes(prepared: PreparedScoring): FeedNotes[] {
 // Takes out this run's notes that aren't personal to their job or that repeat across the feed, and holds them to be
 // rewritten with the broken ones. The rows are saved without them. Why saving failed, or null.
 async function holdRepeatedNotes(prepared: PreparedScoring, held: HeldNotes, deps: typeof scoringDeps): Promise<string | null> {
-  const problems = varietyProblems(feedNotes(prepared), resumeTerms(prepared.candidate.resume));
+  const feed = feedNotes(prepared);
+  const problems = varietyProblems(feed, resumeTerms(prepared.candidate.resume));
+  prepared.usedOpenings = usedUpOpenings(feed, problems);
   const changed: MatchRow[] = [];
   for (const [jobId, row] of prepared.scored) {
     const notes = problems.get(keyOf(prepared, jobId));
@@ -542,7 +546,7 @@ async function rewriteHeldNotes(
     const answer = await deps.generateStructured(
       z.array(z.unknown()),
       buildNoteRewriteInstruction(prepared.candidate),
-      buildNoteRewriteRequest(notes),
+      buildNoteRewriteRequest(notes, prepared.usedOpenings),
       z.array(RewriteSchema),
     );
     for (const item of answer) {

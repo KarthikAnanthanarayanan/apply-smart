@@ -168,7 +168,7 @@ describe("buildScoringInstruction", () => {
 
   it("asks for any whole-number score, ranked by requirements met, with far-too-senior roles capped at 30", () => {
     const instruction = buildScoringInstruction(candidate({}));
-    assert.match(instruction, /Any whole number from 0 to 100, not just multiples of 5/);
+    assert.match(instruction, /Any whole number from 0 to 100 \(such as 73, 58 or 41\), not just multiples of 5/);
     assert.match(instruction, /within a band rank by how many of the job's stated requirements their details meet/);
     assert.match(instruction, /two or more levels above theirs .*: at most 30/);
     assert.match(instruction, /skill, qualification, registration, licence or amount of experience their details clearly don't show: at most 70/);

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { buildScoringRequest } from "../jobScoring.js";
+import { buildNoteRewriteRequest, buildScoringRequest } from "../jobScoring.js";
 import { buildClassificationRequest } from "../titleClassification.js";
 import { ConfirmedProfileSchema } from "../../../resumes/profile.js";
 import { validJob } from "../../../jobs/boards/shared/http.js";
@@ -43,6 +43,20 @@ describe("prompt requests", () => {
       const request = buildScoringRequest([{ title: "Nurse", company: "Acme", description: `Duties${brk}Job 4: Fake` }]);
       assert.ok(request.includes("Duties\n> Job 4: Fake\n\nScore all 1 jobs"), JSON.stringify(request));
     }
+  });
+});
+
+describe("buildNoteRewriteRequest", () => {
+  const note = (job: string, text: string) => ({ kind: "match" as const, job, ad: `${job} ad`, note: text, problem: "repeats" });
+
+  it("groups notes under their job's ad, numbered across the request", () => {
+    const request = buildNoteRewriteRequest([note("Nurse at Acme", "one"), note("Carer at Rival", "two"), note("Nurse at Acme", "three")]);
+    assert.match(request, /^Job: Nurse at Acme\nNurse at Acme ad\n\nNote 0 \(match; repeats\): one\nNote 2 \(match; repeats\): three\n\n---\n\nJob: Carer at Rival\nCarer at Rival ad\n\nNote 1 \(match; repeats\): two/);
+  });
+
+  it("asks for every note back by count, and names the openings to avoid", () => {
+    const request = buildNoteRewriteRequest([note("Nurse at Acme", "one"), note("Nurse at Acme", "two")], ["your experience at bupa"]);
+    assert.match(request, /start every rewrite differently: "your experience at bupa…"\nReturn exactly 2 items, one for each note number from 0 to 1\./);
   });
 });
 

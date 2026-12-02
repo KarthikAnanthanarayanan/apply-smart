@@ -78,6 +78,15 @@ export function commonWords(ads: string[]): Set<string> {
   );
 }
 
+// The openings on MAX_REPEATS scoring keys or more once the problem notes are taken out, for rewrites to avoid.
+export function usedUpOpenings(feed: FeedNotes[], problems: Map<string, Map<string, string>>): string[] {
+  const counts = new Map<string, number>();
+  for (const entry of feed)
+    for (const note of [...entry.matches, ...entry.checks])
+      if (!problems.get(entry.key)?.has(note)) counts.set(opening(note), (counts.get(opening(note)) ?? 0) + 1);
+  return [...counts].filter(([, count]) => count >= MAX_REPEATS).map(([start]) => start).sort();
+}
+
 // The notes, by scoring key, that aren't personal to their job or that repeat across the feed: the same note, or the
 // same opening, on more than MAX_REPEATS scoring keys. The feed is read best score first (then by key), so the best
 // jobs keep their notes and later ones give way. Fixed entries are counted first and never named.
