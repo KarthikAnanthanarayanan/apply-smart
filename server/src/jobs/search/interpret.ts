@@ -6,9 +6,9 @@ import { errorMessage } from "../../shared/errors.js";
 import { australianStateName } from "../location/normalise.js";
 import { JOB_TYPES, searchWords, type JobType } from "./filters.js";
 
-export type ChipParam = "role" | "type" | "remote" | "state" | "company" | "q";
+type ChipParam = "role" | "type" | "remote" | "state" | "company" | "q";
 
-export interface SearchChip {
+interface SearchChip {
   kind: "role" | "type" | "remote" | "place" | "company" | "text";
   label: string;
   param: ChipParam;
@@ -81,7 +81,7 @@ export interface InterpretDeps {
   now: () => number;
 }
 
-export const interpretDeps: InterpretDeps = {
+const interpretDeps: InterpretDeps = {
   lookup: searchPhrases,
   askAi: (text) => generateStructured(AiSearchSchema, AI_INSTRUCTION, `Text: ${oneLine(text)}`),
   aiAllowed: hourlyAllowance(120),

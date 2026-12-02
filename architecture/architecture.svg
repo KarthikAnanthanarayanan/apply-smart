@@ -35,7 +35,7 @@ text { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvet
 <path d="M1200,106.0 L1248,106.0" class="a"/>
 <rect x="1487" y="68" width="190" height="76" rx="9" fill="#EFECFC" stroke="#ABA0E6" stroke-width="1.5"/>
 <text x="1582.0" y="101" class="t">Nightly trigger</text>
-<text x="1582.0" y="123" class="s">pg-boss cron · 2am</text>
+<text x="1582.0" y="123" class="s">pg-boss cron · 3am</text>
 <rect x="1248" y="202" width="190" height="76" rx="9" fill="#EAF1FD" stroke="#8AB0EC" stroke-width="1.5"/>
 <text x="1343.0" y="235" class="t">Map roles</text>
 <text x="1343.0" y="257" class="s">title_synonyms · Gemini</text>
@@ -44,26 +44,19 @@ text { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvet
 <text x="1105.0" y="257" class="s">pg-boss · one run per user</text>
 <rect x="771" y="202" width="190" height="76" rx="9" fill="#EAF1FD" stroke="#8AB0EC" stroke-width="1.5"/>
 <text x="866.0" y="235" class="t">Select jobs</text>
-<text x="866.0" y="257" class="s">unscored · state → remote</text>
+<text x="866.0" y="257" class="s">unscored · closest roles first</text>
 <rect x="1487" y="202" width="190" height="76" rx="9" fill="#EFECFC" stroke="#ABA0E6" stroke-width="1.5"/>
 <text x="1582.0" y="235" class="t">Load companies</text>
 <text x="1582.0" y="257" class="s">one message each</text>
 <path d="M1343.0,144 L1343.0,202" class="a"/>
 <path d="M1248,240.0 L1200,240.0" class="a"/>
 <path d="M1010,240.0 L961,240.0" class="a"/>
-<path d="M628.0,190.0 L723.0,240.0 L628.0,290.0 L533.0,240.0 Z" fill="#EAF1FD" stroke="#8AB0EC" stroke-width="1.5"/>
-<text x="628.0" y="237.0" class="t">&lt; 50 jobs</text>
-<text x="628.0" y="256.0" class="t">found?</text>
-<path d="M771,240.0 L723.0,240.0" class="a"/>
-<path d="M628.0,190.0 C628.0,166.0 866.0,166.0 866.0,202" class="a"/>
-<text x="747.0" y="160.0" class="l" text-anchor="middle">Yes · widen rank, up to 5</text>
-<path d="M533.0,240.0 L389.0,240.0 L389.0,603" class="a"/>
-<text x="503.0" y="231.0" class="l" text-anchor="middle">No</text>
+<path d="M771,240.0 L389.0,240.0 L389.0,603" class="a"/>
 <path d="M1582.0,144 L1582.0,202" class="a"/>
 <path d="M1582.0,278 L1582.0,336" class="a"/>
 <rect x="1487" y="336" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
 <text x="1582.0" y="369" class="t">Fetch job boards</text>
-<text x="1582.0" y="391" class="s">7 ATS · 1 req/s</text>
+<text x="1582.0" y="391" class="s">14 job boards</text>
 <rect x="1248" y="336" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
 <text x="1343.0" y="369" class="t">Filter jobs</text>
 <text x="1343.0" y="391" class="s">Australia · still listed</text>
@@ -81,7 +74,7 @@ text { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvet
 <text x="866.0" y="524" class="s">title_synonyms</text>
 <rect x="533" y="469" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
 <text x="628.0" y="502" class="t">Tag new titles</text>
-<text x="628.0" y="524" class="s">4am · Gemini → ESCO</text>
+<text x="628.0" y="524" class="s">after syncs · Gemini → ESCO</text>
 <path d="M866.0,412 L866.0,469" class="a"/>
 <path d="M771,507.0 L723,507.0" class="a"/>
 <path d="M628.0,469 L628.0,307.0 L1105.0,307.0 L1105.0,278" class="a"/>
@@ -91,7 +84,7 @@ text { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvet
 <text x="389.0" y="658" class="s">key fields only</text>
 <rect x="533" y="603" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
 <text x="628.0" y="636" class="t">Batch</text>
-<text x="628.0" y="658" class="s">50 per call</text>
+<text x="628.0" y="658" class="s">up to 63 per call</text>
 <path d="M484,641.0 L533,641.0" class="a"/>
 <rect x="771" y="603" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
 <text x="866.0" y="636" class="t">Score vs resume</text>
@@ -107,6 +100,6 @@ text { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvet
 <path d="M1200,641.0 L1248,641.0" class="a"/>
 <rect x="1487" y="603" width="190" height="76" rx="9" fill="#FDF4D3" stroke="#E7BE45" stroke-width="1.5"/>
 <text x="1582.0" y="636" class="t">Live feed</text>
-<text x="1582.0" y="658" class="s">Supabase Realtime</text>
+<text x="1582.0" y="658" class="s">polled every 3 s</text>
 <path d="M1438,641.0 L1487,641.0" class="a"/>
 </svg>

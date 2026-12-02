@@ -428,7 +428,7 @@ export function toMatchRows(
 
 const MISSING_EXPERIENCE_CAP = 70;
 
-export function cappedScore(score: Pick<Score, "score" | "matches" | "checks">): number {
+function cappedScore(score: Pick<Score, "score" | "matches" | "checks">): number {
   const scored = tieBroken(score.score, requirementsMet(score));
   const missing = score.checks.some((check) => check.resume_shows !== "yes" && missesRequiredExperience(withoutLabel(check.note.trim())));
   return missing ? Math.min(scored, MISSING_EXPERIENCE_CAP) : scored;
@@ -541,8 +541,6 @@ async function rewriteHeldNotes(
     errors.push(`${label}: ${errorMessage(err)}`);
     return null;
   }
-  const usable = [...rewritten.values()].filter((rewrite) => rewrite.usable).length;
-  console.log(`${label}: ${usable} rewritten, ${notes.length - usable} dropped or kept in their closest acceptable version`);
   if (rewritten.size === 0) return null;
 
   if (await profileChanged(userId, profile, deps)) return "profile changed";

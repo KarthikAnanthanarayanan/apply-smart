@@ -25,7 +25,7 @@ export interface Stats {
   standardTitles: number;
 }
 
-export interface JobPage {
+interface JobPage {
   jobs: Job[];
   nextCursor: string | null;
   total: number;

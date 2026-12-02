@@ -27,7 +27,7 @@ const FiltersSchema = z.object({
   q: z.string().max(300, { message: "q can be at most 300 characters." }).optional(),
 });
 
-export type JobFilters = { ok: true; args: JobFilterArgs; key: string } | { ok: false; reason: string };
+type JobFilters = { ok: true; args: JobFilterArgs; key: string } | { ok: false; reason: string };
 
 export function readJobFilters(query: Record<string, string[] | undefined>): JobFilters {
   const parsed = FiltersSchema.safeParse({

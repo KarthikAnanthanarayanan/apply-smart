@@ -7,8 +7,7 @@
 node_modules/
 dist/
 
-# Local run output: worker logs, diagnostics, caches and seeding dry runs
-server/logs/
+# Local run output: persona regrade results and data backups
 server/data/
 
 # Playwright output

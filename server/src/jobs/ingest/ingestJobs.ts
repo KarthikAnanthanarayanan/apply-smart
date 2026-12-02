@@ -170,9 +170,7 @@ async function ingestOneCompany(
   if (THIRD_PARTY_BOARDS.has(company.job_board)) {
     try {
       const own = await loadOwnPostingKeys(name, [...THIRD_PARTY_BOARDS]);
-      const before = rows.length;
       rows = withoutOwnPostings(rows, own);
-      if (rows.length < before) console.log(`${label}: skipped ${before - rows.length} jobs the company lists on its own board`);
     } catch (err) {
       errors.push(`${label}: ${errorMessage(err)}`);
     }
@@ -190,9 +188,7 @@ async function ingestOneCompany(
   // Fetch nested descritpions for any that don't have one yet
   if (hasSeparateDescriptions(company.job_board))
     await fillDescriptions(company, company.job_board, rows);
-  const open = rows.filter((row) => !saysApplicationsClosed(row.raw_data));
-  if (open.length < rows.length) console.log(`${label}: skipped ${rows.length - open.length} jobs whose ads say applications are closed`);
-  rows = open;
+  rows = rows.filter((row) => !saysApplicationsClosed(row.raw_data));
 
   // Rekey jobs that changed time
   const storedError = await rekeyStoredJobs(company.id, rows, stored);

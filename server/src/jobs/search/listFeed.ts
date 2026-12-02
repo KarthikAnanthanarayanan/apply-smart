@@ -22,7 +22,7 @@ const FeedQuerySchema = z.object({
 const CursorSchema = z.tuple([z.iso.datetime({ offset: true }), z.uuid()]);
 type Cursor = z.infer<typeof CursorSchema>;
 
-export interface FeedJob {
+interface FeedJob {
   jobId: string;
   title: string;
   company: string | null;
@@ -42,7 +42,7 @@ export interface FeedDeps {
   now: () => number;
 }
 
-export const feedDeps: FeedDeps = { load: loadFeedRows, count: countFeed, now: Date.now };
+const feedDeps: FeedDeps = { load: loadFeedRows, count: countFeed, now: Date.now };
 
 const counts = new Map<string, { at: number; total: number }>();
 
