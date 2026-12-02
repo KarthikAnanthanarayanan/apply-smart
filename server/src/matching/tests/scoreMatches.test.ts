@@ -133,7 +133,7 @@ describe("scoreMatches", () => {
 
   // Fake database and Gemini calls; requests counts what would have gone to Gemini.
   function fakes(candidates: Candidate[], overrides: Partial<typeof scoringDeps> = {}) {
-    const calls = { requests: 0, candidateLoads: 0, saved: [] as object[], titles: [] as string[], limit: 0, cached: [] as object[] };
+    const calls = { requests: 0, candidateLoads: 0, saved: [] as object[], titles: [] as string[], limit: 0 };
     const deps: typeof scoringDeps = {
       loadProfile: async () => PROFILE,
       loadLatestResumeProfile: async () => RESUME,
@@ -149,11 +149,6 @@ describe("scoreMatches", () => {
         return null;
       },
       loadExistingJobIds: async (ids) => new Set(ids),
-      loadCachedScores: async () => new Map(),
-      saveCachedScores: async (rows) => {
-        calls.cached.push(...rows);
-        return null;
-      },
       generateStructured: (async () => {
         calls.requests++;
         return candidates.map((_, i) => ({ job: i, score: 50, matches: M(MATCH), checks: C(CHECK) }));
@@ -253,85 +248,6 @@ describe("scoreMatches", () => {
         }),
       );
       assert.deepEqual(runs[0], runs[1]);
-    });
-  });
-
-  describe("the scoring cache", () => {
-    // A cache kept in memory between runs, as the database would keep it.
-    function memoryCache() {
-      const rows = new Map<string, { scoring_key: string; score: number; matches: string[]; checks: string[] }>();
-      const id = (r: { profile_hash: string; scoring_key: string; prompt_version: number }) =>
-        `${r.profile_hash}|${r.scoring_key}|${r.prompt_version}`;
-      return {
-        rows,
-        deps: {
-          loadCachedScores: async (_user: string, hash: string, version: number, keys: string[]) =>
-            new Map(keys.flatMap((key) => {
-              const row = rows.get(id({ profile_hash: hash, scoring_key: key, prompt_version: version }));
-              return row ? [[key, row] as const] : [];
-            })),
-          saveCachedScores: async (saved: { profile_hash: string; scoring_key: string; prompt_version: number; score: number; matches: string[]; checks: string[] }[]) => {
-            for (const row of saved) rows.set(id(row), row);
-            return null;
-          },
-        } as Partial<typeof scoringDeps>,
-      };
-    }
-    // Jobs whose ads each name their own service.
-    const services = (count: number) =>
-      many(count).map((job, i) => ({ ...job, raw_data: { description: `Build our ledger${String(i).padStart(3, "0")} service in TypeScript` } }));
-    // Answers like Gemini would, the same every time, counting the requests.
-    let requests = 0;
-    const answers = (async (_schema: unknown, _instruction: string, request: string) => {
-      requests++;
-      return [...request.matchAll(/^Job (\d+): (\S+) at/gm)].map((m) => ({
-        job: Number(m[1]),
-        score: 40 + (Number(m[2]!.slice(1)) % 50),
-        matches: M(`Their ledger${m[2]!.slice(1).padStart(3, "0")} service needs your TypeScript work`),
-        checks: C("They want 3 years of Go, and you have 1"),
-      }));
-    }) as unknown as (typeof scoringDeps)["generateStructured"];
-
-    it("saves one cache row per scoring key, with the notes that were saved", async () => {
-      requests = 0;
-      const cache = memoryCache();
-      const { deps } = fakes(services(3), { ...cache.deps, generateStructured: answers });
-      await scoreMatches("user", deps);
-      assert.deepEqual([...cache.rows.values()].map((r) => [r.scoring_key, r.score, r.matches]), [
-        ["key-0000", 40, ["Their ledger000 service needs your TypeScript work"]],
-        ["key-0001", 41, ["Their ledger001 service needs your TypeScript work"]],
-        ["key-0002", 42, ["Their ledger002 service needs your TypeScript work"]],
-      ]);
-    });
-
-    it("scores the same jobs again from the cache alone, with identical rows", async () => {
-      requests = 0;
-      const cache = memoryCache();
-      const first = fakes(services(70), { ...cache.deps, generateStructured: answers });
-      await scoreMatches("user", first.deps);
-      assert.equal(requests, 2);
-      requests = 0;
-      const second = fakes(services(70), { ...cache.deps, generateStructured: answers });
-      assert.deepEqual(await scoreMatches("user", second.deps), { outcome: "scored", errors: [] });
-      assert.equal(requests, 0);
-      const rows = (calls: { saved: object[] }) =>
-        (calls.saved as { job_id: string; match_score: number; gemini_reasons: string[]; gemini_checks: string[] }[])
-          .map(({ job_id, match_score, gemini_reasons, gemini_checks }) => ({ job_id, match_score, gemini_reasons, gemini_checks }))
-          .sort((a, b) => (a.job_id < b.job_id ? -1 : 1));
-      assert.deepEqual(rows(second.calls), rows(first.calls));
-    });
-
-    it("scores again when the profile changes, since the cache is keyed by its hash", async () => {
-      const cache = memoryCache();
-      await scoreMatches("user", fakes(services(2), { ...cache.deps, generateStructured: answers }).deps);
-      requests = 0;
-      const changed = fakes(services(2), {
-        ...cache.deps,
-        generateStructured: answers,
-        loadLatestResumeProfile: async () => ({ ...RESUME, skills: ["TypeScript", "Go"] }),
-      });
-      await scoreMatches("user", changed.deps);
-      assert.equal(requests, 1);
     });
   });
 
