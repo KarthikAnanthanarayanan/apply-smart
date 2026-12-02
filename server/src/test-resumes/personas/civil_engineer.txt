@@ -1,0 +1,31 @@
+Priya Sharma
+Brisbane QLD | priya.sharma.civil@example.com | 0423 555 207 | linkedin.com/in/priyasharma-civil
+
+SUMMARY
+Final-year Civil Engineering student at the University of Queensland, finishing in November 2026, looking for a 2027 graduate civil engineer role in roads, drainage or land development.
+
+EDUCATION
+Bachelor of Engineering (Honours) (Civil), The University of Queensland, 2023 - 2026 (completing November 2026). GPA 6.1 of 7. Relevant courses: Hydraulic Engineering, Geotechnical Engineering, Transport Engineering, Structural Design, Engineering Project Management.
+
+EXPERIENCE
+Vacation Student, Civil Infrastructure, GHD, Brisbane (Nov 2025 - Feb 2026)
+- Drafted stormwater drainage longitudinal sections and pit schedules in Civil 3D for a 120-lot residential subdivision in Logan
+- Ran DRAINS models for a 1% AEP storm and checked pipe capacities against the QUDM
+- Prepared quantity take-offs for earthworks and pavements that fed a $4.2M cost estimate
+- Attended weekly site inspections with the supervising engineer and recorded non-conformances
+Engineering Intern, Logan City Council, Road Infrastructure (Jun 2025 - Jul 2025)
+- Updated road asset condition data for 85 km of local roads in the council GIS (QGIS)
+- Helped design a raised pedestrian crossing in AutoCAD to Austroads guidelines
+Casual Sales Assistant, Bunnings Warehouse, Indooroopilly (Feb 2022 - present)
+- Advise 100+ customers a shift on building and landscaping products; trained 4 new team members on the forklift-safe zone procedures
+
+PROJECTS
+Capstone: Moggill Creek Pedestrian Bridge (2026): led a team of 5 designing a 32 m steel truss footbridge; did the flood immunity check in HEC-RAS and the abutment design to AS 5100.
+12d Model road design (2025): designed the vertical and horizontal alignment of a 1.2 km rural road upgrade in 12d Model, with cut/fill balance and superelevation, for the Transport Engineering course.
+Engineers Without Borders Challenge (2024): rainwater harvesting design for a remote community school; team placed in the top 10% at UQ.
+
+SKILLS
+AutoCAD, Civil 3D, 12d Model, DRAINS, HEC-RAS, QGIS, Excel (quantity take-offs, cost estimates), MATLAB, Austroads guides, QUDM, AS 5100, construction site safety (White Card)
+
+MEMBERSHIPS
+Student Member, Engineers Australia

@@ -8,6 +8,7 @@
     "pipeline:run": "tsx ../scripts/queue-run.ts pipeline",
     "discover:run": "tsx ../scripts/queue-run.ts discover",
     "titles:tune": "tsx ../scripts/tuneTitleThresholds.ts",
+    "regrade": "tsx ../scripts/regradePersonas.ts",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test 'src/**/*.test.ts'"
   },

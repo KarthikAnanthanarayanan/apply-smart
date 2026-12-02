@@ -1,0 +1,6 @@
+[
+  { "key": "cs_student", "label": "CS student", "roles": ["Software Engineer", "Frontend Developer"], "level": "entry", "city": "Sydney", "state": "New South Wales" },
+  { "key": "graduate_nurse", "label": "Graduate nurse", "roles": ["Registered Nurse", "Graduate Nurse"], "level": "entry", "city": "Geelong", "state": "Victoria" },
+  { "key": "electrician", "label": "Electrician", "roles": ["Electrician", "Leading Hand Electrician"], "level": "senior", "city": "Ipswich", "state": "Queensland" },
+  { "key": "civil_engineer", "label": "Graduate civil engineer", "roles": ["Graduate Civil Engineer", "Civil Engineer"], "level": "entry", "city": "Brisbane", "state": "Queensland" }
+]
