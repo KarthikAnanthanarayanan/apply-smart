@@ -50,9 +50,28 @@ describe("requestClassification", () => {
   it("keeps the titles Gemini answered properly when another item in its answer is malformed", async () => {
     process.env.GEMINI_API_KEY ||= "test-key";
     process.env.GEMINI_MODEL ||= "test-model";
-    const text = JSON.stringify([{ t: 0, l: ["chef"] }, { t: 1 }, { t: "2", l: ["nurse"] }, { t: 3, l: [] }]);
+    const text = JSON.stringify([
+      { t: 0, title: "Chef de Partie", l: ["chef"] },
+      { t: 1, title: "Nurse" },
+      { t: "2", title: "RN", l: ["nurse"] },
+      { t: 3, title: "Associate", l: [] },
+    ]);
     globalThis.fetch = (async () => Response.json({ candidates: [{ content: { parts: [{ text }] } }] })) as typeof fetch;
     const answers = await runOnDemand(() => requestClassification("rules", ["Chef de Partie", "Nurse", "RN", "Associate"]));
     assert.deepEqual([...answers], [[0, ["chef"]], [3, []]]);
+  });
+
+  it("drops an answer filed under another title's number, keeping the ones that name their own title", async () => {
+    process.env.GEMINI_API_KEY ||= "test-key";
+    process.env.GEMINI_MODEL ||= "test-model";
+    const text = JSON.stringify([
+      { t: 0, title: "Software Engineer", l: ["software developer"] },
+      { t: 1, title: "Software Engineer", l: ["software developer"] },
+      { t: 2, title: "maintenance officer | Daw Park", l: [] },
+      { t: 7, title: "Welder", l: ["welder"] },
+    ]);
+    globalThis.fetch = (async () => Response.json({ candidates: [{ content: { parts: [{ text }] } }] })) as typeof fetch;
+    const answers = await runOnDemand(() => requestClassification("rules", ["Software Engineer", "Nurse", "Maintenance Officer - Daw Park"]));
+    assert.deepEqual([...answers], [[0, ["software developer"]], [2, []]]);
   });
 });

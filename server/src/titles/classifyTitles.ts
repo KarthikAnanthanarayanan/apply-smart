@@ -137,8 +137,11 @@ export function unmatchedTitles(
 // { job_title_index_in_batch: ["standard title name 1", "standard title name 2"...] ...}
 const ClassificationSchema = z.object({
   t: z.number().int().min(0),
+  title: z.string(),
   l: z.array(z.string()),
 });
+
+const comparable = (title: string) => title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 
 export async function requestClassification(
   systemInstruction: string,
@@ -153,7 +156,9 @@ export async function requestClassification(
   const answers = new Map<number, string[]>();
   for (const item of answer) {
     const parsed = ClassificationSchema.safeParse(item);
-    if (parsed.success) answers.set(parsed.data.t, parsed.data.l);
+    if (!parsed.success) continue;
+    const asked = titles[parsed.data.t];
+    if (asked !== undefined && comparable(asked) === comparable(parsed.data.title)) answers.set(parsed.data.t, parsed.data.l);
   }
   return answers;
 }

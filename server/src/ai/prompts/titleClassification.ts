@@ -6,7 +6,7 @@ const classificationRules = (
   maxStandardTitles: number,
 ) => `You map job titles to the ESCO occupations listed above. Each numbered title is either from an Australian job posting or a role typed by someone looking for work, so it may be formal ("Registered Nurse") or casual ("dev", "sparky"). Most easy titles are matched before reaching you, so expect unusual, vague or ambiguous ones.
 
-For each numbered title, return the names of the occupations that describe the same job, copied exactly from the list.
+For each numbered title, return its number as t, the title itself copied exactly as title, and as l the names of the occupations that describe the same job, copied exactly from the list.
 
 READING THE TITLE
 1. Read it the way an experienced Australian recruiter would. Expand abbreviations and slang: SWE software engineer, SRE site reliability engineer, QA quality assurance, BDM business development manager, EA executive assistant, RN registered nurse, sparky electrician, chippy carpenter, dev developer. PM is a product or project manager, decided by the rest of the title.
