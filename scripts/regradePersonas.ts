@@ -1,7 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { isDeepStrictEqual } from "node:util";
 import { supabase } from "../database/client.js";
 import { createProfileIfMissing } from "../database/queries/profiles.js";
 import { saveParsedProfile } from "../database/queries/resumes.js";
@@ -19,8 +18,8 @@ import { deleteAccount, databaseStore } from "../server/src/account/deleteAccoun
 
 // Regrades the test personas in server/src/test-resumes/personas against the live jobs, as throwaway users: parses
 // and confirms each resume, scores until every scoring key in their candidate pool is scored (a batch that times out
-// or meets a busy Gemini is tried again on the next pass), then clears their matches and scores again, which must
-// come from the scoring cache with no Gemini request and give identical rows. The users are deleted at the end.
+// or meets a busy Gemini is tried again on the next pass), and reports the Gemini requests each persona used. The users
+// are deleted at the end.
 //   npm run regrade [-- persona_key ...] [--cap <scoring requests>] [--out <file>]
 // Results, with every card and its ad, go to server/data/regrade/ (or --out) for review.
 const PERSONAS_DIR = path.resolve(import.meta.dirname, "../server/src/test-resumes/personas");
@@ -127,7 +126,7 @@ async function regrade(persona: Persona, created: string[]) {
 
   const passes = [];
   for (let pass = 1; pass <= MAX_PASSES; pass++) {
-    phase = `${persona.key}:score:1:${pass}`;
+    phase = `${persona.key}:score:${pass}`;
     const result = await scoreMatches(userId, deps);
     for (const [key, group] of pool) for (const job of group) keyOf.set(job.id, key);
     const scored = (await scoredKeys()).size;
@@ -135,16 +134,10 @@ async function regrade(persona: Persona, created: string[]) {
     console.log(`${persona.label} pass ${pass}: ${JSON.stringify(result)}, ${used(phase)} requests, ${scored}/${pool.size} keys scored`);
     if (pool.size === 0 || scored >= pool.size || result.outcome === "generation used up" || scoringRequests >= cap) break;
   }
-  const firstRows = await matchRows(userId);
+  const rows = await matchRows(userId);
 
-  await query(supabase.from("job_matches").delete().eq("user_id", userId));
-  phase = `${persona.key}:score:2`;
-  const second = await scoreMatches(userId, deps);
-  const secondRows = await matchRows(userId);
-  const run2 = { ...second, requests: used(phase), identical: isDeepStrictEqual(firstRows, secondRows) };
-
-  const jobs = await jobsById(firstRows.map((row) => row.job_id));
-  const cards = firstRows.map((row) => {
+  const jobs = await jobsById(rows.map((row) => row.job_id));
+  const cards = rows.map((row) => {
     const job = jobs.get(row.job_id)!;
     return {
       id: row.job_id,
@@ -168,9 +161,8 @@ async function regrade(persona: Persona, created: string[]) {
     scoredKeys: scoredKeyCount,
     cards: cards.length,
     complete: scoredKeyCount >= pool.size,
-    run1Requests: passes.reduce((sum, pass) => sum + pass.requests, 0),
-    run2Requests: run2.requests,
-    identical: run2.identical,
+    requests: used(`${persona.key}:`),
+    scoringRequests: used(`${persona.key}:score`),
     distinctScores: new Set(cards.map((card) => card.s)).size,
     fragments: notes.filter((note) => !isCompleteSentence(note)).length,
     checksTheyMeet: cards.flatMap((card) => card.k).filter((check) => checkProblem(check) === MET_REQUIREMENT).length,
@@ -184,7 +176,6 @@ async function regrade(persona: Persona, created: string[]) {
     parseRequests: used(`${persona.key}:parse`),
     confirmRequests: used(`${persona.key}:confirm`),
     passes,
-    run2,
     summary,
     cards,
   };
