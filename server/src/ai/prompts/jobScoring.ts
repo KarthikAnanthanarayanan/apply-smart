@@ -48,7 +48,7 @@ export function describeCandidate(candidate: CandidateContext, today = new Date(
   const { resume } = candidate;
   const years =
     resume.years_experience !== null
-      ? ` (${resume.years_experience} years experience)`
+      ? ` (${resume.years_experience} years in their field, counted from their dated roles with part-time, casual and placement work at half)`
       : "";
   const experience = resume.experience
     .map((role) => {
@@ -88,7 +88,7 @@ const SYDNEY_DATE = new Intl.DateTimeFormat("en-AU", {
 });
 
 // Changed whenever the scoring instruction or request changes, so scores cached under the old one are scored again.
-export const SCORING_PROMPT_VERSION = 10;
+export const SCORING_PROMPT_VERSION = 11;
 
 // Very detailed system instruction. Today's date lets Gemini work out year-of-study rules ("penultimate year").
 export function buildScoringInstruction(
@@ -147,6 +147,8 @@ CHECKS: what to check before applying (1 to 3)
    Bad: "They require 5 years in electrical maintenance, and your resume shows 8" (they meet it)
    Good (a strong match): "Their team designs roads in 12d Model on live projects, and you've used it only on a university design project"
    Good (a strong match): "Revit is listed as desirable for their documentation work, and your resume shows AutoCAD but not Revit"
+   For a years requirement, say what their experience is, from their dated roles ("your nursing experience is clinical placements and casual personal care work"), never a count of years in the advertised role they don't have: their Level's years count part-time, casual and placement work, so they aren't years in the role.
+   Bad: "They ask for 2+ years of nursing practice, and you have one year of experience" (their year is casual personal care work)
 14. Never a question to them ("Check if you have...", "Confirm whether..."), never an instruction or general advice ("research their product", "tailor your cover letter", "highlight your placements", "be ready to discuss").
    Good: "They list Streamlit as preferred for their internal tools, and it isn't on your resume"
    Good: "They want 2+ years of C++ for embedded systems, and your resume shows C from coursework only"

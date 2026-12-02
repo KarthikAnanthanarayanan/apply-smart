@@ -171,6 +171,8 @@ describe("checkProblem", () => {
     "They require a minimum of 5 years' experience in electrical maintenance, and your resume shows 8 years of experience",
     "They prefer 1-2 years of nursing experience in aged care, and you have one year",
     "They list EWP and Working at Heights tickets, and you already hold both",
+    "They require a minimum of 12 months' experience in an acute care setting, and you have one year of experience.",
+    "They want 6 months of customer service, and you have 2 years",
   ]) {
     it(`flags "${check}" as a requirement they meet`, () => assert.equal(checkProblem(check), MET_REQUIREMENT));
   }
@@ -179,6 +181,8 @@ describe("checkProblem", () => {
     "They require a WA Electrical Licence, and your resume shows a QLD Electrical Licence.",
     "They require 2+ years of nursing practice, and you have one year",
     "They want 3 years of Go, and you have 1",
+    "They require 18 months in an acute ward, and you have one year of experience",
+    "They ask for 2 years in theatre nursing, and you have 6 months",
     "They require 2+ years of experience operating production systems, which you do not have",
     "Revit is listed as desirable for their documentation work, and your resume shows AutoCAD but not Revit",
   ]) {

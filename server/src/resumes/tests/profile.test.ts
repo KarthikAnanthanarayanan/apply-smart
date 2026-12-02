@@ -143,6 +143,12 @@ describe("buildScoringInstruction", () => {
     assert.match(instruction, /- Projects:\n {2}- Job scraper: Collects 5,000 listings nightly \(Node\.js, Postgres\)/);
   });
 
+  it("says their years count part-time work at half, so checks never give them as years in the advertised role", () => {
+    const instruction = buildScoringInstruction(candidate({ years_experience: 1 }));
+    assert.match(instruction, /- Level: junior \(1 years in their field, counted from their dated roles with part-time, casual and placement work at half\)/);
+    assert.match(instruction, /never a count of years in the advertised role they don't have/);
+  });
+
   it("bans every form of each banned word, names things as the resume does, and keeps checks to facts", () => {
     const instruction = buildScoringInstruction(candidate({}));
     assert.match(instruction, /Never use these words in any form: "align" \("aligns", "aligned", "aligning", "alignment"\)/);

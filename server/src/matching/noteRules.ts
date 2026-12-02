@@ -79,8 +79,10 @@ const NUMBER_WORDS = ["zero", "one", "two", "three", "four", "five", "six", "sev
 const yearsIn = (text: string) => (NUMBER_WORDS.includes(text.toLowerCase()) ? NUMBER_WORDS.indexOf(text.toLowerCase()) : Number(text));
 // "... which you have", "... and you already hold this": the check ends by saying they meet it.
 const SAYS_THEY_MEET = /\b(which|and|as) you (already |do )?(have|hold|meet|satisfy)( (this|these|that|it|them|both))?\W*$/i;
-const ASKED_YEARS = /\b(\d+)\s*\+?\s*(?:(?:-|–|to)\s*\d+\s*)?(?:years?|yrs)\b/i;
-const THEIR_YEARS = /\b(?:you have|you've got|you bring|your (?:resume|details) shows?)\s+(\d+|zero|one|two|three|four|five|six|seven|eight|nine|ten)\+?\s+(?:years?|yrs)\b/i;
+const ASKED_YEARS = /\b(\d+)\s*\+?\s*(?:(?:-|–|to)\s*\d+\s*)?(years?|yrs|months?)\b/i;
+const THEIR_YEARS = /\b(?:you have|you've got|you bring|your (?:resume|details) shows?)\s+(\d+|zero|one|two|three|four|five|six|seven|eight|nine|ten)\+?\s+(years?|yrs|months?)\b/i;
+// A count in years, from "12 months" or "one year".
+const inYears = (count: number, unit: string) => (/^months?$/i.test(unit) ? count / 12 : count);
 
 export const MET_REQUIREMENT =
   "names a requirement their resume shows they meet, which isn't a gap: use a \"desirable\" item from the ad their resume doesn't show, or the most demanding stated requirement they only partly show";
@@ -93,7 +95,8 @@ export function checkProblem(note: string, labelledMet = false): string | null {
   if (labelledMet || SAYS_THEY_MEET.test(note)) return MET_REQUIREMENT;
   const asked = note.match(ASKED_YEARS);
   const theirs = note.match(THEIR_YEARS);
-  if (asked && theirs && asked.index! < theirs.index! && yearsIn(theirs[1]!) >= Number(asked[1])) return MET_REQUIREMENT;
+  if (asked && theirs && asked.index! < theirs.index! && inYears(yearsIn(theirs[1]!), theirs[2]!) >= inYears(Number(asked[1]), asked[2]!))
+    return MET_REQUIREMENT;
   return null;
 }
 
