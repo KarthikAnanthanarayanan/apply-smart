@@ -1,5 +1,7 @@
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import { loadMatchCandidates, saveMatches } from "../../../database/queries/matches.js";
+import { loadCachedScores, saveCachedScores, type CachedScore } from "../../../database/queries/scoringCache.js";
 import { loadExistingJobIds } from "../../../database/queries/jobs.js";
 import { normaliseTitle } from "../../../database/queries/titleSynonyms.js";
 import { loadProfile as loadProfileRow } from "../../../database/queries/profiles.js";
@@ -8,8 +10,10 @@ import {
   buildNoteRewriteRequest,
   buildScoringInstruction,
   buildScoringRequest,
+  SCORING_PROMPT_VERSION,
   type CandidateContext,
 } from "../ai/prompts/jobScoring.js";
+import { scoringKey } from "./scoringKey.js";
 import { noteProblem, withoutLabel } from "./noteRules.js";
 import {
   mapRolesToStandardTitles,
@@ -24,7 +28,8 @@ import { LEVELS } from "../resumes/profile.js";
 import { errorMessage } from "../shared/errors.js";
 import { retrySave, saveFailed } from "../shared/retrySave.js";
 
-const CANDIDATE_LIMIT = 250; // jobs scored per run
+const CANDIDATE_LIMIT = 250; // scoring keys per run: postings that share one are scored once and take one place
+const CANDIDATE_FETCH_LIMIT = 1_000; // postings loaded to fill those places
 // Four scoring requests and at most one rewrite request: a run never costs more than five.
 const SCORING_REQUESTS = 4;
 const SCORING_BATCH_SIZE = Math.ceil(CANDIDATE_LIMIT / SCORING_REQUESTS); // jobs per Gemini request
@@ -38,6 +43,7 @@ export interface Candidate {
   remote: boolean;
   raw_data: unknown;
   best_rank: number; // closest synonym rank linking the job to one of the user's roles
+  scoring_key?: string; // worked out from the job when not given
 }
 
 // Gemini structure for output
@@ -76,6 +82,8 @@ export const scoringDeps = {
   loadMatchCandidates,
   saveMatches,
   loadExistingJobIds,
+  loadCachedScores,
+  saveCachedScores,
   generateStructured,
   generationPausedUntil,
 };
@@ -112,6 +120,9 @@ export async function scoreMatches(
   const held: HeldNotes = new Map();
   let saved = 0;
   let outcome: ScoringOutcome = "scored";
+  const fromCache = await saveCachedRows(userId, prepared, deps);
+  if (typeof fromCache === "string") errors.push(fromCache);
+  else saved += fromCache;
   for (let start = 0; start < jobs.length; start += SCORING_BATCH_SIZE) {
     const batch = jobs.slice(start, start + SCORING_BATCH_SIZE);
     const label = `user ${userId}: scoring batch ${start / SCORING_BATCH_SIZE + 1}`;
@@ -126,7 +137,7 @@ export async function scoreMatches(
         buildScoringRequest(batch.map(toScoringJob)),
         z.array(ScoreSchema),
       );
-      const result = await saveScores(userId, profile, batch, answer, label, held, deps);
+      const result = await saveScores(userId, profile, batch, answer, label, held, prepared, deps);
       if (result === "profile changed") return { outcome: result, errors };
       if (typeof result === "string") errors.push(result);
       else saved += result;
@@ -142,19 +153,27 @@ export async function scoreMatches(
     }
   }
   console.log(
-    `user ${userId}: scored ${saved}/${jobs.length} candidate jobs, ${prepared.summary}`,
+    `user ${userId}: scored ${saved}/${prepared.postings} candidate jobs, ${prepared.summary}`,
   );
   if (held.size > 0 && outcome === "scored") {
-    const rewriteOutcome = await rewriteHeldNotes(userId, profile, prepared.candidate, held, errors, deps);
+    const rewriteOutcome = await rewriteHeldNotes(userId, profile, prepared, held, errors, deps);
     if (rewriteOutcome) outcome = rewriteOutcome;
   }
+  const cacheError = await retrySave(() => deps.saveCachedScores(cacheRows(userId, prepared)), saveFailed);
+  if (cacheError) errors.push(`user ${userId}: saving scores to the cache failed: ${cacheError}`);
   return { outcome, errors };
 }
 
 interface PreparedScoring {
   profile: Profile;
   candidate: CandidateContext;
-  jobs: Candidate[];
+  jobs: Candidate[]; // one posting per scoring key Gemini scores, in key order
+  postingsByJob: Map<string, Candidate[]>; // each of those postings' scoring key's postings
+  cached: Map<string, CachedScore>; // scoring key -> cached score and notes
+  cachedPostings: Map<string, Candidate[]>; // scoring key -> postings scored from the cache
+  scored: Map<string, MatchRow>; // the scores and notes saved this run for jobs, by job id
+  profileHash: string;
+  postings: number;
   instruction: string;
   summary: string; // how the candidates were found, for the log
 }
@@ -179,9 +198,9 @@ async function prepareScoring(
   // Confirming so this is normally a lookup only (gemini would have ran when saving profile)
   const mapping = await deps.mapRoles(profile.wanted_roles, errors);
   const titles = [...new Set([...mapping.keys(), ...profile.wanted_roles.map(normaliseTitle).filter(Boolean)])];
-  let jobs: Candidate[];
+  let found: Candidate[];
   try {
-    jobs = (await deps.loadMatchCandidates(userId, titles, CANDIDATE_LIMIT)) as Candidate[];
+    found = (await deps.loadMatchCandidates(userId, titles, CANDIDATE_FETCH_LIMIT)) as Candidate[];
   } catch (err) {
     errors.push(
       `loading candidates failed: ${errorMessage(err)}`,
@@ -190,20 +209,109 @@ async function prepareScoring(
   }
 
   // match_candidates leaves out jobs already in job_matches, so a user with none left costs no Gemini request.
-  if (jobs.length === 0) {
+  if (found.length === 0) {
     console.log(`user ${userId}: no new candidate jobs`);
     return "nothing new";
   }
 
   const candidate = { resume, wantedRoles: profile.wanted_roles, level: profile.level };
+  const groups = groupByScoringKey(found, CANDIDATE_LIMIT);
+  const hash = profileHash(candidate);
+  let cached: Map<string, CachedScore>;
+  try {
+    cached = await deps.loadCachedScores(userId, hash, SCORING_PROMPT_VERSION, [...groups.keys()]);
+  } catch (err) {
+    errors.push(`loading cached scores failed: ${errorMessage(err)}`);
+    cached = new Map();
+  }
+  const toScore = [...groups].filter(([key]) => !cached.has(key)).sort(([a], [b]) => (a < b ? -1 : 1));
   const instruction = buildScoringInstruction(candidate);
+  const postings = [...groups.values()].reduce((sum, group) => sum + group.length, 0);
   return {
     profile,
     candidate,
-    jobs,
+    jobs: toScore.map(([, group]) => group[0]!),
+    postingsByJob: new Map(toScore.map(([, group]) => [group[0]!.id, group])),
+    cached,
+    cachedPostings: new Map([...groups].filter(([key]) => cached.has(key))),
+    scored: new Map(),
+    profileHash: hash,
+    postings,
     instruction,
-    summary: `${mapping.size}/${titles.length} roles with standard titles`,
+    summary: `${mapping.size}/${titles.length} roles with standard titles, ${groups.size} scoring keys, ${cached.size} from the cache`,
   };
+}
+
+// The candidates by scoring key, in the order match_candidates found them, up to limit keys. Each key's postings are
+// in job id order, so the first is the one sent to Gemini.
+export function groupByScoringKey(candidates: Candidate[], limit: number): Map<string, Candidate[]> {
+  const groups = new Map<string, Candidate[]>();
+  for (const job of candidates) {
+    const key = job.scoring_key ?? scoringKey(job);
+    const group = groups.get(key);
+    if (group) group.push(job);
+    else if (groups.size < limit) groups.set(key, [job]);
+  }
+  for (const group of groups.values()) group.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  return groups;
+}
+
+// What the scores depend on from the person: their parsed resume, roles and level. A change to any of them means a
+// new hash, so nothing cached for the old one is reused.
+export function profileHash(candidate: CandidateContext): string {
+  return createHash("sha256").update(stableJson(candidate)).digest("hex").slice(0, 32);
+}
+
+function stableJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
+  if (value && typeof value === "object")
+    return `{${Object.keys(value)
+      .sort()
+      .map((key) => `${JSON.stringify(key)}:${stableJson((value as Record<string, unknown>)[key])}`)
+      .join(",")}}`;
+  return JSON.stringify(value ?? null);
+}
+
+// Saves the cached score and notes for every posting of a cached scoring key. The number saved, or why none were.
+async function saveCachedRows(userId: string, prepared: PreparedScoring, deps: typeof scoringDeps): Promise<number | string> {
+  const scoredAt = new Date().toISOString();
+  const rows = [...prepared.cachedPostings].flatMap(([key, group]) => {
+    const hit = prepared.cached.get(key)!;
+    return group.map((job) => ({
+      user_id: userId,
+      job_id: job.id,
+      match_score: hit.score,
+      gemini_reasons: hit.matches,
+      gemini_checks: hit.checks,
+      scored_at: scoredAt,
+    }));
+  });
+  if (rows.length === 0) return 0;
+  const { saved, error } = await saveExisting(rows, deps);
+  return error ? `user ${userId}: saving cached scores failed: ${error}` : saved;
+}
+
+// The run's new scores and notes, one row per scoring key, for the cache.
+function cacheRows(userId: string, prepared: PreparedScoring) {
+  return [...prepared.scored].map(([jobId, row]) => ({
+    user_id: userId,
+    profile_hash: prepared.profileHash,
+    prompt_version: SCORING_PROMPT_VERSION,
+    scoring_key: keyOf(prepared, jobId),
+    score: row.match_score,
+    matches: row.gemini_reasons,
+    checks: row.gemini_checks,
+  }));
+}
+
+function keyOf(prepared: PreparedScoring, jobId: string): string {
+  const job = prepared.postingsByJob.get(jobId)![0]!;
+  return job.scoring_key ?? scoringKey(job);
+}
+
+// A row for every posting that shares the scored job's scoring key.
+function forEveryPosting(rows: MatchRow[], prepared: PreparedScoring): MatchRow[] {
+  return rows.flatMap((row) => (prepared.postingsByJob.get(row.job_id) ?? [{ id: row.job_id }]).map((job) => ({ ...row, job_id: job.id })));
 }
 
 // Saves one batch's scores. The number saved, or why nothing was.
@@ -214,6 +322,7 @@ async function saveScores(
   answer: unknown[],
   label: string,
   held: HeldNotes,
+  prepared: PreparedScoring,
   deps: typeof scoringDeps,
 ): Promise<number | string> {
   const { scores, dropped } = validScores(answer);
@@ -232,7 +341,8 @@ async function saveScores(
   if (rows.length < batch.length)
     console.warn(`${label}: Gemini scored ${rows.length} of ${batch.length} jobs, the rest wait for the next run`);
   holdBrokenNotes(rows, batch, held);
-  const { saved, error } = await saveExisting(rows, deps);
+  for (const row of rows) prepared.scored.set(row.job_id, row);
+  const { saved, error } = await saveExisting(forEveryPosting(rows, prepared), deps);
   if (error) return `${label}: saving matches failed: ${error}`;
   return saved;
 }
@@ -337,7 +447,7 @@ const RewriteSchema = z.object({ note: z.number().int().min(0), text: z.string()
 async function rewriteHeldNotes(
   userId: string,
   profile: Profile,
-  candidate: CandidateContext,
+  prepared: PreparedScoring,
   held: HeldNotes,
   errors: string[],
   deps: typeof scoringDeps,
@@ -350,7 +460,7 @@ async function rewriteHeldNotes(
   try {
     const answer = await deps.generateStructured(
       z.array(z.unknown()),
-      buildNoteRewriteInstruction(candidate),
+      buildNoteRewriteInstruction(prepared.candidate),
       buildNoteRewriteRequest(notes),
       z.array(RewriteSchema),
     );
@@ -375,7 +485,8 @@ async function rewriteHeldNotes(
     const changed = [...broken.keys()].some((note) => rewritten.has(note));
     return changed ? [{ ...row, gemini_reasons: restore(reasons), gemini_checks: restore(checks) }] : [];
   });
-  const { error } = await saveExisting(rows, deps);
+  for (const row of rows) prepared.scored.set(row.job_id, row);
+  const { error } = await saveExisting(forEveryPosting(rows, prepared), deps);
   if (error) errors.push(`${label}: saving rewritten notes failed: ${error}`);
   return null;
 }
