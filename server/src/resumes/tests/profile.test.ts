@@ -147,7 +147,7 @@ describe("buildScoringInstruction", () => {
     const instruction = buildScoringInstruction(candidate({}));
     assert.match(instruction, /Never use these words in any form: "align" \("aligns", "aligned", "aligning", "alignment"\)/);
     assert.match(instruction, /Name employers, projects, courses and qualifications exactly as their details name them/);
-    assert.match(instruction, /Each check states a fact: the exact requirement the job states/);
+    assert.match(instruction, /Each check names a requirement the ad states, and whether their resume shows it/);
     assert.match(instruction, /Never a question to them \("Check if you have\.\.\."/);
     assert.doesNotMatch(instruction, /your casual role at the café", "your Python/);
   });
@@ -164,6 +164,22 @@ describe("buildScoringInstruction", () => {
     assert.doesNotMatch(instruction, /Work rights:|permanent resident/i);
     assert.doesNotMatch(instruction, /Good: "They need Australian citizenship/);
     assert.match(instruction, /Never write a note, match or check, about: .*citizenship, permanent residency, visas, work rights or security clearance/);
+  });
+
+  it("asks for any whole-number score, ranked by requirements met, with far-too-senior roles capped at 30", () => {
+    const instruction = buildScoringInstruction(candidate({}));
+    assert.match(instruction, /Any whole number from 0 to 100, not just multiples of 5/);
+    assert.match(instruction, /within a band rank by how many of the job's stated requirements their details meet/);
+    assert.match(instruction, /two or more levels above theirs .*: at most 30/);
+    assert.match(instruction, /skill, qualification, registration, licence or amount of experience their details clearly don't show: at most 70/);
+  });
+
+  it("raises experience for graduate roles only as the ad states it, and allows police and screening checks", () => {
+    const instruction = buildScoringInstruction(candidate({}));
+    assert.match(instruction, /For graduate and intern roles, raise experience only when the ad explicitly asks for it, quoting the amount and kind/);
+    assert.match(instruction, /Never "you're entry level"/);
+    assert.match(instruction, /Police checks, working with children checks and NDIS worker screening are fine as checks/);
+    assert.match(instruction, /Don't lean on stock connectors like "is a strong match for" or "is relevant to"/);
   });
 
   it("gives today's date in Sydney so year-of-study rules can be worked out", () => {
