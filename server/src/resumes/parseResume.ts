@@ -29,41 +29,56 @@ const GEMINI_FAILED =
 const SUPERSEDED = "A newer resume was uploaded.";
 class UnparseableResume extends Error {}
 
+export const parseDeps = {
+  loadResume,
+  loadLatestResume,
+  downloadResumeFile,
+  markResumeFailed,
+  saveParsedProfile,
+  deleteOlderResumes,
+  readProfile: (contents: string) => readProfile(contents),
+};
+
 // Parses a resume and validates
 export async function parseResume(
   queueParse: (data: ParseResumeData) => Promise<void>,
   { userId, resumeId }: ParseResumeData,
   lastAttempt: boolean,
+  deps = parseDeps,
 ): Promise<void> {
-  const resume = await loadResume({ id: resumeId });
+  const resume = await deps.loadResume({ id: resumeId });
   if (!resume || resume.parse_status !== "parsing") {
     console.log(`resume ${resumeId}: deleted or already parsed, skipping`);
     return;
   }
-  if (await supersede(queueParse, resume)) return; // true is for concurrent cases where the current new resume has already been superseded with another one atm
+  if (await supersede(queueParse, resume, deps)) return; // true is for concurrent cases where the current new resume has already been superseded with another one atm
 
   let profile;
   try {
-    const text = await readResume(resume);
-    profile = await readProfile(`Resume:\n${text.slice(0, MAX_TEXT_CHARS)}`);
+    const text = await readResume(resume, deps);
+    profile = await deps.readProfile(`Resume:\n${text.slice(0, MAX_TEXT_CHARS)}`);
   } catch (err) {
     if (err instanceof UnparseableResume) {
-      await markResumeFailed(resume.id, err.message);
+      await deps.markResumeFailed(resume.id, err.message);
+      return;
+    }
+    if (!(await deps.loadResume({ id: resume.id }))) {
+      console.log(`resume ${resume.id}: deleted while it was being parsed`);
       return;
     }
     // No retry gets past the daily quota, so the user is told now instead of after every retry fails.
-    if (lastAttempt || err instanceof GeminiDailyQuotaError) await markResumeFailed(resume.id, GEMINI_FAILED);
+    if (lastAttempt || err instanceof GeminiDailyQuotaError) await deps.markResumeFailed(resume.id, GEMINI_FAILED);
     if (err instanceof GeminiDailyQuotaError) return;
     throw err;
   }
 
-  if (await supersede(queueParse, resume)) return;
-  const saved = await retrySave(() => saveParsedProfile(resume.id, profile));
+  if (await supersede(queueParse, resume, deps)) return;
+  const saved = await retrySave(() => deps.saveParsedProfile(resume.id, profile));
   if (!saved) {
     console.log(`resume ${resume.id}: deleted while it was being parsed`);
     return;
   }
-  await deleteOlderResumes(resume);
+  await deps.deleteOlderResumes(resume);
   console.log(`user ${userId}: resume ${resume.id} parsed`);
 }
 
@@ -83,8 +98,8 @@ export async function readProfile(
   return profile;
 }
 
-async function readResume(resume: ResumeRow): Promise<string> {
-  const bytes = await downloadResumeFile(resume.file_path);
+async function readResume(resume: ResumeRow, deps: typeof parseDeps): Promise<string> {
+  const bytes = await deps.downloadResumeFile(resume.file_path);
 
   const format = detectFormat(bytes);
   if (!format) throw new UnparseableResume(UNSUPPORTED_FILE);
@@ -102,13 +117,14 @@ async function readResume(resume: ResumeRow): Promise<string> {
 async function supersede(
   queueParse: (data: ParseResumeData) => Promise<void>,
   resume: ResumeRow,
+  deps: typeof parseDeps,
 ): Promise<boolean> {
-  const latest = await loadLatestResume(resume.user_id);
+  const latest = await deps.loadLatestResume(resume.user_id);
   if (!latest || latest.id === resume.id) return false;
   console.log(
     `resume ${resume.id}: replaced by newer upload ${latest.id}, discarding`,
   );
-  await markResumeFailed(resume.id, SUPERSEDED);
+  await deps.markResumeFailed(resume.id, SUPERSEDED);
   if (latest.parse_status === "parsing")
     await queueParse({
       userId: resume.user_id,

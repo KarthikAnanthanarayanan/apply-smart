@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { unreadableFileReason } from "../parseResume.js";
+import { parseDeps, parseResume, unreadableFileReason } from "../parseResume.js";
+import type { ResumeRow } from "../../../../database/queries/resumes.js";
 
 describe("unreadableFileReason", () => {
   it("tells the user the reader's own reasons", () => {
@@ -20,5 +21,50 @@ describe("unreadableFileReason", () => {
     } finally {
       console.warn = warn;
     }
+  });
+});
+
+describe("parseResume when the resume goes while it's parsed", () => {
+  const row: ResumeRow = {
+    id: "r1",
+    user_id: "u1",
+    file_path: "u1/a.pdf",
+    file_hash: "a",
+    uploaded_at: "2026-12-02T00:00:00Z",
+    parse_status: "parsing",
+    parse_error: null,
+  };
+  const deps = (stillThere: () => boolean, failed: string[]) => ({
+    ...parseDeps,
+    loadResume: async () => (stillThere() ? row : null),
+    loadLatestResume: async () => row,
+    downloadResumeFile: async (): Promise<Uint8Array> => {
+      throw new Error("Could not download resume: Object not found");
+    },
+    markResumeFailed: async (_id: string, reason: string) => {
+      failed.push(reason);
+    },
+  });
+
+  it("stops quietly when the account was deleted after the parse started", async () => {
+    let loads = 0;
+    const failed: string[] = [];
+    const log = console.log;
+    console.log = () => {};
+    try {
+      await parseResume(async () => {}, { userId: "u1", resumeId: "r1" }, false, deps(() => ++loads === 1, failed));
+    } finally {
+      console.log = log;
+    }
+    assert.deepEqual(failed, []);
+  });
+
+  it("still fails the job, to be retried, when the resume is there", async () => {
+    const failed: string[] = [];
+    await assert.rejects(
+      parseResume(async () => {}, { userId: "u1", resumeId: "r1" }, false, deps(() => true, failed)),
+      /Object not found/,
+    );
+    assert.deepEqual(failed, []);
   });
 });
