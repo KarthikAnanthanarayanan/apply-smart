@@ -16,8 +16,8 @@ const MAX_STANDARD_TITLES = 5; // max titles mapped to each customTitle
 
 // Thresholds that will change based on calibration
 const SIMILARITY_THRESHOLDS = {
-  minSimilarity: 0.8, // the closest standard title must be at least this similar
-  minMargin: 0.03, // and this far ahead of the runner-up
+  minSimilarity: 0.84, // the closest standard title must be at least this similar
+  minMargin: 0.04, // and this far ahead of the runner-up
 };
 
 // Decides if at least one standard title is enough to link to a custom one

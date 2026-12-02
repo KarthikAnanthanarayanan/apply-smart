@@ -10,7 +10,7 @@ import { decideLink, loadNearest } from "../server/src/titles/similarity.js";
 // similarity: after that title_synonyms holds similarity's own answers too, and the script refuses to run.
 //   npm run titles:tune [gemini-answered sample, default 500]
 // No-match titles are sampled in proportion, as often as Gemini finds no match for a new title.
-const POSITIVES = Number(process.argv[2] ?? 500);
+const POSITIVES = Number(process.argv[2] ?? Infinity);
 const MIN_AGREEMENT = 0.97; // the recommended thresholds link the most titles while agreeing with Gemini this often
 
 function sample<T>(items: T[], n: number): T[] {
@@ -45,7 +45,7 @@ async function main() {
   // Only titles whose answer similarity could find: with part of the standard titles embedded, the rest can't be found.
   const testable = [...answers].filter(([, a]) => embedded.has(a.rank1)).map(([title]) => title);
   const positives = sample(testable, POSITIVES);
-  const negatives = sample(unmatched, Math.round((positives.length * unmatched.length) / answers.size));
+  const negatives = POSITIVES === Infinity ? unmatched : sample(unmatched, Math.round((positives.length * unmatched.length) / answers.size));
   const embeddedTitles = await embedTitles([...positives, ...negatives]);
   if (embeddedTitles.errors.length) console.error(embeddedTitles.errors);
   const nearest = await loadNearest([...positives, ...negatives]);
@@ -81,7 +81,7 @@ async function main() {
       console.log(
         `${minSimilarity.toFixed(2)}  ${minMargin.toFixed(2)}  | ${pct(decided, pos.length + neg.length)} ${pct(rank1, decided)} ${pct(inSet, decided)} | ${pct(falseLinks, neg.length)}`,
       );
-      const agree = decided ? rank1 / decided : 0;
+      const agree = decided ? inSet / decided : 0;
       if (agree >= MIN_AGREEMENT && (!best || decided > best.linked)) best = { minSimilarity, minMargin, linked: decided, agree };
     }
   }

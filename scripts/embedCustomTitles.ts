@@ -2,6 +2,7 @@ import { supabase } from "../database/client.js";
 import { allPages } from "../database/queries/pages.js";
 import { normaliseTitle } from "../database/queries/titleSynonyms.js";
 import { embedTitles } from "../server/src/ai/embeddings/embeddings.js";
+import { queryText } from "../server/src/ai/embeddings/texts.js";
 
 // One-off backfill: embeds every distinct custom title not embedded yet, at the background pacing, until the day's
 // embedding budget runs out. Run once a day until it prints "remaining 0".
@@ -39,10 +40,16 @@ async function main() {
     const result = await embedTitles(before.missing.slice(start, start + CHUNK));
     embedded += result.embedded;
     for (const error of result.errors) console.error(error);
+    console.log(`${new Date().toISOString()} ${embedded}/${before.missing.length}`);
     if (result.quotaReached) break;
   }
   const after = await unembeddedCustomTitles();
-  console.log(`${new Date().toISOString()} embedded ${embedded} today, remaining ${after.missing.length} of ${after.total}`);
+  const stillMissing = new Set(after.missing);
+  // Roughly four characters a token.
+  const tokens = before.missing.filter((t) => !stillMissing.has(t)).reduce((sum, t) => sum + queryText(t).length / 4, 0);
+  console.log(
+    `${new Date().toISOString()} embedded ${embedded} today (~${Math.round(tokens)} tokens), remaining ${after.missing.length} of ${after.total}`,
+  );
 }
 
 main().catch((err) => {
