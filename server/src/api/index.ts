@@ -6,6 +6,7 @@ import { loadResumeStatus } from "../resumes/resumes.js";
 import { uploadResume } from "../resumes/uploadResume.js";
 import {
   deleteQueuedUserJobs,
+  isScoring,
   queueMatchScoring,
   queueResumeParse,
   startBoss,
@@ -41,9 +42,9 @@ const app = createApp({
     confirmProfile((id) => queueMatchScoring(boss, id), userId, body),
   listMatches: (userId, query, filterQuery) => listMatches(userId, query, undefined, filterQuery),
   loadProfile: async (userId) => {
-    const [saved, matches] = await Promise.all([loadProfile(userId), countMatches(userId)]);
+    const [saved, matches, scoring] = await Promise.all([loadProfile(userId), countMatches(userId), isScoring(boss, userId)]);
     const parsed = ConfirmedProfileSchema.safeParse(saved);
-    return { profile: parsed.success ? parsed.data : null, matches };
+    return { profile: parsed.success ? parsed.data : null, matches, scoring };
   },
   listFeed: (query) => listFeed(query),
   interpretSearch: (text) => interpretSearch(text),

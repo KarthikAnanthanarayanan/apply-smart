@@ -38,3 +38,16 @@ export async function raiseQueuedPriority(
     [queue, singletonKey, priority],
   );
 }
+
+export async function countUnfinishedUserJobs(
+  db: BossDb,
+  queues: string[],
+  userId: string,
+): Promise<number> {
+  const { rows } = await db.executeSql(
+    `select count(*)::int as count from pgboss.job
+     where name = any($1) and state in ('created', 'retry', 'active') and data->>'userId' = $2`,
+    [queues, userId],
+  );
+  return (rows[0] as { count: number }).count;
+}

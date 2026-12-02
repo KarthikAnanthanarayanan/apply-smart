@@ -22,6 +22,7 @@ export interface ApiDeps {
 export interface SavedProfile {
   profile: ConfirmedProfile | null;
   matches: number;
+  scoring: boolean;
 }
 
 export interface JobStats {

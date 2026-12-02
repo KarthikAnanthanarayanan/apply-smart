@@ -3,7 +3,7 @@ import dotenv from "dotenv";
 import { PgBoss, type ConstructorOptions, type JobWithMetadata, type Queue } from "pg-boss";
 import type { JobBoard } from "../jobs/boards/shared/http.js";
 import type { ParseResumeData } from "../resumes/resumes.js";
-import { countUnfinishedJobs, deleteQueuedJobsForUser, raiseQueuedPriority } from "../../../database/queries/pgboss.js";
+import { countUnfinishedJobs, countUnfinishedUserJobs, deleteQueuedJobsForUser, raiseQueuedPriority } from "../../../database/queries/pgboss.js";
 import { errorMessage } from "../shared/errors.js";
 import { requireEnv } from "../shared/env.js";
 
@@ -195,6 +195,10 @@ export async function queueMatchScoring(boss: PgBoss, userId: string, queue = SC
 
 export function scoringKey(userId: string): string {
   return `user:${userId}`;
+}
+
+export async function isScoring(boss: Pick<PgBoss, "getDb">, userId: string, queue = SCORE_MATCHES): Promise<boolean> {
+  return (await countUnfinishedUserJobs(boss.getDb(), [queue], userId)) > 0;
 }
 
 // Jobs already running find the user's rows gone and do nothing.

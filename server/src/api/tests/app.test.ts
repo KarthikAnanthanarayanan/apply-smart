@@ -24,7 +24,7 @@ function app(overrides: Partial<ApiDeps & PublicDeps> = {}) {
     confirmProfile: async () => ({ ok: true, unmappedRoles: [], errors: [] }),
     listMatches: async () => ({ ok: true, matches: [], nextCursor: null }),
     deleteAccount: async () => {},
-    loadProfile: async () => ({ profile: null, matches: 0 }),
+    loadProfile: async () => ({ profile: null, matches: 0, scoring: false }),
     listFeed: async () => ({ ok: true, jobs: [], nextCursor: null, total: 0 }),
     interpretSearch: async () => ({ chips: [], source: "rules" }),
     loadStats: async () => ({ jobs: 3, employers: 2, standardTitles: 1 }),
@@ -561,11 +561,11 @@ describe("GET /profile", () => {
     const seen: string[] = [];
     const loadProfile = async (userId: string) => {
       seen.push(userId);
-      return { profile: { wanted_roles: ["Electrician"], city: null, state: "Queensland", level: "mid" as const }, matches: 4 };
+      return { profile: { wanted_roles: ["Electrician"], city: null, state: "Queensland", level: "mid" as const }, matches: 4, scoring: true };
     };
     const res = await app({ loadProfile }).request("/api/v1/profile", { headers: auth("bob-token") });
     assert.equal(res.status, 200);
-    assert.deepEqual(await res.json(), { profile: { wanted_roles: ["Electrician"], city: null, state: "Queensland", level: "mid" }, matches: 4 });
+    assert.deepEqual(await res.json(), { profile: { wanted_roles: ["Electrician"], city: null, state: "Queensland", level: "mid" }, matches: 4, scoring: true });
     assert.deepEqual(seen, ["bob"]);
   });
 });

@@ -10,6 +10,7 @@ import {
   QUEUE_SETTINGS,
   SCHEDULE_TIME_ZONE,
   WEEKLY_DISCOVERY_CRON,
+  isScoring,
   queueMatchScoring,
   queueTaggingIfSyncsDone,
   runStep,
@@ -136,6 +137,16 @@ describe("queueMatchScoring", { skip: !process.env.DATABASE_URL && "DATABASE_URL
     await queueMatchScoring(boss, "u1", queue);
     const { rows } = await boss.getDb().executeSql("select priority from pgboss.job where name = $1", [queue]);
     assert.deepEqual(rows, [{ priority: 10 }]);
+  });
+
+  it("says a user is being scored while their job is queued or running, and not once it's done", async () => {
+    const id = await boss.send(queue, { userId: "u2" }, { singletonKey: "user:u2" });
+    assert.equal(await isScoring(boss, "u2", queue), true);
+    assert.equal(await isScoring(boss, "u3", queue), false);
+    await boss.getDb().executeSql("update pgboss.job set state = 'active' where id = $1", [id]);
+    assert.equal(await isScoring(boss, "u2", queue), true);
+    await boss.getDb().executeSql("update pgboss.job set state = 'completed' where id = $1", [id]);
+    assert.equal(await isScoring(boss, "u2", queue), false);
   });
 });
 
