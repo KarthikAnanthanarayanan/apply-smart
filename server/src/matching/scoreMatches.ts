@@ -19,7 +19,7 @@ import { loadLatestResumeProfile } from "../resumes/resumes.js";
 import { GeminiDailyQuotaError } from "../ai/llm/client/errors.js";
 import { generateStructured } from "../ai/llm/structured.js";
 import { generationPausedUntil } from "../ai/llm/client/generate.js";
-import { jobDescription } from "../jobs/ingest/jobDescription.js";
+import { scoringDescription } from "../jobs/ingest/adSections.js";
 import { LEVELS } from "../resumes/profile.js";
 import { errorMessage } from "../shared/errors.js";
 import { retrySave, saveFailed } from "../shared/retrySave.js";
@@ -268,7 +268,7 @@ function toScoringJob(job: Candidate) {
   return {
     title: job.title,
     company: job.company_name,
-    description: jobDescription(job.raw_data),
+    description: scoringDescription(job.raw_data),
   };
 }
 
