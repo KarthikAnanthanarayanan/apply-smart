@@ -2,7 +2,7 @@ import type { ConfirmedProfile, Level } from "../../api/profile";
 import type { ResumeProfile } from "../../api/resume";
 import { sameRoles } from "../../lib/format";
 
-export const MAX_ROLES = 5;
+const MAX_ROLES = 5;
 
 export interface Draft {
   roles: string[];

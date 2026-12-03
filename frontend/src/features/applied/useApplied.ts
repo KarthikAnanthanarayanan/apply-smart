@@ -5,7 +5,7 @@ import type { ToastAction } from "../../lib/useToast";
 import { stillMotion, wait } from "../../lib/motion";
 import type { ListState } from "../feed/useJobList";
 
-export const LEAVE_MS = 420;
+const LEAVE_MS = 420;
 
 interface Options {
   token: string | null;

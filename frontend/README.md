@@ -74,7 +74,8 @@ Tests sit next to what they test.
 - `src/components/`: shared UI: header, "How it works" drawer, hero and its scroll effects, modal shell, floating bar,
   toast, back to top, notice, and `icons/` (one per file).
 - `src/api/`: one typed client per backend area (`jobs`, `matches`, `profile`, `resume`, `account`) over `client.ts`.
-- `src/lib/`: config, the Supabase client, storage, motion, formatting, and small shared hooks.
+- `src/lib/`: config, the Supabase client, storage, motion, formatting, optional Sentry, and small shared hooks.
+- `src/site/`: what the build writes from `VITE_SITE_URL`: `robots.txt`, `sitemap.xml` and the absolute link tags.
 - `src/styles/`: `tokens.css` (colours, radii, shadows, timing) and `global.css` (the prototype's CSS).
 
 ## Left out or changed, and why
