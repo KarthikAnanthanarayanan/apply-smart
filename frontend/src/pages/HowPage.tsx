@@ -62,7 +62,7 @@ export function HowPage({ stats, scored }: Props) {
             <li className="step">
               <em>04</em>
               <strong>Scored</strong>
-              <small>AI rates each one out of 100, with reasons and checks.</small>
+              <small>AI rates each one out of 100 and flags any dealbreakers.</small>
             </li>
           </ol>
         </div>

@@ -97,8 +97,8 @@ function Empty({ props }: { props: Props }) {
       <div className="notice">
         <h3>See which jobs are yours</h3>
         <p>
-          Add your profile and every job gets a match score, the reasons it fits, and what you can do to get that{" "}
-          <u className="em-u">interview</u>.
+          Add your profile and every job gets a match score, so the ones most likely to land you an <u className="em-u">interview</u> rise
+          to the top.
         </p>
         <button type="button" className="choose" onClick={goProfile}>
           Add your profile

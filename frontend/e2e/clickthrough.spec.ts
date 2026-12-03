@@ -52,6 +52,9 @@ test.describe("click-through", () => {
     // Yours and Clicked, and the pill moves
     await page.getByRole("tab", { name: "Yours" }).click();
     await expect(page.getByRole("heading", { name: "See which jobs are yours" })).toBeVisible();
+    await expect(page.locator(".notice p")).toHaveText(
+      "Add your profile and every job gets a match score, so the ones most likely to land you an interview rise to the top.",
+    );
     await page.getByRole("tab", { name: "Clicked" }).click();
     await expect(page.getByRole("heading", { name: "Nothing clicked yet" })).toBeVisible();
     await page.getByRole("tab", { name: "More roles" }).click();
@@ -82,6 +85,7 @@ test.describe("click-through", () => {
     await expect(page).toHaveTitle("How it works · Apply Smart");
     await expect(page.locator(".stat b").first()).toHaveText("14,774");
     await expect(page.getByText("1,132 employer career sites, checked every night.")).toBeVisible();
+    await expect(page.getByText("AI rates each one out of 100 and flags any dealbreakers.")).toBeVisible();
     await expect(nav(page).getByRole("button", { name: "How it works" })).toHaveAttribute("aria-current", "page");
     await page.goBack();
     await expect(page.getByRole("heading", { name: "The best side of the job market" })).toBeVisible();
@@ -99,6 +103,7 @@ test.describe("click-through", () => {
     await expect(page.getByRole("heading", { name: "Privacy Policy", level: 1 })).toBeVisible();
     await expect(page).toHaveTitle("Privacy Policy · Apply Smart");
     await expect(page.locator(".fill")).toHaveText(["[legal name and ABN]", "[privacy email]"]);
+    await expect(page.getByText("To score jobs against your profile and flag requirements you may not meet.")).toBeVisible();
     await expect(page.locator(".hero")).toBeHidden();
     await page.getByRole("button", { name: "Contact and complaints" }).click();
     await expect(page.getByRole("heading", { name: "Contact and complaints" })).toBeFocused();

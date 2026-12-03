@@ -13,7 +13,7 @@
     <main>
       <a class="back" href="/">← Back to Apply Smart</a>
       <h1>Privacy Policy</h1>
-      <p class="updated">Last updated 3 December 2026</p>
+      <p class="updated">Last updated 4 December 2026</p>
       <p class="draft" role="note">
         <strong>Draft for review.</strong> This policy has not yet been reviewed by a lawyer and is not legal advice. It
         describes how Apply Smart works today and will be updated after review.
@@ -31,7 +31,7 @@
         <li><strong>Your sign-in email address</strong>, and your name if you sign in with Google, so you can sign in and we can tell your account apart.</li>
         <li><strong>Your resume</strong>, the file you upload.</li>
         <li><strong>Your profile</strong>: what we read from your resume (education, work experience, projects and skills), and the roles and level you choose.</li>
-        <li><strong>Your matches</strong>: the jobs we have scored for you, each score and its notes, and which jobs you mark as applied to.</li>
+        <li><strong>Your matches</strong>: the jobs we have scored for you, each score and any requirements it flags, and which jobs you mark as applied to.</li>
         <li><strong>Your IP address</strong>, which we use while handling your requests to limit abuse. We don’t store it with your account.</li>
       </ul>
       <p>
@@ -42,7 +42,7 @@
       <h2>Why we collect it</h2>
       <ul>
         <li>To read your resume and fill in your profile for you to check.</li>
-        <li>To score jobs against your profile and explain each score.</li>
+        <li>To score jobs against your profile and flag requirements you may not meet.</li>
         <li>To keep track of the roles you’ve applied to.</li>
         <li>To sign you in, keep your account secure, and keep the service running.</li>
       </ul>
@@ -60,10 +60,19 @@
 
       <h2>How your resume is processed</h2>
       <p>
-        To read your resume and score jobs against your profile, we send your resume and profile to
-        <strong>Google Gemini</strong> through Google’s paid API. Under Google’s terms for the paid tier, Google does not
-        use this content to train or improve its models. Google may process this content outside Australia, including in
-        the United States. We send only what is needed for reading and scoring.
+        To read your resume and fill in your profile, we send your resume to <strong>Google Gemini</strong> through
+        Google’s paid API. Gemini is the only AI service that receives your resume. Under Google’s terms for the paid tier,
+        Google does not use this content to train or improve its models. Google may process this content outside
+        Australia, including in the United States.
+      </p>
+
+      <h2>How jobs are matched and scored</h2>
+      <p>
+        Google’s AI turns the roles you want, and each job’s title, into embeddings: lists of numbers that capture what the
+        words mean. The jobs whose titles are closest in meaning to your roles are matched to you. Each one is then scored
+        out of 100 by a fixed formula, the same for everyone, that compares your profile with what the job asks for and
+        flags requirements you may not meet. No AI model reads your resume or profile to score a job. Scores are worked
+        out automatically: they don’t decide whether you get a job, and employers never see them.
       </p>
 
       <h2>How long we keep it</h2>
