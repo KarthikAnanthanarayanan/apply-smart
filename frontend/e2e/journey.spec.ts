@@ -66,7 +66,7 @@ test("a visitor browses, signs in, adds a resume, gets scored matches, clicks Ap
   await nav.getByRole("button", { name: "Jobs" }).click();
 
   await page.getByPlaceholder("What’s your dream role?").fill("electrician");
-  await expect(page.locator("article.job h2").first()).toContainText(/electrician/i);
+  await expect(page.locator("article.job h3").first()).toContainText(/electrician/i);
   await page.getByPlaceholder("What’s your dream role?").fill("");
 
   await page.getByRole("button", { name: "Add your profile" }).first().click();
@@ -95,7 +95,7 @@ test("a visitor browses, signs in, adds a resume, gets scored matches, clicks Ap
   await expect(page.locator(".scan").getByRole("status")).toContainText("jobs ranked, best match first", { timeout: 8 * 60 * 1000 });
 
   if ((await page.locator("article.job").count()) === 0) await page.getByRole("tab", { name: "More roles" }).click();
-  const firstTitle = (await page.locator("article.job h2").first().textContent())!;
+  const firstTitle = (await page.locator("article.job h3").first().textContent())!;
   const applyFirst = async () => {
     const opened = page.context().waitForEvent("page");
     await page
@@ -109,13 +109,13 @@ test("a visitor browses, signs in, adds a resume, gets scored matches, clicks Ap
   const toast = page.getByRole("status").filter({ hasText: "Saved to Clicked." });
   await expect(toast).toBeVisible();
   // Exact: another card's title can start with this one ("Research Officer - Assay Development").
-  await expect(page.locator("article.job").getByRole("heading", { level: 2, name: firstTitle, exact: true })).toHaveCount(0);
+  await expect(page.locator("article.job").getByRole("heading", { level: 3, name: firstTitle, exact: true })).toHaveCount(0);
   await toast.getByRole("button", { name: "Undo" }).click();
-  await expect(page.locator("article.job h2").first()).toHaveText(firstTitle);
+  await expect(page.locator("article.job h3").first()).toHaveText(firstTitle);
   await applyFirst();
   await page.getByRole("tab", { name: "Clicked" }).click();
   const clicked = page.locator("article.job").first();
-  await expect(clicked.locator("h2")).toHaveText(firstTitle);
+  await expect(clicked.locator("h3")).toHaveText(firstTitle);
   await expect(clicked).toContainText(/Clicked on \d{1,2} [A-Z][a-z]{2}/);
   await clicked.getByRole("button", { name: "Move back" }).click();
   await expect(page.getByRole("heading", { name: "Nothing clicked yet" })).toBeVisible();

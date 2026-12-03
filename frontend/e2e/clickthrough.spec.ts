@@ -24,7 +24,9 @@ test.describe("click-through", () => {
     await mockApi(page);
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "The best side of the job market" })).toBeVisible();
+    await expect(page).toHaveTitle("Jobs · Apply Smart");
     await expect(page.getByRole("tab", { name: "More roles" })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("tabpanel").getByRole("heading", { level: 2 })).toHaveText("More roles");
 
     // Tags: type in blue, mode in teal, the date green when fresh and grey when not; a null value has no tag
     const grad = card(page, "2028 Technology Graduate Program");
@@ -77,6 +79,7 @@ test.describe("click-through", () => {
     await nav(page).getByRole("button", { name: "How it works" }).click();
     await expect(page).toHaveURL(/#how$/);
     await expect(page.getByRole("heading", { name: "Only jobs worth your time" })).toBeVisible();
+    await expect(page).toHaveTitle("How it works · Apply Smart");
     await expect(page.locator(".stat b").first()).toHaveText("14,774");
     await expect(page.getByText("1,132 employer career sites, checked every night.")).toBeVisible();
     await expect(nav(page).getByRole("button", { name: "How it works" })).toHaveAttribute("aria-current", "page");
@@ -94,6 +97,7 @@ test.describe("click-through", () => {
     await page.getByRole("link", { name: "Privacy Policy" }).click();
     await expect(page).toHaveURL(/#privacy$/);
     await expect(page.getByRole("heading", { name: "Privacy Policy", level: 1 })).toBeVisible();
+    await expect(page).toHaveTitle("Privacy Policy · Apply Smart");
     await expect(page.locator(".fill")).toHaveText(["[legal name and ABN]", "[privacy email]"]);
     await expect(page.locator(".hero")).toBeHidden();
     await page.getByRole("button", { name: "Contact and complaints" }).click();
@@ -114,6 +118,7 @@ test.describe("click-through", () => {
     await page.getByRole("menuitem", { name: "Make profile" }).click();
     await expect(page).toHaveURL(/#profile$/);
     await expect(page.getByRole("heading", { name: "Your dream job is one upload away" })).toBeVisible();
+    await expect(page).toHaveTitle("Add your profile · Apply Smart");
     await expect(page.locator(".proof strong")).toHaveText("78%");
     await expect(page.locator(".cta")).toHaveCount(1); // only the header's menu, which keeps Log in, on its own page
 
@@ -156,7 +161,7 @@ test.describe("click-through", () => {
     });
     await expect(page.locator("article.job.arrive").first()).toBeVisible();
     await expect(page.locator(".skeleton")).toHaveCount(0);
-    const firstTwo = await page.locator("article.job h2").allTextContents();
+    const firstTwo = await page.locator("article.job h3").allTextContents();
     expect(firstTwo[0]).toBe("2028 Technology Graduate Program");
     const banner = page.locator(".scan").getByRole("status");
     await expect(banner).toHaveText(`All ${SHORTLIST.length} jobs ranked, best match first. ${SHORTLIST.length} in Yours.`, {
@@ -173,7 +178,7 @@ test.describe("click-through", () => {
     // More roles: the jobs not graded, newest first, with no score
     await page.getByRole("tab", { name: "More roles" }).click();
     await expect(page.locator("article.job")).toHaveCount(JOBS.length - SHORTLIST.length);
-    await expect(page.locator("article.job h2")).toHaveText([
+    await expect(page.locator("article.job h3")).toHaveText([
       "Registered Nurse, Surgical",
       "IT Support Analyst",
       "Management Accountant",
@@ -199,6 +204,7 @@ test.describe("click-through", () => {
     // Profile: avatar, name, sections; the save bar only once something changed
     await page.getByRole("button", { name: "Your profile" }).click();
     await expect(page.getByRole("heading", { name: "Liam Nguyen" })).toBeVisible();
+    await expect(page).toHaveTitle("Your profile · Apply Smart");
     await expect(page.locator(".fbar")).toHaveCount(0);
     await page.getByRole("radio", { name: "Senior" }).click();
     await expect(page.locator(".fbar")).toContainText("You have unsaved changes");
@@ -261,7 +267,7 @@ test.describe("click-through", () => {
     await page.getByRole("button", { name: "Delete my account and start over" }).click();
     await page.getByRole("button", { name: "Delete and start over" }).click();
     await expect(page.getByRole("status")).toContainText("Your account and data were deleted.");
-    await expect(page.getByRole("button", { name: "Your profile", exact: true })).toHaveCount(0);
+    await expect(page.locator(".avatar")).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Your dream job is one upload away" })).toBeVisible();
   });
 

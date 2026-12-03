@@ -11,6 +11,8 @@ import { TABS, type Tab } from "../features/jobs/useJobList";
 import { dayMonth } from "../lib/format";
 import { stillMotion } from "../lib/motion";
 
+const FEED_HEADING: Record<Tab, string> = { yours: "Your jobs", more: "More roles", clicked: "Clicked jobs" };
+
 interface Search {
   query: string;
   setQuery: (q: string) => void;
@@ -83,7 +85,7 @@ function Empty({ props }: { props: Props }) {
   if (error)
     return (
       <div className="notice">
-        <h2>We couldn’t load these jobs</h2>
+        <h3>We couldn’t load these jobs</h3>
         <p role="alert">{error}</p>
         <button type="button" className="ghost" onClick={retry}>
           Try again
@@ -93,7 +95,7 @@ function Empty({ props }: { props: Props }) {
   if (tab === "yours" && !ready)
     return (
       <div className="notice">
-        <h2>See which jobs are yours</h2>
+        <h3>See which jobs are yours</h3>
         <p>
           Add your profile and every job gets a match score, the reasons it fits, and what you can do to get that{" "}
           <u className="em-u">interview</u>.
@@ -106,14 +108,14 @@ function Empty({ props }: { props: Props }) {
   if (tab === "clicked")
     return (
       <div className="notice">
-        <h2>Nothing clicked yet</h2>
+        <h3>Nothing clicked yet</h3>
         <p>Jobs you open with Apply land here, so you can keep track of where you’ve been.</p>
       </div>
     );
   if (search.query.trim())
     return (
       <div className="notice">
-        <h2>Nothing matches that search</h2>
+        <h3>Nothing matches that search</h3>
         <button type="button" className="ghost" onClick={search.clear}>
           Clear search
         </button>
@@ -121,7 +123,7 @@ function Empty({ props }: { props: Props }) {
     );
   return (
     <div className="notice">
-      <h2>Nothing here yet</h2>
+      <h3>Nothing here yet</h3>
       <p>
         {tab === "yours"
           ? "Nothing graded for you yet. Widen the roles on your profile to get more jobs graded."
@@ -194,6 +196,7 @@ export function JobsPage(props: Props) {
         {!ready && <SearchBox id="q-feed" search={search} prompt="What’s your dream role?" />}
         <Tabs tab={tab} onTab={changeTab} />
         <div id="tab-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} className="list" ref={panel}>
+          <h2 className="sr">{FEED_HEADING[tab]}</h2>
           {showEmpty ? (
             <Empty props={props} />
           ) : (

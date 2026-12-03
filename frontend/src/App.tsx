@@ -37,7 +37,7 @@ import { fileProblem } from "./features/upload/resumeFile";
 import { supabase } from "./lib/auth";
 import { initialsOf } from "./lib/format";
 import { stillMotion } from "./lib/motion";
-import { useRoute } from "./lib/router";
+import { useRoute, type View } from "./lib/router";
 import { readStored, STORAGE_KEYS, writeStored } from "./lib/storage";
 import { useToast } from "./lib/useToast";
 import { clearVisitorClicks } from "./lib/visitorClicks";
@@ -57,6 +57,13 @@ const SEARCH_DELAY_MS = 350;
 const DIALOG_CLOSE_MS = 180;
 const FINISHED_SHOWN_MS = 5200; // the banner's fade (app.css) takes 5s
 const signInStart: SignInState = { kind: "signin", stage: "email", email: "", code: "", busy: false, error: "", notice: "" };
+
+function pageTitle(view: View, hasProfile: boolean): string {
+  const page = { jobs: "Jobs", how: "How it works", profile: hasProfile ? "Your profile" : "Add your profile", privacy: "Privacy Policy" }[
+    view
+  ];
+  return `${page} · Apply Smart`;
+}
 
 function userName(session: Session | null): string {
   const meta = session?.user.user_metadata;
@@ -108,6 +115,10 @@ export default function App() {
   useEffect(() => {
     fetchStats().then(setStats, () => setStats(null));
   }, []);
+
+  useEffect(() => {
+    document.title = pageTitle(view, hasProfile);
+  }, [view, hasProfile]);
 
   useEffect(() => setTab(ready ? "yours" : "more"), [ready]);
 
@@ -476,7 +487,7 @@ export default function App() {
       <Header
         view={view}
         hasProfile={hasProfile}
-        initials={initialsOf(name, "You")}
+        initials={initialsOf(name, "")}
         signedIn={!!session}
         go={go}
         onSignIn={() => {

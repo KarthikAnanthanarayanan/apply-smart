@@ -5,7 +5,7 @@ import { LogoIcon, StarIcon } from "./Icons";
 interface Props {
   view: View;
   hasProfile: boolean; // the Add your profile button becomes the avatar
-  initials: string;
+  initials: string; // empty without a name
   signedIn: boolean;
   go: (view: View) => void;
   onSignIn: () => void;
@@ -35,6 +35,7 @@ export function Header({ view, hasProfile, initials, signedIn, go, onSignIn }: P
             <button
               type="button"
               className="link"
+              id="nav-how"
               aria-current={view === "how" ? "page" : "false"}
               aria-label="How it works"
               onClick={() => go("how")}
@@ -53,11 +54,11 @@ export function Header({ view, hasProfile, initials, signedIn, go, onSignIn }: P
             <button
               type="button"
               className="avatar"
-              aria-label="Your profile"
+              aria-label={initials ? `${initials}, your profile` : "Your profile"}
               aria-current={view === "profile" ? "page" : "false"}
               onClick={() => go("profile")}
             >
-              <span>{initials}</span>
+              <span>{initials || "You"}</span>
             </button>
           )}
         </div>
@@ -110,7 +111,7 @@ function ProfileMenu({ onLogIn, onMakeProfile }: { onLogIn: () => void; onMakePr
         ref={button}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-controls="pmenu-list"
+        aria-controls={open ? "pmenu-list" : undefined}
         onClick={() => setOpen((was) => !was)}
       >
         Add your profile
