@@ -1,7 +1,11 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
+import { z } from "zod";
+import { rateLimit } from "../middleware/rateLimit.js";
 import type { ApiDeps, ApiEnv } from "../types.js";
 
 // Gets job matches per resume
+
+const NO_MATCH = "You have no match for that job.";
 
 export function matchesRoutes(deps: ApiDeps): Hono<ApiEnv> {
   const routes = new Hono<ApiEnv>();
@@ -9,8 +13,20 @@ export function matchesRoutes(deps: ApiDeps): Hono<ApiEnv> {
   routes.get("/matches", async (c) => {
     const page = await deps.listMatches(c.get("userId"), c.req.query(), c.req.queries());
     if (!page.ok) return c.json({ error: page.reason }, 400);
-    return c.json({ matches: page.matches, nextCursor: page.nextCursor });
+    return c.json({ matches: page.matches, nextCursor: page.nextCursor, counts: page.counts });
   });
+
+  // Marks the user's own match applied (POST) or moves it back to their open matches (DELETE).
+  const appliedRate = rateLimit({ name: "applied", limit: 120, windowMs: 60_000 });
+  const setApplied = (applied: boolean) => async (c: Context<ApiEnv>) => {
+    const jobId = z.uuid().safeParse(c.req.param("jobId"));
+    if (!jobId.success) return c.json({ error: "jobId must be a job's id." }, 400);
+    const appliedAt = await deps.setApplied(c.get("userId"), jobId.data, applied);
+    if (appliedAt === undefined) return c.json({ error: NO_MATCH }, 404);
+    return c.json({ jobId: jobId.data, appliedAt });
+  };
+  routes.post("/matches/:jobId/applied", appliedRate, setApplied(true));
+  routes.delete("/matches/:jobId/applied", appliedRate, setApplied(false));
 
   return routes;
 }

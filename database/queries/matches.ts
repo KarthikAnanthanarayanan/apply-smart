@@ -15,25 +15,35 @@ export interface MatchRow {
   reasons: string[];
   checks: string[];
   scored_at: string;
+  applied_at: string | null;
 }
+
+export type MatchView = "open" | "applied";
+
+// Where a page starts: after this open match (best score first) or applied one (most recently applied first).
+export type MatchCursor = { score: number; scoredAt: string; jobId: string } | { appliedAt: string; jobId: string };
 
 export async function loadMatchRows({
   userId,
+  view,
   limit,
   after,
   filters,
 }: {
   userId: string;
+  view: MatchView;
   limit: number;
-  after: [number, string, string] | null;
+  after: MatchCursor | null;
   filters?: JobFilterArgs;
 }): Promise<MatchRow[]> {
   const { data, error } = await supabase.rpc("list_matches", {
     p_user_id: userId,
     p_limit: limit,
-    p_after_score: after?.[0] ?? null,
-    p_after_scored_at: after?.[1] ?? null,
-    p_after_job_id: after?.[2] ?? null,
+    p_view: view,
+    p_after_score: after && "score" in after ? after.score : null,
+    p_after_scored_at: after && "scoredAt" in after ? after.scoredAt : null,
+    p_after_applied_at: after && "appliedAt" in after ? after.appliedAt : null,
+    p_after_job_id: after?.jobId ?? null,
     ...filters,
   });
   if (error) throw new Error(`Could not load matches: ${error.message}`);
@@ -105,9 +115,9 @@ export async function saveMatches(rows: object[]): Promise<string | null> {
   return error ? error.message : null;
 }
 
-// The user's matches.
+// The user's matches they haven't applied to: applied ones stay in their Applied list.
 export async function clearMatches(userId: string): Promise<void> {
-  const { error } = await supabase.from("job_matches").delete().eq("user_id", userId);
+  const { error } = await supabase.from("job_matches").delete().eq("user_id", userId).is("applied_at", null);
   if (error) throw new Error(`Could not clear old matches: ${error.message}`);
 }
 
@@ -115,4 +125,30 @@ export async function countMatches(userId: string): Promise<number> {
   const { count, error } = await supabase.from("job_matches").select("job_id", { count: "exact", head: true }).eq("user_id", userId);
   if (error) throw new Error(`Could not count matches: ${error.message}`);
   return count ?? 0;
+}
+
+// How many of the user's matches are open and how many applied.
+export async function countMatchViews(userId: string): Promise<{ open: number; applied: number }> {
+  const count = async (view: MatchView) => {
+    const base = supabase.from("job_matches").select("job_id", { count: "exact", head: true }).eq("user_id", userId);
+    const { count, error } = await (view === "open" ? base.is("applied_at", null) : base.not("applied_at", "is", null));
+    if (error) throw new Error(`Could not count ${view} matches: ${error.message}`);
+    return count ?? 0;
+  };
+  const [open, applied] = await Promise.all([count("open"), count("applied")]);
+  return { open, applied };
+}
+
+// Marks the user's own match applied at a time, or not applied with null. Its applied_at as saved, or undefined when
+// the user has no match for the job.
+export async function setApplied(userId: string, jobId: string, at: string | null): Promise<string | null | undefined> {
+  const { data, error } = await supabase
+    .from("job_matches")
+    .update({ applied_at: at })
+    .eq("user_id", userId)
+    .eq("job_id", jobId)
+    .select("applied_at")
+    .maybeSingle();
+  if (error) throw new Error(`Could not update the match: ${error.message}`);
+  return data ? (data.applied_at as string | null) : undefined;
 }

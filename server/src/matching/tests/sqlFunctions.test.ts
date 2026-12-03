@@ -60,13 +60,10 @@ describe("matching SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn't 
 
   const list = async (userId: string, limit: number, after: [number, string, string] | null = null) =>
     (
-      await client.query<{ job_id: string; match_score: number; scored_at: Date }>("select * from list_matches($1, $2, $3, $4, $5)", [
-        userId,
-        limit,
-        after?.[0] ?? null,
-        after?.[1] ?? null,
-        after?.[2] ?? null,
-      ])
+      await client.query<{ job_id: string; match_score: number; scored_at: Date }>(
+        "select * from list_matches($1, $2, p_after_score => $3, p_after_scored_at => $4, p_after_job_id => $5)",
+        [userId, limit, after?.[0] ?? null, after?.[1] ?? null, after?.[2] ?? null],
+      )
     ).rows;
 
   it("lists only the user's matches, best score first, then newest", async () => {
@@ -89,6 +86,43 @@ describe("matching SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn't 
       [jobs.inState, jobs.unknown, jobs.remote],
     );
     assert.deepEqual(await list(alice, 1, [third!.match_score, third!.scored_at.toISOString(), third!.job_id]), []);
+  });
+
+  it("splits matches into open and applied views, keeps applied ones out of the open view, and pages applied by date", async () => {
+    await client.query("savepoint views");
+    try {
+      await client.query("update job_matches set applied_at = $3 where user_id = $1 and job_id = $2", [alice, jobs.inState, "2026-12-01"]);
+      await client.query("update job_matches set applied_at = $3 where user_id = $1 and job_id = $2", [alice, jobs.remote, "2026-12-02"]);
+      const view = async (name: string, limit = 10, after: [string, string] | null = null) =>
+        (
+          await client.query<{ job_id: string; applied_at: Date | null }>(
+            "select job_id, applied_at from list_matches($1, $2, $3, p_after_applied_at => $4, p_after_job_id => $5)",
+            [alice, limit, name, after?.[0] ?? null, after?.[1] ?? null],
+          )
+        ).rows;
+      assert.deepEqual(
+        (await view("open")).map((r) => r.job_id),
+        [jobs.unknown],
+      );
+      assert.deepEqual(
+        (await view("applied")).map((r) => r.job_id),
+        [jobs.remote, jobs.inState],
+      );
+      const [first] = await view("applied", 1);
+      assert.deepEqual(
+        (await view("applied", 10, [first!.applied_at!.toISOString(), first!.job_id])).map((r) => r.job_id),
+        [jobs.inState],
+      );
+      assert.deepEqual(await view("anything else"), []);
+      // Applied matches still count as matched, so they're never offered for scoring again.
+      const { rows } = await client.query<{ id: string }>("select id from match_candidates($1, $2, 10)", [alice, [title]]);
+      assert.deepEqual(
+        rows.map((r) => r.id),
+        [jobs.elsewhere],
+      );
+    } finally {
+      await client.query("rollback to savepoint views");
+    }
   });
 
   it("offers jobs in every state alike, newest first", async () => {

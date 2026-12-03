@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { loadMatchRows, type MatchRow } from "../../../database/queries/matches.js";
+import { countMatchViews, loadMatchRows, type MatchCursor, type MatchRow, type MatchView } from "../../../database/queries/matches.js";
 import { validationMessage } from "../shared/errors.js";
 import { jobLocation } from "../jobs/location/jobLocation.js";
 import { readJobFilters } from "../jobs/search/filters.js";
@@ -16,16 +16,14 @@ const MatchQuerySchema = z.object({
     .max(MAX_LIMIT, { message: `limit must be at most ${MAX_LIMIT}.` })
     .default(DEFAULT_LIMIT),
   cursor: z.string().optional(),
+  view: z.enum(["open", "applied"], { message: 'view must be "open" or "applied".' }).default("open"),
 });
 
 // Where the next page starts: the last row of this one.
 // Bounded like job_matches' columns, so a forged cursor is refused here rather than failing in Postgres.
-const CursorSchema = z.tuple([
-  z.number().int().min(0).max(100),
-  z.iso.datetime({ offset: true }).refine((at) => !at.startsWith("0000") && !/[+-](1[6-9]|[2-9]\d):?\d\d$/.test(at)),
-  z.uuid(),
-]);
-type Cursor = z.infer<typeof CursorSchema>;
+const Timestamp = z.iso.datetime({ offset: true }).refine((at) => !at.startsWith("0000") && !/[+-](1[6-9]|[2-9]\d):?\d\d$/.test(at));
+const OpenCursorSchema = z.tuple([z.number().int().min(0).max(100), Timestamp, z.uuid()]);
+const AppliedCursorSchema = z.tuple([z.literal("applied"), Timestamp, z.uuid()]);
 
 interface Match {
   jobId: string;
@@ -41,40 +39,55 @@ interface Match {
   reasons: string[];
   checks: string[];
   scoredAt: string;
+  appliedAt: string | null;
 }
 
-export type MatchPage = { ok: true; matches: Match[]; nextCursor: string | null } | { ok: false; reason: string };
+export interface MatchCounts {
+  open: number;
+  applied: number;
+}
 
-export type LoadMatchRows = (args: { userId: string; limit: number; after: Cursor | null; filters?: JobFilterArgs }) => Promise<MatchRow[]>;
+export type MatchPage = { ok: true; matches: Match[]; nextCursor: string | null; counts: MatchCounts } | { ok: false; reason: string };
 
-// One page of the user's matches with their jobs, best score first, then newest. query is the request's query string:
-// limit (default 50, at most 100) and cursor (nextCursor from the page before).
+export type LoadMatchRows = (args: {
+  userId: string;
+  view: MatchView;
+  limit: number;
+  after: MatchCursor | null;
+  filters?: JobFilterArgs;
+}) => Promise<MatchRow[]>;
+
+// One page of one view of the user's matches with their jobs, and how many matches each view holds. query is the
+// request's query string: view ("open", the default: not applied, best score first; or "applied": most recently
+// applied first), limit (default 50, at most 100) and cursor (nextCursor from the page before, in the same view).
 export async function listMatches(
   userId: string,
   query: unknown,
   load: LoadMatchRows = loadMatchRows,
   filterQuery: Record<string, string[] | undefined> = {},
+  countViews: (userId: string) => Promise<MatchCounts> = countMatchViews,
 ): Promise<MatchPage> {
   const parsed = MatchQuerySchema.safeParse(query);
   if (!parsed.success) return { ok: false, reason: validationMessage(parsed.error) };
-  const { limit, cursor } = parsed.data;
+  const { limit, cursor, view } = parsed.data;
   const filters = readJobFilters(filterQuery);
   if (!filters.ok) return filters;
 
-  let after: Cursor | null = null;
+  let after: MatchCursor | null = null;
   if (cursor !== undefined) {
-    after = decodeCursor(cursor);
+    after = decodeCursor(cursor, view);
     if (!after) return { ok: false, reason: "cursor isn't valid." };
   }
 
   // One more than the page, to know whether another page follows.
-  const rows = await load({ userId, limit: limit + 1, after, filters: filters.args });
+  const [rows, counts] = await Promise.all([load({ userId, view, limit: limit + 1, after, filters: filters.args }), countViews(userId)]);
   const page = rows.slice(0, limit);
   const last = page.at(-1);
   return {
     ok: true,
     matches: page.map(toMatch),
-    nextCursor: rows.length > limit && last ? encodeCursor([last.match_score, last.scored_at, last.job_id]) : null,
+    nextCursor: rows.length > limit && last ? encodeCursor(view, last) : null,
+    counts,
   };
 }
 
@@ -93,18 +106,26 @@ function toMatch(row: MatchRow): Match {
     reasons: row.reasons,
     checks: row.checks,
     scoredAt: row.scored_at,
+    appliedAt: row.applied_at,
   };
 }
 
-function encodeCursor(cursor: Cursor): string {
+function encodeCursor(view: MatchView, last: MatchRow): string {
+  const cursor = view === "applied" ? ["applied", last.applied_at, last.job_id] : [last.match_score, last.scored_at, last.job_id];
   return Buffer.from(JSON.stringify(cursor)).toString("base64url");
 }
 
-function decodeCursor(cursor: string): Cursor | null {
+function decodeCursor(cursor: string, view: MatchView): MatchCursor | null {
+  let value: unknown;
   try {
-    const parsed = CursorSchema.safeParse(JSON.parse(Buffer.from(cursor, "base64url").toString()));
-    return parsed.success ? parsed.data : null;
+    value = JSON.parse(Buffer.from(cursor, "base64url").toString());
   } catch {
     return null;
   }
+  if (view === "applied") {
+    const parsed = AppliedCursorSchema.safeParse(value);
+    return parsed.success ? { appliedAt: parsed.data[1], jobId: parsed.data[2] } : null;
+  }
+  const parsed = OpenCursorSchema.safeParse(value);
+  return parsed.success ? { score: parsed.data[0], scoredAt: parsed.data[1], jobId: parsed.data[2] } : null;
 }
