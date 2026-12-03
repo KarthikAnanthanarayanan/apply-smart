@@ -62,9 +62,7 @@ function cachedStats(): () => Promise<JobStats> {
   let cached: { at: number; stats: Promise<JobStats> } | null = null;
   return () => {
     if (!cached || Date.now() - cached.at > 24 * 60 * 60_000) {
-      const stats = Promise.all([countRows("jobs"), countActiveBoards(), countRows("standard_titles")]).then(
-        ([jobs, employers, standardTitles]) => ({ jobs, employers, standardTitles }),
-      );
+      const stats = Promise.all([countRows("jobs"), countActiveBoards()]).then(([jobs, employers]) => ({ jobs, employers }));
       stats.catch(() => {
         cached = null;
       });

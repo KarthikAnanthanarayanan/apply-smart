@@ -173,11 +173,9 @@ describe("validScores", () => {
 });
 
 describe("scoreMatches", () => {
-  const PROFILE = { wanted_roles: ["Engineer"], city: "Melbourne", state: "Victoria", level: "mid" };
+  const PROFILE = { wanted_roles: ["Engineer"], level: "mid" };
   const RESUME: ResumeProfile = {
     summary: "Builds things",
-    city: "Melbourne",
-    state: "Victoria",
     level: "mid",
     years_experience: 4,
     suggested_roles: ["Engineer"],
@@ -192,7 +190,6 @@ describe("scoreMatches", () => {
     company_name: "Acme",
     city: "Melbourne",
     state: "Victoria",
-    remote: false,
     raw_data: {},
     similarity: 0.9,
     scoring_key: `key-${id}`,

@@ -10,7 +10,6 @@ export interface FeedRow {
   company: string | null;
   city: string | null;
   state: string | null;
-  remote: boolean;
   apply_url: string | null;
   last_updated: string;
   work_mode: string | null;
@@ -45,7 +44,7 @@ export async function countFeed(filters: JobFilterArgs): Promise<number> {
   return Number(data);
 }
 
-export async function countRows(table: "standard_titles" | "jobs"): Promise<number> {
+export async function countRows(table: "jobs"): Promise<number> {
   const { count, error } = await supabase.from(table).select("id", { count: "exact", head: true });
   if (error) throw new Error(`Could not count ${table}: ${error.message}`);
   return count ?? 0;

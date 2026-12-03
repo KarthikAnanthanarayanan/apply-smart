@@ -12,7 +12,7 @@ import {
   WEEKLY_DISCOVERY_CRON,
   isScoring,
   queueMatchScoring,
-  queueTaggingIfSyncsDone,
+  queueEmbeddingIfSyncsDone,
   runStep,
 } from "../queues.js";
 import type { JobWithMetadata } from "pg-boss";
@@ -69,7 +69,7 @@ describe("schedules", () => {
 });
 
 // Two workers (two pg-boss instances) against the database, on throwaway queues that are deleted afterwards.
-describe("queueTaggingIfSyncsDone", { skip: !process.env.DATABASE_URL && "DATABASE_URL isn't set" }, () => {
+describe("queueEmbeddingIfSyncsDone", { skip: !process.env.DATABASE_URL && "DATABASE_URL isn't set" }, () => {
   const suffix = randomUUID().slice(0, 8);
   const sync = `test-sync-${suffix}`;
   const tag = `test-tag-${suffix}`;
@@ -95,14 +95,14 @@ describe("queueTaggingIfSyncsDone", { skip: !process.env.DATABASE_URL && "DATABA
   const tagJobs = async () =>
     ((await bosses[0]!.getDb().executeSql("select count(*)::int as n from pgboss.job where name = $1", [tag])).rows[0] as { n: number }).n;
 
-  it("queues tagging once when the last two syncs finish together on different workers", async () => {
+  it("queues embedding once when the last two syncs finish together on different workers", async () => {
     await bosses[0]!.insert(sync, [{ data: {} }, { data: {} }]);
     // Each worker takes one job, so both are active before either finishes.
     const [[first], [second]] = [await bosses[0]!.fetch(sync), await bosses[1]!.fetch(sync)];
     assert.ok(first && second);
     await Promise.all([
-      queueTaggingIfSyncsDone(bosses[0]!, { ...first, name: sync }, null, [sync], tag),
-      queueTaggingIfSyncsDone(bosses[1]!, { ...second, name: sync }, new Error("board down"), [sync], tag),
+      queueEmbeddingIfSyncsDone(bosses[0]!, { ...first, name: sync }, null, [sync], tag),
+      queueEmbeddingIfSyncsDone(bosses[1]!, { ...second, name: sync }, new Error("board down"), [sync], tag),
     ]);
     assert.equal(await tagJobs(), 1);
   });
@@ -111,7 +111,7 @@ describe("queueTaggingIfSyncsDone", { skip: !process.env.DATABASE_URL && "DATABA
     await bosses[0]!.deleteAllJobs(tag);
     await bosses[0]!.insert(sync, [{ data: {} }, { data: {} }]);
     const [[first]] = [await bosses[0]!.fetch(sync)];
-    assert.equal(await queueTaggingIfSyncsDone(bosses[0]!, { ...first!, name: sync }, null, [sync], tag), false);
+    assert.equal(await queueEmbeddingIfSyncsDone(bosses[0]!, { ...first!, name: sync }, null, [sync], tag), false);
     assert.equal(await tagJobs(), 0);
   });
 });
@@ -171,7 +171,7 @@ describe("queueMatchScoring", { skip: !process.env.DATABASE_URL && "DATABASE_URL
 });
 
 describe("runStep", () => {
-  const attempt = (retryCount: number) => ({ name: "tag-job-titles", retryCount, retryLimit: 1 }) as JobWithMetadata<unknown>;
+  const attempt = (retryCount: number) => ({ name: "embed-job-titles", retryCount, retryLimit: 1 }) as JobWithMetadata<unknown>;
   const quietly = async (run: () => Promise<void>) => {
     const error = console.error;
     console.error = () => {};

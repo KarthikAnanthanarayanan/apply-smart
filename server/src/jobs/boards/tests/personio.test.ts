@@ -107,7 +107,7 @@ describe("personio fetchJobs", () => {
     const res = await fetchJobs("acme");
     assert.ok(res.ok);
     assert.deepEqual(
-      res.jobs.map((j) => j.remote),
+      res.jobs.map((j) => j.metadata.workMode === "remote"),
       [true, false],
     );
   });

@@ -43,7 +43,6 @@ interface JobRow {
   title: string;
   city: string | null;
   state: string | null;
-  remote: boolean;
   apply_url: string | null;
   raw_data: Record<string, unknown>;
   last_updated: string;
@@ -174,8 +173,8 @@ async function ingestOneCompany(company: Company, lastAttempt: boolean): Promise
 // HELPERS
 
 // Embeds the titles of the saved jobs that no other job had, once each. A job whose title another job has took that
-// one's embedding as it was saved, at no cost. A title that fails here is embedded by the next
-// npm run backfill:title-embeddings or a later save of a job with it.
+// one's embedding as it was saved, at no cost. A title that fails here is embedded by the nightly embed-job-titles
+// step once the syncs finish.
 export async function embedNewTitles(
   label: string,
   rows: Pick<JobRow, "title">[],
@@ -294,7 +293,6 @@ function toJobRow(companyId: string, job: AtsJob, lastUpdated: string, storedDes
     title: job.title,
     city: job.city,
     state: job.state,
-    remote: job.remote,
     apply_url: webUrlOrNull(job.applyUrl),
     raw_data: storedDescription && job.raw.description === undefined ? { ...job.raw, description: storedDescription } : job.raw,
     last_updated: lastUpdated,

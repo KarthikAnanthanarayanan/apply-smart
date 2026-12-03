@@ -8,7 +8,6 @@ export interface MatchRow {
   company: string | null;
   city: string | null;
   state: string | null;
-  remote: boolean;
   apply_url: string | null;
   last_updated: string;
   match_score: number;
@@ -53,28 +52,6 @@ export async function loadMatchRows({
   });
   if (error) throw new Error(`Could not load matches: ${error.message}`);
   return data as MatchRow[];
-}
-
-// Unscored jobs linked to the titles, up to maxRank.
-export async function loadMatchCandidates(userId: string, titles: string[], limit: number): Promise<unknown[]> {
-  const { data, error } = await supabase.rpc("match_candidates", {
-    p_user_id: userId,
-    p_titles: titles,
-    p_limit: limit,
-  });
-  if (error) throw new Error(`Could not load match candidates: ${error.message}`);
-  return data as unknown[];
-}
-
-// Unscored jobs from the standard titles nearest the titles' own, nearest first, up to limit.
-export async function loadRelatedCandidates(userId: string, titles: string[], limit: number): Promise<unknown[]> {
-  const { data, error } = await supabase.rpc("related_candidates", {
-    p_user_id: userId,
-    p_titles: titles,
-    p_limit: limit,
-  });
-  if (error) throw new Error(`Could not load related candidates: ${error.message}`);
-  return data as unknown[];
 }
 
 // The open jobs one of the user's titles finds that they have no match for, nearest first: every one at least cutoff
@@ -151,13 +128,6 @@ export async function loadScoredMatches(userId: string, companyNames: string[]):
 export async function saveMatches(rows: object[]): Promise<string | null> {
   const { error } = await supabase.from("job_matches").upsert(rows, { onConflict: "user_id,job_id" });
   return error ? error.message : null;
-}
-
-// Deletes the user's matches for jobs only the removed roles link to, keeping applied ones. How many went.
-export async function removeRoleMatches(userId: string, removed: string[], remaining: string[]): Promise<number> {
-  const { data, error } = await supabase.rpc("remove_role_matches", { p_user_id: userId, p_removed: removed, p_remaining: remaining });
-  if (error) throw new Error(`Could not remove the removed roles' matches: ${error.message}`);
-  return data as number;
 }
 
 // The user's matches scored with details they've since changed, not applied to, highest previous score first: up to

@@ -17,7 +17,7 @@ import { reportError } from "../shared/monitoring.js";
 dotenv.config({ path: path.resolve(import.meta.dirname, "../../.env") });
 
 // The nightly chain, each step queued when the one before it finishes:
-//   dispatch-job-syncs (3am) -> sync-{board}-jobs -> tag-job-titles -> cleanse-data -> dispatch-match-scoring
+//   dispatch-job-syncs (3am) -> sync-{board}-jobs -> embed-job-titles -> cleanse-data -> dispatch-match-scoring
 //   -> score-matches
 // And weekly: discover-companies (Saturday 10am).
 
@@ -29,8 +29,9 @@ export const WEEKLY_DISCOVERY_CRON = "0 10 * * 6"; // Saturday 10am
 
 export const DISPATCH_JOB_SYNCS = "dispatch-job-syncs";
 export const DISPATCH_SINGLETON_KEY = "dispatch-job-syncs";
-export const TAG_JOB_TITLES = "tag-job-titles";
-export const TAG_SINGLETON_KEY = "tag-job-titles";
+// Embeds the titles of jobs ingest left without an embedding, when embedding them as they were saved failed.
+export const EMBED_JOB_TITLES = "embed-job-titles";
+export const EMBED_SINGLETON_KEY = "embed-job-titles";
 export const CLEANSE_DATA = "cleanse-data";
 export const CLEANSE_SINGLETON_KEY = "cleanse-data";
 export const SCORE_MATCHES = "score-matches";
@@ -104,7 +105,7 @@ export const QUEUE_SETTINGS: Record<string, QueueSettings> = {
       },
     ]),
   ),
-  [TAG_JOB_TITLES]: {
+  [EMBED_JOB_TITLES]: {
     policy: "exclusive",
     retryLimit: 1,
     retryDelay: 15 * 60,
@@ -211,19 +212,19 @@ export async function deleteQueuedUserJobs(boss: PgBoss, userId: string): Promis
 // Settles a sync job that has run its last attempt, then queues tagging once no sync job is left unfinished. The job
 // settles before counting so this works across workers: when the last two syncs finish together, whichever settles
 // second sees the other settled. (Left to pg-boss, both would still be active when counted, and neither would queue it.)
-export async function queueTaggingIfSyncsDone(
+export async function queueEmbeddingIfSyncsDone(
   boss: PgBoss,
   job: { name: string; id: string; retryCount: number },
   error: unknown,
   syncQueues: string[] = Object.values(SYNC_JOBS_QUEUES),
-  tagQueue = TAG_JOB_TITLES,
+  embedQueue = EMBED_JOB_TITLES,
 ): Promise<boolean> {
   // The attempt, so a worker whose claim lapsed can't settle a newer attempt of the job.
   const attempt = { id: job.id, retryCount: job.retryCount };
   if (error === null) await boss.complete(job.name, attempt);
   else await boss.fail(job.name, attempt, { message: errorMessage(error) });
   if ((await countUnfinishedJobs(boss.getDb(), syncQueues)) > 0) return false;
-  return queueNext(boss, tagQueue, TAG_SINGLETON_KEY);
+  return queueNext(boss, embedQueue, EMBED_SINGLETON_KEY);
 }
 
 // Queues a step of the nightly chain unless it is already queued or running. Returns whether it was queued.

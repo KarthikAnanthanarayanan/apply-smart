@@ -35,8 +35,6 @@ describe("withoutCandidate", () => {
 describe("readProfile", () => {
   const profile = (summary: string) => ({
     summary,
-    city: null,
-    state: null,
     level: "mid",
     years_experience: 4,
     suggested_roles: ["Accountant"],

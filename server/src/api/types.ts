@@ -21,7 +21,7 @@ export interface ApiDeps {
   deleteAccount: (userId: string) => Promise<void>;
 }
 
-export interface SavedProfile {
+interface SavedProfile {
   profile: ConfirmedProfile | null;
   matches: number;
   scoring: boolean;
@@ -30,7 +30,6 @@ export interface SavedProfile {
 export interface JobStats {
   jobs: number;
   employers: number;
-  standardTitles: number;
 }
 
 export interface PublicDeps {

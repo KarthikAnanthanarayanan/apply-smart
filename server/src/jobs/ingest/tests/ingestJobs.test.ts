@@ -13,7 +13,6 @@ function job(overrides: Partial<AtsJob>): AtsJob {
     city: null,
     state: null,
     country: "Australia",
-    remote: false,
     applyUrl: null,
     raw: {},
     updatedAt: null,

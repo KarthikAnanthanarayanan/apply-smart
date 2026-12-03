@@ -29,7 +29,6 @@ interface FeedJob {
   company: string | null;
   city: string | null;
   state: string | null;
-  remote: boolean;
   location: string | null;
   applyUrl: string | null;
   lastUpdated: string;
@@ -104,8 +103,7 @@ function toJob(row: FeedRow): FeedJob {
     company: row.company,
     city: row.city?.trim() || null,
     state: row.state?.trim() || null,
-    remote: row.remote,
-    location: jobLocation(row.city, row.state, row.remote),
+    location: jobLocation(row.city, row.state, row.work_mode === "remote"),
     applyUrl: row.apply_url,
     lastUpdated: row.last_updated,
     workMode: row.work_mode,

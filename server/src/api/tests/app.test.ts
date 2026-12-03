@@ -29,7 +29,7 @@ function app(overrides: Partial<ApiDeps & PublicDeps> = {}, options: Parameters<
       deleteAccount: async () => {},
       loadProfile: async () => ({ profile: null, matches: 0, scoring: false }),
       listFeed: async () => ({ ok: true, jobs: [], nextCursor: null, total: 0 }),
-      loadStats: async () => ({ jobs: 3, employers: 2, standardTitles: 1 }),
+      loadStats: async () => ({ jobs: 3, employers: 2 }),
       clientAddress: addressReader(2),
       ...overrides,
     },
@@ -199,11 +199,11 @@ describe("POST /api/v1/profile/confirm", () => {
     }).request("/api/v1/profile/confirm", {
       method: "POST",
       headers: { ...auth("alice-token"), "content-type": "application/json" },
-      body: JSON.stringify({ wanted_roles: [], city: null, state: "Narnia", level: "boss" }),
+      body: JSON.stringify({ wanted_roles: ["Nurse"], level: "boss" }),
     });
     assert.equal(res.status, 400);
     const { error } = (await res.json()) as { error: string };
-    assert.match(error, /"Narnia" isn't an Australian state/);
+    assert.match(error, /level must be one of/);
   });
 
   it("returns 400 for a body that isn't JSON", async () => {
@@ -217,7 +217,7 @@ describe("POST /api/v1/profile/confirm", () => {
 
   it("confirms for the token's user and returns the result", async () => {
     const calls: [string, unknown][] = [];
-    const body = { wanted_roles: ["Nurse"], city: "Sydney", state: "NSW", level: "mid", userId: "bob" };
+    const body = { wanted_roles: ["Nurse"], level: "mid", userId: "bob" };
     const res = await app({
       confirmProfile: async (userId, input) => {
         calls.push([userId, input]);
@@ -270,7 +270,6 @@ describe("GET /api/v1/matches", () => {
     company: "Acme",
     city: "Sydney",
     state: "New South Wales",
-    remote: false,
     apply_url: null,
     last_updated: "2026-11-29T00:00:00+00:00",
     match_score: score,
@@ -462,7 +461,6 @@ describe("GET /api/v1/matches", () => {
       "matchScore",
       "postedAt",
       "reasons",
-      "remote",
       "scoredAt",
       "state",
       "title",
@@ -701,7 +699,7 @@ describe("GET /profile", () => {
     const loadProfile = async (userId: string) => {
       seen.push(userId);
       return {
-        profile: { wanted_roles: ["Electrician"], city: null, state: "Queensland", level: "mid" as const },
+        profile: { wanted_roles: ["Electrician"], level: "mid" as const },
         matches: 4,
         scoring: true,
       };
@@ -709,7 +707,7 @@ describe("GET /profile", () => {
     const res = await app({ loadProfile }).request("/api/v1/profile", { headers: auth("bob-token") });
     assert.equal(res.status, 200);
     assert.deepEqual(await res.json(), {
-      profile: { wanted_roles: ["Electrician"], city: null, state: "Queensland", level: "mid" },
+      profile: { wanted_roles: ["Electrician"], level: "mid" },
       matches: 4,
       scoring: true,
     });
@@ -733,7 +731,7 @@ describe("client address", () => {
   const seen = async (hops: number, forwarded?: string) => {
     const api = createApp({
       ...({} as ApiDeps & PublicDeps),
-      loadStats: async () => ({ jobs: 0, employers: 0, standardTitles: 0 }),
+      loadStats: async () => ({ jobs: 0, employers: 0 }),
       clientAddress: addressReader(hops),
     });
     let address = "";

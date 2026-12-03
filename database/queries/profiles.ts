@@ -18,7 +18,7 @@ export async function touchLastActive(userId: string): Promise<void> {
 export async function loadProfile(userId: string): Promise<unknown> {
   const { data, error } = await supabase
     .from("profiles")
-    .select("wanted_roles, city, state, level, education, experience, projects")
+    .select("wanted_roles, level, education, experience, projects")
     .eq("id", userId)
     .maybeSingle();
   if (error) throw new Error(`Could not load profile: ${error.message}`);
@@ -29,7 +29,7 @@ export async function loadProfile(userId: string): Promise<unknown> {
 export async function loadProfileForScoring(userId: string): Promise<unknown> {
   const { data, error } = await supabase
     .from("profiles")
-    .select("wanted_roles, city, state, level, education, experience, projects, profile_hash, last_scoring_ok")
+    .select("wanted_roles, level, education, experience, projects, profile_hash, last_scoring_ok")
     .eq("id", userId)
     .maybeSingle();
   if (error) throw new Error(`Could not load profile: ${error.message}`);

@@ -76,7 +76,7 @@ describe("recruitee fetchJobs", () => {
     serve([offer({ locations: [], city: "Melbourne", state_name: "Victoria", remote: true })]);
     const res = await fetchJobs("acme");
     assert.ok(res.ok);
-    assert.deepEqual([res.jobs[0]!.city, res.jobs[0]!.state, res.jobs[0]!.remote], ["Melbourne", "Victoria", true]);
+    assert.deepEqual([res.jobs[0]!.city, res.jobs[0]!.state, res.jobs[0]!.metadata.workMode === "remote"], ["Melbourne", "Victoria", true]);
   });
 
   it("says a company that isn't a customer isn't found, and one with no jobs has none", async () => {

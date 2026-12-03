@@ -2,7 +2,7 @@ import type { JobWithMetadata } from "pg-boss";
 import { loadScorableUsers } from "../../../database/queries/profiles.js";
 import { pickActiveUsers } from "../matching/activeUsers.js";
 import { ingestCompany, loadCompanies, type Company } from "../jobs/ingest/ingestJobs.js";
-import { standardiseTitles } from "../titles/standardiseTitles.js";
+import { embedJobTitles } from "../ai/embeddings/embeddings.js";
 import { cleanseData } from "../maintenance/cleanseData.js";
 import { discoverCompanies } from "../jobs/discovery/discoverCompanies.js";
 import { scoreMatches } from "../matching/scoreMatches.js";
@@ -13,8 +13,8 @@ import { generationPausedUntil } from "../ai/llm/client/generate.js";
 import {
   SYNC_JOBS_QUEUES,
   SYNC_CONCURRENCY,
-  TAG_JOB_TITLES,
-  TAG_SINGLETON_KEY,
+  EMBED_JOB_TITLES,
+  EMBED_SINGLETON_KEY,
   CLEANSE_DATA,
   CLEANSE_SINGLETON_KEY,
   SCORE_MATCHES,
@@ -34,7 +34,7 @@ import {
   queueNext,
   queueResumeParse,
   runStep,
-  queueTaggingIfSyncsDone,
+  queueEmbeddingIfSyncsDone,
   scoringKey,
   startBoss,
 } from "./queues.js";
@@ -81,7 +81,7 @@ await boss.work(DISPATCH_JOB_SYNCS, () =>
       }
     }
     console.log(`Queued ${queued}/${companies.length} companies to sync`);
-    if (queued === 0) await queueNext(boss, TAG_JOB_TITLES, TAG_SINGLETON_KEY);
+    if (queued === 0) await queueNext(boss, EMBED_JOB_TITLES, EMBED_SINGLETON_KEY);
   }),
 );
 
@@ -100,18 +100,19 @@ for (const [board, queue] of Object.entries(SYNC_JOBS_QUEUES) as [JobBoard, stri
         if (errors.length > 0) throw new Error(errors.join("\n"));
       },
       async (error) => {
-        await queueTaggingIfSyncsDone(boss, job!, error);
+        await queueEmbeddingIfSyncsDone(boss, job!, error);
       },
     );
   });
 }
 
-await boss.work(TAG_JOB_TITLES, { includeMetadata: true }, async ([job]) => {
-  // Cleansing follows even when some titles failed: they're tried again tomorrow naturally (tonight)
+await boss.work(EMBED_JOB_TITLES, { includeMetadata: true }, async ([job]) => {
+  // Cleansing follows even when some titles failed: they're tried again the next night.
   await runStep(
     job!,
     async () => {
-      const errors = await standardiseTitles();
+      const { embedded, missing, jobs, errors } = await embedJobTitles();
+      console.log(`Embedded ${embedded}/${missing} job titles ingest left without one, for ${jobs} jobs`);
       if (errors.length > 0) throw new Error(errors.join("\n"));
     },
     () => queueNext(boss, CLEANSE_DATA, CLEANSE_SINGLETON_KEY),
@@ -192,7 +193,7 @@ await boss.work(DISCOVER_COMPANIES, () =>
 );
 
 console.log(
-  `Worker started: "${DISPATCH_JOB_SYNCS}" at 3am nightly, then syncs -> "${TAG_JOB_TITLES}" -> "${CLEANSE_DATA}" -> "${DISPATCH_MATCH_SCORING}"; "${PARSE_RESUME}" on upload; "${DISCOVER_COMPANIES}" Saturdays at 10am (${SCHEDULE_TIME_ZONE})`,
+  `Worker started: "${DISPATCH_JOB_SYNCS}" at 3am nightly, then syncs -> "${EMBED_JOB_TITLES}" -> "${CLEANSE_DATA}" -> "${DISPATCH_MATCH_SCORING}"; "${PARSE_RESUME}" on upload; "${DISCOVER_COMPANIES}" Saturdays at 10am (${SCHEDULE_TIME_ZONE})`,
 );
 
 let stopping = false;

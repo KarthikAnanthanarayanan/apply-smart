@@ -55,7 +55,7 @@ describe("rippling fetchJobs", () => {
     const res = await fetchJobs("acme", noWait);
     assert.ok(res.ok);
     assert.deepEqual(
-      res.jobs.map((j) => [j.boardJobId, j.country, j.city, j.remote]),
+      res.jobs.map((j) => [j.boardJobId, j.country, j.city, j.metadata.workMode === "remote"]),
       [
         ["a", "Australia", "Port Melbourne", false],
         ["b", null, null, true],

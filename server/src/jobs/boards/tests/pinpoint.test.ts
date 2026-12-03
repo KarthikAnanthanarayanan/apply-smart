@@ -48,7 +48,7 @@ describe("pinpoint fetchJobs", () => {
     assert.equal(requested[0], "https://acme.pinpointhq.com/postings.json");
     const [j] = res.jobs;
     assert.deepEqual(
-      [j!.boardJobId, j!.city, j!.state, j!.country, j!.remote],
+      [j!.boardJobId, j!.city, j!.state, j!.country, j!.metadata.workMode === "remote"],
       ["583795", "Sydney", "New South Wales", "Australia", false],
     );
     assert.equal(j!.applyUrl, "https://acme.pinpointhq.com/en/postings/ea5476ed");
@@ -77,7 +77,7 @@ describe("pinpoint fetchJobs", () => {
     const res = await fetchJobs("acme");
     assert.ok(res.ok);
     assert.deepEqual(
-      res.jobs.map((j) => [j.boardJobId, j.country, j.remote]),
+      res.jobs.map((j) => [j.boardJobId, j.country, j.metadata.workMode === "remote"]),
       [
         ["1", null, false],
         ["2", "Australia", true],

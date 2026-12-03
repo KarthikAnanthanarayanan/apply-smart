@@ -2,7 +2,7 @@
 // every ungraded open job at least MATCH_CUTOFF similar, however many, and when that's fewer than its share of
 // MIN_CANDIDATES (split evenly across the titles) lowers its cut-off in CUTOFF_STEP steps to fill its share.
 export const MATCH_CUTOFF = 0.75;
-export const CUTOFF_STEP = 0.05;
+const CUTOFF_STEP = 0.05;
 export const MIN_CANDIDATES = 250;
 
 // A job one title found, as title_candidates returns it.
@@ -11,16 +11,16 @@ export interface FoundJob {
   similarity: number;
 }
 
-export type Picked<T extends FoundJob> = T & { matched_title: string };
+type Picked<T extends FoundJob> = T & { matched_title: string };
 
-export interface TitlePick {
+interface TitlePick {
   title: string;
   share: number; // the fewest it takes while ungraded jobs are left
   picked: number; // before merging with the other titles' jobs
   cutoff: number; // where its cut-off ended
 }
 
-export interface Selection<T extends FoundJob> {
+interface Selection<T extends FoundJob> {
   jobs: Picked<T>[]; // most similar first
   titles: TitlePick[];
 }

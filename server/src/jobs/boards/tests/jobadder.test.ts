@@ -69,7 +69,7 @@ describe("jobadder fetchJobs", () => {
     const res = await fetchJobs("10107/team-rehab-solutions");
     assert.ok(res.ok);
     assert.deepEqual(
-      res.jobs.map((j) => [j.boardJobId, j.city, j.state, j.country, j.remote]),
+      res.jobs.map((j) => [j.boardJobId, j.city, j.state, j.country, j.metadata.workMode === "remote"]),
       [
         ["1", "Melbourne", "Victoria", "Australia", false],
         ["2", null, null, "Australia", true],

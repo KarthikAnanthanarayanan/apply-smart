@@ -44,7 +44,7 @@ describe("breezy fetchJobs", () => {
     assert.deepEqual(requested, ["https://acme.breezy.hr/json"]);
     const [j] = res.jobs;
     assert.deepEqual(
-      [j!.boardJobId, j!.city, j!.state, j!.country, j!.remote],
+      [j!.boardJobId, j!.city, j!.state, j!.country, j!.metadata.workMode === "remote"],
       ["02d1eeef3ada", "Brisbane", "Queensland", "Australia", false],
     );
     assert.equal(j!.updatedAt, "2026-11-12T08:32:19.409Z");
@@ -61,7 +61,7 @@ describe("breezy fetchJobs", () => {
     const res = await fetchJobs("acme");
     assert.ok(res.ok);
     assert.deepEqual(
-      res.jobs.map((j) => [j.boardJobId, j.country, j.remote]),
+      res.jobs.map((j) => [j.boardJobId, j.country, j.metadata.workMode === "remote"]),
       [
         ["1", null, false],
         ["2", "Australia", true],

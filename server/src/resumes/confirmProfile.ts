@@ -1,11 +1,7 @@
 import { createHash } from "node:crypto";
 import { removeTitleMatches } from "../../../database/queries/matches.js";
 import { loadProfileForScoring, saveProfile } from "../../../database/queries/profiles.js";
-import { linkingDeps, linkNewTitles, UNMATCHED_RETRY_DAYS } from "../titles/standardiseTitles.js";
-import { daysBefore } from "../shared/time.js";
-import { loadUnmatchedTitles } from "../../../database/queries/titles.js";
 import { ConfirmedProfileSchema, type ConfirmedProfile, type ResumeProfile } from "./profile.js";
-import { lookupStandardTitleIds } from "../../../database/queries/titleSynonyms.js";
 import { loadCustomTitles, normaliseTitle } from "../../../database/queries/titles.js";
 import { embedTitles } from "../ai/embeddings/embeddings.js";
 import { MATCH_CUTOFF } from "../matching/selectCandidates.js";
@@ -16,7 +12,6 @@ export type ConfirmResult = { ok: true; unmappedRoles: string[]; errors: string[
 
 // What decides a profile's matches. A profile stored before it had details has them null.
 type MatchedFields = Pick<ConfirmedProfile, "wanted_roles" | "level"> & {
-  state?: string | null;
   education?: unknown[] | null;
   experience?: unknown[] | null;
   projects?: unknown[] | null;
@@ -85,7 +80,7 @@ export function roleTitles(roles: string[] | null | undefined): string[] {
 }
 
 // The roles a save adds and removes, normalised.
-export function roleChanges(previous: string[] | null | undefined, next: string[]): { added: string[]; removed: string[] } {
+function roleChanges(previous: string[] | null | undefined, next: string[]): { added: string[]; removed: string[] } {
   const before = roleTitles(previous);
   const after = roleTitles(next);
   return { added: after.filter((role) => !before.includes(role)), removed: before.filter((role) => !after.includes(role)) };
@@ -153,35 +148,3 @@ export function matchedFieldsChanged(previous: MatchedFields, next: MatchedField
   const hadDetails = previous.education != null && previous.experience != null && previous.projects != null;
   return previous.level !== next.level || (hadDetails && detailsContent(previous) !== detailsContent(next));
 }
-
-// role -> standard title ids WITH lookup then gemini attribution
-export async function mapRolesToStandardTitles(
-  roles: string[],
-  errors: string[],
-  deps = roleMappingDeps,
-  now = Date.now(),
-): Promise<Map<string, string[]>> {
-  const titles = [...new Set(roles.map(normaliseTitle).filter(Boolean))];
-  const mapping = await deps.lookupStandardTitleIds(titles);
-  const misses = titles.filter((title) => !mapping.has(title));
-  if (misses.length > 0) {
-    // As for job titles, a role Gemini found nothing for goes back to Gemini, not to similarity, and not until
-    // UNMATCHED_RETRY_DAYS have passed: every scoring run maps the user's roles, so it was asked again every night.
-    const unmatched = await deps.loadUnmatchedTitles(misses);
-    const retryFrom = daysBefore(now, UNMATCHED_RETRY_DAYS);
-    const untried = misses.filter((title) => !unmatched.has(title));
-    const triedBefore = misses.filter((title) => unmatched.has(title) && Date.parse(unmatched.get(title)!) < retryFrom);
-    if (untried.length > 0 || triedBefore.length > 0) {
-      const { bySimilarity, byGemini } = await linkNewTitles(untried, triedBefore, errors, deps);
-      for (const [title, ids] of [...bySimilarity, ...byGemini]) mapping.set(title, ids);
-    }
-  }
-  return mapping;
-}
-
-// Database calls on top of the linking steps, passed in so tests can run without them.
-export const roleMappingDeps = {
-  ...linkingDeps,
-  lookupStandardTitleIds,
-  loadUnmatchedTitles, // title -> when Gemini last found nothing
-};

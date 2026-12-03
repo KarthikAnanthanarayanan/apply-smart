@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { australianStateName } from "../jobs/location/normalise.js";
 import { oneLine } from "../ai/prompts/promptText.js";
 
 export const LEVELS = ["entry", "junior", "mid", "senior", "lead", "executive"] as const;
@@ -35,8 +34,6 @@ const projectList = withMax(z.array(projectSchema), 6)
 // Keys it doesn't name, such as work_rights in older profiles, are dropped when it loads.
 export const ResumeProfileSchema = z.object({
   summary: z.string(),
-  city: z.string().nullable(),
-  state: z.string().nullable(), // full name ("New South Wales"), like jobs.state
   level: z.enum(LEVELS),
   years_experience: z.number().min(0).max(60).nullable(),
   suggested_roles: z.array(z.string().min(1)).min(1).max(5),
@@ -80,33 +77,6 @@ export const ConfirmedProfileSchema = z.object(
       .min(1, { message: "Choose at least 1 wanted role." })
       .max(5, { message: "Choose at most 5 wanted roles." })
       .transform((roles) => [...new Set(roles)]),
-    city: z
-      .string({ message: "city must be text or null." })
-      .transform(toOneLine)
-      .pipe(
-        z
-          .string()
-          .trim()
-          .min(1, { message: "city can't be empty; use null for none." })
-          .max(100, { message: "city can be at most 100 characters." })
-          .refine(isPrintable, { message: "city can't contain control characters." }),
-      )
-      .nullable(),
-    // Optional: the profile page doesn't ask for it, and matching covers all of Australia.
-    state: z
-      .string({ message: "state must be text." })
-      .trim()
-      .transform((value, ctx) => {
-        const name = australianStateName(value);
-        if (name) return name;
-        ctx.addIssue({
-          code: "custom",
-          message: `"${value}" isn't an Australian state or territory. Use a name or code, such as "New South Wales" or "NSW".`,
-        });
-        return z.NEVER;
-      })
-      .nullish()
-      .transform((value) => value ?? null),
     level: z.enum(LEVELS, {
       message: `level must be one of ${LEVELS.join(", ")}.`,
     }),

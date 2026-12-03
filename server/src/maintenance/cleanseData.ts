@@ -7,14 +7,12 @@ import {
   type FlaggableCompany,
 } from "../../../database/queries/companies.js";
 import { isIntermediary } from "../jobs/intermediaries.js";
-import { forgetUnmatchedBefore } from "../../../database/queries/titles.js";
 import { daysBefore } from "../shared/time.js";
 
 const NO_AU_JOBS_DAYS = 30; // a company listing no Australian job for this long is deleted
 // A company whose fetch failed this many nights in a row is deleted with its jobs. Until then its jobs are kept,
 // however old: ingestion keeps every job a board still lists.
 const MAX_FAILED_NIGHTS = 7;
-const UNMATCHED_TITLE_DAYS = 30; // an unmatched title not tried for this long is forgotten
 
 // clean the db after the ingestion and right before the analysis (to save costs)
 export async function cleanseData(): Promise<void> {
@@ -29,9 +27,6 @@ export async function cleanseData(): Promise<void> {
 
   const { flagged, unflagged } = await flagIntermediaries();
   console.log(`Flagged ${flagged} companies as agencies or aggregators, unflagged ${unflagged}`);
-
-  const staleUnmatchedTitles = await forgetUnmatchedBefore(new Date(daysBefore(Date.now(), UNMATCHED_TITLE_DAYS)).toISOString());
-  console.log(`Forgot ${staleUnmatchedTitles} unmatched titles last tried ${UNMATCHED_TITLE_DAYS}+ days ago`);
 }
 
 // Brings each company's intermediary flag in line with its current name, which a sync may have changed.

@@ -28,7 +28,6 @@ export interface AtsJob {
   city: string | null;
   state: string | null;
   country: string | null; // "Australia", or null when the job is outside Australia
-  remote: boolean; // from the board's own remote/workplace field
   metadata: JobMetadata; // work mode, job type and posting date, from jobMetadata
   applyUrl: string | null;
   raw: Record<string, unknown>;

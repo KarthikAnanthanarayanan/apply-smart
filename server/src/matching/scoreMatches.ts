@@ -38,7 +38,7 @@ import { SCHEDULE_TIME_ZONE } from "../worker/queues.js";
 const SCORING_BATCH_SIZE = 50;
 const REWRITE_AD_CHARS = 700; // of each job's ad, sent with its notes to be rewritten
 // On-demand runs a user gets each day that re-score matches made stale by their edits; the nightly run finishes the rest.
-export const MAX_RESCORE_RUNS_PER_DAY = 3;
+const MAX_RESCORE_RUNS_PER_DAY = 3;
 
 export interface Candidate {
   id: string;
@@ -46,7 +46,6 @@ export interface Candidate {
   company_name: string;
   city: string | null;
   state: string | null;
-  remote: boolean;
   raw_data: unknown;
   similarity?: number; // of its title to the user's title that found it
   matched_title?: string | null; // the user's normalised title that found it: null for a match from before it was kept
@@ -79,7 +78,7 @@ const ScoreSchema = z.object({
     .min(1)
     .max(3),
 });
-export type Score = z.infer<typeof ScoreSchema>;
+type Score = z.infer<typeof ScoreSchema>;
 
 // The most a score rises for the stated requirements its notes show they meet, one point each.
 const MAX_TIE_BREAK = 4;
@@ -117,8 +116,6 @@ interface MatchRow {
 // and projects are the ones the user confirmed or edited, which scoring uses instead of the raw resume parse.
 const ProfileSchema = z.object({
   wanted_roles: z.array(z.string()).min(1),
-  city: z.string().nullable(),
-  state: z.string().nullable(),
   level: z.enum(LEVELS),
   education: z
     .array(z.string())
@@ -506,8 +503,6 @@ export function candidateDetails(profile: Omit<Profile, "profile_hash">, parsed:
   if (!confirmed && !parsed) return null;
   return {
     summary: parsed?.summary ?? "",
-    city: profile.city,
-    state: profile.state,
     level: profile.level,
     years_experience: parsed?.years_experience ?? null,
     suggested_roles: parsed?.suggested_roles ?? profile.wanted_roles,

@@ -51,10 +51,6 @@ export function explicitlyAustralian(text: string | null): boolean {
   return typeof parsed === "object" && parsed !== null && parsed.named;
 }
 
-export function australianStateName(value: string): string | null {
-  return statesByName.get(toKey(value))?.name ?? null; // "nsw" -> "New South Wales"
-}
-
 export function joinAddress(...parts: unknown[]): string | null {
   const text = parts
     .filter((part): part is string => typeof part === "string" && part.trim() !== "") // skip empty parts

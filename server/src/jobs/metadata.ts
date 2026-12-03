@@ -5,8 +5,8 @@ import type { JobBoard } from "./boards/shared/http.js";
 // call jobMetadata, so a stored job and a backfilled one agree. Unknown stays null: nothing is guessed, and the UI
 // hides a tag without a value.
 
-export const WORK_MODES = ["on_site", "hybrid", "remote"] as const;
-export const EMPLOYMENT_TYPES = ["internship", "graduate", "full_time", "part_time", "contract", "casual"] as const;
+const WORK_MODES = ["on_site", "hybrid", "remote"] as const;
+const EMPLOYMENT_TYPES = ["internship", "graduate", "full_time", "part_time", "contract", "casual"] as const;
 export type WorkMode = (typeof WORK_MODES)[number];
 export type EmploymentType = (typeof EMPLOYMENT_TYPES)[number];
 
@@ -16,7 +16,7 @@ export interface JobMetadata {
   postedAt: string | null; // when the employer published the ad, not when we fetched it
 }
 
-export interface MetadataContext {
+interface MetadataContext {
   title: string;
   now?: number;
   // Workday's list says "Posted 3 Days Ago" and the fetcher drops it from raw_data, so the fetcher passes it here.
@@ -46,15 +46,9 @@ export function jobMetadata(board: JobBoard, raw: unknown, context: MetadataCont
   };
 }
 
-// What a fetcher puts on its job: the metadata, and remote, which agrees with it (jobs.remote = work_mode is remote).
-export function withMetadata(
-  board: JobBoard,
-  raw: unknown,
-  title: string,
-  postedOnText?: string | null,
-): { remote: boolean; metadata: JobMetadata } {
-  const metadata = jobMetadata(board, raw, postedOnText === undefined ? { title } : { title, postedOnText });
-  return { remote: metadata.workMode === "remote", metadata };
+// What a fetcher puts on its job: the metadata.
+export function withMetadata(board: JobBoard, raw: unknown, title: string, postedOnText?: string | null): { metadata: JobMetadata } {
+  return { metadata: jobMetadata(board, raw, postedOnText === undefined ? { title } : { title, postedOnText }) };
 }
 
 function boardFields(board: JobBoard, raw: Record<string, unknown>, context: MetadataContext, now: number): BoardFields {

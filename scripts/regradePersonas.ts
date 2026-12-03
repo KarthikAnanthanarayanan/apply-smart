@@ -31,8 +31,6 @@ interface Persona {
   label: string;
   roles: string[];
   level: string;
-  city: string;
-  state: string;
 }
 
 const args = process.argv.slice(2);
@@ -81,7 +79,7 @@ type JobRow = {
   title: string;
   city: string | null;
   state: string | null;
-  remote: boolean;
+  work_mode: string | null;
   raw_data: unknown;
   companies: { name: string; job_board: string };
 };
@@ -91,7 +89,7 @@ async function jobsById(ids: string[]): Promise<Map<string, JobRow>> {
     const rows = await query<JobRow[]>(
       supabase
         .from("jobs")
-        .select("id, title, city, state, remote, raw_data, companies(name, job_board)")
+        .select("id, title, city, state, work_mode, raw_data, companies(name, job_board)")
         .in("id", ids.slice(start, start + 100)),
     );
     for (const row of rows) jobs.set(row.id, row);
@@ -122,8 +120,6 @@ async function regrade(persona: Persona, created: string[]) {
   phase = `${persona.key}:confirm`;
   const confirmed = await confirmProfile(async () => {}, userId, {
     wanted_roles: persona.roles,
-    city: persona.city,
-    state: persona.state,
     level: persona.level,
   });
   if (!confirmed.ok) throw new Error(`confirming ${persona.key} failed: ${confirmed.reason}`);
@@ -176,7 +172,7 @@ async function regrade(persona: Persona, created: string[]) {
       key: keyOf.get(row.job_id) ?? scoringKey({ ...job, company_name: job.companies.name }),
       t: job.title,
       c: job.companies.name,
-      l: jobLocation(job.city, job.state, job.remote),
+      l: jobLocation(job.city, job.state, job.work_mode === "remote"),
       s: row.match_score,
       m: row.gemini_reasons,
       k: row.gemini_checks,

@@ -24,7 +24,7 @@ describe("scoringKey", () => {
   it("is worked out from the job's own title, ad and company alone, whatever the title's case or spacing", () => {
     const keyed = AD("Toowoomba", "Permanent", "$40");
     assert.equal(scoringKey(keyed), scoringKey({ ...keyed, title: "  registered   NURSE " }));
-    assert.equal(scoringKey({ ...keyed, normalised_title: "something else" } as typeof keyed), scoringKey(keyed));
+    assert.equal(scoringKey({ ...keyed, matched_title: "something else" } as typeof keyed), scoringKey(keyed));
   });
 
   it("is the same for one ad posted in different places, statuses and pay", () => {

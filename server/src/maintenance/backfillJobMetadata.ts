@@ -6,8 +6,7 @@ import { jobMetadata, type JobMetadata } from "../jobs/metadata.js";
 import { requireEnv } from "../shared/env.js";
 
 // Fills jobs.work_mode, employment_type and posted_at from each job's raw_data with the module ingest uses, in batches.
-// Only empty values are filled unless --force is given, so it can be run again at any time; remote is set to agree
-// with any work mode it writes. With --dry-run nothing is written, and each board's counts are printed.
+// Only empty values are filled unless --force is given, so it can be run again at any time. With --dry-run nothing is written, and each board's counts are printed.
 //   npm run backfill:metadata -- --dry-run
 //   npm run backfill:metadata [-- --force]
 
@@ -97,8 +96,7 @@ async function saveBatch(client: pg.Client, updates: { id: string; plan: Plan }[
     `update jobs j
      set work_mode = u.work_mode,
          employment_type = u.employment_type,
-         posted_at = u.posted_at,
-         remote = case when u.work_mode is null then j.remote else u.work_mode = 'remote' end
+         posted_at = u.posted_at
      from jsonb_to_recordset($1::jsonb) as u(id uuid, work_mode text, employment_type text, posted_at timestamptz)
      where j.id = u.id`,
     [JSON.stringify(updates.map(({ id, plan }) => ({ id, ...plan.values })))],

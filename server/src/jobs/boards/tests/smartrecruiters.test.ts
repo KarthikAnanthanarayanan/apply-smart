@@ -43,7 +43,7 @@ describe("smartrecruiters fetchJobs", () => {
     const res = await fetchJobs("auroradairies", noWait);
     assert.ok(res.ok);
     const [j] = res.jobs;
-    assert.deepEqual([j!.city, j!.state, j!.country, j!.remote], ["Deloraine", "Tasmania", "Australia", false]);
+    assert.deepEqual([j!.city, j!.state, j!.country, j!.metadata.workMode === "remote"], ["Deloraine", "Tasmania", "Australia", false]);
     assert.equal(j!.updatedAt, "2026-11-16T22:24:02.346Z");
     assert.equal(j!.applyUrl, "https://jobs.smartrecruiters.com/AuroraDairies/6000000001580775");
     assert.equal(res.companyName, "Aurora Dairies Management");
