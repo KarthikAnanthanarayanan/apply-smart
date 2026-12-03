@@ -11,7 +11,7 @@ import { activityRecorder } from "./middleware/activity.js";
 import { touchLastActive } from "../../../database/queries/profiles.js";
 import { checkSettings } from "../shared/env.js";
 import { listFeed } from "../jobs/search/listFeed.js";
-import { countEmployers, countFeed, countRows } from "../../../database/queries/feed.js";
+import { countActiveBoards, countRows } from "../../../database/queries/feed.js";
 import { countMatches, setApplied } from "../../../database/queries/matches.js";
 import { loadProfile } from "../../../database/queries/profiles.js";
 import { ConfirmedProfileSchema } from "../resumes/profile.js";
@@ -56,11 +56,12 @@ const app = createApp(
   { corsOrigins, reportError },
 );
 
+// How it works: the open jobs read each night and the employer boards they come from, counted once a day.
 function cachedStats(): () => Promise<JobStats> {
   let cached: { at: number; stats: Promise<JobStats> } | null = null;
   return () => {
-    if (!cached || Date.now() - cached.at > 10 * 60_000) {
-      const stats = Promise.all([countFeed({ p_words: null }), countEmployers(), countRows("standard_titles")]).then(
+    if (!cached || Date.now() - cached.at > 24 * 60 * 60_000) {
+      const stats = Promise.all([countRows("jobs"), countActiveBoards(), countRows("standard_titles")]).then(
         ([jobs, employers, standardTitles]) => ({ jobs, employers, standardTitles }),
       );
       stats.catch(() => {

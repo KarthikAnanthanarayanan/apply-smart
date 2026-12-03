@@ -4,7 +4,7 @@ import { rateLimit } from "../middleware/rateLimit.js";
 import type { ApiDeps, ApiEnv } from "../types.js";
 
 // The problems themselves are Gemini and db errors, which stay in the server's log.
-const MAX_BODY_BYTES = 16 * 1024; // max profile size
+const MAX_BODY_BYTES = 64 * 1024; // max profile size
 
 const ROLE_LOOKUP_FAILED = "Some roles couldn't be looked up just now. Confirm again later to try them again.";
 

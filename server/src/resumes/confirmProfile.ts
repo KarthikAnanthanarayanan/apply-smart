@@ -3,13 +3,20 @@ import { loadProfile, saveProfile } from "../../../database/queries/profiles.js"
 import { linkingDeps, linkNewTitles, UNMATCHED_RETRY_DAYS } from "../titles/standardiseTitles.js";
 import { daysBefore } from "../shared/time.js";
 import { loadUnmatchedTitles } from "../../../database/queries/titles.js";
-import { ConfirmedProfileSchema, type ConfirmedProfile } from "./profile.js";
+import { ConfirmedProfileSchema, type ConfirmedProfile, type ResumeProfile } from "./profile.js";
 import { lookupStandardTitleIds, normaliseTitle } from "../../../database/queries/titleSynonyms.js";
 import { validationMessage } from "../shared/errors.js";
+import { loadLatestResumeProfile } from "./resumes.js";
 
 export type ConfirmResult = { ok: true; unmappedRoles: string[]; errors: string[] } | { ok: false; reason: string };
 
-type MatchedFields = Pick<ConfirmedProfile, "wanted_roles" | "state" | "level">;
+// What decides a profile's matches. A profile stored before it had details has them null.
+type MatchedFields = Pick<ConfirmedProfile, "wanted_roles" | "level"> & {
+  state?: string | null;
+  education?: unknown[] | null;
+  experience?: unknown[] | null;
+  projects?: unknown[] | null;
+};
 
 // Saves what the user confirmed and link their customTitles to standardTitles and queues 1 message in SCORE_MATCHES per userId
 export async function confirmProfile(
@@ -25,10 +32,17 @@ export async function confirmProfile(
       reason: validationMessage(parsed.error),
     };
   const confirmed = parsed.data;
+  // A client that leaves out the details confirms what their newest resume parse found.
+  if (!confirmed.education || !confirmed.experience || !confirmed.projects) {
+    const resume = await store.loadParsedResume(userId);
+    confirmed.education ??= resume?.education ?? [];
+    confirmed.experience ??= resume?.experience ?? [];
+    confirmed.projects ??= resume?.projects ?? [];
+  }
 
   const previous = await store.loadMatchedFields(userId);
 
-  // When the roles, state or level change, the matches the user hasn't acted on are for the old ones, so they go.
+  // When the roles, level or details change, the matches the user hasn't acted on are for the old ones, so they go.
   // They're cleared before the profile is saved as well as after: if saving or the clearing after it failed, a
   // retried confirm would find the profile already saved, see no change and leave them. The clearing after removes
   // any a scoring run for the old profile saved meanwhile.
@@ -52,6 +66,7 @@ export async function confirmProfile(
 // Database calls, and the role mapping, passed in so tests can run without them.
 export interface ProfileStore {
   loadMatchedFields: (userId: string) => Promise<unknown>;
+  loadParsedResume: (userId: string) => Promise<Pick<ResumeProfile, "education" | "experience" | "projects"> | null>;
   saveProfile: (userId: string, profile: ConfirmedProfile) => Promise<void>;
   clearMatches: (userId: string) => Promise<void>;
   mapRoles: (roles: string[], errors: string[]) => Promise<Map<string, string[]>>;
@@ -59,15 +74,24 @@ export interface ProfileStore {
 
 const profileStore: ProfileStore = {
   loadMatchedFields: loadProfile,
+  loadParsedResume: loadLatestResumeProfile,
   saveProfile,
   clearMatches,
   mapRoles: (roles, errors) => mapRolesToStandardTitles(roles, errors),
 };
 
 // See if previous roles were edited, only then do you delete them as they become redundant!
+// Edited education, experience or projects rescore too. A profile stored before it had details (null) only changes
+// when the roles or level do.
 export function matchedFieldsChanged(previous: MatchedFields, next: MatchedFields): boolean {
   const roles = (r: string[] | null) => [...new Set((r ?? []).map(normaliseTitle))].sort().join("\n");
-  return roles(previous.wanted_roles) !== roles(next.wanted_roles) || previous.level !== next.level;
+  const details = (profile: MatchedFields) => JSON.stringify([profile.education, profile.experience, profile.projects]);
+  const hadDetails = previous.education != null && previous.experience != null && previous.projects != null;
+  return (
+    roles(previous.wanted_roles) !== roles(next.wanted_roles) ||
+    previous.level !== next.level ||
+    (hadDetails && details(previous) !== details(next))
+  );
 }
 
 // role -> standard title ids WITH lookup then gemini attribution

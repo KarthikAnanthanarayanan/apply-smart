@@ -37,7 +37,7 @@ describe("applied history", { skip: !DATABASE_URL && "DATABASE_URL isn't set" },
 
   it("clears only the matches the user hasn't applied to when their profile changes, and nobody else's", async () => {
     const { clearMatches, countMatchViews } = await import("../../../../database/queries/matches.js");
-    assert.deepEqual(await countMatchViews(user), { open: 2, applied: 1 });
+    assert.deepEqual(await countMatchViews(user), { yours: 2, more: 0, applied: 1 });
     await clearMatches(user);
     const left = await client.query<{ job_id: string; applied_at: Date | null }>(
       "select job_id, applied_at from job_matches where user_id = $1",
@@ -48,8 +48,8 @@ describe("applied history", { skip: !DATABASE_URL && "DATABASE_URL isn't set" },
       [jobs[0]],
     );
     assert.notEqual(left.rows[0]!.applied_at, null);
-    assert.deepEqual(await countMatchViews(user), { open: 0, applied: 1 });
-    assert.deepEqual(await countMatchViews(other), { open: 1, applied: 0 });
+    assert.deepEqual(await countMatchViews(user), { yours: 0, more: 0, applied: 1 });
+    assert.deepEqual(await countMatchViews(other), { yours: 1, more: 0, applied: 0 });
   });
 
   it("marks and unmarks only the user's own match", async () => {

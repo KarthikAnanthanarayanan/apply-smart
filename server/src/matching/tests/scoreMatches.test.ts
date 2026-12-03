@@ -3,7 +3,16 @@ import { describe, it } from "node:test";
 import { saveRetryPacing } from "../../shared/retrySave.js";
 import { GeminiDailyQuotaError } from "../../ai/llm/client/errors.js";
 import type { ResumeProfile } from "../../resumes/profile.js";
-import { requirementsMet, scoreMatches, tieBroken, toMatchRows, validScores, type Candidate, scoringDeps } from "../scoreMatches.js";
+import {
+  requirementsMet,
+  scoreMatches,
+  tieBroken,
+  toMatchRows,
+  validScores,
+  type Candidate,
+  scoringDeps,
+  candidateDetails,
+} from "../scoreMatches.js";
 import type { ScoredMatch } from "../../../../database/queries/matches.js";
 
 const AT = "2026-11-30T00:00:00.000Z";
@@ -719,5 +728,53 @@ describe("scoreMatches", () => {
       await scoreMatches("user", deps);
       assert.equal(requests, 5);
     });
+  });
+});
+
+describe("candidateDetails", () => {
+  const profile = {
+    wanted_roles: ["Software Engineer"],
+    city: null,
+    state: null,
+    level: "entry" as const,
+    education: ["Bachelor of Computer Science, UNSW (expected 2027)"],
+    experience: [
+      { title: "Intern", company: "Canva", start: "Dec 2025", end: "Feb 2026", highlights: ["Built a dashboard", "Wrote tests"] },
+    ],
+    projects: [{ name: "", description: "UniEats: a meal deal finder", tools: [] }],
+  };
+  const parsed = {
+    summary: "Computer science student",
+    city: "Sydney",
+    state: "New South Wales",
+    level: "entry" as const,
+    years_experience: 0,
+    suggested_roles: ["Frontend Developer"],
+    skills: ["React"],
+    experience: [{ title: "Old", company: null, start: null, end: null, highlights: [] }],
+    education: ["Old degree"],
+    projects: [],
+  };
+
+  it("scores the details the user confirmed, with the parse's summary and skills", () => {
+    const details = candidateDetails(profile, parsed)!;
+    assert.deepEqual(details.experience, profile.experience);
+    assert.deepEqual(details.education, profile.education);
+    assert.deepEqual(details.projects, profile.projects);
+    assert.equal(details.summary, "Computer science student");
+    assert.deepEqual(details.skills, ["React"]);
+  });
+
+  it("scores a profile filled in without a resume", () => {
+    const details = candidateDetails(profile, null)!;
+    assert.equal(details.summary, "");
+    assert.deepEqual(details.skills, []);
+    assert.deepEqual(details.education, profile.education);
+  });
+
+  it("falls back to the parse for a profile confirmed before it had details, and gives up without either", () => {
+    const old = { ...profile, education: null, experience: null, projects: null };
+    assert.deepEqual(candidateDetails(old, parsed)!.education, ["Old degree"]);
+    assert.equal(candidateDetails(old, null), null);
   });
 });

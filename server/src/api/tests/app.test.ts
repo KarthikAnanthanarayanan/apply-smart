@@ -23,7 +23,7 @@ function app(overrides: Partial<ApiDeps & PublicDeps> = {}, options: Parameters<
       loadResumeStatus: async (userId) => RESUMES[userId] ?? null,
       uploadResume: async () => ({ ok: true, resumeId: "r-new", status: "parsing" }),
       confirmProfile: async () => ({ ok: true, unmappedRoles: [], errors: [] }),
-      listMatches: async () => ({ ok: true, matches: [], nextCursor: null, counts: { open: 0, applied: 0 } }),
+      listMatches: async () => ({ ok: true, matches: [], nextCursor: null, counts: { yours: 0, more: 0, applied: 0 } }),
       setApplied: async () => undefined,
       deleteAccount: async () => {},
       loadProfile: async () => ({ profile: null, matches: 0, scoring: false }),
@@ -236,7 +236,7 @@ describe("POST /api/v1/profile/confirm", () => {
     const res = await app().request("/api/v1/profile/confirm", {
       method: "POST",
       headers: { ...auth("alice-token"), "content-type": "application/json" },
-      body: JSON.stringify({ wanted_roles: ["x".repeat(20_000)] }),
+      body: JSON.stringify({ wanted_roles: ["x".repeat(70_000)] }),
     });
     assert.equal(res.status, 400);
     assert.deepEqual(await res.json(), { error: "The request body is too large." });
@@ -277,6 +277,10 @@ describe("GET /api/v1/matches", () => {
     checks: [],
     scored_at: "2026-11-30T00:00:00+00:00",
     applied_at: appliedAt,
+    work_mode: "hybrid",
+    employment_type: "graduate",
+    posted_at: "2026-11-28T00:00:00+00:00",
+    is_fresh: job === "1",
   });
   const fresh = () => [
     row("alice", "1", 90),
@@ -291,7 +295,13 @@ describe("GET /api/v1/matches", () => {
   const asked: string[] = [];
   const load: LoadMatchRows = async ({ userId, view, limit, after }) => {
     asked.push(userId);
-    const mine = table.filter((r) => r.user === userId && (view === "applied") === (r.applied_at !== null));
+    const mine = table.filter(
+      (r) =>
+        r.user === userId &&
+        (view === "applied") === (r.applied_at !== null) &&
+        (view !== "yours" || r.match_score >= 60) &&
+        (view !== "more" || r.match_score < 60),
+    );
     if (view === "applied")
       return mine
         .filter((r) => !after || ("appliedAt" in after && r.applied_at! < after.appliedAt))
@@ -303,7 +313,8 @@ describe("GET /api/v1/matches", () => {
       .slice(0, limit);
   };
   const counts = async (userId: string) => ({
-    open: table.filter((r) => r.user === userId && r.applied_at === null).length,
+    yours: table.filter((r) => r.user === userId && r.applied_at === null && r.match_score >= 60).length,
+    more: table.filter((r) => r.user === userId && r.applied_at === null && r.match_score < 60).length,
     applied: table.filter((r) => r.user === userId && r.applied_at !== null).length,
   });
   const setApplied = async (userId: string, jobId: string, applied: boolean) => {
@@ -317,7 +328,7 @@ describe("GET /api/v1/matches", () => {
   type Page = {
     matches: { title: string; appliedAt: string | null }[];
     nextCursor: string | null;
-    counts: { open: number; applied: number };
+    counts: { yours: number; more: number; applied: number };
   };
   const get = async (path: string, token = "alice-token") =>
     (await (await matchesApp().request(path, { headers: auth(token) })).json()) as Page;
@@ -348,8 +359,24 @@ describe("GET /api/v1/matches", () => {
         ["alice job 5", null],
       ],
     );
-    assert.deepEqual(page.counts, { open: 3, applied: 2 });
+    assert.deepEqual(page.counts, { yours: 3, more: 0, applied: 2 });
     assert.deepEqual((await get("/api/v1/matches?view=open")).matches.length, 3);
+  });
+
+  it("splits open matches into Yours, scoring 60 or more, and More roles", async () => {
+    table = [...fresh(), row("alice", "8", 59), row("alice", "9", 30)];
+    const yours = await get("/api/v1/matches?view=yours");
+    assert.deepEqual(
+      yours.matches.map((m) => m.title),
+      ["alice job 1", "alice job 3", "alice job 5"],
+    );
+    const more = await get("/api/v1/matches?view=more");
+    assert.deepEqual(
+      more.matches.map((m) => m.title),
+      ["alice job 8", "alice job 9"],
+    );
+    assert.deepEqual(more.counts, { yours: 3, more: 2, applied: 2 });
+    assert.equal((await matchesApp().request("/api/v1/matches?view=best", { headers: auth("alice-token") })).status, 400);
   });
 
   it("lists applied matches most recently applied first, and pages them", async () => {
@@ -359,7 +386,7 @@ describe("GET /api/v1/matches", () => {
       first.matches.map((m) => [m.title, m.appliedAt]),
       [["alice job 7", "2026-12-02T00:00:00+00:00"]],
     );
-    assert.deepEqual(first.counts, { open: 3, applied: 2 });
+    assert.deepEqual(first.counts, { yours: 3, more: 0, applied: 2 });
     const second = await get(`/api/v1/matches?view=applied&limit=1&cursor=${first.nextCursor}`);
     assert.deepEqual(
       second.matches.map((m) => m.title),
@@ -395,14 +422,14 @@ describe("GET /api/v1/matches", () => {
       open.matches.map((m) => m.title),
       ["alice job 1", "alice job 5"],
     );
-    assert.deepEqual(open.counts, { open: 2, applied: 3 });
+    assert.deepEqual(open.counts, { yours: 2, more: 0, applied: 3 });
     assert.equal((await get("/api/v1/matches?view=applied")).matches[0]!.title, "alice job 3");
 
     const undo = await matchesApp().request(`/api/v1/matches/${job}/applied`, { method: "DELETE", headers: auth("alice-token") });
     assert.equal(undo.status, 200);
     assert.deepEqual(await undo.json(), { jobId: job, appliedAt: null });
     open = await get("/api/v1/matches");
-    assert.deepEqual(open.counts, { open: 3, applied: 2 });
+    assert.deepEqual(open.counts, { yours: 3, more: 0, applied: 2 });
   });
 
   it("won't let another user mark or unmark your match", async () => {
@@ -436,15 +463,19 @@ describe("GET /api/v1/matches", () => {
       "checks",
       "city",
       "company",
+      "employmentType",
+      "isFresh",
       "jobId",
       "lastUpdated",
       "location",
       "matchScore",
+      "postedAt",
       "reasons",
       "remote",
       "scoredAt",
       "state",
       "title",
+      "workMode",
     ]);
   });
 
@@ -615,7 +646,10 @@ describe("on-demand Gemini", () => {
     const seen: boolean[] = [];
     const deps: Partial<ApiDeps> = {
       loadResumeStatus: async () => (seen.push(isOnDemand()), null),
-      listMatches: async () => (seen.push(isOnDemand()), { ok: true, matches: [], nextCursor: null, counts: { open: 0, applied: 0 } }),
+      listMatches: async () => (
+        seen.push(isOnDemand()),
+        { ok: true, matches: [], nextCursor: null, counts: { yours: 0, more: 0, applied: 0 } }
+      ),
       confirmProfile: async () => (seen.push(isOnDemand()), { ok: true, unmappedRoles: [], errors: [] }),
       deleteAccount: async () => void seen.push(isOnDemand()),
     };
@@ -697,7 +731,7 @@ describe("GET /matches filters", () => {
     let seen: unknown[] = [];
     const listMatches = async (userId: string, query: unknown, filterQuery: Record<string, string[] | undefined>) => {
       seen = [userId, { ...(query as object) }, { ...filterQuery }];
-      return { ok: true as const, matches: [], nextCursor: null, counts: { open: 0, applied: 0 } };
+      return { ok: true as const, matches: [], nextCursor: null, counts: { yours: 0, more: 0, applied: 0 } };
     };
     await app({ listMatches }).request("/api/v1/matches?limit=5&q=react", { headers: auth("alice-token") });
     assert.deepEqual(seen, ["alice", { limit: "5", q: "react" }, { limit: ["5"], q: ["react"] }]);

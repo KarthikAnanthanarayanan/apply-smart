@@ -138,6 +138,7 @@ describe("confirmProfile", () => {
     let fail = failClearAfterSave;
     const store: ProfileStore = {
       loadMatchedFields: async () => db.profile,
+      loadParsedResume: async () => PARSED,
       saveProfile: async (_userId, profile) => {
         db.profile = profile;
       },
@@ -153,6 +154,46 @@ describe("confirmProfile", () => {
     return { db, store };
   }
   const ACCOUNTANT = { wanted_roles: ["Accountant"], city: null, state: "NSW", level: "mid" };
+  const PARSED = {
+    education: ["Bachelor of Accounting, UTS (2021)"],
+    experience: [
+      { title: "Graduate Accountant", company: "Hartley & Co", start: "Feb 2021", end: "Jan 2022", highlights: ["Prepared statements"] },
+    ],
+    projects: [],
+  };
+
+  it("saves the details the user confirmed, or the newest parse's when the body leaves them out", async () => {
+    const { db, store } = fakeStore();
+    await confirmProfile(async () => {}, "u1", ACCOUNTANT, store);
+    assert.deepEqual(db.profile, { wanted_roles: ["Accountant"], city: null, state: "New South Wales", level: "mid", ...PARSED });
+
+    const edited = { ...ACCOUNTANT, state: undefined, education: ["Bachelor of Accounting, UTS (2021)"], experience: [], projects: [] };
+    await confirmProfile(async () => {}, "u1", edited, store);
+    assert.deepEqual(db.profile, {
+      wanted_roles: ["Accountant"],
+      city: null,
+      state: null,
+      level: "mid",
+      education: edited.education,
+      experience: [],
+      projects: [],
+    });
+  });
+
+  it("clears unacted matches when the details change, so the jobs are rescored", async () => {
+    const { db, store } = fakeStore();
+    await confirmProfile(async () => {}, "u1", ACCOUNTANT, store);
+    db.newMatches = ["scored-for-old-details"];
+    await confirmProfile(async () => {}, "u1", { ...ACCOUNTANT, ...PARSED }, store);
+    assert.deepEqual(db.newMatches, ["scored-for-old-details"]);
+    await confirmProfile(
+      async () => {},
+      "u1",
+      { ...ACCOUNTANT, ...PARSED, projects: [{ name: "", description: "Budget tool", tools: [] }] },
+      store,
+    );
+    assert.deepEqual(db.newMatches, []);
+  });
 
   it("clears the old roles' matches when the roles change", async () => {
     const { db, store } = fakeStore();

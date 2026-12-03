@@ -19,7 +19,8 @@ const FeedQuerySchema = z.object({
   cursor: z.string().optional(),
 });
 
-const CursorSchema = z.tuple([z.union([z.literal(0), z.literal(1)]), z.iso.datetime({ offset: true }), z.uuid()]);
+// The last row of a page: [posted_at, last_updated, job_id], newest first.
+const CursorSchema = z.tuple([z.iso.datetime({ offset: true }).nullable(), z.iso.datetime({ offset: true }), z.uuid()]);
 type Cursor = z.infer<typeof CursorSchema>;
 
 interface FeedJob {
@@ -32,6 +33,10 @@ interface FeedJob {
   location: string | null;
   applyUrl: string | null;
   lastUpdated: string;
+  workMode: string | null;
+  employmentType: string | null;
+  postedAt: string | null;
+  isFresh: boolean; // one of the 20 open jobs posted most recently
 }
 
 export type FeedPage = { ok: true; jobs: FeedJob[]; nextCursor: string | null; total: number } | { ok: false; reason: string };
@@ -65,7 +70,7 @@ export async function listFeed(query: Record<string, string[] | undefined>, deps
   return {
     ok: true,
     jobs: page.map(toJob),
-    nextCursor: rows.length > limit && last ? encodeCursor([last.feed_rank === 0 ? 0 : 1, last.last_updated, last.job_id]) : null,
+    nextCursor: rows.length > limit && last ? encodeCursor([last.posted_at, last.last_updated, last.job_id]) : null,
     total,
   };
 }
@@ -94,6 +99,10 @@ function toJob(row: FeedRow): FeedJob {
     location: jobLocation(row.city, row.state, row.remote),
     applyUrl: row.apply_url,
     lastUpdated: row.last_updated,
+    workMode: row.work_mode,
+    employmentType: row.employment_type,
+    postedAt: row.posted_at,
+    isFresh: row.is_fresh,
   };
 }
 

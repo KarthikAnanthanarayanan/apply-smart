@@ -16,7 +16,7 @@ const MatchQuerySchema = z.object({
     .max(MAX_LIMIT, { message: `limit must be at most ${MAX_LIMIT}.` })
     .default(DEFAULT_LIMIT),
   cursor: z.string().optional(),
-  view: z.enum(["open", "applied"], { message: 'view must be "open" or "applied".' }).default("open"),
+  view: z.enum(["open", "yours", "more", "applied"], { message: 'view must be "open", "yours", "more" or "applied".' }).default("open"),
 });
 
 // Where the next page starts: the last row of this one.
@@ -40,10 +40,15 @@ interface Match {
   checks: string[];
   scoredAt: string;
   appliedAt: string | null;
+  workMode: string | null;
+  employmentType: string | null;
+  postedAt: string | null;
+  isFresh: boolean; // one of the 20 open jobs posted most recently
 }
 
 export interface MatchCounts {
-  open: number;
+  yours: number;
+  more: number;
   applied: number;
 }
 
@@ -58,8 +63,9 @@ export type LoadMatchRows = (args: {
 }) => Promise<MatchRow[]>;
 
 // One page of one view of the user's matches with their jobs, and how many matches each view holds. query is the
-// request's query string: view ("open", the default: not applied, best score first; or "applied": most recently
-// applied first), limit (default 50, at most 100) and cursor (nextCursor from the page before, in the same view).
+// request's query string: view ("open", the default: not applied, best score first; "yours" and "more", the open ones
+// scoring 60 or more and under 60; or "applied": most recently applied first), limit (default 50, at most 100) and
+// cursor (nextCursor from the page before, in the same view).
 export async function listMatches(
   userId: string,
   query: unknown,
@@ -107,6 +113,10 @@ function toMatch(row: MatchRow): Match {
     checks: row.checks,
     scoredAt: row.scored_at,
     appliedAt: row.applied_at,
+    workMode: row.work_mode,
+    employmentType: row.employment_type,
+    postedAt: row.posted_at,
+    isFresh: row.is_fresh,
   };
 }
 

@@ -19,7 +19,7 @@ import { GeminiDailyQuotaError } from "../ai/llm/client/errors.js";
 import { generateStructured } from "../ai/llm/structured.js";
 import { generationPausedUntil } from "../ai/llm/client/generate.js";
 import { scoringDescription } from "../jobs/ingest/adSections.js";
-import { LEVELS } from "../resumes/profile.js";
+import { LEVELS, type ResumeProfile } from "../resumes/profile.js";
 import { errorMessage } from "../shared/errors.js";
 import { retrySave, saveFailed } from "../shared/retrySave.js";
 
@@ -99,12 +99,33 @@ interface MatchRow {
   scored_at: string;
 }
 
-// User's profile (zod is for anything we didn't create and any data that needs validation)
+// User's profile (zod is for anything we didn't create and any data that needs validation). The education, experience
+// and projects are the ones the user confirmed or edited, which scoring uses instead of the raw resume parse.
 const ProfileSchema = z.object({
   wanted_roles: z.array(z.string()).min(1),
   city: z.string().nullable(),
-  state: z.string(),
+  state: z.string().nullable(),
   level: z.enum(LEVELS),
+  education: z
+    .array(z.string())
+    .nullish()
+    .transform((value) => value ?? null),
+  experience: z
+    .array(
+      z.object({
+        title: z.string(),
+        company: z.string().nullable(),
+        start: z.string().nullable(),
+        end: z.string().nullable(),
+        highlights: z.array(z.string()),
+      }),
+    )
+    .nullish()
+    .transform((value) => value ?? null),
+  projects: z
+    .array(z.object({ name: z.string(), description: z.string(), tools: z.array(z.string()) }))
+    .nullish()
+    .transform((value) => value ?? null),
 });
 type Profile = z.infer<typeof ProfileSchema>;
 
@@ -205,9 +226,11 @@ async function prepareScoring(
     console.log(`user ${userId}: no confirmed profile, nothing to score`);
     return "nothing to score";
   }
-  const resume = await deps.loadLatestResumeProfile(userId);
+  // The resume adds its summary and skills, when there is one: a profile filled in by hand has neither.
+  const parsed = await deps.loadLatestResumeProfile(userId);
+  const resume = candidateDetails(profile, parsed);
   if (!resume) {
-    console.log(`user ${userId}: no parsed resume, nothing to score`);
+    console.log(`user ${userId}: no confirmed details, nothing to score`);
     return "nothing to score";
   }
 
@@ -354,6 +377,25 @@ async function saveExisting(rows: MatchRow[], deps: typeof scoringDeps): Promise
   const kept = rows.filter((row) => existing.has(row.job_id));
   const error = kept.length > 0 ? await retrySave(() => deps.saveMatches(kept), saveFailed) : null;
   return { saved: error ? 0 : kept.length, error };
+}
+
+// The candidate scoring describes: the profile's confirmed details, with the parse's summary and skills. Null for a
+// profile confirmed before it had details and with no parsed resume to take them from.
+export function candidateDetails(profile: Profile, parsed: ResumeProfile | null): ResumeProfile | null {
+  const confirmed = profile.education !== null && profile.experience !== null && profile.projects !== null;
+  if (!confirmed && !parsed) return null;
+  return {
+    summary: parsed?.summary ?? "",
+    city: profile.city,
+    state: profile.state,
+    level: profile.level,
+    years_experience: parsed?.years_experience ?? null,
+    suggested_roles: parsed?.suggested_roles ?? profile.wanted_roles,
+    skills: parsed?.skills ?? [],
+    experience: profile.experience ?? parsed?.experience ?? [],
+    education: profile.education ?? parsed?.education ?? [],
+    projects: profile.projects ?? parsed?.projects ?? [],
+  };
 }
 
 async function loadProfile(userId: string, deps: typeof scoringDeps): Promise<Profile | null> {

@@ -13,13 +13,21 @@ export interface FeedRow {
   remote: boolean;
   apply_url: string | null;
   last_updated: string;
-  feed_rank: number;
+  work_mode: string | null;
+  employment_type: string | null;
+  posted_at: string | null;
+  is_fresh: boolean;
 }
 
-export async function loadFeedRows(filters: JobFilterArgs, limit: number, after: [number, string, string] | null): Promise<FeedRow[]> {
+// after: the last row of the page before, as [posted_at, last_updated, job_id].
+export async function loadFeedRows(
+  filters: JobFilterArgs,
+  limit: number,
+  after: [string | null, string, string] | null,
+): Promise<FeedRow[]> {
   const { data, error } = await supabase.rpc("feed_jobs", {
     p_limit: limit,
-    p_after_rank: after?.[0] ?? null,
+    p_after_posted: after?.[0] ?? null,
     p_after_updated: after?.[1] ?? null,
     p_after_id: after?.[2] ?? null,
     ...filters,
@@ -34,15 +42,19 @@ export async function countFeed(filters: JobFilterArgs): Promise<number> {
   return Number(data);
 }
 
-export async function countRows(table: "standard_titles"): Promise<number> {
+export async function countRows(table: "standard_titles" | "jobs"): Promise<number> {
   const { count, error } = await supabase.from(table).select("id", { count: "exact", head: true });
   if (error) throw new Error(`Could not count ${table}: ${error.message}`);
   return count ?? 0;
 }
 
-// Companies hiring for themselves: recruitment agencies and job aggregators aren't counted as employers.
-export async function countEmployers(): Promise<number> {
-  const { count, error } = await supabase.from("companies").select("id", { count: "exact", head: true }).eq("intermediary", false);
-  if (error) throw new Error(`Could not count employers: ${error.message}`);
+// Employer boards whose last fetch worked: recruitment agencies and job aggregators aren't counted.
+export async function countActiveBoards(): Promise<number> {
+  const { count, error } = await supabase
+    .from("companies")
+    .select("id", { count: "exact", head: true })
+    .eq("intermediary", false)
+    .eq("fetch_failures", 0);
+  if (error) throw new Error(`Could not count active boards: ${error.message}`);
   return count ?? 0;
 }

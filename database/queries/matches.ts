@@ -16,9 +16,14 @@ export interface MatchRow {
   checks: string[];
   scored_at: string;
   applied_at: string | null;
+  work_mode: string | null;
+  employment_type: string | null;
+  posted_at: string | null;
+  is_fresh: boolean;
 }
 
-export type MatchView = "open" | "applied";
+// open: every match not applied to; yours: those scoring 60 or more; more: the rest; applied: the user's Clicked list.
+export type MatchView = "open" | "yours" | "more" | "applied";
 
 // Where a page starts: after this open match (best score first) or applied one (most recently applied first).
 export type MatchCursor = { score: number; scoredAt: string; jobId: string } | { appliedAt: string; jobId: string };
@@ -127,16 +132,12 @@ export async function countMatches(userId: string): Promise<number> {
   return count ?? 0;
 }
 
-// How many of the user's matches are open and how many applied.
-export async function countMatchViews(userId: string): Promise<{ open: number; applied: number }> {
-  const count = async (view: MatchView) => {
-    const base = supabase.from("job_matches").select("job_id", { count: "exact", head: true }).eq("user_id", userId);
-    const { count, error } = await (view === "open" ? base.is("applied_at", null) : base.not("applied_at", "is", null));
-    if (error) throw new Error(`Could not count ${view} matches: ${error.message}`);
-    return count ?? 0;
-  };
-  const [open, applied] = await Promise.all([count("open"), count("applied")]);
-  return { open, applied };
+// How many of the user's matches each list holds: Yours (60 or more), More roles (the rest) and Clicked (applied).
+export async function countMatchViews(userId: string): Promise<{ yours: number; more: number; applied: number }> {
+  const { data, error } = await supabase.rpc("match_view_counts", { p_user_id: userId }).single();
+  if (error) throw new Error(`Could not count matches: ${error.message}`);
+  const counts = data as { yours: number | string; more: number | string; applied: number | string };
+  return { yours: Number(counts.yours), more: Number(counts.more), applied: Number(counts.applied) };
 }
 
 // Marks the user's own match applied at a time, or not applied with null. Its applied_at as saved, or undefined when

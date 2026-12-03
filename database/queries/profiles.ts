@@ -16,7 +16,11 @@ export async function touchLastActive(userId: string): Promise<void> {
 }
 
 export async function loadProfile(userId: string): Promise<unknown> {
-  const { data, error } = await supabase.from("profiles").select("wanted_roles, city, state, level").eq("id", userId).maybeSingle();
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("wanted_roles, city, state, level, education, experience, projects")
+    .eq("id", userId)
+    .maybeSingle();
   if (error) throw new Error(`Could not load profile: ${error.message}`);
   return data;
 }
@@ -28,18 +32,11 @@ export async function saveProfile(userId: string, profile: Record<string, unknow
   if (error) throw new Error(`Could not save profile: ${error.message}`);
 }
 
-// Users with a confirmed profile and a parsed resume, with when each last used the API.
+// Users with a confirmed profile, with when each last used the API. Scoring reads the profile's details, so a profile
+// filled in without a resume is scored too.
 export async function loadScorableUsers(): Promise<{ id: string; last_active_at: string | null }[]> {
   const rows = await allPages("profiles to score", (from, to) =>
-    supabase
-      .from("profiles")
-      .select("id, last_active_at, resumes!inner(id)")
-      .neq("wanted_roles", "{}")
-      .not("state", "is", null)
-      .not("level", "is", null)
-      .eq("resumes.parse_status", "ready")
-      .order("id")
-      .range(from, to),
+    supabase.from("profiles").select("id, last_active_at").neq("wanted_roles", "{}").not("level", "is", null).order("id").range(from, to),
   );
   return rows.map((row) => ({ id: row.id as string, last_active_at: row.last_active_at as string | null }));
 }

@@ -125,6 +125,79 @@ describe("matching SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn't 
     }
   });
 
+  it("splits open matches into Yours (60 or more) and More roles, and counts each list", async () => {
+    await client.query("savepoint bands");
+    try {
+      await client.query("update job_matches set match_score = 59 where user_id = $1 and job_id = $2", [alice, jobs.unknown]);
+      await client.query("update job_matches set applied_at = now() where user_id = $1 and job_id = $2", [alice, jobs.remote]);
+      const view = async (name: string) =>
+        (await client.query<{ job_id: string }>("select job_id from list_matches($1, 10, $2)", [alice, name])).rows.map((r) => r.job_id);
+      assert.deepEqual(await view("yours"), [jobs.inState]);
+      assert.deepEqual(await view("more"), [jobs.unknown]);
+      assert.deepEqual(await view("applied"), [jobs.remote]);
+      const { rows } = await client.query("select yours::int, more::int, applied::int from match_view_counts($1)", [alice]);
+      assert.deepEqual(rows, [{ yours: 1, more: 1, applied: 1 }]);
+    } finally {
+      await client.query("rollback to savepoint bands");
+    }
+  });
+
+  it("marks the 20 open jobs posted most recently fresh, across every job rather than per page or per user", async () => {
+    await client.query("savepoint fresh");
+    try {
+      // Posted after every real job, so these are the freshest in the database.
+      const posted: string[] = [];
+      for (let i = 0; i < 21; i++) {
+        const { rows } = await client.query(
+          `insert into jobs (company_id, company_name, board_job_id, duplicate_key, title, raw_data, posted_at)
+           values ($1, 'Acme', $2, $2, $3, '{}', now() + interval '1 day' - $4 * interval '1 minute') returning id`,
+          [company, randomUUID(), `fresh job ${i} ${alice}`, i],
+        );
+        posted.push(rows[0].id);
+      }
+      await client.query("update jobs set posted_at = now() - interval '1 year' where id = $1", [jobs.inState]);
+      const fresh = (await client.query<{ id: string }>("select fresh_job_ids() as id")).rows.map((r) => r.id);
+      assert.deepEqual(fresh, posted.slice(0, 20));
+
+      // The feed's first page and a later one agree, and job 21 isn't fresh even on a page of its own.
+      const feed = async (limit: number, after: [Date | null, Date, string] | null = null) =>
+        (
+          await client.query<{ job_id: string; is_fresh: boolean; posted_at: Date | null; last_updated: Date }>(
+            "select job_id, is_fresh, posted_at, last_updated from feed_jobs($1, $2, $3, $4)",
+            [limit, after?.[0] ?? null, after?.[1] ?? null, after?.[2] ?? null],
+          )
+        ).rows;
+      const first = await feed(20);
+      assert.deepEqual(
+        first.map((r) => [r.job_id, r.is_fresh]),
+        posted.slice(0, 20).map((id) => [id, true]),
+      );
+      const last = first.at(-1)!;
+      const [next] = await feed(1, [last.posted_at, last.last_updated, last.job_id]);
+      assert.deepEqual([next!.job_id, next!.is_fresh], [posted[20], false]);
+
+      // A match says the same of its job.
+      await client.query("insert into job_matches (user_id, job_id, match_score) values ($1, $2, 75), ($1, $3, 74)", [
+        alice,
+        posted[0],
+        posted[20],
+      ]);
+      const { rows } = await client.query<{ job_id: string; is_fresh: boolean }>(
+        "select job_id, is_fresh from list_matches($1, 10, 'yours')",
+        [alice],
+      );
+      assert.deepEqual(
+        rows.filter((r) => r.job_id === posted[0] || r.job_id === posted[20]).map((r) => [r.job_id, r.is_fresh]),
+        [
+          [posted[0], true],
+          [posted[20], false],
+        ],
+      );
+    } finally {
+      await client.query("rollback to savepoint fresh");
+    }
+  });
+
   it("offers jobs in every state alike, newest first", async () => {
     await client.query("savepoint candidates");
     try {

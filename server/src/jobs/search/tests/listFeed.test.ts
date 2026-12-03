@@ -13,7 +13,10 @@ const row = (n: number): FeedRow => ({
   remote: n === 2,
   apply_url: `https://example.com/${n}`,
   last_updated: `2026-12-0${n}T01:02:03.123456+00:00`,
-  feed_rank: n === 1 ? 0 : 1,
+  work_mode: n === 2 ? "remote" : null,
+  employment_type: n === 1 ? "internship" : null,
+  posted_at: n === 3 ? null : `2026-11-2${n}T00:00:00+00:00`,
+  is_fresh: n === 1,
 });
 
 function deps(rows: FeedRow[], overrides: Partial<FeedDeps> = {}) {
@@ -49,22 +52,29 @@ describe("listFeed", () => {
       location: "Sydney, New South Wales",
       applyUrl: "https://example.com/1",
       lastUpdated: "2026-12-01T01:02:03.123456+00:00",
+      workMode: null,
+      employmentType: "internship",
+      postedAt: "2026-11-21T00:00:00+00:00",
+      isFresh: true,
     });
     assert.equal(page.jobs[1]!.location, "Remote");
     assert.equal(loads[0]![1], 3);
     const next = JSON.parse(Buffer.from(page.nextCursor!, "base64url").toString());
-    assert.deepEqual(next, [1, "2026-12-02T01:02:03.123456+00:00", ID(2)]);
+    assert.deepEqual(next, ["2026-11-22T00:00:00+00:00", "2026-12-02T01:02:03.123456+00:00", ID(2)]);
 
     const second = await listFeed({ limit: ["2"], cursor: [page.nextCursor!] }, d);
     assert.ok(second.ok);
     assert.deepEqual(loads[1]![2], next);
   });
 
-  it("keeps a cursor inside the opening mix while its last row is one of the opening roles", async () => {
-    const { d } = deps([row(1), row(2)]);
+  it("pages on from a job without a posting date", async () => {
+    const { d, loads } = deps([row(3), row(4)]);
     const page = await listFeed({ limit: ["1"] }, d);
     assert.ok(page.ok);
-    assert.deepEqual(JSON.parse(Buffer.from(page.nextCursor!, "base64url").toString()), [0, "2026-12-01T01:02:03.123456+00:00", ID(1)]);
+    const next = JSON.parse(Buffer.from(page.nextCursor!, "base64url").toString());
+    assert.deepEqual(next, [null, "2026-12-03T01:02:03.123456+00:00", ID(3)]);
+    await listFeed({ limit: ["1"], cursor: [page.nextCursor!] }, d);
+    assert.deepEqual(loads[1]![2], next);
   });
 
   it("gives no cursor on the last page", async () => {
@@ -91,7 +101,7 @@ describe("listFeed", () => {
     [{ cursor: ["nope"] }, /cursor isn't valid/],
     [{ cursor: [Buffer.from(JSON.stringify([1, "yesterday", ID(1)])).toString("base64url")] }, /cursor isn't valid/],
     [{ cursor: [Buffer.from(JSON.stringify(["2026-12-01T01:02:03Z", ID(1)])).toString("base64url")] }, /cursor isn't valid/],
-    [{ cursor: [Buffer.from(JSON.stringify([2, "2026-12-01T01:02:03Z", ID(1)])).toString("base64url")] }, /cursor isn't valid/],
+    [{ cursor: [Buffer.from(JSON.stringify([0, "2026-12-01T01:02:03Z", ID(1)])).toString("base64url")] }, /cursor isn't valid/],
     [{ q: ["x".repeat(301)] }, /at most 300/],
   ] as [Record<string, string[]>, RegExp][]) {
     it(`refuses ${JSON.stringify(query)}`, async () => {

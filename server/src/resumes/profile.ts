@@ -92,6 +92,7 @@ export const ConfirmedProfileSchema = z.object(
           .refine(isPrintable, { message: "city can't contain control characters." }),
       )
       .nullable(),
+    // Optional: the profile page doesn't ask for it, and matching covers all of Australia.
     state: z
       .string({ message: "state must be text." })
       .trim()
@@ -103,13 +104,66 @@ export const ConfirmedProfileSchema = z.object(
           message: `"${value}" isn't an Australian state or territory. Use a name or code, such as "New South Wales" or "NSW".`,
         });
         return z.NEVER;
-      }),
+      })
+      .nullish()
+      .transform((value) => value ?? null),
     level: z.enum(LEVELS, {
       message: `level must be one of ${LEVELS.join(", ")}.`,
     }),
+    // What the user confirmed or edited on their profile, in the parse's shapes. Left out, confirming takes them from
+    // their newest parsed resume.
+    education: optionalList(z.array(editedText("Each education entry", 300)).max(8, { message: "Add at most 8 education entries." })),
+    experience: optionalList(
+      z
+        .array(
+          z.object({
+            title: editedText("A role's title", 200),
+            company: editedText("A role's company", 200).nullable(),
+            start: editedText("A role's start", 40).nullable(),
+            end: editedText("A role's end", 40).nullable(),
+            highlights: z.array(editedText("Each thing you did", 500)).max(10, { message: "Add at most 10 points to a role." }),
+          }),
+          { message: "experience must be a list of roles." },
+        )
+        .max(12, { message: "Add at most 12 roles." }),
+    ),
+    projects: optionalList(
+      z
+        .array(
+          z.object({
+            name: editedText("A project's name", 200),
+            description: editedText("A project's description", 1000),
+            tools: z.array(editedText("Each tool", 100)).max(20, { message: "Add at most 20 tools to a project." }),
+          }),
+          { message: "projects must be a list of projects." },
+        )
+        .max(10, { message: "Add at most 10 projects." }),
+    ),
   },
   { message: "The body must be a JSON object." },
 );
+
+// One line of text the user typed, trimmed, at most max characters.
+function editedText(what: string, max: number) {
+  return z
+    .string({ message: `${what} must be text.` })
+    .transform(toOneLine)
+    .pipe(
+      z
+        .string()
+        .trim()
+        .max(max, { message: `${what} can be at most ${max} characters.` })
+        .refine(isPrintable, { message: `${what} can't contain control characters.` }),
+    );
+}
+
+// A list the body may leave out (a stored profile has null until it's confirmed with one).
+function optionalList<T extends z.ZodType>(schema: T) {
+  return schema
+    .nullish()
+    .transform((value) => value ?? undefined)
+    .optional();
+}
 
 export type ConfirmedProfile = z.infer<typeof ConfirmedProfileSchema>;
 
