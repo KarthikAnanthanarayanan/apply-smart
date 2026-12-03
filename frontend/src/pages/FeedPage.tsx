@@ -116,7 +116,7 @@ export function FeedPage(props: Props) {
           maxWidth: "var(--page-max)",
           margin: "0 auto",
           boxSizing: "border-box",
-          padding: ready ? "28px var(--gutter) 120px" : "48px var(--gutter) 120px",
+          padding: ready ? "28px var(--gutter) 48px" : "48px var(--gutter) 48px",
           display: "flex",
           flexDirection: "column",
           gap: 18,

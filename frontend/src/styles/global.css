@@ -253,3 +253,9 @@ body{background:var(--surface);color:var(--ink)}
 .lp-toast-action{margin-left:2px;padding:4px 6px;min-height:32px;border:0;border-radius:var(--r-sm);background:transparent;color:inherit;font:700 15px Inter,system-ui,sans-serif;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .lp-toast-action:focus-visible{outline:2px solid var(--surface);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){.lp-job.lp-leave{animation:none;display:none}}
+.lp-footer{max-width:var(--page-max);margin:0 auto;box-sizing:border-box;padding:24px var(--gutter) calc(112px + env(safe-area-inset-bottom, 0px));border-top:1px solid var(--line);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 24px;font-size:14px;color:var(--slate)}
+.lp-footer nav{display:flex;flex-wrap:wrap;gap:4px 20px}
+.lp-footer a{color:var(--slate);text-underline-offset:3px;min-height:44px;display:inline-flex;align-items:center}
+.lp-footer a:hover{color:var(--ink)}
+.lp-footer a:focus-visible{outline:3px solid var(--navy);outline-offset:2px;border-radius:var(--r-sm)}
+.lp-footer p{margin:0}

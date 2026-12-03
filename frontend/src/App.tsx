@@ -9,6 +9,7 @@ import { BackToTop } from "./components/BackToTop";
 import { Header } from "./components/Header";
 import { Hero } from "./components/Hero";
 import { Modal } from "./components/Modal";
+import { SiteFooter } from "./components/SiteFooter";
 import { Toast } from "./components/Toast";
 import { useHeroScroll } from "./components/useHeroScroll";
 import type { MatchView } from "./api/matches";
@@ -515,6 +516,7 @@ export default function App() {
           />
         )}
       </main>
+      <SiteFooter />
       {showWelcomeBar && <PersonalMatchesBar onCreate={goCreate} onClose={closeWelcomeBar} />}
       {showReviewBar && <ReviewBar confirm={() => void submitProfile("confirm")} />}
       {showUnsavedBar && <UnsavedChangesBar discard={discard} save={() => void submitProfile("save")} />}
