@@ -152,7 +152,7 @@ test.describe("click-through", () => {
     });
     await expect(page.locator("article.job.arrive").first()).toBeVisible();
     await expect(page.locator(".skeleton")).toHaveCount(0);
-    const firstTwo = await page.locator("article.job h3").allTextContents();
+    const firstTwo = await page.locator("article.job h2").allTextContents();
     expect(firstTwo[0]).toBe("2028 Technology Graduate Program");
     await expect(page.getByRole("status")).toContainText(`All ${JOBS.length} jobs scored. Best match first.`, { timeout: 30_000 });
     await expect(page.locator("article.job")).toHaveCount(6);

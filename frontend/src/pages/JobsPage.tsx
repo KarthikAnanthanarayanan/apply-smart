@@ -78,7 +78,7 @@ function Empty({ props }: { props: Props }) {
   if (error)
     return (
       <div className="notice">
-        <h3>We couldn’t load these jobs</h3>
+        <h2>We couldn’t load these jobs</h2>
         <p role="alert">{error}</p>
         <button type="button" className="ghost" onClick={retry}>
           Try again
@@ -88,7 +88,7 @@ function Empty({ props }: { props: Props }) {
   if (tab === "yours" && !ready)
     return (
       <div className="notice">
-        <h3>See which jobs are yours</h3>
+        <h2>See which jobs are yours</h2>
         <p>
           Add your profile and every job gets a match score, the reasons it fits, and what you can do to get that{" "}
           <u className="em-u">interview</u>.
@@ -101,14 +101,14 @@ function Empty({ props }: { props: Props }) {
   if (tab === "clicked")
     return (
       <div className="notice">
-        <h3>Nothing clicked yet</h3>
+        <h2>Nothing clicked yet</h2>
         <p>Jobs you open with Apply land here, so you can keep track of where you’ve been.</p>
       </div>
     );
   if (search.query.trim())
     return (
       <div className="notice">
-        <h3>Nothing matches that search</h3>
+        <h2>Nothing matches that search</h2>
         <button type="button" className="ghost" onClick={search.clear}>
           Clear search
         </button>
@@ -116,7 +116,7 @@ function Empty({ props }: { props: Props }) {
     );
   return (
     <div className="notice">
-      <h3>Nothing here yet</h3>
+      <h2>Nothing here yet</h2>
       <p>
         {tab === "yours"
           ? "Nothing graded for you yet. Widen the roles on your profile to get more jobs graded."

@@ -75,7 +75,7 @@ export function JobCard({ job, clickedOn, arriving, leaving, onApply, onMoveBack
           locked && <LockedScore title={job.title} onClick={onAddProfile} />
         )}
         <div className="jt">
-          <h3>{job.title}</h3>
+          <h2>{job.title}</h2>
           <p className="co">
             <i aria-hidden="true">{(company[0] ?? "?").toUpperCase()}</i>
             <span>
