@@ -71,7 +71,10 @@ export interface GeminiRequestBody {
 }
 
 export function requestText(body: GeminiRequestBody): string {
-  return (body.contents ?? []).flatMap((c) => c.parts ?? []).map((p) => p.text ?? "").join("\n");
+  return (body.contents ?? [])
+    .flatMap((c) => c.parts ?? [])
+    .map((p) => p.text ?? "")
+    .join("\n");
 }
 
 export function embeddingTexts(body: GeminiRequestBody): string[] {
@@ -136,7 +139,9 @@ async function faultResponse(fault: MockFault, signal: AbortSignal | undefined, 
     case "429":
       return json(429, { error: { code: 429, message: "mock: per-minute quota", details: [{ violations: [{ quotaId: "PerMinute" }] }] } });
     case "429-daily":
-      return json(429, { error: { code: 429, message: "mock: daily quota", details: [{ violations: [{ quotaId: "GenerateRequestsPerDay" }] }] } });
+      return json(429, {
+        error: { code: 429, message: "mock: daily quota", details: [{ violations: [{ quotaId: "GenerateRequestsPerDay" }] }] },
+      });
     case "500":
       return json(500, { error: { code: 500, message: "mock: internal error" } });
     case "503":
@@ -152,7 +157,12 @@ async function faultResponse(fault: MockFault, signal: AbortSignal | undefined, 
     case "empty":
       return json(200, work === "embedding" ? { embeddings: [] } : { candidates: [] });
     case "partial": {
-      if (work === "embedding") return json(200, { embeddings: embeddingTexts(body).slice(1).map((t) => ({ values: mockEmbedding(t) })) });
+      if (work === "embedding")
+        return json(200, {
+          embeddings: embeddingTexts(body)
+            .slice(1)
+            .map((t) => ({ values: mockEmbedding(t) })),
+        });
       const answer = mockAnswer(body);
       return json(200, generationResponse(JSON.stringify(Array.isArray(answer) ? answer.slice(0, -1) : answer), body));
     }
@@ -239,7 +249,11 @@ function semanticValue(schema: JsonSchema, context: AnswerContext, key: string):
   const job = scoringJob(text, index);
   switch (key) {
     case "suggested_roles": {
-      const stated = text.match(/MOCK_ROLES:\s*(.+)/)?.[1]?.split(",").map((r) => r.trim()).filter(Boolean);
+      const stated = text
+        .match(/MOCK_ROLES:\s*(.+)/)?.[1]
+        ?.split(",")
+        .map((r) => r.trim())
+        .filter(Boolean);
       return (stated ?? ROLE_KEYWORDS.find(([pattern]) => pattern.test(text))?.[1] ?? ["Administration Officer"]).slice(0, 5);
     }
     case "level":
@@ -250,9 +264,17 @@ function semanticValue(schema: JsonSchema, context: AnswerContext, key: string):
     case "summary":
       return `Resume with ${text.split(/\s+/).length} words, read by the mock Gemini.`;
     case "skills":
-      return (text.match(/Skills?:\s*(.+)/i)?.[1] ?? "Communication, Teamwork").split(/[,;]/).map((s) => s.trim()).filter(Boolean).slice(0, 30);
+      return (text.match(/Skills?:\s*(.+)/i)?.[1] ?? "Communication, Teamwork")
+        .split(/[,;]/)
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .slice(0, 30);
     case "education":
-      return text.split("\n").filter((line) => /\b(bachelor|master|diploma|university|degree|certificate)\b/i.test(line)).map((l) => l.trim()).slice(0, 4);
+      return text
+        .split("\n")
+        .filter((line) => /\b(bachelor|master|diploma|university|degree|certificate)\b/i.test(line))
+        .map((l) => l.trim())
+        .slice(0, 4);
     case "experience":
     case "projects":
       return [];

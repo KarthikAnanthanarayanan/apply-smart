@@ -57,7 +57,11 @@ export function replayFetch(dir: string): Transport {
     };
     let answer: unknown;
     if (isEmbedding(url)) {
-      answer = { embeddings: embeddingTexts(body).map((t) => ({ values: read(`embed-${sha(t)}.json`, `the embedding of "${t.slice(0, 80)}"`).values })) };
+      answer = {
+        embeddings: embeddingTexts(body).map((t) => ({
+          values: read(`embed-${sha(t)}.json`, `the embedding of "${t.slice(0, 80)}"`).values,
+        })),
+      };
     } else {
       answer = read(`generate-${generationKey(body)}.json`, `this ${requestPurpose(url, body)}`).response;
     }
@@ -71,7 +75,11 @@ const nativeFetch = globalThis.fetch;
 
 // With GEMINI_REAL_CALL_CAP set, every request that reaches Google is counted in GEMINI_LEDGER_FILE (shared by the API,
 // worker and scripts), and the request that would go over the cap stops the process instead of being sent.
-export function cappedFetch(real: Transport, env: NodeJS.ProcessEnv = process.env, exit: (code: number) => void = (code) => process.exit(code)): Transport {
+export function cappedFetch(
+  real: Transport,
+  env: NodeJS.ProcessEnv = process.env,
+  exit: (code: number) => void = (code) => process.exit(code),
+): Transport {
   const cap = Number(env.GEMINI_REAL_CALL_CAP?.trim() || NaN);
   const ledger = env.GEMINI_LEDGER_FILE?.trim();
   if (!Number.isFinite(cap) && !ledger) return real;
@@ -96,7 +104,10 @@ export function cappedFetch(real: Transport, env: NodeJS.ProcessEnv = process.en
     const res = await real(input, init);
     let usage = "";
     if (res.ok) {
-      const copy = (await res.clone().json().catch(() => ({}))) as { usageMetadata?: Record<string, number> };
+      const copy = (await res
+        .clone()
+        .json()
+        .catch(() => ({}))) as { usageMetadata?: Record<string, number> };
       const u = copy.usageMetadata ?? {};
       usage = `${u.promptTokenCount ?? ""} | ${u.candidatesTokenCount ?? ""} | ${u.totalTokenCount ?? ""}`;
     }
@@ -116,7 +127,9 @@ function appendLedger(file: string, line: string): void {
 // Calls sent: one "sent" row each (a finished call adds a second row with its status).
 export function countCalls(file: string): number {
   if (!existsSync(file)) return 0;
-  return readFileSync(file, "utf8").split("\n").filter((line) => /^\| \d+ \|.*\| sent \|/.test(line)).length;
+  return readFileSync(file, "utf8")
+    .split("\n")
+    .filter((line) => /^\| \d+ \|.*\| sent \|/.test(line)).length;
 }
 
 // A lock directory, so the API and worker processes can't both take the last call under the cap.
