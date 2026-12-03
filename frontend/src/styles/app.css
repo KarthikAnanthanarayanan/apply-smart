@@ -1,4 +1,4 @@
-/* Ported from docs/design/apply-smart-prototype.html, the design's source of truth. Light only. */
+/* The app's styles. Light only. */
 html {
   scroll-padding-top: env(safe-area-inset-top, 0px);
 }
@@ -2574,7 +2574,7 @@ html[data-dir="back"]::view-transition-new(page) {
   }
 }
 
-/* app only: what the prototype's mock data didn't need */
+/* Sign-in dialog, end of list and API errors */
 .signin {
   display: flex;
   flex-direction: column;

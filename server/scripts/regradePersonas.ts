@@ -1,21 +1,21 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { supabase } from "../database/client.js";
-import { createProfileIfMissing } from "../database/queries/profiles.js";
-import { saveParsedProfile } from "../database/queries/resumes.js";
-import { geminiClient } from "../server/src/ai/llm/client/client.js";
-import { studyStage } from "../server/src/ai/prompts/jobScoring.js";
-import { readProfile } from "../server/src/resumes/parseResume.js";
-import { confirmProfile } from "../server/src/resumes/confirmProfile.js";
-import { groupByScoringKey, scoreMatches, scoringDeps, type Candidate } from "../server/src/matching/scoreMatches.js";
-import { scoringKey } from "../server/src/matching/scoringKey.js";
-import { selectCandidates } from "../server/src/matching/selectCandidates.js";
-import { checkProblem, isCompleteSentence, MET_REQUIREMENT } from "../server/src/matching/noteRules.js";
-import { scoringDescription } from "../server/src/jobs/ingest/adSections.js";
-import { jobDescription } from "../server/src/jobs/ingest/jobDescription.js";
-import { jobLocation } from "../server/src/jobs/location/jobLocation.js";
-import { deleteAccount, databaseStore } from "../server/src/account/deleteAccount.js";
+import { supabase } from "../../database/client.js";
+import { createProfileIfMissing } from "../../database/queries/profiles.js";
+import { saveParsedProfile } from "../../database/queries/resumes.js";
+import { geminiClient } from "../src/ai/llm/client/client.js";
+import { studyStage } from "../src/ai/prompts/jobScoring.js";
+import { readProfile } from "../src/resumes/parseResume.js";
+import { confirmProfile } from "../src/resumes/confirmProfile.js";
+import { groupByScoringKey, scoreMatches, scoringDeps, type Candidate } from "../src/matching/scoreMatches.js";
+import { scoringKey } from "../src/matching/scoringKey.js";
+import { selectCandidates } from "../src/matching/selectCandidates.js";
+import { checkProblem, isCompleteSentence, MET_REQUIREMENT } from "../src/matching/noteRules.js";
+import { scoringDescription } from "../src/jobs/ingest/adSections.js";
+import { jobDescription } from "../src/jobs/ingest/jobDescription.js";
+import { jobLocation } from "../src/jobs/location/jobLocation.js";
+import { deleteAccount, databaseStore } from "../src/account/deleteAccount.js";
 
 // Regrades the test personas in server/src/test-resumes/personas against the live jobs, as throwaway users: parses
 // and confirms each resume, scores until every scoring key in their candidate pool is scored (a batch that times out
@@ -23,7 +23,7 @@ import { deleteAccount, databaseStore } from "../server/src/account/deleteAccoun
 // are deleted at the end.
 //   npm run regrade [-- persona_key ...] [--cap <scoring requests>] [--out <file>]
 // Results, with every card and its ad, go to server/data/regrade/ (or --out) for review.
-const PERSONAS_DIR = path.resolve(import.meta.dirname, "../server/src/test-resumes/personas");
+const PERSONAS_DIR = path.resolve(import.meta.dirname, "../src/test-resumes/personas");
 const MAX_PASSES = 4; // scoring runs to fill a pool before the persona is reported incomplete
 
 interface Persona {
@@ -40,8 +40,7 @@ const option = (name: string) => {
 };
 const cap = Number(option("--cap") ?? Infinity);
 const out =
-  option("--out") ??
-  path.resolve(import.meta.dirname, `../server/data/regrade/${new Date().toISOString().slice(0, 16).replace(/:/g, "")}.json`);
+  option("--out") ?? path.resolve(import.meta.dirname, `../data/regrade/${new Date().toISOString().slice(0, 16).replace(/:/g, "")}.json`);
 const personas = (JSON.parse(readFileSync(path.join(PERSONAS_DIR, "personas.json"), "utf8")) as Persona[]).filter(
   (p) => args.length === 0 || args.includes(p.key),
 );

@@ -1,5 +1,4 @@
-// The privacy policy, word for word from docs/design/apply-smart-prototype.html. [legal name and ABN] and [privacy
-// email] are placeholders, highlighted until they're filled in.
+// The privacy policy. [legal name and ABN] and [privacy email] are placeholders, highlighted until they're filled in.
 export const PRIVACY_POLICY = `<article class="doc" aria-labelledby="pol-h">
   <header class="doc-head"><h1 id="pol-h" class="title">Privacy Policy</h1><p class="doc-meta">Last updated 3 December 2026</p>
   <p class="doc-lede">Your resume says a lot about you. This policy explains, in plain English, what Apply Smart collects, why, who helps us run the service, and the control you have over all of it.</p></header>

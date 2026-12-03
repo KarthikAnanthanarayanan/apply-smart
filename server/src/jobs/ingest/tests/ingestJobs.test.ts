@@ -202,8 +202,8 @@ describe("filterJobs", () => {
       new Map([["1", new Date(NOW - 30 * day).toISOString()]]),
     );
     assert.deepEqual(
-      rows.map((row) => row.board_job_id),
-      ["1"],
+      rows.map((row) => [row.board_job_id, row.last_updated]),
+      [["1", new Date(NOW - day).toISOString()]],
     );
   });
 

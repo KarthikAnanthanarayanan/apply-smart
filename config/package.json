@@ -1,11 +1,14 @@
 {
-  "name": "apply-smart",
+  "name": "apply-smart-config",
   "private": true,
   "scripts": {
-    "format": "prettier --config .prettierrc.json --ignore-path .prettierignore --write ../frontend ../server ../database ../scripts",
-    "format:check": "prettier --config .prettierrc.json --ignore-path .prettierignore --check ../frontend ../server ../database ../scripts"
+    "format": "prettier --config .prettierrc.json --ignore-path .prettierignore --write ../frontend ../server ../database",
+    "format:check": "prettier --config .prettierrc.json --ignore-path .prettierignore --check ../frontend ../server ../database"
   },
   "devDependencies": {
     "prettier": "^3.6.2"
+  },
+  "engines": {
+    "node": ">=24"
   }
 }

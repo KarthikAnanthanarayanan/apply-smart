@@ -1,4 +1,4 @@
-// The prototype's icon set.
+// The app's icon set.
 const line = { fill: "none", stroke: "currentColor", strokeLinecap: "round", strokeLinejoin: "round" } as const;
 
 export const ArrowIcon = () => (

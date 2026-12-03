@@ -5,9 +5,9 @@
   "scripts": {
     "worker": "tsx src/worker/index.ts",
     "api": "tsx src/api/index.ts",
-    "pipeline:run": "tsx ../scripts/queue-run.ts pipeline",
-    "discover:run": "tsx ../scripts/queue-run.ts discover",
-    "regrade": "tsx ../scripts/regradePersonas.ts",
+    "pipeline:run": "tsx scripts/queueRun.ts pipeline",
+    "discover:run": "tsx scripts/queueRun.ts discover",
+    "regrade": "tsx scripts/regradePersonas.ts",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test 'src/**/*.test.ts'",
     "backfill:metadata": "tsx src/maintenance/backfillJobMetadata.ts",
@@ -34,5 +34,8 @@
     "pg": "^8.23.1",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2"
+  },
+  "engines": {
+    "node": ">=24"
   }
 }

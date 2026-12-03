@@ -24,7 +24,7 @@ interface Props {
   google: () => void;
 }
 
-// The prototype has no sign-in: this asks for an account the first time a profile is saved, in the prototype's style.
+// Asks for an account the first time a profile is saved.
 export function SignInDialog(props: Props) {
   const { state } = props;
   const askingEmail = state.stage === "email";

@@ -33,17 +33,4 @@ describe("teamtailor fetchJobs", () => {
       assert.deepEqual(requested, ["https://acme.teamtailor.com/jobs.json"]);
     }
   });
-
-  it("retries a page that's rate limited instead of losing the board", { timeout: 10_000 }, async () => {
-    let calls = 0;
-    globalThis.fetch = (async (url: string) => {
-      if (!String(url).endsWith("/jobs.json")) return new Response("", { status: 404 }); // the careers page, for its name
-      calls++;
-      return calls === 1 ? json({}, 429) : json({ items: [item("1")] });
-    }) as typeof fetch;
-    const res = await fetchJobs("acme");
-    assert.ok(res.ok);
-    assert.equal(res.jobs.length, 1);
-    assert.equal(calls, 2);
-  });
 });

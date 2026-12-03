@@ -1,5 +1,5 @@
-// The hero art for Jobs, How it works and the profile pages, copied from docs/design/apply-smart-prototype.html. It's
-// static markup: Hero shows the art for the page and plays its intro by toggling the "play" class.
+// The hero art for Jobs, How it works and the profile pages. It's static markup: Hero shows the art for the page and
+// plays its intro by toggling the "play" class.
 export const HERO_ART = `
     <div class="art art-main" aria-hidden="true">
       <svg viewBox="0 0 1000 380" preserveAspectRatio="xMidYMax meet">

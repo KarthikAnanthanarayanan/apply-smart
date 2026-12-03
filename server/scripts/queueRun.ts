@@ -1,10 +1,4 @@
-import {
-  DISCOVER_COMPANIES,
-  DISCOVER_SINGLETON_KEY,
-  DISPATCH_JOB_SYNCS,
-  DISPATCH_SINGLETON_KEY,
-  startBoss,
-} from "../server/src/worker/queues.js";
+import { DISCOVER_COMPANIES, DISCOVER_SINGLETON_KEY, DISPATCH_JOB_SYNCS, DISPATCH_SINGLETON_KEY, startBoss } from "../src/worker/queues.js";
 
 // Queues a run now instead of waiting for its schedule. The worker (npm run worker) does the work.
 //   npm run pipeline:run   the nightly chain: syncs -> tagging -> cleansing -> scoring
@@ -16,7 +10,7 @@ const RUNS = {
 
 async function main(): Promise<void> {
   const name = process.argv[2];
-  if (name !== "pipeline" && name !== "discover") throw new Error(`Usage: tsx ../scripts/queue-run.ts pipeline|discover, got "${name}"`);
+  if (name !== "pipeline" && name !== "discover") throw new Error(`Usage: tsx scripts/queueRun.ts pipeline|discover, got "${name}"`);
   const { queue, singletonKey } = RUNS[name];
 
   // It only sends one job: a small pool, no maintenance or scheduling, as the API runs it.

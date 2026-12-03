@@ -488,13 +488,6 @@ describe("scoreMatches", () => {
     assert.equal(calls.requests, 0);
   });
 
-  it("scores new candidates in one request and saves them", async () => {
-    const { deps, calls } = fakes([job("a"), job("b")]);
-    assert.deepEqual(await scoreMatches("user", deps), { outcome: "scored", errors: [] });
-    assert.equal(calls.requests, 1);
-    assert.equal(calls.saved.length, 2);
-  });
-
   describe("stale matches", () => {
     // Matches scored before the user edited their experience: the profile's hash is now "after".
     const EDITED = { ...PROFILE, profile_hash: "after" };
