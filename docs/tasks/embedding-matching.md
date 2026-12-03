@@ -27,11 +27,15 @@ the `titles` table entirely, with `title_synonyms`.
    embed, how many are covered already, batch count, time and cost). Run the dry run, then the real backfill against a
    local database built from all migrations, never live.
 2. User title embeddings: embed each wanted title, with the same normaliser, once, when titles are confirmed or added.
-3. Candidate selection in scoreMatches: stale matches first; the 250 places split evenly across the user's titles,
-   each taking its nearest open jobs without a `job_matches` row at `MATCH_CUTOFF` (0.75) or more, stepping down by
-   0.05 to `MATCH_FLOOR` (0.60) while short; merge keeping each job's highest similarity and its title; top up to
-   `MIN_SCORED_JOBS` (100) from any title's next nearest at or above the floor; never more than 250; store
-   `job_matches.matched_title`; log jobs per title, final cut-offs, top-ups and the lowest similarity.
+3. Candidate selection in scoreMatches (as revised during the task): stale matches first; each title gets a minimum
+   share, 250 split evenly across the user's titles, with no maximum; each title takes every open job without a
+   `job_matches` row at `MATCH_CUTOFF` (0.75) or more, however many, and only when that's fewer than its share lowers
+   its cut-off in 0.05 steps until its share is full or no ungraded jobs are left (no floor, no top-up); per-title
+   queries run in parallel; merge keeping each job's highest similarity and its title, so no job is graded twice;
+   no limit on grading requests a run, batches of about 50 graded in parallel (concurrency 4, configurable) with
+   retry and backoff, each saved as it lands; store `job_matches.matched_title`; log each title's jobs taken and
+   final cut-off, and the total graded. No ranks anywhere: order by cosine similarity only. `profiles.wanted_roles`
+   stays an array; `custom_titles` is a standalone lookup.
 4. Profile saves: an added title is embedded and queues the normal run; a removed title deletes, in one transaction
    and with no queue or Gemini call, the matches it found, except applied ones and jobs a remaining title reaches at
    `MATCH_CUTOFF` or more (which move to that title); details changes keep the stale-and-rescore behaviour; no
@@ -49,7 +53,7 @@ the `titles` table entirely, with `title_synonyms`.
 - [x] Worktree created; profile-save change confirmed on main (faf48ce, 0060)
 - [x] Part 1: title normalisation, migration, ingest, backfill script (dry run and local backfill below)
 - [x] Part 2: user title embeddings
-- [x] Part 3: per-title selection, merge, minimum 100, `matched_title`
+- [x] Part 3: per-title selection (revised: no floor, no top-up, no cap), parallel grading, `matched_title`
 - [x] Part 4: profile-save title rules in embedding mode
 - [x] Part 5: scoring keys and scoring prompt off standard titles
 - [x] Part 6: feed rules confirmed
@@ -60,30 +64,42 @@ the `titles` table entirely, with `title_synonyms`.
 
 ### Backfill dry run
 
-Against live, read-only (`npm run backfill:title-embeddings -- --dry-run`):
+Live can't run the final dry run until 0063 is applied there (it reads `jobs.title_embedding` and `custom_titles`).
+Run read-only against live before 0063 was rewritten, it found the same numbers: 14,774 jobs, 11,166 distinct
+normalised titles, 11,089 embedded already in the titles cache, 77 to embed. The final script, against the local copy
+below once 0063 had copied the cache's embeddings onto jobs and seeded `custom_titles`
+(`npm run backfill:title-embeddings -- --dry-run`):
 
 ```
 Dry run: nothing embedded or written. 14774 jobs.
-Distinct normalised job titles: 11166
-Already cached in titles:       11089
-To embed:                       77
-Batches:                        1 of up to 80 titles
+Distinct normalised job titles:   11166
+  with an embedding on their jobs: 11089
+  to embed:                        77
+Distinct titles users want:       3
+  in custom_titles:                3
+  to embed:                        0
+Batches:                          1 of up to 80 titles
 Time at 100 titles a minute: about 1 minute(s)
 Cost: about 1616 tokens, US$0.0003 at US$0.2 per million
-First 15: apac partner enablement - onestream (design & build principal delivery manager) | the salvation army aged care in riverview has been caring from the heart since 1880. bring your caring spirit and join us as a volunteer in pastoral care or leading chapel | the salvation army aged care in chapel hill has been caring from the heart since 1880. bring your caring spirit and join us as a pastoral care volunteer | the salvation army, pacific lodge aged care, in collaroy has been caring from the heart since 1880. bring your caring spirit and join us as a pastoral care volunteer | 🌟 join the salvation army op shop and café’ at golden grove and be part of something extraordinary! 🌟 | senior analyst - r&d | director of oceania | control monitoring & testing (cmat) analyst - 1 year contractor | assistant site manager - kalgoorlie | forward deployed engineer, ai adoption acceleration (apj) | management opportunities - new store opening | package car driver ( ref xra ) | senior analyst, finance, global infrastructure + energy | fragrance & beauty boutique manager | vice president, application remediation governance analyst, global information security, sydney, australia
+First 15: account executive - navigation solutions | affiliate network - psychologists, counsellors and psychotherapists, and social workers | analyst senior - external audit | apac partner enablement - onestream (design & build principal delivery manager) | assistant site manager - kalgoorlie | associate director, pricing, oncology (solid tumors) | clinical research associate ii - adelaide or perth | commissioning and warranty manager | control monitoring & testing (cmat) analyst - 1 year contractor | cook - mudgeeraba | coordinator | belgrave south | cse controller apac | customer care manager - home care | customer development manager (commercial sales) repco | customer sales & service - repco northam - casual
 ```
+
+The batch is 80 at today's 100 texts a minute (`embedBatchSize` keeps a batch within the per-minute limit); with the
+paid-tier defaults below it's 100, Gemini's most per request.
 
 ### Local backfill
 
-A local database (`embed_check` in the `as-schema-check` container) built from every migration, with live's rows
-copied in read-only. The first real run embedded the titles no job had; the second found nothing to do:
+A local database (`embed_check` in the `as-schema-check` container) built from migrations 0001 to 0062, live's rows
+copied in read-only, then 0063 applied, as it will be on live. The first real run embedded the titles no job had; the
+second found nothing to do:
 
 ```
-Embedded 77/77 of 11166 distinct job titles; gave 0 jobs their title's embedding
+Embedded 77/77 job titles, giving 77 jobs their title's embedding
+Added 0 titles users want to custom_titles
 Gave 349 matches the title nearest their job's
 Jobs still without a title embedding: 0
-(second run)
-Embedded 0/0 of 11166 distinct job titles; gave 0 jobs their title's embedding
+Embedded 0/0 job titles, giving 0 jobs their title's embedding
+Added 0 titles users want to custom_titles
 Gave 0 matches the title nearest their job's
 Jobs still without a title embedding: 0
 ```
@@ -93,29 +109,30 @@ Jobs still without a title embedding: 0
 Read-only on the local database above, no Gemini calls (every title was embedded by the backfill). Live has only 2
 confirmed users, so the 3 test personas whose roles differ from them are added. Existing matches are ignored in both
 modes, so each shows everything it would offer; the old method is `match_candidates` topped up by
-`related_candidates` (0061), as `scoreMatches` on main does it.
+`related_candidates` (0061), as `scoreMatches` on main does it. Rerun after selection was revised (no floor, no top-up,
+no cap).
 
-14774 jobs, 11170 distinct titles, all embedded locally. Settings: MATCH_CUTOFF 0.75, MATCH_FLOOR 0.6, 250 places, minimum 100. Existing matches ignored in both modes. 2 confirmed users and 3 personas.
+14774 jobs, 11170 distinct titles, all embedded locally. Settings: MATCH_CUTOFF 0.75, no floor, each title at least its share of 250, no maximum. Existing matches ignored in both modes. 2 confirmed users and 3 personas.
 
 #### 1. Per user
 
 | User | Title | Jobs (picked / share) | Final cut-off | Embedding total | Reached 100 | Old method total | Both |
 |:--|:--|--:|--:|--:|:--|--:|--:|
-| User 1 (5b982b5a) | registered nurse | 125 / 125 | 0.75 | 137 | yes | 278 | 126 |
-|  | graduate nurse | 125 / 125 | 0.75 |  |  |  |  |
-| User 2 (b998dffb) | data analyst | 250 / 250 | 0.75 | 250 | yes | 100 | 61 |
-| Persona: CS student | software engineer | 125 / 125 | 0.75 | 198 | yes | 257 | 92 |
-|  | frontend developer | 125 / 125 | 0.75 |  |  |  |  |
-| Persona: Electrician | electrician | 125 / 125 | 0.75 | 173 | yes | 100 | 76 |
-|  | leading hand electrician | 125 / 125 | 0.75 |  |  |  |  |
-| Persona: Graduate civil engineer | graduate civil engineer | 125 / 125 | 0.75 | 170 | yes | 168 | 54 |
-|  | civil engineer | 125 / 125 | 0.75 |  |  |  |  |
+| User 1 (5b982b5a) | registered nurse | 332 / 125 | 0.75 | 370 | yes | 278 | 253 |
+|  | graduate nurse | 247 / 125 | 0.75 |  |  |  |  |
+| User 2 (b998dffb) | data analyst | 437 / 250 | 0.75 | 437 | yes | 100 | 74 |
+| Persona: CS student | software engineer | 1212 / 125 | 0.75 | 1268 | yes | 257 | 214 |
+|  | frontend developer | 320 / 125 | 0.75 |  |  |  |  |
+| Persona: Electrician | electrician | 304 / 125 | 0.75 | 471 | yes | 100 | 96 |
+|  | leading hand electrician | 325 / 125 | 0.75 |  |  |  |  |
+| Persona: Graduate civil engineer | graduate civil engineer | 410 / 125 | 0.75 | 892 | yes | 168 | 107 |
+|  | civil engineer | 825 / 125 | 0.75 |  |  |  |  |
 
 #### 2. The 3 users where the methods differ most
 
 ##### Persona: Graduate civil engineer: Graduate Civil Engineer, Civil Engineer
 
-Overlap: 54 in both; 116 only embedding (of 170); 114 only the old method (of 168). 0 topped up; lowest similarity used 0.794.
+Overlap: 107 in both; 785 only embedding (of 892); 61 only the old method (of 168). Lowest similarity used 0.750.
 
 Top 20 only embedding finds:
 
@@ -142,27 +159,27 @@ Top 20 only embedding finds:
 | Construction Engineer (Structures) | Robert Bird Group | 0.872 | civil engineer |
 | Graduate Engineer - HVAC | Jci | 0.871 | graduate civil engineer |
 
-Only the old method finds: 114 (the 15 most and 15 least similar shown)
+Only the old method finds: 61 (the 15 most and 15 least similar shown)
 
-By similarity: 0.80+: 7, 0.75+: 46, 0.70+: 59, 0.65+: 2
+By similarity: 0.70+: 59, 0.65+: 2
 
 | Title | Company | Embedding similarity |
 |:--|:--|--:|
-| Director – Civil Engineering Lead I Energy | AECOM | 0.811 |
-| Senior Pavement Engineer | AECOM | 0.809 |
-| Structural Engineer - Hydropower Projects | AFRY | 0.809 |
-| Project Engineer - Planning | Fulton Hogan | 0.808 |
-| Engineer, Water Resources & Flooding | Colliers | 0.802 |
-| Ports & Maritime Civil Lead | AECOM | 0.802 |
-| Principal Hydraulic Engineer | Kellogg Brown & Root | 0.801 |
-| Senior Water Infrastructure Engineer | AECOM | 0.799 |
-| Senior Class 2 Hydraulic Engineer | CSA Recruitment | 0.797 |
-| Principal Bridge Designer | Kellogg Brown & Root | 0.796 |
-| Principal Highways Engineer | AECOM | 0.793 |
-| Associate Director, Transport Infrastructure – Civil Engineering | AECOM | 0.789 |
-| Pavements Engineer | Melbourne | AECOM | 0.786 |
-| Pavements Engineer | Melbourne | AECOM | 0.786 |
-| Pavements Engineer | Melbourne | AECOM | 0.786 |
+| Senior Water Resources Engineer - Flooding & Drainage (Relocate to Rockhampton or Mackay!) | AECOM | 0.748 |
+| Senior Water Resources Engineer - Flooding & Drainage (Relocate to Rockhampton or Mackay!) | AECOM | 0.748 |
+| Senior Water Resources Engineer - Flooding & Drainage (Relocate to Rockhampton or Mackay!) | AECOM | 0.748 |
+| Senior Water Resources Engineer - Flooding & Drainage (Relocate to Rockhampton or Mackay!) | AECOM | 0.748 |
+| Senior Water Resources Engineer - Flooding & Drainage (Relocate to Rockhampton or Mackay!) | AECOM | 0.748 |
+| RELOCATION OPPORTUNITY: Senior Water Infrastructure Engineers | AECOM | 0.742 |
+| RELOCATION OPPORTUNITY: Senior Water Infrastructure Engineers | AECOM | 0.742 |
+| Technical Director – Water Infrastructure Networks | AECOM | 0.742 |
+| Technical Director Ports & Maritime | AECOM | 0.740 |
+| Senior Water Resources Engineer - Relocate to Townsville! | AECOM | 0.740 |
+| Senior Water Resources Engineer - Relocate to Townsville! | AECOM | 0.740 |
+| Senior Water Resources Engineer - Relocate to Townsville! | AECOM | 0.740 |
+| Senior Water Resources Engineer - Relocate to Townsville! | AECOM | 0.740 |
+| Senior Water Resources Engineer - Relocate to Townsville! | AECOM | 0.740 |
+| Environmental Planner | AECOM | 0.739 |
 | Senior Lead Planner (Mount Waverley) | Danaher | 0.708 |
 | Technical Director Aviation | AECOM | 0.706 |
 | Associate Director, Water | AtkinsRealis | 0.704 |
@@ -181,7 +198,7 @@ By similarity: 0.80+: 7, 0.75+: 46, 0.70+: 59, 0.65+: 2
 
 ##### User 2 (b998dffb): Data Analyst
 
-Overlap: 61 in both; 189 only embedding (of 250); 39 only the old method (of 100). 0 topped up; lowest similarity used 0.773.
+Overlap: 74 in both; 363 only embedding (of 437); 26 only the old method (of 100). Lowest similarity used 0.750.
 
 Top 20 only embedding finds:
 
@@ -208,27 +225,23 @@ Top 20 only embedding finds:
 | Finance Analyst | Universal Music Group | 0.851 | data analyst |
 | Finance Analyst | Amer Sports | 0.851 | data analyst |
 
-Only the old method finds: 39 (the 15 most and 15 least similar shown)
+Only the old method finds: 26
 
-By similarity: 0.75+: 13, 0.70+: 20, 0.65+: 6
+By similarity: 0.70+: 20, 0.65+: 6
 
 | Title | Company | Embedding similarity |
 |:--|:--|--:|
-| Data Analyst | Part-time, max-term | Balcatta Support Centre | Sodexo | 0.770 |
-| Senior Data Engineer - Trading Desk | TMGM | 0.767 |
-| Lead Analyst (Crisis Intelligence) | samdesk Canada | 0.766 |
-| Senior Manager Advanced Analytics And Modelling | Commonwealth Bank of Australia | 0.763 |
-| Senior Data & AI Governance Specialist | Xero | 0.763 |
-| Senior Data & AI Governance Specialist | Xero | 0.763 |
-| Senior Data & AI Governance Specialist | Xero | 0.763 |
-| Graduate Sales Analyst - Sales Development Program | Accenture | 0.763 |
-| Crew Lead - Engineering Data | Commonwealth Bank of Australia | 0.760 |
-| Rectifications Analyst | Apex Group | 0.757 |
-| Operations Analyst – Energy Trading | Qube Research & Technologies | 0.751 |
-| Legal Data Strategy Director | Legora | 0.750 |
-| Lead Senior Operations Analyst (Mainframe) | Centorrino Technologies | 0.750 |
 | Senior Data Scientist - AI Technical Solutions | Quantium | 0.750 |
 | Lv3 Business Improvement & Data Analytics Specialist - AWSPO | Amentum | 0.745 |
+| Senior Workforce & Resourcing Analyst | Quantium | 0.741 |
+| Applications and Access Control Analyst (Assistant Vice President) | Citigroup | 0.741 |
+| Fraud and Scams Network Search Senior Analyst | Commonwealth Bank of Australia | 0.738 |
+| MDR Analyst, Unit 42 | Palo Alto Networks | 0.738 |
+| Senior Data Governance Specialist -12 Month Fixed Term | ING | 0.738 |
+| ILS Analyst (LSAR) | Kellogg Brown & Root | 0.737 |
+| Senior/Staff Data Scientist (Power Flows) | Gridsight | 0.737 |
+| RF Analyst and Operator, Senior | Booz Allen Hamilton | 0.735 |
+| Executive Manager, Group Practice Lead, Data Science and AI | Commonwealth Bank of Australia | 0.734 |
 | Data Scientist – Computer Vision / AI Manipulation Detection (Risk AI) | Binance | 0.733 |
 | Senior Data Scientist, ML, NLP, GenAI, Agentic AI | Commonwealth Bank of Australia | 0.730 |
 | Senior Consultant – Data Engineer | Melbourne | Altis | 0.729 |
@@ -247,7 +260,7 @@ By similarity: 0.75+: 13, 0.70+: 20, 0.65+: 6
 
 ##### Persona: CS student: Software Engineer, Frontend Developer
 
-Overlap: 92 in both; 106 only embedding (of 198); 165 only the old method (of 257). 0 topped up; lowest similarity used 0.764.
+Overlap: 214 in both; 1054 only embedding (of 1268); 43 only the old method (of 257). Lowest similarity used 0.750.
 
 Top 20 only embedding finds:
 
@@ -274,27 +287,27 @@ Top 20 only embedding finds:
 | Engineer | GenesisCare | 0.880 | software engineer |
 | Engineer | GenesisCare | 0.880 | software engineer |
 
-Only the old method finds: 165 (the 15 most and 15 least similar shown)
+Only the old method finds: 43 (the 15 most and 15 least similar shown)
 
-By similarity: 0.80+: 39, 0.75+: 83, 0.70+: 39, 0.65+: 4
+By similarity: 0.70+: 39, 0.65+: 4
 
 | Title | Company | Embedding similarity |
 |:--|:--|--:|
-| Senior Software Engineer - Machine Learning | realestate.com.au | 0.838 |
-| Senior Software Engineer (Computer Vision / ML Engineer) | RELX | 0.836 |
-| Software Engineer – Defence & Emerging Technologies | DXC Technology | 0.833 |
-| Senior Software Engineer - 9 months | Leidos | 0.831 |
-| Software Engineer, AI Tooling, Information Security | Airwallex | 0.828 |
-| Software Engineer - Machine Learning Frameworks | IMC | 0.826 |
-| Staff Software Engineer - Java | Commonwealth Bank of Australia | 0.824 |
-| Senior Software Engineer - Integrations | Magentus | 0.824 |
-| Mobile Engineer | BJAK | 0.821 |
-| Staff Software Engineer - AI Powered Engineering | Commonwealth Bank of Australia | 0.820 |
-| Senior Solution Engineer | Snowflake | 0.819 |
-| Senior Software Engineer, Business Accounts | Airwallex | 0.819 |
-| Staff Software Engineer. NET Full Stack | Commonwealth Bank of Australia | 0.819 |
-| Middleware Engineer | Leidos | 0.818 |
-| Middleware Engineer | Leidos | 0.818 |
+| Transformation Success Engineer (DevSecOps) | Palo Alto Networks | 0.749 |
+| Senior ML Platform Engineer, Robotics | Andromeda Robotics | 0.749 |
+| Lead Engineer - Internal AI Accelerator Squad | Xero | 0.749 |
+| Senior Solutions Engineer, EPM | Magnitudesoftware | 0.746 |
+| Internship for a Software Engineer (Algorithms) - Newcastle based | Advanced Navigation | 0.746 |
+| Staff Platform Engineer - Cloud Foundations | Commonwealth Bank of Australia | 0.746 |
+| Site Reliability Engineer (Australia, Remote) | Axon | 0.746 |
+| Forward Deployed Engineer Lead (Principal Applied AI Engineer) | Avanade | 0.743 |
+| Senior/Lead Full Stack Engineer - MeshMesh | Salesforce | 0.742 |
+| Microservices AI Senior Developer | World Vision | 0.742 |
+| Enterprise Solutions Engineer, Melbourne | Verkada | 0.739 |
+| Graduate Site Reliability Engineer (Australia) | Axon | 0.739 |
+| Senior AI Infrastructure Engineer, Kubernetes | Firmus Technologies | 0.737 |
+| Applied AI Specialist, Legal Engineering | Legora | 0.736 |
+| Lead Forward Deployed Engineer – Migration | Snowflake | 0.735 |
 | iOS Developer - AI Finance Agent | BJAK | 0.723 |
 | Staff Site Reliability Engineer - AUS | Teleport | 0.722 |
 | Trading Systems Engineer, Linux Operating System's - 12MFTC | ASX | 0.719 |
@@ -318,11 +331,11 @@ By similarity: 0.80+: 39, 0.75+: 83, 0.70+: 39, 0.65+: 4
 | 1.00 to 1.05 | 140 |
 | 0.95 to 1.00 | 1 |
 | 0.90 to 0.95 | 43 |
-| 0.85 to 0.90 | 194 |
-| 0.80 to 0.85 | 342 |
-| 0.75 to 0.80 | 208 |
+| 0.85 to 0.90 | 224 |
+| 0.80 to 0.85 | 769 |
+| 0.75 to 0.80 | 2261 |
 
-Jobs only the old method finds, by their best embedding similarity: 0.85+: 27, 0.80+: 89, 0.75+: 219, 0.70+: 145, 0.65+: 14
+Jobs only the old method finds, by their best embedding similarity: 0.70+: 145, 0.65+: 14
 
 #### Evidence for the cut-offs: what each band below 0.80 holds, from every job (most common titles)
 
@@ -356,34 +369,44 @@ Persona: Graduate civil engineer (Graduate Civil Engineer, Civil Engineer):
 - 0.65 to 0.70: 6564 jobs. rental sales agent; personal carer; parts interpreter; storeperson; account manager; casual sales assistant; cleaner; cook
 - 0.60 to 0.65: 3838 jobs. casual instructor - teach kids coding and creativity; qualified teacher - holiday camp leadership role; internal sales; remote online consumer research panelist (part-time) - data entry clerk welcome; agitator driver; casual relief; specialised carer - home care; part-time work at home research panelist. ideal for office assistant.
 
-#### 4. Recommended MATCH_CUTOFF and MATCH_FLOOR
+Jobs each title reaches at each cut-off, from every job (no existing matches left out):
 
-**MATCH_CUTOFF 0.80 and MATCH_FLOOR 0.75** (the code keeps 0.75 and 0.60, as the brief set, until you decide).
+```
+          title           | at_75 | at_80 | at_85 
+--------------------------+-------+-------+-------
+ civil engineer           |   825 |   200 |    39
+ data analyst             |   437 |   146 |    33
+ electrician              |   304 |    94 |    47
+ frontend developer       |   320 |    56 |     6
+ graduate civil engineer  |   410 |    95 |    40
+ graduate nurse           |   247 |   134 |     0
+ leading hand electrician |   325 |    81 |     8
+ registered nurse         |   332 |   223 |   155
+ software engineer        |  1212 |   428 |    98
+(9 rows)
+```
 
-- The floor of 0.60 admits most of the database. For every user, 9,000 to 13,000 of the 14,774 jobs sit between 0.60
-  and 0.75, and those bands are other occupations: at 0.65 to 0.75 the commonest titles are cleaner, driver, chef,
-  storeperson and account manager for the nurse, the data analyst and the electrician alike. Gemini time spent there
-  is wasted.
+#### 4. Recommended MATCH_CUTOFF
+
+**MATCH_CUTOFF 0.80** (the code keeps 0.75, as the brief set, until you decide). There's no floor to recommend now:
+a title steps below its cut-off only to fill its share.
+
+- With no cap, the cut-off sets the cost. At 0.75 a first run grades 370 to 1,268 jobs per user here (8 to 26 scoring
+  requests of 50); at 0.80 every title still fills its share, stepping down where it must (data analyst 146 then
+  0.75 for the rest, electrician 94, frontend developer 56), for roughly 250 to 550 jobs per user.
 - 0.75 to 0.80 is mixed: nursing assistant, veterinary nurse and occupational therapist for the nurse, service
   technician and maintenance fitter for the electrician (related), but software engineer and customer service
-  representative for the data analyst, and project manager for the civil engineer (not). It's a reasonable floor for
-  titles with few jobs, not a place to start.
+  representative for the data analyst, and project manager for the civil engineer (not).
 - 0.80 and up is consistently on target (senior data analyst, business analyst, data engineer, BI analyst for the data
   analyst; structural engineer, civil designer for the civil engineer).
-- With 0.80/0.75 every title in this run would still fill most of its share: every title already took its full share
-  at 0.75 here (the lowest similarity used was 0.764 to 0.812), and the data analyst has 146 jobs at 0.80 or more.
+- Below 0.75 is other occupations: for every user, 9,000 to 13,000 of the 14,774 jobs sit between 0.60 and 0.75, and
+  their commonest titles are cleaner, driver, chef, storeperson and account manager.
 
-Other findings worth deciding on, which no cut-off fixes:
+Findings no cut-off fixes:
 
-- The 250 places, not the cut-off, are what bind: no title stepped below 0.75. Over several nights, later runs reach
-  the jobs one run leaves out, since selection skips jobs already matched.
-- Splitting places evenly before merging wastes them when titles overlap: the nurse's two titles found mostly the same
-  jobs, so the merge kept 137 of 250, and the top-up only tops up to 100. Refilling to 250 from the next nearest after
-  the merge would use them.
-- Title embeddings weigh modifiers heavily: "graduate nurse" reaches Graduate Engineer (0.828) and Graduate Accountant
-  (0.812) before Enrolled Nurse (about 0.73), and a bare "Engineer" (0.88) reaches both software and civil engineers.
-  This is the main source of off-target jobs in embedding mode; it needs either the job's description in the
-  embedding or the standard-title families as a second signal, not a different threshold.
-- What only the old method finds sits mostly at 0.70 to 0.80 (364 of 494 jobs across users): longer titles such as
-  "Senior Software Engineer - Machine Learning" (0.838) or "Pavements Engineer" (0.786) that the cap crowded out, and
-  a tail of genuinely related jobs below 0.75 ("Enrolled Nurse" 0.70 to 0.73, "RN Level 1" 0.73).
+- Title embeddings weigh modifiers heavily: "graduate civil engineer" reaches Graduate Engineer at Motorola Solutions
+  (0.945) and "graduate nurse" reaches Graduate Engineer and Graduate Accountant (about 0.81 to 0.83) before Enrolled
+  Nurse (about 0.73); a bare "Engineer" (0.88) reaches software and civil engineers alike. This is the main source of
+  off-target jobs; it needs the job's description in the embedding or a second signal, not a different threshold.
+- What only the old method finds is mostly below 0.75: jobs whose ad fits but whose title is far ("Enrolled Nurse"
+  0.70 to 0.73, "RN Level 1" 0.73).
