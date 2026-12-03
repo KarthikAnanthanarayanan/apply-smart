@@ -1,14 +1,15 @@
 -- Matching compares embeddings directly: every job's title and every title users choose is embedded, and a user's
 -- titles find their nearest jobs by cosine similarity. Each job keeps its own title's embedding, copied from a job with
 -- the same normalised title when there is one, so a title is embedded once. normalise_title is the database's copy of
--- normaliseTitle in database/queries/titles.ts: lower case, trimmed, each run of whitespace one space.
+-- normaliseTitle in database/queries/titles.ts: spaces trimmed, each run of whitespace one space, lower case. jobs.title
+-- is never changed: identical titles are found through an index on this expression.
 create function normalise_title(p_title text)
 returns text
 language sql
 immutable
 parallel safe
 as $$
-  select lower(btrim(regexp_replace(p_title, '[ \t\n\r\f\v]+', ' ', 'g'), ' '));
+  select lower(regexp_replace(trim(p_title), '\s+', ' ', 'g'));
 $$;
 
 -- jobs.title_embedding: the embedding of the job's normalised title, null until it's embedded. The titles cache
@@ -20,7 +21,7 @@ from titles t
 where t.title = normalise_title(j.title)
   and t.embedding is not null;
 create index jobs_title_embedding_idx on jobs using hnsw (title_embedding vector_cosine_ops);
-create index jobs_title_key_idx on jobs (normalise_title(title));
+create index jobs_title_key_idx on jobs (lower(regexp_replace(trim(title), '\s+', ' ', 'g')));
 
 -- A stored job takes the embedding of another job with its normalised title, so a title seen before costs nothing.
 -- A changed title that normalises the same keeps its embedding.

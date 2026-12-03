@@ -23,20 +23,22 @@ function fakeCache(cached: string[] = []) {
 }
 
 describe("normaliseTitle", () => {
-  it("lower-cases, trims and collapses whitespace", () => {
-    assert.equal(normaliseTitle("  Senior\t\tData   Analyst \n"), "senior data analyst");
+  it("trims spaces, collapses each run of whitespace to one space and lower-cases", () => {
+    assert.equal(normaliseTitle("  Senior\t\tData   Analyst  "), "senior data analyst");
     assert.equal(normaliseTitle("Data Analyst"), normaliseTitle("data  analyst "));
+    assert.equal(normaliseTitle("Lead\u2003Nurse"), "lead nurse");
+    assert.equal(normaliseTitle("Lead\u00a0Nurse"), "lead\u00a0nurse"); // a no-break space isn't \s to Postgres
   });
 
-  it("leaves a non-breaking space alone, as normalise_title does", () => {
-    assert.equal(normaliseTitle("A B"), "a b");
+  it("trims spaces only, as the database's trim does: other whitespace at either end becomes one space", () => {
+    assert.equal(normaliseTitle("\tChef\n"), " chef ");
   });
 });
 
 describe("embedTitles", () => {
   it("embeds one title once whatever its case or spacing", async () => {
     const { store, asked, deps } = fakeCache();
-    await embedTitles(["Data Analyst", "  data   ANALYST", "data analyst\t"], deps);
+    await embedTitles(["Data Analyst", "  data   ANALYST", "data\tanalyst "], deps);
     assert.deepEqual(asked, [["task: search result | query: data analyst"]]);
     assert.deepEqual([...store.keys()], ["data analyst"]);
   });

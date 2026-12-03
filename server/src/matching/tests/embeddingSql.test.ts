@@ -60,10 +60,19 @@ describe("embedding matching SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't 
   });
 
   it("normalises a title as normaliseTitle does", async () => {
-    for (const title of ["  Senior\t\tData   Analyst \n", "ÉCOLE Nurse", "A B", "chef", "Lead  -  Engineer (VIC)"]) {
+    for (const title of ["  Senior\t\tData   Analyst \n", "ÉCOLE Nurse", "A\u00a0B", "x\u2003y", "\tchef", "Lead  -  Engineer (VIC)"]) {
       const { rows } = await q("select normalise_title($1) as t", [title]);
       assert.equal(rows[0].t, normaliseTitle(title), JSON.stringify(title));
     }
+  });
+
+  it("treats exactly the characters this database's \\s matches as whitespace, as normaliseTitle does", async () => {
+    const { rows } = await q("select c from generate_series(1, 65533) c where c not between 55296 and 57343 and chr(c) ~ '\\s' order by c");
+    const database = rows.map((row) => row.c as number);
+    const ours = Array.from({ length: 65533 }, (_, i) => i + 1).filter(
+      (c) => (c < 55296 || c > 57343) && normaliseTitle(`a${String.fromCharCode(c)}b`) === "a b",
+    );
+    assert.deepEqual(ours, database);
   });
 
   it("gives a new job the embedding of a job with its normalised title, and embeds a title no job has once for all", async () => {

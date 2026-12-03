@@ -2,13 +2,18 @@ import { supabase } from "../client.js";
 import { inList, inListBatches } from "./inList.js";
 import { allPages } from "./pages.js";
 
-// The whitespace normalise_title collapses in SQL, so both give a title the same key.
-const SPACES = /[ \t\n\r\f\v]+/g;
+// What Postgres's \s matches (in an en_US.UTF-8 database): JavaScript's \s less the no-break spaces (U+00A0, U+2007,
+// U+202F) and U+FEFF, so both sides give a title the same key.
+const SPACES = /[\t\n\v\f\r \u1680\u2000-\u2006\u2008-\u200a\u2028\u2029\u205f\u3000]+/g;
 
 // A title as custom_titles, job_matches.matched_title and every lookup key it: lower case, trimmed, each run of
-// whitespace one space. normalise_title (migration 0063) does the same in the database.
+// whitespace one space. normalise_title (migration 0063) does the same in the database:
+// lower(regexp_replace(trim(title), '\s+', ' ', 'g')), whose trim takes off spaces only.
 export function normaliseTitle(title: string): string {
-  return title.replace(SPACES, " ").replace(/^ | $/g, "").toLowerCase();
+  return title
+    .replace(/^ +| +$/g, "")
+    .replace(SPACES, " ")
+    .toLowerCase();
 }
 
 // The distinct normalised titles of jobs still without a title embedding: of titles, or of every job when null.
