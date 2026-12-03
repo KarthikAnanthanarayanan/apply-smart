@@ -54,7 +54,8 @@ Each package has two env files, both gitignored: `.env.local` (the local Supabas
 ```
 
 `npm run dev:prod` in `server/` and `frontend/` runs against production instead; the server picks its env file from
-`APP_ENV` (`local` unless set to `production`). The worker calls the real Gemini API in either case.
+`APP_ENV` (`local` unless set to `production`). The worker calls the real Gemini API in either case, so `.env.local`
+sets `WORKER_SCHEDULES=off`: locally the 3am and Saturday runs only start when queued by hand.
 
 Migrations: `npm run migrate` in `server/` applies the files in `database/migrations/` that
 `migrations.schema_migrations` hasn't recorded, in order, each in its own transaction. Add `-- --env production` for

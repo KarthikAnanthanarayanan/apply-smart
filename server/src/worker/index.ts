@@ -47,7 +47,11 @@ const PARSE_CONCURRENCY = 3; // resumes parsed at once, each a different user's
 
 checkSettings();
 await startMonitoring("worker");
-const boss = await startBoss();
+// WORKER_SCHEDULES=off (server/.env.local) keeps the nightly and weekly runs from starting by themselves, so a local
+// worker never sends Gemini a whole night's work; npm run pipeline:run and discover:run still queue them.
+const schedulesOn = process.env.WORKER_SCHEDULES?.trim() !== "off";
+const boss = await startBoss({ schedule: schedulesOn });
+if (!schedulesOn) console.log("WORKER_SCHEDULES=off: the nightly and weekly runs won't start on their own");
 
 // The nightly chain starts at 3am; every later step is queued by the one before it.
 await boss.schedule(DISPATCH_JOB_SYNCS, NIGHTLY_CRON, {}, { tz: SCHEDULE_TIME_ZONE, singletonKey: DISPATCH_SINGLETON_KEY });
