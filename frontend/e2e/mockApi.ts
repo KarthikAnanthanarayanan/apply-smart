@@ -20,6 +20,7 @@ interface Job {
   employmentType: string | null;
   postedAt: string | null;
   isFresh: boolean;
+  listing: boolean;
 }
 
 const rows: [string, string, string, string | null, string | null, number | null, number][] = [
@@ -50,6 +51,7 @@ export const JOBS: (Job & { score: number })[] = rows.map(([title, company, loca
   employmentType,
   postedAt: days === null ? null : ago(days),
   isFresh: days !== null && days <= 6,
+  listing: false,
   score,
 }));
 

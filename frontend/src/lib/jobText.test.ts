@@ -1,7 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { employmentLabel, postedText, ringStyle, workModeLabel } from "./jobText";
+import { appliedMessage, employmentLabel, postedText, ringStyle, workModeLabel } from "./jobText";
 
 const NOW = Date.parse("2026-12-03T10:00:00Z");
+
+describe("appliedMessage", () => {
+  it("names the employer's careers page for a job from the employer", () => {
+    expect(appliedMessage({ company: "Acme", listing: false })).toBe("Opened Acme’s careers page. Saved to Clicked.");
+    expect(appliedMessage({ company: null, listing: false })).toBe("Opened the employer’s careers page. Saved to Clicked.");
+  });
+
+  it("doesn't claim a job site's listing is the employer's site", () => {
+    expect(appliedMessage({ company: "Acme", listing: true })).toBe("Opened the job listing. Saved to Clicked.");
+  });
+});
 
 describe("postedText", () => {
   it("counts whole days and never weeks", () => {

@@ -13,6 +13,7 @@ export interface Job {
   employmentType: string | null;
   postedAt: string | null;
   isFresh: boolean; // one of the 20 open jobs posted most recently
+  listing: boolean; // Apply opens the role's listing on a job site, not the employer's own page
 }
 
 export interface Stats {

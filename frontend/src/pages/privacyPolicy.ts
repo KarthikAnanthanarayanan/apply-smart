@@ -25,7 +25,7 @@ export const PRIVACY_POLICY = `<article class="doc" aria-labelledby="pol-h">
   <section class="pol-sec" aria-labelledby="p-share"><h2 id="p-share">Who we share it with</h2><p>We share personal information only with service providers who help us run Apply Smart, and only what they need:</p>
     <ul><li><strong>Supabase</strong> hosts our database, sign-in and file storage, in Sydney, Australia.</li>
     <li><strong>Google</strong> provides the AI (the Gemini API) that reads your resume and scores jobs. We use Google’s paid service terms, under which Google doesn’t use your resume or profile to train or improve its products. Google may process this information outside Australia, including in the United States.</li></ul>
-    <p>When you click Apply, you go to the employer’s own website. Anything you submit there is handled under that employer’s privacy policy, not ours. We may also disclose information where the law requires it.</p></section>
+    <p>When you click Apply, you go to the employer’s website or, for some roles, the listing on a third-party job site. Anything you submit there is handled under that site’s privacy policy, not ours. We may also disclose information where the law requires it.</p></section>
   <section class="pol-sec" aria-labelledby="p-keep"><h2 id="p-keep">Storage and security</h2><ul>
     <li>Your data is stored in Australia and encrypted in transit and at rest.</li>
     <li>Only the people who run Apply Smart can access it, and only to operate and support the service.</li>

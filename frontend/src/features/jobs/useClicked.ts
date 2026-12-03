@@ -2,6 +2,7 @@ import { useCallback, useRef, useState, type Dispatch, type SetStateAction } fro
 import { errorMessage } from "../../api/client";
 import type { Job } from "../../api/jobs";
 import { setApplied, type Match, type MatchCounts } from "../../api/matches";
+import { appliedMessage } from "../../lib/jobText";
 import { stillMotion, wait } from "../../lib/motion";
 import type { ToastAction } from "../../lib/useToast";
 import { removeVisitorClick, saveVisitorClick } from "../../lib/visitorClicks";
@@ -111,8 +112,7 @@ export function useClicked({ token, tab, list, setList, showToast, onGone }: Opt
         putBack(job, at, "applied", from);
         return;
       }
-      const company = job.company ? `${job.company}’s` : "the employer’s";
-      showToast(`Opened ${company} careers page. Saved to Clicked.`, {
+      showToast(appliedMessage(job), {
         label: "Undo",
         run: () => {
           putBack(job, at, "applied", from);

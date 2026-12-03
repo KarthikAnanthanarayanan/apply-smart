@@ -100,7 +100,7 @@ export function JobCard({ job, clickedOn, arriving, leaving, onApply, onMoveBack
             <span className="sr">
               {" "}
               to {job.title}
-              {company && ` at ${company}`} (opens the employer’s site in a new tab)
+              {company && ` at ${company}`} (opens {job.listing ? "the job listing" : "the employer’s site"} in a new tab)
             </span>
             <OutIcon />
           </a>

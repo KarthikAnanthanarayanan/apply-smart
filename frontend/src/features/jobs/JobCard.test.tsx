@@ -16,12 +16,13 @@ const JOB: Job = {
   employmentType: null,
   postedAt: null,
   isFresh: false,
+  listing: false,
 };
 
-function renderCard(locked: boolean) {
+function renderCard(locked: boolean, job: Job = JOB) {
   render(
     <JobCard
-      job={JOB}
+      job={job}
       clickedOn={null}
       arriving={false}
       leaving={false}
@@ -45,5 +46,16 @@ describe("JobCard for a job without a score", () => {
     expect(screen.queryByRole("button", { name: /See your match score/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /See why you’d fit/ })).toBeNull();
     expect(screen.getByRole("link", { name: /Apply/ })).toBeTruthy();
+  });
+
+  it("says where Apply goes: the employer's site, or a role's listing", () => {
+    renderCard(false);
+    expect(screen.getByRole("link", { name: /to Data Analyst at Acme \(opens the employer’s site in a new tab\)$/ })).toBeTruthy();
+  });
+
+  it("renders a role as listed like any job, its Apply saying it opens the listing", () => {
+    renderCard(false, { ...JOB, listing: true });
+    expect(screen.getByRole("link", { name: /to Data Analyst at Acme \(opens the job listing in a new tab\)$/ })).toBeTruthy();
+    expect(screen.getByText("Data Analyst")).toBeTruthy();
   });
 });
