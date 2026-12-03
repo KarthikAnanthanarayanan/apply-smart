@@ -111,14 +111,37 @@ Then stop for my review.
 
 - [x] Part 1: migrations written and applied locally (to a local rebuild of every migration in the as-schema-check container; applying them to the Supabase database was blocked by Claude Code's permission check, so that's left for you)
 - [x] Part 2: metadata module + fetchers updated, unit tests passing
-- [ ] Part 3: backfill script written, dry-run table pasted below
+- [x] Part 3: backfill script written, dry-run table pasted below
 - [ ] Part 4: API fields, public visitor feed, Clicked endpoints, How it works stats
 - [ ] Part 5: frontend matches the prototype (360 / 768 / 1280px checked)
 - [ ] Part 6: typecheck, lint, tests, click-through report, summary
 
 ### Backfill dry-run results
 
-(paste the per-board table here)
+`npm run backfill:metadata -- --dry-run`, run on 3 December 2026 against a local copy of every live `jobs` and
+`companies` row (the Supabase database doesn't have the new columns yet). Nothing was written. "set" is rows that would
+get a value; "still null" is rows left without one.
+
+| board           | scanned | work_mode set | still null | employment_type set | still null | posted_at set | still null |
+|:----------------|--------:|--------------:|-----------:|--------------------:|-----------:|--------------:|-----------:|
+| workday         |    8092 |           584 |       7508 |                1560 |       6532 |          4269 |       3823 |
+| smartrecruiters |    2979 |          2979 |          0 |                2975 |          4 |          2979 |          0 |
+| greenhouse      |    1177 |           155 |       1022 |                 238 |        939 |          1176 |          1 |
+| jobadder        |     651 |             6 |        645 |                 630 |         21 |           651 |          0 |
+| ashby           |     538 |           467 |         71 |                 538 |          0 |           538 |          0 |
+| workable        |     518 |            47 |        471 |                 466 |         52 |           518 |          0 |
+| bamboohr        |     397 |           397 |          0 |                 375 |         22 |             0 |        397 |
+| teamtailor      |     197 |            21 |        176 |                 197 |          0 |           197 |          0 |
+| lever           |      90 |            90 |          0 |                  82 |          8 |            90 |          0 |
+| rippling        |      82 |            72 |         10 |                   1 |         81 |             0 |         82 |
+| recruitee       |      39 |            25 |         14 |                  33 |          6 |            39 |          0 |
+| personio        |      12 |             1 |         11 |                  12 |          0 |            12 |          0 |
+| pinpoint        |       2 |             2 |          0 |                   2 |          0 |             0 |          2 |
+| total           |   14774 |          4846 |       9928 |                7109 |       7665 |         10469 |       4305 |
+
+Why some stay null: BambooHR, Rippling and Pinpoint lists give no posting date. Workday's 3,823 without a date are the
+3,613 whose stored date is "Posted 30+ Days Ago" (a bound, not a date) and 210 dated when first stored. Most Workday
+sites don't fill `remoteType` or `timeType`. The nightly sync fills the same columns from now on.
 
 ### Summary for review
 

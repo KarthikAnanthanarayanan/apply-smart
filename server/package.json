@@ -9,7 +9,8 @@
     "discover:run": "tsx ../scripts/queue-run.ts discover",
     "regrade": "tsx ../scripts/regradePersonas.ts",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test 'src/**/*.test.ts'"
+    "test": "tsx --test 'src/**/*.test.ts'",
+    "backfill:metadata": "tsx src/maintenance/backfillJobMetadata.ts"
   },
   "dependencies": {
     "@google/genai": "^3.6.1",
