@@ -119,8 +119,8 @@ function Empty({ props }: { props: Props }) {
       <h3>Nothing here yet</h3>
       <p>
         {tab === "yours"
-          ? "No strong matches today. Check More roles, or widen the roles on your profile."
-          : "Every job scored is in Yours."}
+          ? "Nothing graded for you yet. Widen the roles on your profile to get more jobs graded."
+          : "Every job is graded for you, so they’re all in Yours."}
       </p>
     </div>
   );
@@ -204,6 +204,7 @@ export function JobsPage(props: Props) {
                 onApply={props.onApply}
                 onMoveBack={props.onMoveBack}
                 onAddProfile={props.goProfile}
+                locked={!ready}
               />
             ))
           )}

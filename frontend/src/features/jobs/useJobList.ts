@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, errorMessage } from "../../api/client";
 import { fetchJobs, listParams, type Job } from "../../api/jobs";
-import { fetchMatches, type Match, type MatchCounts, type MatchView } from "../../api/matches";
+import { fetchMatches, fetchOtherJobs, type Match, type MatchCounts, type MatchView } from "../../api/matches";
 import { visitorClicked, visitorClicks } from "../../lib/visitorClicks";
 
 export const PAGE_SIZE = 20;
 
 export type Tab = "yours" | "more" | "clicked";
 export const TABS: Tab[] = ["yours", "more", "clicked"];
-const MATCH_VIEW: Record<Tab, MatchView> = { yours: "yours", more: "more", clicked: "applied" };
+const MATCH_VIEW: Record<Exclude<Tab, "more">, MatchView> = { yours: "yours", clicked: "applied" };
 
 export interface ListState {
   key: string;
@@ -43,8 +43,12 @@ const empty: Page = { items: [], clickedAt: {}, nextCursor: null, counts: null }
 // their device; Yours needs a profile, so it has nothing to load.
 async function fetchPage(options: Options, cursor: string | null): Promise<Page> {
   const { ready, token, q, tab } = options;
+  if (ready && token && tab === "more") {
+    const page = await fetchOtherJobs(token, listParams(q, PAGE_SIZE, cursor));
+    return { items: page.jobs, clickedAt: {}, nextCursor: page.nextCursor, counts: null };
+  }
   if (ready && token) {
-    const page = await fetchMatches(token, listParams(q, PAGE_SIZE, cursor), MATCH_VIEW[tab]);
+    const page = await fetchMatches(token, listParams(q, PAGE_SIZE, cursor), MATCH_VIEW[tab === "more" ? "yours" : tab]);
     const clickedAt = Object.fromEntries(page.matches.flatMap((m) => (m.appliedAt ? [[m.jobId, m.appliedAt]] : [])));
     return { items: page.matches, clickedAt, nextCursor: page.nextCursor, counts: page.counts };
   }

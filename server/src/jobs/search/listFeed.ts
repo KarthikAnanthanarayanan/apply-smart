@@ -39,10 +39,11 @@ interface FeedJob {
   isFresh: boolean; // one of the 20 open jobs posted most recently
 }
 
-export type FeedPage = { ok: true; jobs: FeedJob[]; nextCursor: string | null; total: number } | { ok: false; reason: string };
+// total: null for a user's ungraded jobs, which aren't counted.
+export type FeedPage = { ok: true; jobs: FeedJob[]; nextCursor: string | null; total: number | null } | { ok: false; reason: string };
 
 export interface FeedDeps {
-  load: (filters: JobFilterArgs, limit: number, after: Cursor | null) => Promise<FeedRow[]>;
+  load: (filters: JobFilterArgs, limit: number, after: Cursor | null, excludeUser?: string | null) => Promise<FeedRow[]>;
   count: (filters: JobFilterArgs) => Promise<number>;
   now: () => number;
 }
@@ -51,7 +52,12 @@ const feedDeps: FeedDeps = { load: loadFeedRows, count: countFeed, now: Date.now
 
 const counts = new Map<string, { at: number; total: number }>();
 
-export async function listFeed(query: Record<string, string[] | undefined>, deps: FeedDeps = feedDeps): Promise<FeedPage> {
+// excludeUser: list the jobs not graded for this user, their More roles, instead of every job.
+export async function listFeed(
+  query: Record<string, string[] | undefined>,
+  deps: FeedDeps = feedDeps,
+  excludeUser: string | null = null,
+): Promise<FeedPage> {
   const parsed = FeedQuerySchema.safeParse({ limit: query.limit?.at(-1), cursor: query.cursor?.at(-1) });
   if (!parsed.success) return { ok: false, reason: validationMessage(parsed.error) };
   const filters = readJobFilters(query);
@@ -64,7 +70,10 @@ export async function listFeed(query: Record<string, string[] | undefined>, deps
     if (!after) return { ok: false, reason: "cursor isn't valid." };
   }
 
-  const [rows, total] = await Promise.all([deps.load(filters.args, limit + 1, after), cachedCount(filters.key, filters.args, deps)]);
+  const [rows, total] = await Promise.all([
+    deps.load(filters.args, limit + 1, after, excludeUser),
+    excludeUser ? null : cachedCount(filters.key, filters.args, deps),
+  ]);
   const page = rows.slice(0, limit);
   const last = page.at(-1);
   return {

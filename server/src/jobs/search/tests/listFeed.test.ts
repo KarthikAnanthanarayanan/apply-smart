@@ -113,3 +113,28 @@ describe("listFeed", () => {
     });
   }
 });
+
+describe("listFeed for a user's More roles", () => {
+  it("leaves out the user's graded jobs and doesn't count", async () => {
+    const loads: unknown[] = [];
+    let counted = false;
+    const page = await listFeed(
+      { limit: ["5"] },
+      {
+        load: async (_filters, _limit, _after, excludeUser) => {
+          loads.push(excludeUser);
+          return [];
+        },
+        count: async () => {
+          counted = true;
+          return 0;
+        },
+        now: () => 0,
+      },
+      "user-1",
+    );
+    assert.deepEqual(loads, ["user-1"]);
+    assert.equal(counted, false);
+    assert.deepEqual(page, { ok: true, jobs: [], nextCursor: null, total: null });
+  });
+});

@@ -24,6 +24,7 @@ function app(overrides: Partial<ApiDeps & PublicDeps> = {}, options: Parameters<
       uploadResume: async () => ({ ok: true, resumeId: "r-new", status: "parsing" }),
       confirmProfile: async () => ({ ok: true, unmappedRoles: [], errors: [] }),
       listMatches: async () => ({ ok: true, matches: [], nextCursor: null, counts: { yours: 0, more: 0, applied: 0 } }),
+      listOtherJobs: async () => ({ ok: true, jobs: [], nextCursor: null, total: null }),
       setApplied: async () => undefined,
       deleteAccount: async () => {},
       loadProfile: async () => ({ profile: null, matches: 0, scoring: false }),
@@ -295,13 +296,7 @@ describe("GET /api/v1/matches", () => {
   const asked: string[] = [];
   const load: LoadMatchRows = async ({ userId, view, limit, after }) => {
     asked.push(userId);
-    const mine = table.filter(
-      (r) =>
-        r.user === userId &&
-        (view === "applied") === (r.applied_at !== null) &&
-        (view !== "yours" || r.match_score >= 60) &&
-        (view !== "more" || r.match_score < 60),
-    );
+    const mine = table.filter((r) => r.user === userId && (view === "applied") === (r.applied_at !== null));
     if (view === "applied")
       return mine
         .filter((r) => !after || ("appliedAt" in after && r.applied_at! < after.appliedAt))
@@ -313,8 +308,8 @@ describe("GET /api/v1/matches", () => {
       .slice(0, limit);
   };
   const counts = async (userId: string) => ({
-    yours: table.filter((r) => r.user === userId && r.applied_at === null && r.match_score >= 60).length,
-    more: table.filter((r) => r.user === userId && r.applied_at === null && r.match_score < 60).length,
+    yours: table.filter((r) => r.user === userId && r.applied_at === null).length,
+    more: 0, // the feed's jobs not graded for the user, which this table doesn't hold
     applied: table.filter((r) => r.user === userId && r.applied_at !== null).length,
   });
   const setApplied = async (userId: string, jobId: string, applied: boolean) => {
@@ -363,20 +358,16 @@ describe("GET /api/v1/matches", () => {
     assert.deepEqual((await get("/api/v1/matches?view=open")).matches.length, 3);
   });
 
-  it("splits open matches into Yours, scoring 60 or more, and More roles", async () => {
+  it("lists every graded match in Yours whatever its score, and no longer serves More roles as matches", async () => {
     table = [...fresh(), row("alice", "8", 59), row("alice", "9", 30)];
     const yours = await get("/api/v1/matches?view=yours");
     assert.deepEqual(
       yours.matches.map((m) => m.title),
-      ["alice job 1", "alice job 3", "alice job 5"],
+      ["alice job 1", "alice job 3", "alice job 5", "alice job 8", "alice job 9"],
     );
-    const more = await get("/api/v1/matches?view=more");
-    assert.deepEqual(
-      more.matches.map((m) => m.title),
-      ["alice job 8", "alice job 9"],
-    );
-    assert.deepEqual(more.counts, { yours: 3, more: 2, applied: 2 });
-    assert.equal((await matchesApp().request("/api/v1/matches?view=best", { headers: auth("alice-token") })).status, 400);
+    assert.deepEqual(yours.counts, { yours: 5, more: 0, applied: 2 });
+    for (const view of ["more", "best"])
+      assert.equal((await matchesApp().request(`/api/v1/matches?view=${view}`, { headers: auth("alice-token") })).status, 400);
   });
 
   it("lists applied matches most recently applied first, and pages them", async () => {
@@ -858,5 +849,36 @@ describe("hardening", () => {
     );
     assert.equal((await api.request("/api/v1/profile", { headers: auth("alice-token") })).status, 500);
     assert.deepEqual(reported, ["GET /api/v1/profile"]);
+  });
+});
+
+describe("GET /api/v1/matches/others", () => {
+  it("lists the jobs not graded for the token's user", async () => {
+    const seen: [string, Record<string, string[] | undefined>][] = [];
+    const res = await app({
+      listOtherJobs: async (userId, query) => {
+        seen.push([userId, query]);
+        return { ok: true, jobs: [], nextCursor: "next", total: null };
+      },
+    }).request("/api/v1/matches/others?limit=20&q=nurse", { headers: auth("bob-token") });
+    assert.equal(res.status, 200);
+    assert.deepEqual(await res.json(), { jobs: [], nextCursor: "next" });
+    assert.deepEqual(
+      seen.map(([user, query]) => [user, { ...query }]),
+      [["bob", { limit: ["20"], q: ["nurse"] }]],
+    );
+  });
+
+  it("needs a signed-in user", async () => {
+    const res = await app().request("/api/v1/matches/others");
+    assert.equal(res.status, 401);
+  });
+
+  it("refuses a bad query", async () => {
+    const res = await app({ listOtherJobs: async () => ({ ok: false, reason: "limit must be a number." }) }).request(
+      "/api/v1/matches/others?limit=x",
+      { headers: auth("bob-token") },
+    );
+    assert.equal(res.status, 400);
   });
 });

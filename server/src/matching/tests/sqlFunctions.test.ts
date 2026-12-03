@@ -125,20 +125,90 @@ describe("matching SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn't 
     }
   });
 
-  it("splits open matches into Yours (60 or more) and More roles, and counts each list", async () => {
+  it("lists every graded match not applied to in Yours, whatever its score, and counts the feed's other jobs as More roles", async () => {
     await client.query("savepoint bands");
     try {
-      await client.query("update job_matches set match_score = 59 where user_id = $1 and job_id = $2", [alice, jobs.unknown]);
+      await client.query("update job_matches set match_score = 12 where user_id = $1 and job_id = $2", [alice, jobs.unknown]);
       await client.query("update job_matches set applied_at = now() where user_id = $1 and job_id = $2", [alice, jobs.remote]);
       const view = async (name: string) =>
         (await client.query<{ job_id: string }>("select job_id from list_matches($1, 10, $2)", [alice, name])).rows.map((r) => r.job_id);
-      assert.deepEqual(await view("yours"), [jobs.inState]);
-      assert.deepEqual(await view("more"), [jobs.unknown]);
+      assert.deepEqual(await view("yours"), [jobs.inState, jobs.unknown]);
+      assert.deepEqual(await view("more"), []);
       assert.deepEqual(await view("applied"), [jobs.remote]);
+      const others = (
+        await client.query<{ n: number }>(
+          `select count(*)::int as n from jobs j join companies c on c.id = j.company_id
+           where not c.intermediary and j.id not in (select job_id from job_matches where user_id = $1)`,
+          [alice],
+        )
+      ).rows[0]!.n;
       const { rows } = await client.query("select yours::int, more::int, applied::int from match_view_counts($1)", [alice]);
-      assert.deepEqual(rows, [{ yours: 1, more: 1, applied: 1 }]);
+      assert.deepEqual(rows, [{ yours: 2, more: others, applied: 1 }]);
     } finally {
       await client.query("rollback to savepoint bands");
+    }
+  });
+
+  it("leaves a user's graded jobs, applied ones included, out of the feed for their More roles", async () => {
+    const feed = async (exclude: string | null) =>
+      (
+        await client.query<{ job_id: string }>("select job_id from feed_jobs(100000, p_words => $1, p_exclude_user => $2)", [
+          [`%${title}%`],
+          exclude,
+        ])
+      ).rows
+        .map((r) => r.job_id)
+        .sort();
+    const all = Object.values(jobs).sort();
+    assert.deepEqual(await feed(null), all);
+    assert.deepEqual(await feed(alice), [jobs.elsewhere]);
+    assert.deepEqual(
+      await feed(bob),
+      all.filter((id) => id !== jobs.elsewhere),
+    );
+  });
+
+  it("offers jobs from the standard titles nearest the user's own, nearest first, never their own or ones they have", async () => {
+    await client.query("savepoint related");
+    try {
+      // The test title's standard title points along x; "near" is close to it, "far" is not; each has one job.
+      const dims = (
+        await client.query("select atttypmod as d from pg_attribute where attrelid = 'standard_titles'::regclass and attname = 'embedding'")
+      ).rows[0].d;
+      const v = (x: number, y: number) => `[${[x, y, ...Array(dims - 2).fill(0)].join(",")}]`;
+      const own = (await client.query("select standard_title_id as id from title_synonyms where title = $1", [title])).rows[0].id;
+      await client.query("update standard_titles set embedding = $2 where id = $1", [own, v(1, 0)]);
+      const made: Record<string, string> = {};
+      for (const [name, x, y] of [
+        ["near", 0.9, 0.1],
+        ["far", 0.1, 0.9],
+      ] as const) {
+        const t = `test ${name} ${alice}`;
+        const st = (await client.query("insert into standard_titles (name, embedding) values ($1, $2) returning id", [t, v(x, y)])).rows[0]
+          .id;
+        await client.query("insert into title_synonyms (title, standard_title_id, rank) values ($1, $2, 1)", [t, st]);
+        made[name] = (
+          await client.query(
+            `insert into jobs (company_id, company_name, board_job_id, duplicate_key, title, raw_data)
+             values ($1, 'Acme', $2, $2, $3, '{}') returning id`,
+            [company, randomUUID(), t],
+          )
+        ).rows[0].id;
+      }
+      const related = async (limit: number) =>
+        (await client.query<{ id: string }>("select id from related_candidates($1, $2, $3)", [alice, [title], limit])).rows.map(
+          (r) => r.id,
+        );
+      const offered = await related(100000);
+      assert.ok(offered.indexOf(made.near!) >= 0 && offered.indexOf(made.near!) < offered.indexOf(made.far!), "near before far");
+      assert.ok(!Object.values(jobs).some((id) => offered.includes(id)), "never a job of the user's own title");
+      assert.deepEqual(await related(1), [made.near]);
+
+      // A related job the user already has isn't offered again.
+      await client.query("insert into job_matches (user_id, job_id, match_score) values ($1, $2, 40)", [alice, made.near]);
+      assert.ok(!(await related(100000)).includes(made.near!));
+    } finally {
+      await client.query("rollback to savepoint related");
     }
   });
 

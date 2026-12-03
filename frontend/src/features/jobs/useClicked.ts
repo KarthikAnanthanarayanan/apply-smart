@@ -19,7 +19,7 @@ interface Options {
 }
 
 function tabOf(job: Job | Match): "yours" | "more" {
-  return "matchScore" in job && job.matchScore >= 60 ? "yours" : "more";
+  return "matchScore" in job ? "yours" : "more";
 }
 
 function moveCount(counts: MatchCounts | null, from: keyof MatchCounts, to: keyof MatchCounts): MatchCounts | null {
@@ -102,6 +102,8 @@ export function useClicked({ token, tab, list, setList, showToast, onGone }: Opt
   const apply = useCallback(
     async (job: Job | Match) => {
       if (tab === "clicked" || leaving.has(job.jobId)) return;
+      // A job not graded for a signed-in user has no match to mark: the link opens the employer's page and that's all.
+      if (token && !("matchScore" in job)) return;
       const from = tabOf(job);
       const saving = save(job, true);
       const at = await takeOut(job, from, "applied");
@@ -118,7 +120,7 @@ export function useClicked({ token, tab, list, setList, showToast, onGone }: Opt
         },
       });
     },
-    [tab, leaving, save, takeOut, putBack, showToast],
+    [tab, leaving, token, save, takeOut, putBack, showToast],
   );
 
   const moveBack = useCallback(

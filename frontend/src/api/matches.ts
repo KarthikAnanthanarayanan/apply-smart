@@ -9,8 +9,8 @@ export interface Match extends Job {
   appliedAt: string | null;
 }
 
-// Yours: open matches scoring 60 or more; More roles: the rest of the open ones; Clicked: the ones applied to.
-export type MatchView = "open" | "yours" | "more" | "applied";
+// Yours: every graded job not applied to, best first; Clicked: the ones applied to. More roles is fetchOtherJobs.
+export type MatchView = "open" | "yours" | "applied";
 
 export interface MatchCounts {
   yours: number;
@@ -21,6 +21,11 @@ export interface MatchCounts {
 export function fetchMatches(token: string, params: URLSearchParams, view: MatchView = "open") {
   if (view !== "open") params.set("view", view);
   return request<{ matches: Match[]; nextCursor: string | null; counts: MatchCounts }>(`/matches?${params}`, { token });
+}
+
+// The jobs not graded for the user, newest posted first: their More roles.
+export function fetchOtherJobs(token: string, params: URLSearchParams) {
+  return request<{ jobs: Job[]; nextCursor: string | null }>(`/matches/others?${params}`, { token });
 }
 
 // Marks the user's match applied, or moves it back to their matches. Its applied_at as saved.

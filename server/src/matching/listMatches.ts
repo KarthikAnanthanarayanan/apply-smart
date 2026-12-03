@@ -16,7 +16,7 @@ const MatchQuerySchema = z.object({
     .max(MAX_LIMIT, { message: `limit must be at most ${MAX_LIMIT}.` })
     .default(DEFAULT_LIMIT),
   cursor: z.string().optional(),
-  view: z.enum(["open", "yours", "more", "applied"], { message: 'view must be "open", "yours", "more" or "applied".' }).default("open"),
+  view: z.enum(["open", "yours", "applied"], { message: 'view must be "open", "yours" or "applied".' }).default("open"),
 });
 
 // Where the next page starts: the last row of this one.

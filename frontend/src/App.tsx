@@ -439,12 +439,13 @@ export default function App() {
   // --- the job lists
 
   const { list, loadPage } = jobs;
-  const scoringHere = scoring.running && tab !== "clicked";
+  // Scored jobs arrive in Yours; More roles lists the jobs not graded, so it's reloaded once scoring's done.
+  const scoringHere = scoring.running && tab === "yours";
   const loadMore = useCallback(() => void loadPage(list.key, list.nextCursor), [loadPage, list.key, list.nextCursor]);
   const canLoadMore = !!list.nextCursor && !list.loading && !list.error && !scoringHere;
   const sentinel = useInfiniteScroll(canLoadMore, loadMore, `${view}|${tab}`);
 
-  const inTab = (m: Match) => (tab === "yours" ? m.matchScore >= 60 : m.matchScore < 60) && !gone.has(m.jobId) && wordsMatch(m, q);
+  const inTab = (m: Match) => !gone.has(m.jobId) && wordsMatch(m, q);
   const arrived = scoring.released.filter(inTab);
   let items = list.items;
   if (scoringHere && scoring.mode === "fresh") items = arrived;

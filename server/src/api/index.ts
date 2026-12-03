@@ -45,6 +45,7 @@ const app = createApp(
       return { profile: parsed.success ? parsed.data : null, matches, scoring };
     },
     listFeed: (query) => listFeed(query),
+    listOtherJobs: (userId, query) => listFeed(query, undefined, userId),
     loadStats: cachedStats(),
     clientAddress: addressReader(proxyHops),
     deleteAccount: (userId) =>

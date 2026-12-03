@@ -18,6 +18,7 @@ interface Props {
   onApply: (job: Job | Match, event: MouseEvent<HTMLAnchorElement>) => void;
   onMoveBack: (job: Job | Match) => void;
   onAddProfile: () => void; // a visitor's locked score and reasons
+  locked: boolean; // a visitor's card: its score and reasons wait for a profile; a user's ungraded job shows neither
 }
 
 function LockedScore({ title, onClick }: { title: string; onClick: () => void }) {
@@ -53,7 +54,7 @@ function LockedScore({ title, onClick }: { title: string; onClick: () => void })
   );
 }
 
-export function JobCard({ job, clickedOn, arriving, leaving, onApply, onMoveBack, onAddProfile }: Props) {
+export function JobCard({ job, clickedOn, arriving, leaving, onApply, onMoveBack, onAddProfile, locked }: Props) {
   const ref = useRef<HTMLElement>(null);
   const match = isMatch(job) ? job : null;
   const { phase, shownScore } = useCardMotion(ref, `${match ? "s" : "v"}:${job.jobId}`, match?.matchScore ?? null);
@@ -68,7 +69,11 @@ export function JobCard({ job, clickedOn, arriving, leaving, onApply, onMoveBack
   return (
     <article ref={ref} className={classes.filter(Boolean).join(" ")} data-id={job.jobId}>
       <div className="head">
-        {match ? <ScoreRing score={match.matchScore} shown={shownScore} /> : <LockedScore title={job.title} onClick={onAddProfile} />}
+        {match ? (
+          <ScoreRing score={match.matchScore} shown={shownScore} />
+        ) : (
+          locked && <LockedScore title={job.title} onClick={onAddProfile} />
+        )}
         <div className="jt">
           <h3>{job.title}</h3>
           <p className="co">
@@ -101,7 +106,7 @@ export function JobCard({ job, clickedOn, arriving, leaving, onApply, onMoveBack
           </a>
         )}
       </div>
-      {!match && (
+      {!match && locked && (
         <div className="preview">
           <div className="blur" aria-hidden="true">
             <p>Your experience lines up with what this team is looking for in the role.</p>
