@@ -1,3 +1,4 @@
+import { baseURL } from "./e2e/env";
 import { defineConfig, devices } from "@playwright/test";
 
 export default defineConfig({
@@ -8,7 +9,7 @@ export default defineConfig({
   workers: 1,
   reporter: [["list"]],
   use: {
-    baseURL: process.env.E2E_BASE_URL ?? "http://localhost:5173",
+    baseURL,
     trace: "retain-on-failure",
   },
   projects: [
@@ -17,8 +18,8 @@ export default defineConfig({
     { name: "phone", use: { ...devices["Desktop Chrome"], viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true } },
   ],
   webServer: {
-    command: "npm run dev",
-    url: "http://localhost:5173",
+    command: "npm run dev:local",
+    url: baseURL,
     reuseExistingServer: true,
   },
 });

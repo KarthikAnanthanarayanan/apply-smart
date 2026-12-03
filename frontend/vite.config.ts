@@ -1,6 +1,7 @@
 import { defineConfig, loadEnv, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { absoluteTags, robotsTxt, siteUrlFrom, sitemapXml } from "./src/site/siteFiles";
+import { assertLocalUrls } from "./src/site/localOnly";
 
 function siteFiles(siteUrl: string | null): Plugin {
   return {
@@ -14,7 +15,16 @@ function siteFiles(siteUrl: string | null): Plugin {
 }
 
 export default defineConfig(({ mode }) => {
-  const siteUrl = siteUrlFrom(loadEnv(mode, process.cwd(), "VITE_").VITE_SITE_URL);
+  // Vite reads .env.production only for --mode production; every other mode (development, vitest's test) reads
+  // .env.local, and must stay on the local Supabase and API.
+  const env = loadEnv(mode, process.cwd(), "VITE_");
+  if (mode !== "production") {
+    assertLocalUrls(
+      { VITE_SUPABASE_URL: env.VITE_SUPABASE_URL, VITE_API_URL: env.VITE_API_URL, API_PROXY_TARGET: process.env.API_PROXY_TARGET },
+      { required: mode === "development" ? ["VITE_SUPABASE_URL"] : [], context: `vite --mode ${mode}` },
+    );
+  }
+  const siteUrl = siteUrlFrom(env.VITE_SITE_URL);
   const proxy = { "/api": { target: process.env.API_PROXY_TARGET ?? "http://localhost:3001", changeOrigin: true } };
   return {
     plugins: [react(), siteFiles(siteUrl)],

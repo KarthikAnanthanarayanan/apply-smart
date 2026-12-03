@@ -1,11 +1,10 @@
+import { serverEnv } from "./env";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { test, expect, type Page } from "@playwright/test";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { parse } from "dotenv";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
-const serverEnv = parse(readFileSync(`${root}server/.env`));
 const admin: SupabaseClient = createClient(serverEnv.SUPABASE_URL!, serverEnv.SUPABASE_SERVICE_ROLE_KEY!, {
   auth: { autoRefreshToken: false, persistSession: false },
 });
