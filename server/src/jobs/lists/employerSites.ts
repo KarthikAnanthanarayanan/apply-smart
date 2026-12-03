@@ -40,7 +40,7 @@ const OTHER_ATS_HOSTS =
   /(^|\.)(pageuppeople\.com|successfactors\.(com|eu)|sapsf\.com|jobs\.sap\.com|taleo\.net|icims\.com|jobvite\.com|applynow\.net\.au|livehire\.com|elmotalent\.com\.au|oraclecloud\.com|dayforcehcm\.com|scouttalenthq\.com|recruitmentplatform\.com|myrecruitmentplus\.com|applytojob\.com|jobs\.jobvite\.com|smartrecruiters\.com|workday\.com|myworkdayjobs\.com|cornerstoneondemand\.com|csod\.com|brassring\.com|hirebridge\.com|employmenthero\.com|careers\.vic\.gov\.au|iworkfor\.nsw\.gov\.au|smartjobs\.qld\.gov\.au|jobs\.wa\.gov\.au|jobs\.tas\.gov\.au|jobs\.sa\.gov\.au|jobs\.act\.gov\.au|apsjobs\.gov\.au)$/i;
 
 function isJobSiteHost(host: string): boolean {
-  return OTHER_ATS_HOSTS.test(host);
+  return OTHER_ATS_HOSTS.test(host.replace(/\.+$/, ""));
 }
 
 // Domains the employer's site might be on, most likely first: "Kraft Heinz" -> kraftheinz.com.au, kraftheinz.com, ...
@@ -201,12 +201,18 @@ async function readSite(origin: string, homeHtml: string, get: Get = html): Prom
 
 // A host that is one of these or a subdomain of one: jobs.health.nsw.gov.au is health.nsw.gov.au's.
 function onHosts(host: string, hosts: Set<string>): boolean {
-  const bare = host.replace(/^www\./, "");
+  const bare = host
+    .toLowerCase()
+    .replace(/\.+$/, "")
+    .replace(/^www\./, "");
   return [...hosts].some((h) => bare === h || bare.endsWith(`.${h}`));
 }
 
 function siteHost(origin: string): string {
-  return new URL(origin).hostname.toLowerCase().replace(/^www\./, "");
+  return new URL(origin).hostname
+    .toLowerCase()
+    .replace(/\.+$/, "")
+    .replace(/^www\./, "");
 }
 
 // Every web link on a page, with its text cleaned.

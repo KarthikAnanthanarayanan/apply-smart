@@ -264,3 +264,13 @@ describe("from the security review", () => {
       assert.ok(!isPublicHost(host), host);
   });
 });
+
+describe("from the fix review", () => {
+  it("weighs rules by their decoded length, and never decodes an escaped wildcard, end or invalid byte into a match", () => {
+    assert.equal(robotsAllow(parseRobots("User-agent: *\nDisallow: /admin/\nAllow: /%61dmin\n"), "/admin/secret"), false);
+    assert.equal(robotsAllow(parseRobots("User-agent: *\nDisallow: /admin\n"), "/admi%6E%FFx"), false);
+    const literal = parseRobots("User-agent: *\nDisallow: /x\nAllow: /x%2A$\n");
+    assert.equal(robotsAllow(literal, "/xyz"), false);
+    assert.equal(robotsAllow(literal, "/x%2A"), true);
+  });
+});

@@ -13,7 +13,7 @@ const NOT_EMPLOYER_HOSTS =
 
 export function isEmployerHost(url: string): boolean {
   try {
-    return !NOT_EMPLOYER_HOSTS.test(new URL(url).hostname);
+    return !NOT_EMPLOYER_HOSTS.test(new URL(url).hostname.replace(/\.+$/, ""));
   } catch {
     return false;
   }

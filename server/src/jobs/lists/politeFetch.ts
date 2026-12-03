@@ -87,23 +87,26 @@ export function parseRobots(text: string): Rule[] {
 export function robotsAllow(rules: Robots, pathAndQuery: string): boolean {
   if (rules === "all") return true;
   if (rules === "none") return false;
-  const path = decodePath(pathAndQuery);
-  let best: Rule | null = null;
+  const path = normalisePath(pathAndQuery);
+  let best: { allow: boolean; length: number } | null = null;
   for (const rule of rules) {
-    if (!wildcardMatch(decodePath(rule.pattern), path)) continue;
-    if (!best || rule.pattern.length > best.pattern.length || (rule.pattern.length === best.pattern.length && rule.allow)) best = rule;
+    const pattern = normalisePath(rule.pattern);
+    if (!wildcardMatch(pattern, path)) continue;
+    if (!best || pattern.length > best.length || (pattern.length === best.length && rule.allow))
+      best = { allow: rule.allow, length: pattern.length };
   }
   return best ? best.allow : true;
 }
 
-function decodePath(text: string): string {
-  return text.replace(/(?:%[0-9a-f]{2})+/gi, (encoded) => {
-    try {
-      return decodeURIComponent(encoded);
-    } catch {
-      return encoded.toUpperCase();
-    }
-  });
+// One spelling of a path: escaped unreserved characters decoded ("%61" -> "a"), other escapes upper-cased, and
+// non-ASCII characters escaped as UTF-8. An escaped "*" or "$" stays escaped, so it can't become a wildcard or an end.
+function normalisePath(text: string): string {
+  return text
+    .replace(/%([0-9a-f]{2})/gi, (escaped, hex: string) => {
+      const char = String.fromCharCode(parseInt(hex, 16));
+      return /[A-Za-z0-9._~-]/.test(char) ? char : escaped.toUpperCase();
+    })
+    .replace(/[^\x00-\x7f]/gu, (char) => encodeURIComponent(char));
 }
 
 // Whether a robots.txt pattern matches the start of a path (the whole path when it ends in "$"), in linear time: a

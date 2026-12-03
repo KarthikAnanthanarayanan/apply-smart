@@ -55,3 +55,20 @@ describe("reading hostile pages", () => {
     assert.deepEqual(jobPostings(`<script type="application/ld+json">${JSON.stringify(posting)}</script>`), [posting]);
   });
 });
+
+describe("from the fix review", () => {
+  it("doesn't take a longer tag's closing tag for the element's own", () => {
+    assert.deepEqual(
+      linksIn(`<a href="/jobs/1">Graduate <abbr>IT</abbr> Analyst</a>`, "https://acme.com.au/").map((link) => link.text),
+      ["Graduate IT Analyst"],
+    );
+  });
+
+  it("reads an element whose opening tag is long", () => {
+    const open = `<a href="/jobs/2" data-state="${"x".repeat(20_000)}">`;
+    assert.deepEqual(
+      linksIn(`${open}Analyst</a>`, "https://acme.com.au/").map((link) => link.url),
+      ["https://acme.com.au/jobs/2"],
+    );
+  });
+});

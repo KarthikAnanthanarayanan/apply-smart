@@ -1,5 +1,5 @@
-// An opening tag longer than this is junk, not markup to read.
-const MAX_TAG_CHARS = 4_000;
+// An opening tag longer than this is junk, not markup to read. (No tag is copied twice, so it doesn't bound the time.)
+const MAX_TAG_CHARS = 200_000;
 
 export interface Element {
   open: string; // the opening tag, "<a href=...>"
@@ -34,7 +34,7 @@ export function* elements(html: string, tag: string): Generator<Element> {
       continue;
     }
     const open = html.slice(at, gt + 1);
-    if (closeAt !== -1 && closeAt < gt) closeAt = lower.indexOf(close, gt);
+    if (closeAt !== -1 && closeAt < gt) closeAt = closingTag(lower, close, gt);
     if (closeAt === -1) {
       yield { open, inner: null, start: at, end: gt + 1 };
       at = gt + 1;
@@ -45,6 +45,15 @@ export function* elements(html: string, tag: string): Generator<Element> {
     yield { open, inner: html.slice(gt + 1, closeAt), start: at, end };
     at = closeAt + close.length;
   }
+}
+
+// Where the first "</tag" that ends the tag's name ("</a>", not "</abbr>") starts at or after from, or -1.
+function closingTag(lower: string, close: string, from: number): number {
+  for (let at = lower.indexOf(close, from); at !== -1; at = lower.indexOf(close, at + close.length)) {
+    const next = lower.charAt(at + close.length);
+    if (next === ">" || next === "/" || /\s/.test(next) || next === "") return at;
+  }
+  return -1;
 }
 
 // The content of the first <tag> that's closed, or null.

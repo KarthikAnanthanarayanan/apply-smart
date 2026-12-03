@@ -143,6 +143,7 @@ describe("isEmployerHost", () => {
     assert.equal(isEmployerHost("https://www.workopia.io/x"), false);
     assert.equal(isEmployerHost("https://au.indeed.com/x"), false);
     assert.equal(isEmployerHost("https://raw.githubusercontent.com/x"), false);
+    assert.equal(isEmployerHost("https://www.seek.com.au./job/1"), false, "a trailing dot is the same host");
     assert.equal(isEmployerHost("https://careers.acme.com.au/x"), true);
     assert.equal(isEmployerHost("https://acme.wd3.myworkdayjobs.com/x"), true);
   });
