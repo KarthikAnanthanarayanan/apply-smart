@@ -231,7 +231,36 @@ describe("missesRequiredExperience", () => {
     "They prefer 2 years of React, and your resume shows one internship",
     "They require a QLD electrical licence, and your resume shows a NSW licence",
     "Senior Platform Engineer means 6+ years running production systems, and your resume shows one internship",
+    "They require students in the penultimate or final year of a 3-4 year degree, and your degree finishes in 2028",
+    "The internship requires you to be in the final 2 years of study, and your resume shows your degree ends in 2027",
+    "They need at least 3 years of a full-time bachelor's degree completed, and your resume shows two",
   ]) {
     it(`doesn't cap "${check}"`, () => assert.equal(missesRequiredExperience(check), false));
+  }
+
+  it("caps a missing requirement even when the check is held back only for its wording", () => {
+    const check = "They require 3 years of experience leveraging Kubernetes, and your resume shows one internship.";
+    assert.notEqual(checkProblem(check), null);
+    assert.equal(missesRequiredExperience(check), true);
+  });
+
+  it("still caps 2 years of university-level research experience they lack", () => {
+    assert.equal(
+      missesRequiredExperience("They require 2 years of university-level research experience, and your resume shows one project"),
+      true,
+    );
+  });
+});
+
+describe("checkProblem: year-of-study rules", () => {
+  for (const check of [
+    "It's for students in their second-last year, and your degree finishes in 2028",
+    "Applicants must be in the final two years of their degree, and you finish in 2027",
+    "They want penultimate-year students, and your degree finishes in 2028",
+  ]) {
+    it(`treats "${check}" as met only for a student in that year`, () => {
+      assert.equal(checkProblem(check, false, true), MET_REQUIREMENT);
+      assert.equal(checkProblem(check), null);
+    });
   }
 });

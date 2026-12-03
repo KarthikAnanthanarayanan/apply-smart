@@ -91,7 +91,10 @@ const DESIRABLE = /\b(?:prefer(?:red|s)?|desirable|ideally|nice to have|bonus|ad
 const inYears = (count: number, unit: string) => (/^months?$/i.test(unit) ? count / 12 : count);
 
 // "... penultimate or final year of study": a year-of-study requirement, which a student in that year meets.
-const STUDY_YEAR = /\b(penultimate|final)[- ]year\b/i;
+const STUDY_YEAR = /\b(penultimate|final|second[- ]last)[- ]years?\b|\bfinal two years\b/i;
+// Years that measure a course, not experience: "a 3-4 year degree", "the final 2 years of study".
+const COURSE_YEARS =
+  /\b\d+\s*(?:(?:-|–|to)\s*\d+\s*)?[- ]?years?\s+(?:of\s+)?(?:(?:a|an|the|your|their)\s+)?(?:full[- ]time\s+)?(?:bachelor\w*|degrees?|courses?|study|studies)\b/i;
 
 export const MET_REQUIREMENT =
   "names a requirement their resume shows they meet, which isn't a gap: use a \"desirable\" item from the ad their resume doesn't show, or the most demanding stated requirement they only partly show";
@@ -100,15 +103,17 @@ export const MET_REQUIREMENT =
 // (as Gemini labelled it, or as the check itself says: "which you have", or as many years as the ad asks for), or a
 // penultimate-or-final-year requirement when they're in that year of study.
 export function checkProblem(note: string, labelledMet = false, meetsStudyYear = false): string | null {
-  const problem = noteProblem(note);
-  if (problem) return problem;
-  if (labelledMet || SAYS_THEY_MEET.test(note) || saysRequirementMet(note) || (meetsStudyYear && STUDY_YEAR.test(note)))
-    return MET_REQUIREMENT;
+  return noteProblem(note) ?? (namesMetRequirement(note, labelledMet, meetsStudyYear) ? MET_REQUIREMENT : null);
+}
+
+// Whether a check is about a requirement they meet, however it's worded: its style isn't checked.
+function namesMetRequirement(note: string, labelledMet: boolean, meetsStudyYear: boolean): boolean {
+  if (labelledMet || SAYS_THEY_MEET.test(note) || saysRequirementMet(note) || (meetsStudyYear && STUDY_YEAR.test(note))) return true;
   const asked = note.match(ASKED_YEARS);
   const theirs = note.match(THEIR_YEARS);
-  if (asked && theirs && asked.index! < theirs.index! && inYears(yearsIn(theirs[1]!), theirs[2]!) >= inYears(Number(asked[1]), asked[2]!))
-    return MET_REQUIREMENT;
-  return null;
+  return (
+    !!asked && !!theirs && asked.index! < theirs.index! && inYears(yearsIn(theirs[1]!), theirs[2]!) >= inYears(Number(asked[1]), asked[2]!)
+  );
 }
 
 // The banned words and their forms, for the prompt: "align" (aligns, aligned, aligning, alignment), ...
@@ -177,7 +182,10 @@ function saysRequirementMet(note: string): boolean {
   return !!met && !NEGATED.test(note.slice(0, met.index));
 }
 
-// A check that names an amount of experience the job requires and they don't have, which caps the score at 70.
-export function missesRequiredExperience(check: string): boolean {
-  return REQUIRED_YEARS.test(check) && !DESIRABLE.test(check) && checkProblem(check) === null;
+// A check that names an amount of experience the job requires and they don't have, which caps the score at 70. A
+// year-of-study rule or a course's length isn't experience, and a requirement they meet isn't missing, but a check held
+// back only for its wording still names a requirement they lack.
+export function missesRequiredExperience(check: string, meetsStudyYear = false): boolean {
+  if (!REQUIRED_YEARS.test(check) || DESIRABLE.test(check) || STUDY_YEAR.test(check) || COURSE_YEARS.test(check)) return false;
+  return !namesMetRequirement(check, false, meetsStudyYear);
 }

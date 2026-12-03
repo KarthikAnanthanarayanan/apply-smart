@@ -12,7 +12,7 @@ import {
   type CandidateContext,
 } from "../ai/prompts/jobScoring.js";
 import { scoringKey } from "./scoringKey.js";
-import { checkProblem, closestAcceptable, missesRequiredExperience, noteProblem, withoutLabel } from "./noteRules.js";
+import { checkProblem, closestAcceptable, MET_REQUIREMENT, missesRequiredExperience, noteProblem, withoutLabel } from "./noteRules.js";
 import { mapRolesToStandardTitles, matchedFieldsChanged } from "../resumes/confirmProfile.js";
 import { loadLatestResumeProfile } from "../resumes/resumes.js";
 import { GeminiDailyQuotaError } from "../ai/llm/client/errors.js";
@@ -333,10 +333,11 @@ async function saveScores(
     return "profile changed";
   }
 
-  const rows = toMatchRows(userId, batch, scores, new Date().toISOString());
+  const meetsStudyYear = meetsStudyStage(prepared.candidate.resume.education);
+  const rows = toMatchRows(userId, batch, scores, new Date().toISOString(), meetsStudyYear);
   if (rows.length < batch.length)
     console.warn(`${label}: Gemini scored ${rows.length} of ${batch.length} jobs, the rest wait for the next run`);
-  holdBrokenNotes(rows, batch, held, metChecks(batch, scores), meetsStudyStage(prepared.candidate.resume.education));
+  holdBrokenNotes(rows, batch, held, metChecks(batch, scores), meetsStudyYear);
   const { saved, error } = await saveExisting(forEveryPosting(rows, prepared), deps);
   if (error) return `${label}: saving matches failed: ${error}`;
   return saved;
@@ -385,7 +386,13 @@ export function validScores(answer: unknown[]): {
   return { scores, dropped: answer.length - scores.length };
 }
 
-export function toMatchRows(userId: string, batch: Pick<Candidate, "id">[], scores: Score[], scoredAt: string): MatchRow[] {
+export function toMatchRows(
+  userId: string,
+  batch: Pick<Candidate, "id">[],
+  scores: Score[],
+  scoredAt: string,
+  meetsStudyYear = false,
+): MatchRow[] {
   const rows = new Map<string, MatchRow>();
   for (const score of scores) {
     const job = batch[score.job];
@@ -393,7 +400,7 @@ export function toMatchRows(userId: string, batch: Pick<Candidate, "id">[], scor
     rows.set(job.id, {
       user_id: userId,
       job_id: job.id,
-      match_score: cappedScore(score),
+      match_score: cappedScore(score, meetsStudyYear),
       gemini_reasons: score.matches.map((match) => match.note.trim()).filter(Boolean),
       gemini_checks: score.checks.map((check) => check.note.trim()).filter(Boolean),
       scored_at: scoredAt,
@@ -404,9 +411,11 @@ export function toMatchRows(userId: string, batch: Pick<Candidate, "id">[], scor
 
 const MISSING_EXPERIENCE_CAP = 70;
 
-function cappedScore(score: Pick<Score, "score" | "matches" | "checks">): number {
+function cappedScore(score: Pick<Score, "score" | "matches" | "checks">, meetsStudyYear: boolean): number {
   const scored = tieBroken(score.score, requirementsMet(score));
-  const missing = score.checks.some((check) => check.resume_shows !== "yes" && missesRequiredExperience(withoutLabel(check.note.trim())));
+  const missing = score.checks.some(
+    (check) => check.resume_shows !== "yes" && missesRequiredExperience(withoutLabel(check.note.trim()), meetsStudyYear),
+  );
   return missing ? Math.min(scored, MISSING_EXPERIENCE_CAP) : scored;
 }
 
@@ -466,14 +475,15 @@ function holdBrokenNotes(
 }
 
 // A list's notes with each broken one replaced by its rewrite, or left out when there's none. A list that would be left
-// empty keeps the closest acceptable version of its first broken note instead.
+// empty keeps the closest acceptable version of its first broken note instead, unless that note is a requirement they
+// meet: no check at all is better than one telling them to check something they have.
 function keptNotes(list: string[], broken: Map<string, string>, rewrites: Map<string, { text: string; usable: boolean }>): string[] {
   const kept = list.flatMap((note) => {
     if (!broken.has(note)) return [note];
     const rewrite = rewrites.get(note);
     return rewrite?.usable ? [rewrite.text] : [];
   });
-  const first = list.find((note) => broken.has(note));
+  const first = list.find((note) => broken.has(note) && broken.get(note) !== MET_REQUIREMENT);
   if (kept.length > 0 || first === undefined) return kept;
   const attempt = rewrites.get(first)?.text;
   return [attempt ? closestAcceptable(attempt, first) : closestAcceptable(first)];

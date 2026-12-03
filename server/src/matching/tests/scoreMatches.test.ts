@@ -658,6 +658,40 @@ describe("scoreMatches", () => {
       for (const row of calls.saved as { gemini_checks: string[] }[]) assert.deepEqual(row.gemini_checks, [CHECK]);
     });
 
+    it("shows no check rather than a year-of-study rule a student meets when it was the card's only check", async () => {
+      const stage = "It's open to students in their penultimate or final year of study, and your resume doesn't state your year";
+      const generateStructured = (async (_schema: unknown, instruction: string) => {
+        if (instruction.startsWith("You fix notes")) throw new Error("Gemini timed out");
+        return [{ job: 0, score: 76, matches: M(MATCH), checks: C(stage) }];
+      }) as unknown as (typeof scoringDeps)["generateStructured"];
+      const finishing = `Bachelor of Computer Science, UNSW (expected ${new Date().getFullYear() + 1})`;
+      const { deps, calls } = fakes([advertised("a")], {
+        generateStructured,
+        loadLatestResumeProfile: async () => ({ ...RESUME, education: [finishing] }),
+      });
+      await scoreMatches("user", deps);
+      assert.ok(calls.saved.length > 0);
+      for (const row of calls.saved as { gemini_reasons: string[]; gemini_checks: string[] }[]) {
+        assert.deepEqual(row.gemini_checks, []);
+        assert.deepEqual(row.gemini_reasons, [MATCH]);
+      }
+    });
+
+    it("doesn't cap a student's score for a year-of-study rule they meet", async () => {
+      const stage = "They require students in their final 2 years of study, and your resume doesn't state your year";
+      const generateStructured = (async (_schema: unknown, instruction: string) => {
+        if (instruction.startsWith("You fix notes")) return [];
+        return [{ job: 0, score: 82, matches: M(MATCH), checks: C(stage, CHECK) }];
+      }) as unknown as (typeof scoringDeps)["generateStructured"];
+      const finishing = `Bachelor of Computer Science, UNSW (expected ${new Date().getFullYear() + 1})`;
+      const { deps, calls } = fakes([advertised("a")], {
+        generateStructured,
+        loadLatestResumeProfile: async () => ({ ...RESUME, education: [finishing] }),
+      });
+      await scoreMatches("user", deps);
+      assert.ok((calls.saved as { match_score: number }[]).every((row) => row.match_score > 70));
+    });
+
     it("holds a check that says in its own words they meet it, whatever its label", async () => {
       const generateStructured = (async (_schema: unknown, instruction: string) => {
         if (instruction.startsWith("You fix notes")) return [{ note: 0, text: "They require a QLD electrical licence, which you have" }];
