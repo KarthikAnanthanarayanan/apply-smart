@@ -7,7 +7,7 @@ checked in the browser. Items the backend has no data for are listed at the end 
 
 - [x] Logo and "Apply Smart" go to the feed (the name hides below 400px wide)
 - [x] "Jobs" link, underlined in brand blue while the feed is showing
-- [x] "How it works" button opens the drawer: jobs read, employer boards, jobs scored for you, then steps 01 to 04
+- [x] "How it works" quiet link opens the drawer (collapsed at first): jobs read, employer boards, jobs scored for you once signed in, then steps 01 to 04
 - [x] The drawer's figures come from `GET /api/v1/stats` and, when signed in, `GET /api/v1/profile`
 - [x] Visitor: "Add your resume" button, which opens the profile view with the toast "Add your resume to unlock your scores and reasons."
 - [x] Ready: initials avatar, ringed while the profile view is showing
@@ -16,13 +16,13 @@ checked in the browser. Items the backend has no data for are listed at the end 
 ## Visitor feed
 
 - [x] Hero: mountain, dotted trail, climber placed along the trail and climbing as you scroll, waving flag, drifting rocket (smaller hero for returning visitors)
-- [x] Upload card: "Your next climb starts here.", the line about 11,000+ jobs from 1,000+ employers, and "Create my profile"
+- [x] Upload card: "Your next climb starts here.", the slogan, the line about 11,000+ open roles on 1,000+ employers’ own careers sites, and "Add your resume"
 - [x] Big search box ("Search by job title or company") with an arrow button
 - [x] Newest jobs from `GET /api/v1/jobs`, more pages loaded as you scroll
 - [x] Job card: locked "Your match" ring, title, company initial, company and location, Apply link to the employer's site
 - [x] Blurred preview with "See why you'd fit", which goes to the profile view with the toast
 - [x] Cards slide in as they scroll into view
-- [x] Floating bar "Get your personal matches" with "Create my profile" and close, once the upload card is off screen; closing it lasts for the session
+- [x] Floating bar "Get your personal matches" with "Add your resume" and close, once the upload card is off screen; closing it lasts for the session
 - [x] Back-to-top button after two screens of scrolling
 
 ## Search
@@ -41,7 +41,7 @@ checked in the browser. Items the backend has no data for are listed at the end 
 
 ## Upload and parsing
 
-- [x] Profile view for a visitor: "All we need is your resume." and "Choose your resume" (drag and drop too, the card outline turns blue; dropping a file checked, the outline colour only by reading the code)
+- [x] Profile view for a visitor: "All we need is your resume." and "Add your resume" (drag and drop too, the card outline turns blue; dropping a file checked, the outline colour only by reading the code)
 - [x] Not a PDF or Word file: "That file isn't a PDF or Word document."; over 10 MB: "That file is over 10 MB. Try a smaller PDF."
 - [x] `POST /api/v1/resume`, then the "Reading your resume" dialog with its four steps and progress bar while `GET /api/v1/resume` is polled
 - [x] A failed parse goes back to "Add your resume" with the reason

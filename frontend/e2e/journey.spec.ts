@@ -57,11 +57,14 @@ test("a visitor browses, signs in, adds a resume, gets scored matches, edits the
 
   await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Jobs" }).click();
   await expect(page.getByRole("heading", { name: "Your next climb starts here." })).toBeVisible();
+  await expect(page.getByText("Roles from the corners of the web, not just the crowded job boards.")).toBeVisible();
   await expect(page.locator("article.lp-job").first()).toBeVisible();
   await expect(page.getByRole("button", { name: /See your match score for/ }).first()).toBeVisible();
 
+  await expect(page.locator("#lp-engine")).toHaveAttribute("aria-hidden", "true");
   await page.getByRole("button", { name: "How it works" }).click();
   await expect(page.locator("#lp-engine")).toContainText("jobs read overnight");
+  await expect(page.locator("#lp-engine")).not.toContainText("—");
   await page.getByRole("button", { name: "How it works" }).click();
 
   await page.locator("#lp-q").fill("electrician");
@@ -70,7 +73,7 @@ test("a visitor browses, signs in, adds a resume, gets scored matches, edits the
   await page.locator("#lp-q").fill("");
   await expect(page.getByRole("status").filter({ hasText: /Showing the newest of/ })).toHaveCount(1);
 
-  await page.getByRole("button", { name: "Create my profile" }).first().click();
+  await page.getByRole("button", { name: "Add your resume" }).first().click();
   await expect(page.getByRole("status").filter({ hasText: "Add your resume to unlock your scores and reasons." })).toBeVisible();
 
   const pdf = await resumePdf(page);

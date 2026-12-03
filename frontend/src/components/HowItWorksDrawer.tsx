@@ -3,8 +3,7 @@ interface Props {
   jobsRead: string;
   employers: string;
   standardTitles: string;
-  scoredN: string;
-  scoredLabel: string;
+  scored: string | null;
 }
 
 const STEPS = [
@@ -21,6 +20,7 @@ const statBox = {
   border: "1px solid var(--line)",
   borderRadius: "var(--r-md)",
   padding: "14px 16px",
+  boxSizing: "border-box",
   display: "flex",
   flexDirection: "column",
   gap: 4,
@@ -47,8 +47,8 @@ export function HowItWorksDrawer(props: Props) {
       <ol
         style={{
           margin: "0 auto",
-          padding: "16px 20px 20px",
-          maxWidth: 1100,
+          padding: "16px var(--gutter) 20px",
+          maxWidth: "var(--page-max)",
           boxSizing: "border-box",
           listStyle: "none",
           display: "flex",
@@ -60,7 +60,7 @@ export function HowItWorksDrawer(props: Props) {
           {[
             [props.jobsRead, "jobs read overnight"],
             [props.employers, "employer job boards"],
-            [props.scoredN, props.scoredLabel],
+            ...(props.scored === null ? [] : [[props.scored, "scored for you so far"]]),
           ].map(([figure, label]) => (
             <div key={label} style={statBox}>
               <span style={{ font: "600 24px Inter, system-ui, sans-serif", letterSpacing: "-0.02em", color: "var(--navy)" }}>
@@ -84,6 +84,7 @@ export function HowItWorksDrawer(props: Props) {
               border: "1px solid var(--line)",
               borderRadius: "var(--r-md)",
               padding: "14px 16px",
+              boxSizing: "border-box",
             }}
           >
             <span style={{ font: "600 13px Inter, system-ui, sans-serif", color: "var(--brand)" }}>{num}</span>

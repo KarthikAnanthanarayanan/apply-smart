@@ -43,7 +43,7 @@ export function ProfilePage(props: Props) {
         zIndex: 2,
         maxWidth: 860,
         margin: "0 auto",
-        padding: "0 20px 140px",
+        padding: "0 var(--gutter) 140px",
         display: "flex",
         flexDirection: "column",
         gap: 18,

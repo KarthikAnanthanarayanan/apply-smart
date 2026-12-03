@@ -11,7 +11,10 @@ interface Props {
 
 export function VisitorWelcome({ cardRef, drop, jobsRead, employers, onCreate }: Props) {
   return (
-    <section aria-labelledby="up-h" style={{ position: "relative", zIndex: 2, maxWidth: 760, margin: "0 auto", padding: "0 20px" }}>
+    <section
+      aria-labelledby="up-h"
+      style={{ position: "relative", zIndex: 2, maxWidth: 760, margin: "0 auto", padding: "0 var(--gutter)" }}
+    >
       <div
         className="lp-card"
         ref={cardRef}
@@ -24,12 +27,13 @@ export function VisitorWelcome({ cardRef, drop, jobsRead, employers, onCreate }:
           <h1 id="up-h" className="lp-title">
             Your next climb starts here.
           </h1>
+          <p className="lp-slogan">Roles from the corners of the web, not just the crowded job boards.</p>
           <p className="lp-lede">
-            Every night our AI reads{" "}
+            Every night we read{" "}
             <strong style={{ color: "var(--navy)" }}>
-              {jobsRead} jobs from {employers} employers
-            </strong>{" "}
-            and ranks each one against{" "}
+              {jobsRead} open roles on {employers} employers’ own careers sites
+            </strong>
+            , niche ones included, and rank each one against{" "}
             <span
               style={{
                 color: "var(--navy)",
@@ -51,7 +55,7 @@ export function VisitorWelcome({ cardRef, drop, jobsRead, employers, onCreate }:
               onClick={onCreate}
               style={{ minHeight: 52, padding: "0 26px", fontSize: 15, border: 0, background: "var(--brand)" }}
             >
-              Create my profile
+              Add your resume
             </button>
           </div>
         </div>

@@ -41,7 +41,7 @@ export function FeedPage(props: Props) {
       {ready ? (
         <section
           aria-label="Search jobs or companies"
-          style={{ position: "relative", zIndex: 2, maxWidth: 760, margin: "0 auto", padding: "0 20px" }}
+          style={{ position: "relative", zIndex: 2, maxWidth: 760, margin: "0 auto", padding: "0 var(--gutter)" }}
         >
           <SearchBox
             id="lp-q2"
@@ -64,9 +64,10 @@ export function FeedPage(props: Props) {
       <section
         aria-labelledby="jobs-h"
         style={{
-          maxWidth: 960,
+          maxWidth: "var(--page-max)",
           margin: "0 auto",
-          padding: ready ? "28px 20px 120px" : "48px 20px 120px",
+          boxSizing: "border-box",
+          padding: ready ? "28px var(--gutter) 120px" : "48px var(--gutter) 120px",
           display: "flex",
           flexDirection: "column",
           gap: 18,

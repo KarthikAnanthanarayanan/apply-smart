@@ -10,7 +10,7 @@ export function PersonalMatchesBar({ onCreate, onClose }: { onCreate: () => void
         onClick={onCreate}
         style={{ minHeight: 44, padding: "0 18px", fontSize: 15, border: 0, background: "var(--brand)" }}
       >
-        Create my profile
+        Add your resume
       </button>
       <button type="button" className="lp-x" aria-label="Close" onClick={onClose}>
         <Cross />

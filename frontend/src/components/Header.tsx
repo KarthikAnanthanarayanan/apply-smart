@@ -2,7 +2,6 @@ import type { KeyboardEvent } from "react";
 import { HowItWorksDrawer } from "./HowItWorksDrawer";
 import { Logo } from "./icons/Logo";
 import { SearchIcon } from "./icons/SearchIcon";
-import { Sparkles } from "./icons/Sparkles";
 
 interface Props {
   solid: boolean;
@@ -21,8 +20,7 @@ interface Props {
   jobsRead: string;
   employers: string;
   standardTitles: string;
-  scoredN: string;
-  scoredLabel: string;
+  scored: string | null;
 }
 
 export function Header(props: Props) {
@@ -36,9 +34,10 @@ export function Header(props: Props) {
       <div
         className="lp-top"
         style={{
-          maxWidth: 1100,
+          maxWidth: "var(--page-max)",
           margin: "0 auto",
-          padding: "14px 20px",
+          padding: "14px var(--gutter)",
+          boxSizing: "border-box",
           display: "flex",
           flexWrap: "wrap",
           alignItems: "center",
@@ -100,14 +99,13 @@ export function Header(props: Props) {
             </button>
             <button
               type="button"
-              className="lp-hiw"
-              aria-label="How it works"
+              className="lp-link"
               aria-expanded={engineOpen}
               aria-controls="lp-engine"
               onClick={props.toggleEngine}
+              style={{ color: engineOpen ? "var(--ink)" : "var(--slate)" }}
             >
-              <Sparkles size={18} className="lp-hiw-spark" animated />
-              <span className="lp-hiw-text">How it works</span>
+              How it works
             </button>
           </nav>
           {props.isReady ? (
@@ -138,8 +136,7 @@ export function Header(props: Props) {
         jobsRead={props.jobsRead}
         employers={props.employers}
         standardTitles={props.standardTitles}
-        scoredN={props.scoredN}
-        scoredLabel={props.scoredLabel}
+        scored={props.scored}
       />
     </header>
   );

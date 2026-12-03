@@ -5,7 +5,10 @@ import type { DropZone } from "../upload/useDropZone";
 export function ProfileVisitor({ onFile, drop }: { onFile: (event: ChangeEvent<HTMLInputElement>) => void; drop: DropZone }) {
   return (
     <>
-      <section aria-labelledby="pv-h" style={{ position: "relative", zIndex: 2, maxWidth: 760, margin: "0 auto", padding: "0 20px" }}>
+      <section
+        aria-labelledby="pv-h"
+        style={{ position: "relative", zIndex: 2, maxWidth: 760, margin: "0 auto", padding: "0 var(--gutter)" }}
+      >
         <div
           className="lp-card"
           onDragOver={drop.onDragOver}

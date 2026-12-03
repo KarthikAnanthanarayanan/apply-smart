@@ -51,7 +51,7 @@ type View = "feed" | "profile";
 type OpenDialog = ChooseState | SignInState | WorkingState;
 
 const LINK_FAILED = "That sign-in link didn’t work. Open it in the browser you asked for it from, or enter the code from the email.";
-const SIGNED_IN_REASON = "You’re signed in. Choose your resume to carry on.";
+const SIGNED_IN_REASON = "You’re signed in. Add your resume to carry on.";
 const UNREADABLE = "We couldn’t read that resume. Try another file.";
 const signInStart: SignInState = { kind: "signin", stage: "email", email: "", code: "", busy: false, error: "", notice: "" };
 
@@ -450,8 +450,7 @@ export default function App() {
         jobsRead={jobsRead}
         employers={employers}
         standardTitles={stats ? stats.standardTitles.toLocaleString("en-AU") : "2,942"}
-        scoredN={ready ? (saved?.matches ?? 0).toLocaleString("en-AU") : "—"}
-        scoredLabel={ready ? "scored for you so far" : "scored once you add your resume"}
+        scored={ready ? (saved?.matches ?? 0).toLocaleString("en-AU") : null}
       />
       <div id="top" />
       <main>

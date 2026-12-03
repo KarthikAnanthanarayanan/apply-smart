@@ -76,5 +76,4 @@ Tests sit next to what they test.
 | State and city fields on the profile | Confirming a profile needs a state. |
 | Sign-in dialog, Sign out button | The prototype has no accounts. |
 | Docked search wraps under the logo below 560 px | In the prototype it overflows the screen at phone widths. |
-| "How it works" has an `aria-label` | Below 560 px its text is hidden, which left the button without a name. |
 | A `main` landmark and a visually hidden jobs heading | So screen readers get one main region and headings in order. |

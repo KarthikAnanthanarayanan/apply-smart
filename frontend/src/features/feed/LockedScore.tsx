@@ -4,7 +4,7 @@ export function LockedScore({ title, onClick }: { title: string; onClick: () => 
       type="button"
       className="lp-lock"
       onClick={onClick}
-      aria-label={`See your match score for ${title}. Create your profile to see it.`}
+      aria-label={`See your match score for ${title}. Add your resume to see it.`}
     >
       <span style={{ position: "relative", width: 56, height: 56, display: "flex", alignItems: "center", justifyContent: "center" }}>
         <svg width="56" height="56" viewBox="0 0 72 72" aria-hidden="true" style={{ position: "absolute", inset: 0 }}>
