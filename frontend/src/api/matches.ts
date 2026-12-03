@@ -3,8 +3,7 @@ import type { Job } from "./jobs";
 
 export interface Match extends Job {
   matchScore: number;
-  reasons: string[];
-  checks: string[];
+  blockers: string[]; // requirements the user may not meet, such as "Needs AHPRA"
   scoredAt: string;
   appliedAt: string | null;
 }

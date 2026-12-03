@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
-import { JOBS, mockApi } from "./mockApi";
+import { baseURL } from "./env";
+import { JOBS, mockApi, SHORTLIST } from "./mockApi";
 
 // Every control and page change against the mocked API (e2e/mockApi.ts), so it runs without the database or Gemini.
 // SHOTS_DIR, if set, saves each page at 360, 768 and 1280px wide.
@@ -154,12 +155,24 @@ test.describe("click-through", () => {
     await expect(page.locator(".skeleton")).toHaveCount(0);
     const firstTwo = await page.locator("article.job h2").allTextContents();
     expect(firstTwo[0]).toBe("2028 Technology Graduate Program");
-    await expect(page.getByRole("status")).toContainText(`All ${JOBS.length} jobs scored. Best match first.`, { timeout: 30_000 });
-    await expect(page.locator("article.job")).toHaveCount(6);
+    await expect(page.getByRole("status")).toContainText(`All ${SHORTLIST.length} jobs scored. Best match first.`, { timeout: 30_000 });
+    // Yours: every graded job, best first, blockers in red after the tags
+    await expect(page.locator("article.job")).toHaveCount(SHORTLIST.length);
     await expect(card(page, "2028 Technology Graduate Program").getByRole("img", { name: "Match score 91 out of 100" })).toBeVisible();
-    await expect(card(page, "2028 Technology Graduate Program").getByText("Why you’d fit")).toBeVisible();
+    await expect(card(page, "2028 Technology Graduate Program").locator('.mc[data-c="block"]')).toHaveCount(0);
+    await expect(card(page, "Data Engineering Intern").locator(".mc").last()).toHaveText("Dealbreaker: 2028 grads only");
+    await expect(card(page, "Data Engineering Intern").locator(".mc").last()).toHaveAttribute("data-c", "block");
+    // More roles: the jobs not graded, newest first, with no score
     await page.getByRole("tab", { name: "More roles" }).click();
-    await expect(page.locator("article.job")).toHaveCount(6);
+    await expect(page.locator("article.job")).toHaveCount(JOBS.length - SHORTLIST.length);
+    await expect(page.locator("article.job h2")).toHaveText([
+      "Registered Nurse, Surgical",
+      "IT Support Analyst",
+      "Management Accountant",
+      "Commercial Electrician",
+    ]);
+    await expect(page.getByRole("img", { name: /Match score/ })).toHaveCount(0);
+    await expect(page.locator('.mc[data-c="block"]')).toHaveCount(0);
 
     // Apply on a match: saved to applied_at, Undo clears it
     await page.getByRole("tab", { name: "Yours" }).click();
@@ -245,10 +258,10 @@ test.describe("click-through", () => {
   });
 
   test("with reduced motion, cards show at once and pages swap without animation", async ({ browser }) => {
-    const context = await browser.newContext({ reducedMotion: "reduce", viewport: { width: 1280, height: 900 } });
+    const context = await browser.newContext({ reducedMotion: "reduce", viewport: { width: 1280, height: 900 }, baseURL });
     const page = await context.newPage();
     await mockApi(page);
-    await page.goto("http://localhost:5173/");
+    await page.goto("/");
     await expect(page.locator("article.job.instant")).toHaveCount(JOBS.length);
     await expect(page.locator(".hero.play")).toHaveCount(0);
     await nav(page).getByRole("button", { name: "How it works" }).click();

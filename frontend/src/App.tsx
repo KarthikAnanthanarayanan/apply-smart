@@ -318,7 +318,7 @@ export default function App() {
       const body = profileFromDraft(draft);
       await confirmProfile(accessToken, body);
       const confirmed = draftFromProfile(body);
-      setSaved((s) => ({ profile: body, matches: s?.matches ?? 0, scoring: true }));
+      setSaved((s) => ({ profile: body, matches: s?.matches ?? 0, scoring: true, shortlist: s?.shortlist ?? 0 }));
       setOriginal(confirmed);
       setDraftState(confirmed);
       setReviewing(false);

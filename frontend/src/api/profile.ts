@@ -26,8 +26,9 @@ export interface ConfirmedProfile {
 
 export interface SavedProfile {
   profile: ConfirmedProfile | null;
-  matches: number;
+  matches: number; // jobs graded so far
   scoring: boolean;
+  shortlist: number; // jobs being graded: the ones closest to the roles wanted
 }
 
 export function fetchProfile(token: string) {

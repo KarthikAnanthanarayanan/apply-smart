@@ -767,91 +767,6 @@ button {
   text-decoration: none;
   cursor: pointer;
 }
-.notes {
-  margin-left: 88px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-.fit,
-.chk {
-  flex: 1 1 260px;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  border-radius: var(--r-md);
-  padding: 16px;
-}
-.fit {
-  background: var(--navy-tint);
-  border: 1px solid var(--navy-tint);
-}
-.chk {
-  border: 1px solid var(--line);
-}
-.fit h4,
-.chk h4 {
-  margin: 0;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  text-transform: uppercase;
-  font: 700 13px var(--body);
-  letter-spacing: 0.06em;
-}
-.fit h4 {
-  color: var(--navy-deep);
-}
-.chk h4 {
-  color: var(--slate);
-}
-.fit h4 span,
-.chk h4 span {
-  width: 8px;
-  height: 8px;
-  border-radius: var(--r-sm);
-}
-.fit p,
-.chk p {
-  margin: 0;
-  font: 500 15px/1.55 var(--body);
-  text-wrap: pretty;
-}
-.preview {
-  position: relative;
-  margin-left: 88px;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
-  background: var(--navy-tint);
-}
-.blur {
-  padding: 14px 16px;
-  filter: blur(5px);
-  opacity: 0.75;
-  user-select: none;
-}
-.blur p {
-  margin: 0 0 6px;
-  font-weight: 500;
-}
-.unlock {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  border: 0;
-  background: color-mix(in srgb, var(--navy-tint) 55%, transparent);
-  color: var(--navy-deep);
-  font: 600 15px var(--body);
-  cursor: pointer;
-}
-.unlock:hover {
-  background: color-mix(in srgb, var(--navy-tint) 85%, transparent);
-}
 .applied {
   display: flex;
   flex-wrap: wrap;
@@ -930,10 +845,6 @@ button {
     justify-content: center;
     min-height: 48px;
   }
-  .notes,
-  .preview {
-    margin-left: 0;
-  }
   .job {
     padding: 20px;
   }
@@ -941,6 +852,47 @@ button {
     flex-basis: 60px;
     width: 60px;
     height: 60px;
+  }
+}
+@media (max-width: 640px) {
+  .head {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 6px 14px;
+  }
+  .head > .tile {
+    grid-row: 1;
+    flex: none;
+    width: 56px;
+    height: 56px;
+    align-self: start;
+  }
+  .head > .lock {
+    align-self: start;
+  }
+  .head .ring,
+  .head .ring svg {
+    width: 50px;
+    height: 50px;
+  }
+  .head > .jt {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  /* a user's ungraded job has no score to sit beside */
+  .head > .jt:first-child {
+    grid-column: 1 / -1;
+  }
+  .head > .apply {
+    grid-column: 1 / -1;
+    width: 100%;
+    justify-content: center;
+    min-height: 44px;
+    margin-top: 6px;
+  }
+  .job {
+    padding: 16px;
   }
 }
 
@@ -1552,6 +1504,12 @@ button {
   background: #f0f2f5;
   color: var(--slate);
 }
+.mc[data-c="block"] {
+  background: var(--surface);
+  color: var(--danger);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 45%, var(--surface));
+  gap: 5px;
+}
 .mc-dot {
   width: 6px;
   height: 6px;
@@ -1606,7 +1564,6 @@ button {
 .seg,
 .tag button,
 .lock,
-.unlock,
 .avatar,
 .link,
 .flink,
@@ -1647,9 +1604,6 @@ button {
 .brand:active,
 .lock:active {
   opacity: 0.7;
-}
-.unlock:active {
-  background: color-mix(in srgb, var(--navy-tint) 95%, transparent);
 }
 button:disabled {
   cursor: default;

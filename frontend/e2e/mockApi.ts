@@ -1,7 +1,7 @@
 import type { Page, Route } from "@playwright/test";
 
 // An in-memory stand-in for the API and Supabase auth, so every screen can be clicked through without the database or
-// Gemini. Its responses have the API's shapes; a scoring run saves the user's matches a few at a time.
+// Gemini. Its responses have the API's shapes; a scoring run grades the user's shortlist a few jobs at a time.
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.now();
@@ -23,42 +23,51 @@ interface Job {
   listing: boolean;
 }
 
-const rows: [string, string, string, string | null, string | null, number | null, number][] = [
-  ["2028 Technology Graduate Program", "Brightwater Bank", "Sydney NSW", "hybrid", "graduate", 1, 91],
-  ["Data Engineering Intern", "Kestrel Data", "Melbourne VIC", "remote", "internship", 3, 84],
-  ["Winter Software Engineering Intern 2027", "Harbourline Payments", "Sydney NSW", "hybrid", "internship", 4, 77],
-  ["Frontend Developer (Students)", "Tessellate", "Sydney NSW", "remote", "part_time", 6, 72],
-  ["Full Stack Developer, Internal Engineering", "RFI", "Sydney NSW", "on_site", "full_time", 7, 66],
-  ["Junior Data Analyst", "Atlas Analytics", "Melbourne VIC", "hybrid", "full_time", 8, 61],
-  ["Software Engineer (12-month contract)", "Southern Grid Energy", "Parramatta NSW", "on_site", "contract", 9, 55],
-  ["IT Support Analyst", "Pinnacle Logistics", "Sydney NSW", "on_site", "full_time", 5, 48],
-  ["Senior Software Engineer, AI", "Xero", "Sydney NSW", "hybrid", "full_time", 10, 41],
-  ["Registered Nurse, Surgical", "Harbourview Private Hospital", "Darlinghurst NSW", null, "full_time", 2, 12],
-  ["Commercial Electrician", "Brightline Electrical", "Ipswich QLD", "on_site", null, null, 9],
-  ["Management Accountant", "Ledgerline", "Sydney NSW", "hybrid", "full_time", 34, 18],
+// The last two columns: the user's score, null for a job not on their shortlist (it stays ungraded, in More roles), and
+// the requirements they may not meet.
+const rows: [string, string, string, string | null, string | null, number | null, number | null, string[]][] = [
+  ["2028 Technology Graduate Program", "Brightwater Bank", "Sydney NSW", "hybrid", "graduate", 1, 91, []],
+  ["Data Engineering Intern", "Kestrel Data", "Melbourne VIC", "remote", "internship", 3, 84, ["2028 grads only"]],
+  ["Winter Software Engineering Intern 2027", "Harbourline Payments", "Sydney NSW", "hybrid", "internship", 4, 77, []],
+  ["Frontend Developer (Students)", "Tessellate", "Sydney NSW", "remote", "part_time", 6, 72, []],
+  ["Full Stack Developer, Internal Engineering", "RFI", "Sydney NSW", "on_site", "full_time", 7, 66, []],
+  ["Junior Data Analyst", "Atlas Analytics", "Melbourne VIC", "hybrid", "full_time", 8, 61, []],
+  ["Software Engineer (12-month contract)", "Southern Grid Energy", "Parramatta NSW", "on_site", "contract", 9, 55, ["2+ yrs experience"]],
+  ["IT Support Analyst", "Pinnacle Logistics", "Sydney NSW", "on_site", "full_time", 5, null, []],
+  ["Senior Software Engineer, AI", "Xero", "Sydney NSW", "hybrid", "full_time", 10, 41, ["5+ yrs experience"]],
+  ["Registered Nurse, Surgical", "Harbourview Private Hospital", "Darlinghurst NSW", null, "full_time", 2, null, []],
+  ["Commercial Electrician", "Brightline Electrical", "Ipswich QLD", "on_site", null, null, null, []],
+  ["Management Accountant", "Ledgerline", "Sydney NSW", "hybrid", "full_time", 34, null, []],
 ];
 
-export const JOBS: (Job & { score: number })[] = rows.map(([title, company, location, workMode, employmentType, days, score], i) => ({
-  jobId: `00000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`,
-  title,
-  company,
-  city: location.split(" ")[0]!,
-  state: null,
-  location,
-  applyUrl: `https://example.com/careers/${i + 1}`,
-  lastUpdated: ago(days ?? 40),
-  workMode,
-  employmentType,
-  postedAt: days === null ? null : ago(days),
-  isFresh: days !== null && days <= 6,
-  listing: false,
-  score,
-}));
+export const JOBS: (Job & { score: number | null; blockers: string[] })[] = rows.map(
+  ([title, company, location, workMode, employmentType, days, score, blockers], i) => ({
+    jobId: `00000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`,
+    title,
+    company,
+    city: location.split(" ")[0]!,
+    state: null,
+    location,
+    applyUrl: `https://example.com/careers/${i + 1}`,
+    lastUpdated: ago(days ?? 40),
+    workMode,
+    employmentType,
+    postedAt: days === null ? null : ago(days),
+    isFresh: days !== null && days <= 6,
+    listing: false,
+    score,
+    blockers,
+  }),
+);
+// The jobs a scoring run grades, best first.
+export const SHORTLIST = JOBS.filter((j) => j.score !== null).sort((a, b) => b.score! - a.score!);
 
 const job = (j: (typeof JOBS)[number]): Job => {
-  const { score: _score, ...rest } = j;
+  const { score: _score, blockers: _blockers, ...rest } = j;
   return rest;
 };
+const newestFirst = (a: Job, b: Job) => (b.postedAt ?? "").localeCompare(a.postedAt ?? "");
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1"]);
 
 const PARSED = {
   summary: "Computer science student.",
@@ -81,7 +90,7 @@ const PARSED = {
 
 export interface MockState {
   profile: Record<string, unknown> | null;
-  scored: number; // how many of JOBS the scoring run has saved
+  scored: number; // how many of SHORTLIST the scoring run has graded
   scoring: boolean;
   applied: Map<string, string>;
   resume: "none" | "parsing" | "ready";
@@ -115,17 +124,25 @@ const SESSION = {
 export async function mockApi(p: Page, batch = 3): Promise<MockState> {
   const state: MockState = { profile: null, scored: 0, scoring: false, applied: new Map(), resume: "none", confirms: [], appliedCalls: [] };
   const matches = () =>
-    JOBS.slice()
-      .sort((a, b) => b.score - a.score)
-      .slice(0, state.scored)
-      .map((j) => ({
-        ...job(j),
-        matchScore: j.score,
-        reasons: j.score >= 60 ? [`Your Canva internship covers the ${j.title.split(" ")[0]} work they ask for`] : [],
-        checks: j.score < 75 ? ["They ask for SQL, which isn’t on your resume"] : [],
-        scoredAt: ago(0),
-        appliedAt: state.applied.get(j.jobId) ?? null,
-      }));
+    SHORTLIST.slice(0, state.scored).map((j) => ({
+      ...job(j),
+      matchScore: j.score!,
+      blockers: j.blockers,
+      scoredAt: ago(0),
+      appliedAt: state.applied.get(j.jobId) ?? null,
+    }));
+  const ungraded = () => {
+    const graded = new Set(matches().map((m) => m.jobId));
+    return JOBS.filter((j) => !graded.has(j.jobId))
+      .map(job)
+      .sort(newestFirst);
+  };
+
+  // Nothing leaves the machine: fonts and the employers' pages Apply opens get an empty page instead.
+  await p.context().route(
+    (url) => !LOCAL_HOSTS.has(url.hostname),
+    (r) => r.fulfill({ status: 200, contentType: "text/html", body: "" }),
+  );
 
   await p.route("**/auth/v1/settings**", (r) => json(r, { external: { google: false } }));
   await p.route("**/auth/v1/otp**", (r) => json(r, {}));
@@ -144,17 +161,18 @@ export async function mockApi(p: Page, batch = 3): Promise<MockState> {
     if (path === "/jobs") {
       const w = words(url);
       const list = JOBS.filter((j) => w.every((x) => `${j.title} ${j.company}`.toLowerCase().includes(x)))
-        .sort((a, b) => (b.postedAt ?? "").localeCompare(a.postedAt ?? ""))
-        .map(job);
+        .map(job)
+        .sort(newestFirst);
       const { items, nextCursor } = page(list, url);
       return json(route, { jobs: items, nextCursor, total: list.length });
     }
     if (path === "/profile") {
       if (state.scoring) {
-        state.scored = Math.min(JOBS.length, state.scored + batch);
-        if (state.scored === JOBS.length) state.scoring = false;
+        state.scored = Math.min(SHORTLIST.length, state.scored + batch);
+        if (state.scored === SHORTLIST.length) state.scoring = false;
       }
-      return json(route, { profile: state.profile, matches: state.scored, scoring: state.scoring });
+      const shortlist = state.profile ? SHORTLIST.length : 0;
+      return json(route, { profile: state.profile, matches: state.scored, scoring: state.scoring, shortlist });
     }
     if (path === "/profile/confirm" && method === "POST") {
       const body = req.postDataJSON() as Record<string, unknown>;
@@ -181,21 +199,19 @@ export async function mockApi(p: Page, batch = 3): Promise<MockState> {
       const w = words(url);
       const all = matches().filter((m) => w.every((x) => `${m.title} ${m.company}`.toLowerCase().includes(x)));
       const open = all.filter((m) => !m.appliedAt);
-      const inView =
-        view === "applied"
-          ? all.filter((m) => m.appliedAt).sort((a, b) => b.appliedAt!.localeCompare(a.appliedAt!))
-          : view === "yours"
-            ? open.filter((m) => m.matchScore >= 60)
-            : view === "more"
-              ? open.filter((m) => m.matchScore < 60)
-              : open;
+      const inView = view === "applied" ? all.filter((m) => m.appliedAt).sort((a, b) => b.appliedAt!.localeCompare(a.appliedAt!)) : open;
       const { items, nextCursor } = page(inView, url);
-      const counts = {
-        yours: open.filter((m) => m.matchScore >= 60).length,
-        more: open.filter((m) => m.matchScore < 60).length,
-        applied: all.length - open.length,
-      };
+      const more = ungraded().filter((j) => w.every((x) => `${j.title} ${j.company}`.toLowerCase().includes(x)));
+      const counts = { yours: open.length, more: more.length, applied: all.length - open.length };
       return json(route, { matches: items, nextCursor, counts });
+    }
+    if (path === "/matches/others") {
+      const w = words(url);
+      const { items, nextCursor } = page(
+        ungraded().filter((j) => w.every((x) => `${j.title} ${j.company}`.toLowerCase().includes(x))),
+        url,
+      );
+      return json(route, { jobs: items, nextCursor });
     }
     const applied = /^\/matches\/([^/]+)\/applied$/.exec(path);
     if (applied) {

@@ -1,7 +1,7 @@
 import { useRef, type MouseEvent } from "react";
 import type { Job } from "../../api/jobs";
 import type { Match } from "../../api/matches";
-import { ArrowIcon, OutIcon, TargetIcon } from "../../components/Icons";
+import { AlertIcon, OutIcon, TargetIcon } from "../../components/Icons";
 import { employmentLabel, postedText, workModeLabel } from "../../lib/jobText";
 import { ScoreRing } from "./ScoreRing";
 import { useCardMotion } from "./useCardMotion";
@@ -17,8 +17,8 @@ interface Props {
   leaving: boolean; // sliding out
   onApply: (job: Job | Match, event: MouseEvent<HTMLAnchorElement>) => void;
   onMoveBack: (job: Job | Match) => void;
-  onAddProfile: () => void; // a visitor's locked score and reasons
-  locked: boolean; // a visitor's card: its score and reasons wait for a profile; a user's ungraded job shows neither
+  onAddProfile: () => void; // a visitor's locked score
+  locked: boolean; // a visitor's card: its score waits for a profile; a user's ungraded job shows no score at all
 }
 
 function LockedScore({ title, onClick }: { title: string; onClick: () => void }) {
@@ -64,6 +64,7 @@ export function JobCard({ job, clickedOn, arriving, leaving, onApply, onMoveBack
     { text: workModeLabel(job.workMode), colour: "teal" },
     { text: postedText(job.postedAt), colour: job.isFresh ? "green" : "slate" },
   ].filter((tag): tag is { text: string; colour: string } => !!tag.text);
+  const blockers = match?.blockers ?? [];
 
   const classes = ["job", arriving && "arrive", phase !== "waiting" && "in", phase === "instant" && "instant", leaving && "leaving"];
   return (
@@ -84,11 +85,18 @@ export function JobCard({ job, clickedOn, arriving, leaving, onApply, onMoveBack
               {job.location}
             </span>
           </p>
-          {tags.length > 0 && (
+          {(tags.length > 0 || blockers.length > 0) && (
             <p className="meta">
               {tags.map((tag) => (
                 <span key={tag.colour + tag.text} className="mc" data-c={tag.colour}>
                   {tag.text}
+                </span>
+              ))}
+              {blockers.map((blocker) => (
+                <span key={blocker} className="mc" data-c="block">
+                  <AlertIcon />
+                  <span className="sr">Dealbreaker: </span>
+                  {blocker}
                 </span>
               ))}
             </p>
@@ -106,43 +114,6 @@ export function JobCard({ job, clickedOn, arriving, leaving, onApply, onMoveBack
           </a>
         )}
       </div>
-      {!match && locked && (
-        <div className="preview">
-          <div className="blur" aria-hidden="true">
-            <p>Your experience lines up with what this team is looking for in the role.</p>
-            <p>One thing in the ad is worth checking against your resume before you apply.</p>
-          </div>
-          <button type="button" className="unlock" onClick={onAddProfile}>
-            See why you’d fit <ArrowIcon />
-          </button>
-        </div>
-      )}
-      {match && (match.reasons.length > 0 || match.checks.length > 0) && (
-        <div className="notes">
-          {match.reasons.length > 0 && (
-            <section className="fit">
-              <h4>
-                <span style={{ background: "var(--brand)" }} />
-                Why you’d fit
-              </h4>
-              {match.reasons.map((reason) => (
-                <p key={reason}>{reason}</p>
-              ))}
-            </section>
-          )}
-          {match.checks.length > 0 && (
-            <section className="chk">
-              <h4>
-                <span style={{ background: "var(--amber)" }} />
-                Before you apply
-              </h4>
-              {match.checks.map((check) => (
-                <p key={check}>{check}</p>
-              ))}
-            </section>
-          )}
-        </div>
-      )}
       {clickedOn && (
         <div className="applied">
           <strong>Clicked on {clickedOn}</strong>
