@@ -18,7 +18,7 @@ export function geminiClient(): GoogleGenAI {
 }
 
 // What answers a request in each GEMINI_MODE (mode.ts). Only live and record reach Google.
-export function transportFor(mode: GeminiMode): typeof fetch {
+function transportFor(mode: GeminiMode): typeof fetch {
   switch (mode) {
     case "live":
       return cappedFetch(globalFetch);

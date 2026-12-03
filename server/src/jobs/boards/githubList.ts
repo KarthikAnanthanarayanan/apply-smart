@@ -25,7 +25,7 @@ export interface ListRole {
   placeKnown: boolean;
 }
 
-export type ListRead =
+type ListRead =
   | { ok: true; roles: ListRole[]; source: "active.json" | "README.md"; unparsed: number; closed: number }
   | { ok: false; reason: string; status?: number };
 

@@ -3,7 +3,7 @@ import type { AtsJob, FetchJobsResult, JobBoard } from "../boards/shared/http.js
 import type { ListRole } from "../boards/githubList.js";
 import type { Company } from "../ingest/ingestJobs.js";
 import { isPrivateBoard } from "../discovery/discoverCompanies.js";
-import { employerKey, isEmployer, nameSimilarity, placesAgree, titleSimilarity, TITLE_MATCH, words } from "./fuzzy.js";
+import { employerKey, isEmployer, nameSimilarity, placesAgree, type Place, titleSimilarity, TITLE_MATCH, words } from "./fuzzy.js";
 import { linksIn, type EmployerSite, type Link } from "./employerSites.js";
 import type { PoliteResult } from "./politeFetch.js";
 import type { Verification, VerifiedAd } from "./verifyAd.js";
@@ -122,11 +122,6 @@ function resolved(role: ListRole, method: Method, fields: Partial<RoleOutcome>, 
     checkedAt: new Date(deps.now()).toISOString(),
     ...fields,
   };
-}
-
-interface Place {
-  city: string | null;
-  state: string | null;
 }
 
 // The listed job closest to the role by title, among those in a place that fits, when it scores at least TITLE_MATCH.

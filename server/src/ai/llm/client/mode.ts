@@ -20,11 +20,6 @@ export function geminiMode(env: NodeJS.ProcessEnv = process.env): GeminiMode {
   return raw as GeminiMode;
 }
 
-// Whether requests in this mode reach Google, and so cost money and count against GEMINI_REAL_CALL_CAP.
-export function sendsRealRequests(mode: GeminiMode): boolean {
-  return mode === "live" || mode === "record";
-}
-
 export function fixtureDir(env: NodeJS.ProcessEnv = process.env): string {
   return path.resolve(env.GEMINI_FIXTURE_DIR?.trim() || path.resolve(import.meta.dirname, "../../../../test/fixtures/gemini"));
 }

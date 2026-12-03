@@ -1,11 +1,10 @@
 import { createHash } from "node:crypto";
+import { EMBEDDING_DIMENSIONS } from "./embed.js";
 import { readFileSync, writeFileSync } from "node:fs";
 
 // GEMINI_MODE=mock: answers Gemini's REST requests here, without the network. The same request always gets the same
 // answer. Generation answers are built from the request's responseJsonSchema, so they pass the same validation a
 // real answer does; embeddings are hash-seeded unit vectors.
-
-export const EMBEDDING_DIMENSIONS = 768;
 
 // A fault a mock request answers with instead of a normal answer:
 //   429, 429-daily, 500, 503: that HTTP status (429-daily names a per-day quota, like Google's daily 429)
@@ -13,8 +12,8 @@ export const EMBEDDING_DIMENSIONS = 768;
 //   malformed: text that isn't JSON
 //   empty: no candidates at all
 //   partial: a scoring or rewrite answer missing its last item
-export const MOCK_FAULTS = ["429", "429-daily", "500", "503", "timeout", "malformed", "empty", "partial"] as const;
-export type MockFault = (typeof MOCK_FAULTS)[number];
+const MOCK_FAULTS = ["429", "429-daily", "500", "503", "timeout", "malformed", "empty", "partial"] as const;
+type MockFault = (typeof MOCK_FAULTS)[number];
 type Work = "generation" | "embedding";
 
 // Faults queued for the next requests, per kind of work, taken one per request. Tests in this process push them with

@@ -18,7 +18,7 @@ export type PoliteResult =
   | { ok: true; status: number; url: string; text: string; contentType: string }
   | { ok: false; status?: number; reason: string; transient: boolean };
 
-export interface PoliteOptions {
+interface PoliteOptions {
   timeoutMs?: number;
   retries?: number;
   accept?: string;

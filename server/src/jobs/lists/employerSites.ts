@@ -38,7 +38,7 @@ const CAREERS_LINK =
 const OTHER_ATS_HOSTS =
   /(^|\.)(pageuppeople\.com|successfactors\.(com|eu)|sapsf\.com|jobs\.sap\.com|taleo\.net|icims\.com|jobvite\.com|applynow\.net\.au|livehire\.com|elmotalent\.com\.au|oraclecloud\.com|dayforcehcm\.com|scouttalenthq\.com|recruitmentplatform\.com|myrecruitmentplus\.com|applytojob\.com|jobs\.jobvite\.com|smartrecruiters\.com|workday\.com|myworkdayjobs\.com|cornerstoneondemand\.com|csod\.com|brassring\.com|hirebridge\.com|employmenthero\.com|careers\.vic\.gov\.au|iworkfor\.nsw\.gov\.au|smartjobs\.qld\.gov\.au|jobs\.wa\.gov\.au|jobs\.tas\.gov\.au|jobs\.sa\.gov\.au|jobs\.act\.gov\.au|apsjobs\.gov\.au)$/i;
 
-export function isJobSiteHost(host: string): boolean {
+function isJobSiteHost(host: string): boolean {
   return OTHER_ATS_HOSTS.test(host);
 }
 
@@ -137,7 +137,7 @@ export async function findEmployerSite(
   return thin;
 }
 
-export async function readSite(origin: string, homeHtml: string, get: Get = html): Promise<EmployerSite> {
+async function readSite(origin: string, homeHtml: string, get: Get = html): Promise<EmployerSite> {
   const site: EmployerSite = { origin, hosts: new Set([siteHost(origin)]), boards: [], links: [], searchUrls: [], careerPages: [] };
   const seen = new Set<string>();
   const addPage = (pageUrl: string, text: string) => {

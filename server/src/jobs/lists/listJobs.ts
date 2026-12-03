@@ -19,7 +19,7 @@ import { verifyAd } from "./verifyAd.js";
 const MIN_STILL_LISTED = 0.5;
 const MIN_HELD_FOR_CHECK = 10;
 
-export interface ListRun {
+interface ListRun {
   result: FetchJobsResult;
   outcomes: RoleOutcome[];
   added: { name: string; job_board: string; company_board_id: string }[];
