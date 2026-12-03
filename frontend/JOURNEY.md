@@ -68,6 +68,16 @@ checked in the browser. Items the backend has no data for are listed at the end 
 - [x] "Why you'd fit" and "Before you apply" notes
 - [x] Hero search and docked search as for visitors
 
+## Applied (added: the prototype has no Applied list)
+
+- [x] Two tabs above the feed, "Your matches (n)" and "Applied (n)", with counts from `GET /api/v1/matches`; arrow keys move between them
+- [x] Apply opens the employer's page and marks the match applied (`POST /api/v1/matches/:jobId/applied`): the card fades out of "Your matches" and the toast says "Moved to Applied · Undo"
+- [x] Undo, or "Not applied? Move back" on an applied card, moves it back (`DELETE /api/v1/matches/:jobId/applied`)
+- [x] Applied cards show "Applied on 4 Dec" and keep their score and notes, most recently applied first
+- [x] A failed request puts the card back where it was and says why
+- [x] Empty states: "You’re all caught up" when every match is applied to, "Nothing applied yet" on an empty Applied tab
+- [x] Saving the profile rescores the open matches and keeps the applied ones
+
 ## Profile
 
 - [x] Header card: initials, name (or "Your profile"), the line about rescoring

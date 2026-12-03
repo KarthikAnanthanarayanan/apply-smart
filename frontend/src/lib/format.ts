@@ -31,3 +31,10 @@ export function sameRoles(a: string[], b: string[]): boolean {
   };
   return key(a) === key(b);
 }
+
+const DAY_MONTH = new Intl.DateTimeFormat("en-AU", { day: "numeric", month: "short", timeZone: "Australia/Sydney" });
+
+// "4 Dec": the day someone marked a job applied, in Sydney time.
+export function dayMonth(iso: string): string {
+  return DAY_MONTH.format(new Date(iso));
+}

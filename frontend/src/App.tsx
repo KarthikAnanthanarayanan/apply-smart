@@ -11,6 +11,8 @@ import { Hero } from "./components/Hero";
 import { Modal } from "./components/Modal";
 import { Toast } from "./components/Toast";
 import { useHeroScroll } from "./components/useHeroScroll";
+import type { MatchView } from "./api/matches";
+import { useApplied } from "./features/applied/useApplied";
 import { codeProblem, emailProblem, sendSignInCode, startGoogleSignIn, verifySignInCode } from "./features/auth/signIn";
 import { SignInDialog, type SignInState } from "./features/auth/SignInDialog";
 import { useSession } from "./features/auth/useSession";
@@ -75,9 +77,10 @@ function userName(session: Session | null): string {
 
 export default function App() {
   const { session, setSession, authReady, googleEnabled, linkFailed } = useSession();
-  const { toast, showToast } = useToast();
+  const { toast, showToast, hideToast } = useToast();
   const [loaded, setLoaded] = useState(false);
   const [view, setView] = useState<View>("profile");
+  const [matchView, setMatchView] = useState<MatchView>("open");
   const [saved, setSaved] = useState<SavedProfile | null>(null);
   const [resume, setResume] = useState<ResumeStatus | null>(null);
   const [reviewing, setReviewing] = useState(false);
@@ -107,14 +110,16 @@ export default function App() {
   const name = userName(session);
 
   const search = useSearch();
-  const jobs = useJobList({ enabled: loaded, ready, token, userId, q: search.applied });
+  const jobs = useJobList({ enabled: loaded, ready, token, userId, q: search.applied, view: matchView });
   const scoring = useLiveScoring({
     token,
     q: search.applied,
+    showingOpen: matchView === "open",
     itemCount: jobs.list.items.length,
     setList: jobs.setList,
     onProfile: setSaved,
   });
+  const applied = useApplied({ token, view: matchView, list: jobs.list, setList: jobs.setList, showToast });
   const { docked, showTop } = useHeroScroll(heroRef, hasProfile);
   const welcome = useVisible<HTMLDivElement>(true);
 
@@ -140,6 +145,7 @@ export default function App() {
     clearSearch();
     setConfirmingDelete(false);
     setJustRead(false);
+    setMatchView("open");
   }, [stopScoring, clearSearch]);
 
   useEffect(() => {
@@ -187,7 +193,7 @@ export default function App() {
 
   const { list, loadPage } = jobs;
   const loadMore = useCallback(() => void loadPage(list.key, list.nextCursor), [loadPage, list.key, list.nextCursor]);
-  const canLoadMore = !!list.nextCursor && !list.loading && !list.error && !scoring.live;
+  const canLoadMore = !!list.nextCursor && !list.loading && !list.error && !(scoring.live && matchView === "open");
   const retryList = useCallback(
     () => void loadPage(jobs.listKey, list.items.length ? list.nextCursor : null),
     [loadPage, jobs.listKey, list.items.length, list.nextCursor],
@@ -466,7 +472,7 @@ export default function App() {
             goProfile={() => setView("profile")}
             search={search}
             shown={shown}
-            status={countText({ count, more, ready, filtersActive, totalJobs: stats?.jobs ?? null })}
+            status={countText({ count, more, ready, applied: matchView === "applied", filtersActive, totalJobs: stats?.jobs ?? null })}
             filtersActive={filtersActive}
             loading={jobs.loading}
             error={jobs.current ? listError || null : null}
@@ -475,6 +481,12 @@ export default function App() {
             live={scoring.live}
             arrivals={scoring.arrivals}
             sentinel={sentinel}
+            matchView={matchView}
+            counts={list.counts}
+            onMatchView={setMatchView}
+            leaving={applied.leaving}
+            onApply={applied.markApplied}
+            onMoveBack={applied.moveBack}
           />
         )}
         {view === "profile" && !hasProfile && <ProfileVisitor onFile={onFile} drop={drop} />}
@@ -506,7 +518,15 @@ export default function App() {
       {showWelcomeBar && <PersonalMatchesBar onCreate={goCreate} onClose={closeWelcomeBar} />}
       {showReviewBar && <ReviewBar confirm={() => void submitProfile("confirm")} />}
       {showUnsavedBar && <UnsavedChangesBar discard={discard} save={() => void submitProfile("save")} />}
-      {toast && <Toast text={toast} />}
+      {toast && (
+        <Toast
+          toast={toast}
+          onAction={() => {
+            toast.action?.run();
+            hideToast();
+          }}
+        />
+      )}
       <BackToTop shown={showTop} raised={showWelcomeBar} />
       {dialog && (
         <Modal

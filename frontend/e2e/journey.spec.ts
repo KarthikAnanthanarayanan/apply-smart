@@ -49,7 +49,9 @@ test.afterAll(async () => {
   if (error && !/not.?found/i.test(error.message)) throw error;
 });
 
-test("a visitor browses, signs in, adds a resume, gets scored matches, edits the profile and deletes the account", async ({ page }) => {
+test("a visitor browses, signs in, adds a resume, gets scored matches, applies and undoes, edits the profile and deletes the account", async ({
+  page,
+}) => {
   await page.route("**/auth/v1/otp**", (route) => route.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
 
   await page.goto("/");
@@ -98,6 +100,44 @@ test("a visitor browses, signs in, adds a resume, gets scored matches, edits the
   await expect(page.locator(".lp-live")).toBeVisible();
   await expect(page.getByRole("img", { name: /Match score \d+ out of 100/ }).first()).toBeVisible({ timeout: 8 * 60 * 1000 });
   await expect(page.locator(".lp-fit, .lp-chk").first()).toBeVisible();
+  await expect(page.locator(".lp-live")).toBeHidden({ timeout: 8 * 60 * 1000 });
+
+  const tabs = page.getByRole("tablist", { name: "Your roles" });
+  await expect(tabs.getByRole("tab", { name: /^Your matches \(\d+\)$/ })).toHaveAttribute("aria-selected", "true");
+  await expect(tabs.getByRole("tab", { name: "Applied (0)" })).toBeVisible();
+  const toast = page.getByRole("status").filter({ hasText: "Moved to Applied · Undo" });
+  const firstTitle = (await page.locator("article.lp-job h3").first().textContent())!;
+  const applyFirst = async () => {
+    const opened = page.context().waitForEvent("page");
+    await page
+      .locator("article.lp-job")
+      .first()
+      .getByRole("link", { name: /^Apply/ })
+      .click();
+    await (await opened).close();
+  };
+
+  await applyFirst();
+  await expect(toast).toBeVisible();
+  await expect(page.locator("article.lp-job h3", { hasText: firstTitle })).toHaveCount(0);
+  await expect(tabs.getByRole("tab", { name: "Applied (1)" })).toBeVisible();
+  await toast.getByRole("button", { name: "Undo" }).click();
+  await expect(page.locator("article.lp-job h3").first()).toHaveText(firstTitle);
+  await expect(tabs.getByRole("tab", { name: "Applied (0)" })).toBeVisible();
+
+  await applyFirst();
+  await expect(tabs.getByRole("tab", { name: "Applied (1)" })).toBeVisible();
+  await tabs.getByRole("tab", { name: "Applied (1)" }).click();
+  const appliedCard = page.locator("article.lp-job").first();
+  await expect(appliedCard.locator("h3")).toHaveText(firstTitle);
+  await expect(appliedCard).toContainText(/Applied on \d{1,2} [A-Z][a-z]{2}/);
+  await expect(appliedCard.getByRole("img", { name: /Match score \d+ out of 100/ })).toBeVisible();
+  await appliedCard.getByRole("button", { name: /Not applied\? Move back/ }).click();
+  await expect(page.getByRole("heading", { name: "Nothing applied yet" })).toBeVisible();
+  await tabs.getByRole("tab", { name: /^Your matches/ }).click();
+  await expect(page.locator("article.lp-job h3").first()).toHaveText(firstTitle);
+  await applyFirst();
+  await expect(tabs.getByRole("tab", { name: "Applied (1)" })).toBeVisible();
 
   await page.getByRole("button", { name: "Your profile" }).click();
   await expect(page.getByText("All changes saved. Your feed is up to date.")).toBeVisible();
@@ -105,6 +145,13 @@ test("a visitor browses, signs in, adds a resume, gets scored matches, edits the
   await expect(page.getByRole("region", { name: "Unsaved changes" })).toBeVisible();
   await page.getByRole("region", { name: "Unsaved changes" }).getByRole("button", { name: "Save and rescore" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Saved. Your feed has been rescored." })).toBeVisible();
+  await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Jobs" }).click();
+  await expect(tabs.getByRole("tab", { name: "Applied (1)" })).toBeVisible();
+  await tabs.getByRole("tab", { name: "Applied (1)" }).click();
+  await expect(page.locator("article.lp-job h3").first()).toHaveText(firstTitle);
+  await tabs.getByRole("tab", { name: /^Your matches/ }).click();
+  await expect(page.getByRole("img", { name: /Match score \d+ out of 100/ }).first()).toBeVisible({ timeout: 8 * 60 * 1000 });
+  await page.getByRole("button", { name: "Your profile" }).click();
 
   await page.getByRole("button", { name: "Delete my account and start over" }).click();
   await expect(page.getByRole("button", { name: "Keep my account" })).toBeFocused();

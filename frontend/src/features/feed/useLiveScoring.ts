@@ -12,6 +12,7 @@ const MAX_REFRESHED = 100;
 interface Options {
   token: string | null;
   q: string;
+  showingOpen: boolean; // the open matches are on screen, so arrivals go into the list
   itemCount: number;
   setList: Dispatch<SetStateAction<ListState>>;
   onProfile: (profile: SavedProfile) => void;
@@ -22,7 +23,7 @@ function newIds(known: ListState["items"], fresh: Match[]): string[] {
   return fresh.filter((m) => !knownIds.has(m.jobId)).map((m) => m.jobId);
 }
 
-export function useLiveScoring({ token, q, itemCount, setList, onProfile }: Options) {
+export function useLiveScoring({ token, q, showingOpen, itemCount, setList, onProfile }: Options) {
   const [live, setLive] = useState<LiveScoring | null>(null);
   const [arrivals, setArrivals] = useState<Set<string>>(() => new Set());
   const shownCount = useRef(itemCount);
@@ -39,9 +40,10 @@ export function useLiveScoring({ token, q, itemCount, setList, onProfile }: Opti
         if (stopped) return;
         onProfile(profile);
         setList((l) => {
+          if (!showingOpen) return { ...l, counts: page.counts };
           const fresh = newIds(l.items, page.matches);
           if (fresh.length) setArrivals((a) => new Set([...a, ...fresh]));
-          return { ...l, items: page.matches, nextCursor: page.nextCursor, loading: false, error: "", retryAt: null };
+          return { ...l, items: page.matches, nextCursor: page.nextCursor, counts: page.counts, loading: false, error: "", retryAt: null };
         });
         setLive({ done: !profile.scoring, count: profile.matches });
       } catch {
@@ -54,7 +56,7 @@ export function useLiveScoring({ token, q, itemCount, setList, onProfile }: Opti
       stopped = true;
       clearInterval(timer);
     };
-  }, [running, token, q, setList, onProfile]);
+  }, [running, token, q, showingOpen, setList, onProfile]);
 
   useEffect(() => {
     if (!live?.done) return;

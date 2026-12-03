@@ -1,9 +1,17 @@
 import { ApplyArrow } from "../../components/icons/ApplyArrow";
 
-export function ApplyLink({ url, title, company }: { url: string; title: string; company: string | null }) {
+interface Props {
+  url: string;
+  title: string;
+  company: string | null;
+  onOpen?: () => void; // runs as the employer's page opens, which the click still does
+}
+
+export function ApplyLink({ url, title, company, onOpen }: Props) {
   return (
     <a
       href={url}
+      onClick={onOpen}
       target="_blank"
       rel="noopener noreferrer"
       className="lp-apply"

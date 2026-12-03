@@ -1,7 +1,8 @@
-import { memo, useRef } from "react";
+import { memo, useLayoutEffect, useRef } from "react";
 import type { Job } from "../../api/jobs";
 import type { Match } from "../../api/matches";
 import { useReveal } from "../../lib/useReveal";
+import { AppliedLine } from "../applied/AppliedLine";
 import { ApplyLink } from "./ApplyLink";
 import { CompanyLine } from "./CompanyLine";
 import { LockedPreview } from "./LockedPreview";
@@ -14,17 +15,23 @@ interface Props {
   locked: boolean;
   arriving: boolean;
   onLocked: () => void;
+  leaving?: boolean;
+  onApply?: (match: Match) => void;
+  onMoveBack?: (match: Match) => void;
 }
 
 function isMatch(job: Job | Match): job is Match {
   return "matchScore" in job;
 }
 
-export const JobCard = memo(function JobCard({ job, locked, arriving, onLocked }: Props) {
+export const JobCard = memo(function JobCard({ job, locked, arriving, onLocked, leaving, onApply, onMoveBack }: Props) {
   const match = !locked && isMatch(job) ? job : null;
   const ref = useRef<HTMLElement>(null);
   const shown = useReveal(ref);
-  const className = ["lp-job", arriving && "lp-arrive", shown && "is-in"].filter(Boolean).join(" ");
+  const className = ["lp-job", arriving && "lp-arrive", shown && "is-in", leaving && "lp-leave"].filter(Boolean).join(" ");
+  useLayoutEffect(() => {
+    if (leaving && ref.current) ref.current.style.setProperty("--h", `${ref.current.offsetHeight}px`);
+  }, [leaving]);
   return (
     <article ref={ref} className={className} data-id={job.jobId} data-flash="false">
       <div className="lp-head">
@@ -50,10 +57,18 @@ export const JobCard = memo(function JobCard({ job, locked, arriving, onLocked }
           </h3>
           <CompanyLine job={job} />
         </div>
-        {job.applyUrl && <ApplyLink url={job.applyUrl} title={job.title} company={job.company} />}
+        {job.applyUrl && (
+          <ApplyLink
+            url={job.applyUrl}
+            title={job.title}
+            company={job.company}
+            onOpen={match && onApply ? () => onApply(match) : undefined}
+          />
+        )}
       </div>
       {locked && <LockedPreview onUnlock={onLocked} />}
       {match && <MatchNotes match={match} />}
+      {match?.appliedAt && <AppliedLine appliedAt={match.appliedAt} title={job.title} onMoveBack={() => onMoveBack?.(match)} />}
     </article>
   );
 });

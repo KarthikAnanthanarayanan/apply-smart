@@ -1,4 +1,6 @@
-export function Toast({ text }: { text: string }) {
+import type { ToastState } from "../lib/useToast";
+
+export function Toast({ toast, onAction }: { toast: ToastState; onAction: () => void }) {
   return (
     <div
       style={{
@@ -13,8 +15,16 @@ export function Toast({ text }: { text: string }) {
         pointerEvents: "none",
       }}
     >
-      <div className="lp-toast" role="status">
-        {text}
+      <div className="lp-toast" role="status" style={{ pointerEvents: "auto" }}>
+        {toast.text}
+        {toast.action && (
+          <>
+            <span aria-hidden="true"> · </span>
+            <button type="button" className="lp-toast-action" onClick={onAction}>
+              {toast.action.label}
+            </button>
+          </>
+        )}
       </div>
     </div>
   );

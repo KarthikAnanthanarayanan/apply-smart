@@ -34,6 +34,7 @@ describe("JobCard", () => {
       reasons: ["Licensed in Queensland."],
       checks: ["Ask about the night roster."],
       scoredAt: "2026-12-01T00:00:00Z",
+      appliedAt: null,
     };
     render(<JobCard job={match} locked={false} arriving onLocked={vi.fn()} />);
     expect(screen.getByRole("img", { name: "Match score 82 out of 100" })).toBeInTheDocument();
@@ -48,5 +49,33 @@ describe("JobCard", () => {
     expect(link).toHaveAttribute("href", "https://example.com/apply");
     expect(link).toHaveAttribute("target", "_blank");
     expect(link).toHaveAttribute("rel", "noopener noreferrer");
+  });
+
+  it("marks a match applied as its Apply link opens the employer's page", async () => {
+    const onApply = vi.fn();
+    const match: Match = { ...job, matchScore: 70, reasons: [], checks: [], scoredAt: "2026-12-01T00:00:00Z", appliedAt: null };
+    render(<JobCard job={match} locked={false} arriving={false} onLocked={vi.fn()} onApply={onApply} />);
+    const link = screen.getByRole("link", { name: /^Apply/ });
+    link.addEventListener("click", (e) => e.preventDefault());
+    await userEvent.click(link);
+    expect(onApply).toHaveBeenCalledWith(match);
+  });
+
+  it("shows when an applied role was applied to, keeps its notes, and can move it back", async () => {
+    const onMoveBack = vi.fn();
+    const match: Match = {
+      ...job,
+      matchScore: 76,
+      reasons: ["Licensed in Queensland."],
+      checks: [],
+      scoredAt: "2026-12-01T00:00:00Z",
+      appliedAt: "2026-12-04T01:00:00Z",
+    };
+    render(<JobCard job={match} locked={false} arriving={false} onLocked={vi.fn()} onMoveBack={onMoveBack} />);
+    expect(screen.getByText("Applied on 4 Dec")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Match score 76 out of 100" })).toBeInTheDocument();
+    expect(screen.getByText("Licensed in Queensland.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Not applied? Move back Electrician to your matches" }));
+    expect(onMoveBack).toHaveBeenCalledWith(match);
   });
 });

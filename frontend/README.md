@@ -38,7 +38,8 @@ site's URL to the allowed redirect URLs.
 `npm run e2e` needs the API, the worker and `server/.env`. For each width it creates a confirmed throwaway user with
 the admin API and answers the "send code" request itself, so no email is sent. It then signs in with a real one-time
 code from the admin API, uploads a PDF made from the electrician persona, confirms the profile, waits for scored
-matches, edits and saves the profile, and deletes the account through the app. The user is deleted again afterwards
+matches, applies to one (with undo and the Applied tab), edits and saves the profile, checks the applied role kept,
+and deletes the account through the app. The user is deleted again afterwards
 in case the test stopped early.
 
 ## Layout
@@ -52,6 +53,7 @@ Tests sit next to what they test.
   - `auth/`: sign-in dialog, Supabase sign-in calls, session hook.
   - `search/`: search box, empty state, the search hook and its wording.
   - `feed/`: job card and its parts, live scoring, paging and infinite scroll.
+  - `applied/`: the "Your matches" and "Applied" tabs, moving a match between them with undo, and the applied line.
   - `upload/`: choose and reading dialogs, file checks, drag and drop, upload and polling.
   - `profile/`: the profile cards and fields, review and unsaved bars, and the draft logic.
 - `src/components/`: shared UI: header, "How it works" drawer, hero and its scroll effects, modal shell, floating bar,

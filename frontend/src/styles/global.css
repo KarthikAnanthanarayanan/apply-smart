@@ -245,3 +245,11 @@ body{background:var(--surface);color:var(--ink)}
   .lp-px,#lp-rocket{transform:none!important}
 }
 @media (max-width:560px){.lp-top:has(.lp-dock){flex-wrap:wrap!important}}
+.lp-tabs{display:flex;flex-wrap:wrap;gap:4px;align-self:flex-start;background:var(--tint);border-radius:var(--r-md);padding:4px}
+.lp-tabs .lp-seg:focus-visible{outline:3px solid var(--navy);outline-offset:2px}
+.lp-applied{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;padding-top:10px;border-top:1px solid var(--line);font-size:14px;color:var(--slate)}
+.lp-job.lp-leave{overflow:hidden;pointer-events:none;animation:lp-leave var(--leave-ms,420ms) cubic-bezier(.4,0,.2,1) forwards}
+@keyframes lp-leave{0%{opacity:1;transform:none;max-height:var(--h,600px)}55%{opacity:0;transform:translateY(-6px) scale(.985);max-height:var(--h,600px);margin-bottom:0}100%{opacity:0;transform:translateY(-6px) scale(.985);max-height:0;padding-block:0;border-width:0;margin-bottom:-18px}}
+.lp-toast-action{margin-left:2px;padding:4px 6px;min-height:32px;border:0;border-radius:var(--r-sm);background:transparent;color:inherit;font:700 15px Inter,system-ui,sans-serif;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.lp-toast-action:focus-visible{outline:2px solid var(--surface);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){.lp-job.lp-leave{animation:none;display:none}}
