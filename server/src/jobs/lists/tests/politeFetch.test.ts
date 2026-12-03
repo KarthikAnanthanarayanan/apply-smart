@@ -123,3 +123,29 @@ describe("politeGet", () => {
     assert.equal(sent.length, 0);
   });
 });
+
+describe("robots.txt answering 429", () => {
+  it("disallows everything, rather than reading it as no rules", async () => {
+    const sent = serve((url) => (url.endsWith("/robots.txt") ? new Response("", { status: 429 }) : new Response("ok")));
+    assert.equal((await politeGet("https://busy.example/x")).ok, false);
+    assert.ok(sent.every((s) => s.url.endsWith("/robots.txt")));
+  });
+});
+
+describe("politeGet under load", () => {
+  it("finishes when every slot on a host is held by requests redirected to a new origin on that host", async () => {
+    serve(async (url) => {
+      await new Promise((resolve) => setTimeout(resolve, 15));
+      if (url.endsWith("/robots.txt")) return new Response("");
+      const { protocol, pathname } = new URL(url);
+      if (protocol === "http:") return new Response("ok");
+      // https -> http on the same host: a new origin, whose robots.txt needs a slot on the same host.
+      return new Response(null, { status: 301, headers: { location: `http://a.example${pathname}` } });
+    });
+    const all = Promise.all([..."123456"].map((n) => politeGet(`https://a.example/${n}`)));
+    const timeout = new Promise<"stuck">((resolve) => setTimeout(() => resolve("stuck"), 5_000).unref());
+    const results = await Promise.race([all, timeout]);
+    assert.notEqual(results, "stuck");
+    assert.ok((results as { ok: boolean }[]).every((r) => r.ok));
+  });
+});

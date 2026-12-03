@@ -39,7 +39,21 @@ async function main(): Promise<void> {
   }
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exitCode = 1;
+// Node exits, with status 0, when nothing is left to wait on: a promise that never settles would end the run silently.
+let finished = false;
+process.on("beforeExit", () => {
+  if (!finished) {
+    console.error("lists:resolve stopped before finishing: something waited on a promise that never settled");
+    process.exitCode = 1;
+  }
 });
+
+main()
+  .then(() => {
+    finished = true;
+  })
+  .catch((err) => {
+    finished = true;
+    console.error(err);
+    process.exitCode = 1;
+  });

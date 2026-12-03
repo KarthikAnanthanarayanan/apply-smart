@@ -11,6 +11,7 @@ const TIMEOUT_MS = 20_000;
 const RETRIES = 3;
 const FIRST_RETRY_MS = 2_000;
 const MAX_RETRY_WAIT_MS = 60_000;
+const MAX_REDIRECTS = 5;
 const MAX_BODY_BYTES = 5_000_000; // a page bigger than this isn't a job ad
 
 export type PoliteResult =
@@ -91,12 +92,19 @@ export async function robotsFile(origin: string): Promise<RobotsFile> {
   const cached = robotsCache.get(origin);
   if (cached && Date.now() - (await cached).at < ROBOTS_TTL_MS) return cached;
   const file = (async (): Promise<RobotsFile> => {
-    const res = await limited(new URL(origin).host, () => send(`${origin}/robots.txt`, { timeoutMs: 10_000 }));
+    // RFC 9309: up to five redirects are followed for robots.txt itself, one host's slot at a time.
+    let res = await limited(new URL(origin).host, () => send(`${origin}/robots.txt`, { timeoutMs: 10_000 }));
+    for (let hops = 0; "redirect" in res && hops < MAX_REDIRECTS; hops++) {
+      const next = res.redirect;
+      res = await limited(next.host, () => send(next.href, { timeoutMs: 10_000 }));
+    }
+    if ("redirect" in res) res = { ok: false, status: res.status, reason: "too many redirects", transient: true };
     const at = Date.now();
     if (res.ok) return { rules: parseRobots(res.text), status: res.status, text: res.text, at };
-    // RFC 9309: a 4xx means there are no rules; a 5xx or no answer means assume everything is disallowed.
+    // RFC 9309: a 4xx means there are no rules; a 5xx or no answer means assume everything is disallowed. A 429 asks us
+    // to slow down rather than saying there are no rules, so it disallows everything too.
     const status = res.status ?? null;
-    return { rules: status !== null && status >= 400 && status < 500 ? "all" : "none", status, text: "", at };
+    return { rules: status !== null && status >= 400 && status < 500 && status !== 429 ? "all" : "none", status, text: "", at };
   })();
   robotsCache.set(origin, file);
   return file;
@@ -129,26 +137,42 @@ async function limited<T>(host: string, fn: () => Promise<T>): Promise<T> {
 // ---- requests ----
 
 // A GET that robots.txt allows, retried on 429 and 5xx. Redirects are followed, each hop checked against its own
-// host's robots.txt.
+// host's robots.txt. Each request holds its host's slot only while it's sent: a redirect to another host waits for that
+// host's slot with nothing held, so two hosts redirecting to each other can't wait on each other forever.
 export async function politeGet(url: string, options: PoliteOptions = {}): Promise<PoliteResult> {
-  let parsed: URL;
+  let current: URL;
   try {
-    parsed = new URL(url);
+    current = new URL(url);
   } catch {
     return { ok: false, reason: `not a URL: ${url}`, transient: false };
   }
-  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return { ok: false, reason: "not a web link", transient: false };
-  if (!(await allowedByRobots(parsed.href)))
-    return { ok: false, reason: `robots.txt disallows ${parsed.host}${parsed.pathname}`, transient: false };
-  const retries = options.retries ?? RETRIES;
-  for (let attempt = 0; ; attempt++) {
-    const res = await limited(parsed.host, () => send(parsed.href, options));
-    if (res.ok || !res.transient || res.status === undefined || attempt >= retries) return res;
-    await sleep(Math.min(Math.max(FIRST_RETRY_MS * 2 ** attempt, (res as { retryAfterMs?: number }).retryAfterMs ?? 0), MAX_RETRY_WAIT_MS));
+  for (let hops = 0; ; hops++) {
+    if (current.protocol !== "https:" && current.protocol !== "http:") return { ok: false, reason: "not a web link", transient: false };
+    if (!(await allowedByRobots(current.href))) {
+      const what = hops === 0 ? current.host + current.pathname : `the redirect to ${current.href}`;
+      return { ok: false, reason: `robots.txt disallows ${what}`, transient: false };
+    }
+    const res = await getOnce(current, options);
+    if (!("redirect" in res)) return res;
+    if (hops >= MAX_REDIRECTS) return { ok: false, status: res.status, reason: "too many redirects", transient: false };
+    current = res.redirect;
   }
 }
 
-async function send(url: string, options: PoliteOptions, hops = 0): Promise<PoliteResult & { retryAfterMs?: number }> {
+// One URL, retried on 429 and 5xx, without following a redirect.
+async function getOnce(url: URL, options: PoliteOptions): Promise<PoliteResult | { redirect: URL; status: number }> {
+  const retries = options.retries ?? RETRIES;
+  for (let attempt = 0; ; attempt++) {
+    const res = await limited(url.host, () => send(url.href, options));
+    if ("redirect" in res || res.ok || !res.transient || res.status === undefined || attempt >= retries) return res;
+    await sleep(Math.min(Math.max(FIRST_RETRY_MS * 2 ** attempt, res.retryAfterMs ?? 0), MAX_RETRY_WAIT_MS));
+  }
+}
+
+async function send(
+  url: string,
+  options: PoliteOptions,
+): Promise<(PoliteResult & { retryAfterMs?: number }) | { redirect: URL; status: number }> {
   const timeoutMs = options.timeoutMs ?? TIMEOUT_MS;
   let res: Response;
   try {
@@ -167,11 +191,11 @@ async function send(url: string, options: PoliteOptions, hops = 0): Promise<Poli
   }
   if (res.status >= 300 && res.status < 400 && res.headers.get("location")) {
     await res.body?.cancel();
-    if (hops >= 5) return { ok: false, status: res.status, reason: "too many redirects", transient: false };
-    const next = new URL(res.headers.get("location")!, url).href;
-    if (!(await allowedByRobots(next)))
-      return { ok: false, status: res.status, reason: `robots.txt disallows the redirect to ${next}`, transient: false };
-    return send(next, options, hops + 1);
+    try {
+      return { redirect: new URL(res.headers.get("location")!, url), status: res.status };
+    } catch {
+      return { ok: false, status: res.status, reason: "redirect to a bad URL", transient: false };
+    }
   }
   if (!res.ok) {
     await res.body?.cancel();
