@@ -57,5 +57,5 @@ export function selectCandidates<T extends FoundJob>(found: Map<string, T[]>, pl
 
 // One line for a run's log: each title's jobs taken of its share and where its cut-off ended.
 export function describeSelection(selection: Selection<FoundJob>): string {
-  return selection.titles.map((t) => `"${t.title}" ${t.picked}/${t.share} at ${t.cutoff.toFixed(2)}`).join(", ") || "no embedded titles";
+  return selection.titles.map((t) => `"${t.title}" ${t.picked}/${t.share} at ${t.cutoff.toFixed(2)}`).join(", ") || "no title's jobs loaded";
 }

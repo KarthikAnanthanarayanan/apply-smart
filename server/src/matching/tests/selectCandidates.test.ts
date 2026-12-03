@@ -136,6 +136,6 @@ describe("describeSelection", () => {
       250,
     );
     assert.equal(describeSelection(selection), '"nurse" 21/125 at 0.60, "midwife" 201/125 at 0.75');
-    assert.equal(describeSelection(selectCandidates(new Map(), 250)), "no embedded titles");
+    assert.equal(describeSelection(selectCandidates(new Map(), 250)), "no title's jobs loaded");
   });
 });
