@@ -55,6 +55,7 @@ const LINK_FAILED = "That sign-in link didn’t work. Open it in the browser you
 const UNREADABLE = "We couldn’t read that resume. Try another file.";
 const SEARCH_DELAY_MS = 350;
 const DIALOG_CLOSE_MS = 180;
+const FINISHED_SHOWN_MS = 5200; // the banner's fade (app.css) takes 5s
 const signInStart: SignInState = { kind: "signin", stage: "email", email: "", code: "", busy: false, error: "", notice: "" };
 
 function userName(session: Session | null): string {
@@ -90,6 +91,7 @@ export default function App() {
   const [q, setQ] = useState(""); // the keywords the lists are filtered by
   const [stats, setStats] = useState<Stats | null>(null);
   const [gone, setGone] = useState<Set<string>>(() => new Set()); // clicked while live scoring
+  const [finished, setFinished] = useState<number | null>(null); // a scoring run just finished: the jobs in Yours
 
   const opener = useRef<Element | null>(null);
   const pending = useRef<Pending>(null);
@@ -132,15 +134,17 @@ export default function App() {
     (scored: number) => {
       setGone(new Set());
       reload();
-      showToast(
-        scored === 0
-          ? "Scoring finished. Widen the roles on your profile to see more matches."
-          : `All ${scored.toLocaleString("en-AU")} jobs scored. Best match first.`,
-      );
+      setFinished(scored);
     },
-    [reload, showToast],
+    [reload],
   );
   const scoring = useLiveScoring({ token, userId, onProfile: setSaved, onDone: onScored });
+
+  useEffect(() => {
+    if (finished === null) return;
+    const timer = setTimeout(() => setFinished(null), FINISHED_SHOWN_MS);
+    return () => clearTimeout(timer);
+  }, [finished]);
   const clicked = useClicked({
     token: ready ? token : null,
     tab,
@@ -323,6 +327,7 @@ export default function App() {
       setDraftState(confirmed);
       setReviewing(false);
       setGone(new Set());
+      setFinished(null);
       forgetShownCards();
       if (kind === "save") {
         reload();
@@ -492,6 +497,9 @@ export default function App() {
               items={items}
               clickedAt={list.clickedAt}
               scoring={scoringHere}
+              run={{ running: scoring.running, graded: saved?.matches ?? 0, shortlist: saved?.shortlist ?? 0, finished }}
+              totalJobs={stats?.jobs ?? null}
+              yours={list.counts?.yours ?? saved?.matches ?? 0}
               arriving={arriving}
               leaving={clicked.leaving}
               loading={!scoringHere && jobs.loading}

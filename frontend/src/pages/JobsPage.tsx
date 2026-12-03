@@ -2,11 +2,13 @@ import { useRef, type MouseEvent, type RefObject } from "react";
 import type { Job } from "../api/jobs";
 import type { Match } from "../api/matches";
 import { ArrowIcon, SearchIcon, StarIcon } from "../components/Icons";
+import { Typewriter } from "../components/Typewriter";
+import { headlineLines, headlineState } from "../features/jobs/headline";
 import { JobCard } from "../features/jobs/JobCard";
+import { ScoringBanner, type ScoringRun } from "../features/jobs/ScoringBanner";
 import { Tabs } from "../features/jobs/Tabs";
 import { TABS, type Tab } from "../features/jobs/useJobList";
 import { dayMonth } from "../lib/format";
-import { firstName } from "../lib/jobText";
 import { stillMotion } from "../lib/motion";
 
 interface Search {
@@ -25,6 +27,9 @@ interface Props {
   items: (Job | Match)[];
   clickedAt: Record<string, string>;
   scoring: boolean; // live scoring: cards arrive one at a time
+  run: ScoringRun; // the scoring run, for the headline and the banner under it
+  totalJobs: number | null;
+  yours: number; // jobs in Yours
   arriving: Set<string>;
   leaving: Set<string>;
   loading: boolean;
@@ -127,9 +132,10 @@ function Empty({ props }: { props: Props }) {
 }
 
 export function JobsPage(props: Props) {
-  const { ready, name, search, tab, onTab, items, clickedAt, scoring, arriving, leaving, loading, error, sentinel } = props;
+  const { ready, name, search, tab, onTab, items, clickedAt, scoring, run, arriving, leaving, loading, error, sentinel } = props;
   const panel = useRef<HTMLDivElement>(null);
-  const first = firstName(name);
+  const lines = headlineLines({ ready, scoring: run.running, name, totalJobs: props.totalJobs, graded: run.graded, yours: props.yours });
+  const lineState = headlineState({ ready, scoring: run.running });
 
   const changeTab = (next: Tab) => {
     if (next === tab) return;
@@ -156,9 +162,8 @@ export function JobsPage(props: Props) {
       {ready ? (
         <section className="narrow" aria-labelledby="jobs-h">
           <div className="card jobs-card">
-            <h1 id="jobs-h" className="title">
-              {first ? `${first}, your jobs are ranked and ready` : "Your jobs are ranked and ready"}
-            </h1>
+            <Typewriter id="jobs-h" className="title" lines={lines} state={lineState} />
+            <ScoringBanner run={run} />
             <SearchBox id="q-hero" search={search} prompt="What’s your next move?" />
           </div>
         </section>
@@ -166,9 +171,7 @@ export function JobsPage(props: Props) {
         <section className="narrow" aria-labelledby="up-h">
           <div className="card">
             <div className="welcome">
-              <h1 id="up-h" className="title">
-                The best side of the job market
-              </h1>
+              <Typewriter id="up-h" className="title" lines={lines} state={lineState} />
               <p className="lede">
                 <span className="lede-rest">
                   Niche roles matched to <u>your</u> profile helped <strong>78%</strong> of users land an interview.

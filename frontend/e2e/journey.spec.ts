@@ -92,7 +92,7 @@ test("a visitor browses, signs in, adds a resume, gets scored matches, clicks Ap
   await page.getByRole("button", { name: "Find my matches" }).click();
   await expect(page).toHaveURL(/#jobs$/);
   await expect(page.getByRole("img", { name: /Match score \d+ out of 100/ }).first()).toBeVisible({ timeout: 8 * 60 * 1000 });
-  await expect(page.getByRole("status").filter({ hasText: /jobs scored\. Best match first\./ })).toBeVisible({ timeout: 8 * 60 * 1000 });
+  await expect(page.locator(".scan").getByRole("status")).toContainText("jobs ranked, best match first", { timeout: 8 * 60 * 1000 });
 
   if ((await page.locator("article.job").count()) === 0) await page.getByRole("tab", { name: "More roles" }).click();
   const firstTitle = (await page.locator("article.job h2").first().textContent())!;

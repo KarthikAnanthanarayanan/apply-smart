@@ -144,7 +144,10 @@ test.describe("click-through", () => {
 
     // Straight to Jobs; matches arrive one at a time, best first
     await expect(page).toHaveURL(/#jobs$/);
-    await expect(page.getByRole("heading", { name: "Liam, your jobs are ranked and ready" })).toBeVisible();
+    // The headline says what scoring is doing, and the banner under it counts the shortlist
+    await expect(page.getByRole("heading", { level: 1, name: "Reading 14,774 jobs for you" })).toBeVisible();
+    await expect(page.locator(".scan[data-state=busy] .scan-msg")).toHaveText("Scoring your matches");
+    await expect(page.locator(".scan-num")).toHaveText(new RegExp(`^\\d+ of ${SHORTLIST.length}$`));
     await expect(page.getByRole("tab", { name: "Yours" })).toHaveAttribute("aria-selected", "true");
     expect(api.confirms[0]).toMatchObject({
       wanted_roles: ["Software Engineer"],
@@ -155,7 +158,12 @@ test.describe("click-through", () => {
     await expect(page.locator(".skeleton")).toHaveCount(0);
     const firstTwo = await page.locator("article.job h2").allTextContents();
     expect(firstTwo[0]).toBe("2028 Technology Graduate Program");
-    await expect(page.getByRole("status")).toContainText(`All ${SHORTLIST.length} jobs scored. Best match first.`, { timeout: 30_000 });
+    const banner = page.locator(".scan").getByRole("status");
+    await expect(banner).toHaveText(`All ${SHORTLIST.length} jobs ranked, best match first. ${SHORTLIST.length} in Yours.`, {
+      timeout: 30_000,
+    });
+    await expect(page.getByRole("heading", { level: 1, name: "Liam, your jobs are ranked and ready" })).toBeVisible();
+    await expect(page.locator(".scan")).toHaveCount(0, { timeout: 10_000 }); // it fades, and there's no toast
     // Yours: every graded job, best first, blockers in red after the tags
     await expect(page.locator("article.job")).toHaveCount(SHORTLIST.length);
     await expect(card(page, "2028 Technology Graduate Program").getByRole("img", { name: "Match score 91 out of 100" })).toBeVisible();
@@ -242,7 +250,7 @@ test.describe("click-through", () => {
     await expect(page.getByText("liam.pdf")).toBeVisible();
     await page.getByRole("button", { name: "Find my matches" }).click();
     await expect(page).toHaveURL(/#jobs$/);
-    await expect(page.getByRole("status")).toContainText("jobs scored", { timeout: 30_000 });
+    await expect(page.locator(".scan").getByRole("status")).toContainText("jobs ranked, best match first", { timeout: 30_000 });
 
     // Delete: Keep backs out, Delete starts over
     await page.getByRole("button", { name: "Your profile" }).click();

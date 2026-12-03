@@ -896,6 +896,126 @@ button {
   }
 }
 
+/* headline typewriter */
+.tw-h {
+  min-height: 1.15em;
+}
+.tw-caret {
+  display: inline-block;
+  width: 3px;
+  height: 0.86em;
+  margin-left: 5px;
+  vertical-align: -0.06em;
+  border-radius: 2px;
+  background: var(--brand);
+  animation: caret 1.05s steps(1) infinite;
+}
+.tw-busy .tw-caret {
+  animation: none;
+}
+@keyframes caret {
+  50% {
+    opacity: 0;
+  }
+}
+@media (max-width: 640px) {
+  .tw-h {
+    min-height: 2.3em;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tw-caret {
+    display: none;
+  }
+}
+/* scoring status banner */
+.scan {
+  align-self: stretch;
+  margin-top: -2px;
+  padding: 10px 14px 11px;
+  border-radius: var(--r-md);
+  background: var(--tint);
+  color: var(--navy);
+  text-align: left;
+  font: 600 14px var(--body);
+}
+.scan-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.scan-msg {
+  flex: 1;
+  min-width: 0;
+}
+.scan-num {
+  font-weight: 500;
+  color: var(--slate);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.scan-dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--brand);
+  animation: ping 1.4s var(--ease) infinite;
+}
+@keyframes ping {
+  0% {
+    box-shadow: 0 0 0 0 rgba(26, 102, 219, 0.45);
+  }
+  100% {
+    box-shadow: 0 0 0 9px rgba(26, 102, 219, 0);
+  }
+}
+.scan-bar {
+  margin-top: 8px;
+  height: 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--brand) 14%, var(--surface));
+  overflow: hidden;
+}
+.scan-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--brand);
+}
+.scan[data-state="done"] {
+  background: #e7f6ec;
+  color: #166534;
+  animation: scanOut 5s var(--ease) forwards;
+}
+.scan[data-state="done"] .scan-num {
+  color: #166534;
+}
+.scan-tick {
+  flex: none;
+  display: inline-flex;
+}
+.scan-tick svg {
+  width: 16px;
+  height: 16px;
+}
+@keyframes scanOut {
+  0%,
+  86% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .scan-dot {
+    animation: none;
+  }
+  .scan[data-state="done"] {
+    animation: none;
+  }
+}
 /* floating bar */
 .fbar-wrap {
   position: fixed;
@@ -1529,8 +1649,20 @@ button {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 20px;
+  gap: 16px;
   text-align: center;
+  padding: 22px 28px;
+}
+.jobs-card .title {
+  font-size: clamp(26px, 3.4vw, 34px);
+}
+.jobs-card .search {
+  min-height: 54px;
+  padding: 0 8px 0 18px;
+}
+.jobs-card .search input {
+  font-size: 17px;
+  min-height: 40px;
 }
 .jobs-card .search {
   align-self: stretch;
