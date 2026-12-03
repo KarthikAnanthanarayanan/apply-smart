@@ -467,7 +467,17 @@ export default function App() {
 
   return (
     <>
-      <Header view={view} hasProfile={hasProfile} initials={initialsOf(name, "You")} go={go} />
+      <Header
+        view={view}
+        hasProfile={hasProfile}
+        initials={initialsOf(name, "You")}
+        signedIn={!!session}
+        go={go}
+        onSignIn={() => {
+          pending.current = null;
+          openDialog({ ...signInStart, returning: true });
+        }}
+      />
       <main>
         <Hero view={view} climb={climbTarget(ready, hasProfile)} />
         <div id="view">

@@ -10,6 +10,7 @@ export interface SignInState {
   busy: boolean;
   error: string;
   notice: string;
+  returning?: boolean; // opened from the header's Sign in, not to save a profile
 }
 
 interface Props {
@@ -38,11 +39,13 @@ export function SignInDialog(props: Props) {
   return (
     <>
       <h2 id="m-h" style={{ margin: 0, font: "700 22px var(--display)" }}>
-        {askingEmail ? "Sign in to save your profile" : "Check your email"}
+        {askingEmail ? (state.returning ? "Sign in" : "Sign in to save your profile") : "Check your email"}
       </h2>
       <p style={{ margin: 0, lineHeight: 1.55, color: "var(--slate)" }}>
         {askingEmail
-          ? "Your resume, profile and matches are kept under your account."
+          ? state.returning
+            ? "Use the email you signed up with, and we’ll send you a code."
+            : "Your resume, profile and matches are kept under your account."
           : `Enter the 6-digit code we sent to ${state.email}.`}
       </p>
       <form onSubmit={submit} className="signin">

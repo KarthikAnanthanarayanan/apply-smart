@@ -33,6 +33,17 @@ describe("SignInDialog", () => {
     expect(props.google).toHaveBeenCalledOnce();
   });
 
+  it("asks a returning user who opened it from the header to sign in", () => {
+    renderSignIn(state({ returning: true }));
+    expect(screen.getByRole("heading", { name: "Sign in" })).toBeTruthy();
+    expect(screen.getByText("Use the email you signed up with, and we’ll send you a code.")).toBeTruthy();
+  });
+
+  it("asks someone saving a profile to sign in to save it", () => {
+    renderSignIn(state());
+    expect(screen.getByRole("heading", { name: "Sign in to save your profile" })).toBeTruthy();
+  });
+
   it("leaves Google out when it is turned off", () => {
     renderSignIn(state(), false);
     expect(screen.queryByRole("button", { name: "Continue with Google" })).toBeNull();

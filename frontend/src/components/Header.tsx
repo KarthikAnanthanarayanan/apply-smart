@@ -5,10 +5,12 @@ interface Props {
   view: View;
   hasProfile: boolean; // the Add your profile button becomes the avatar
   initials: string;
+  signedIn: boolean;
   go: (view: View) => void;
+  onSignIn: () => void;
 }
 
-export function Header({ view, hasProfile, initials, go }: Props) {
+export function Header({ view, hasProfile, initials, signedIn, go, onSignIn }: Props) {
   return (
     <header className="hdr">
       <div className="top">
@@ -40,6 +42,11 @@ export function Header({ view, hasProfile, initials, go }: Props) {
               <span className="lbl">How it works</span>
             </button>
           </nav>
+          {!signedIn && (
+            <button type="button" className="link signin-link" onClick={onSignIn}>
+              Sign in
+            </button>
+          )}
           {!hasProfile && view !== "profile" && (
             <button type="button" className="cta" onClick={() => go("profile")}>
               Add your profile
