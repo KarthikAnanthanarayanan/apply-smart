@@ -1,5 +1,6 @@
 import { supabase } from "../client.js";
 import { inList, inListBatches } from "./inList.js";
+import { normaliseTitle } from "./titles.js";
 
 const PAGE_SIZE = 1_000;
 
@@ -79,14 +80,14 @@ export async function loadOwnPostingKeys(companyName: string, excludedBoards: re
   const pattern = companyName.trim().replace(/[\\%_]/g, (c) => `\\${c}`);
   const { data, error } = await supabase
     .from("jobs")
-    .select("normalised_title, city, state, companies!inner(job_board)")
+    .select("title, city, state, companies!inner(job_board)")
     .ilike("company_name", pattern)
     .not("companies.job_board", "in", inList(excludedBoards))
     .limit(10_000);
   if (error) throw new Error(`Could not load the company's own postings: ${error.message}`);
   return new Set(
-    (data as { normalised_title: string; city: string | null; state: string | null }[]).map((row) =>
-      postingKey(row.normalised_title, row.city, row.state),
+    (data as { title: string; city: string | null; state: string | null }[]).map((row) =>
+      postingKey(normaliseTitle(row.title), row.city, row.state),
     ),
   );
 }

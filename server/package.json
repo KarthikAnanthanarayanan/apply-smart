@@ -10,7 +10,8 @@
     "regrade": "tsx ../scripts/regradePersonas.ts",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test 'src/**/*.test.ts'",
-    "backfill:metadata": "tsx src/maintenance/backfillJobMetadata.ts"
+    "backfill:metadata": "tsx src/maintenance/backfillJobMetadata.ts",
+    "backfill:title-embeddings": "tsx src/maintenance/backfillTitleEmbeddings.ts"
   },
   "dependencies": {
     "@google/genai": "^3.6.1",

@@ -19,7 +19,8 @@ import {
 import { fetchDescription, fetchJobs, hasSeparateDescriptions, type DescriptionBoard } from "../boards/index.js";
 import { PAGE_INTERVAL_MS, webUrlOrNull, type AtsJob, type FetchJobsResult, type JobBoard } from "../boards/shared/http.js";
 import { errorMessage } from "../../shared/errors.js";
-import { normaliseTitle } from "../../../../database/queries/titleSynonyms.js";
+import { normaliseTitle } from "../../../../database/queries/titles.js";
+import { embedTitles } from "../../ai/embeddings/embeddings.js";
 import { renamedTo } from "../companyNames.js";
 import { isNotAnOpeningTitle, saysApplicationsClosed } from "./notAnOpening.js";
 import { numberSettings } from "../../shared/env.js";
@@ -160,6 +161,7 @@ async function ingestOneCompany(company: Company, lastAttempt: boolean): Promise
     const saveError = await saveBatch(changed.slice(start, start + SAVE_BATCH_SIZE));
     if (saveError) errors.push(`${label}: saving jobs failed: ${saveError}`);
   }
+  await embedNewTitles(label, changed);
 
   // Only the rows just saved are live (i.e. were fetched today)
   const liveIds = new Set(rows.map((row) => row.board_job_id));
@@ -170,6 +172,18 @@ async function ingestOneCompany(company: Company, lastAttempt: boolean): Promise
 }
 
 // HELPERS
+
+// Embeds the saved jobs' titles the titles cache doesn't have yet. A cached title cost nothing: its jobs took its
+// embedding as they were saved. A title that fails here is embedded by the nightly embed-job-titles step instead.
+export async function embedNewTitles(label: string, rows: Pick<JobRow, "title">[], embed = embedTitles): Promise<void> {
+  if (rows.length === 0) return;
+  try {
+    const { errors } = await embed(rows.map((row) => row.title));
+    for (const error of errors) console.warn(`${label}: embedding titles failed: ${error}`);
+  } catch (err) {
+    console.warn(`${label}: embedding titles failed: ${errorMessage(err)}`);
+  }
+}
 
 // Boards that list jobs a company may also post on its own board: a job there that the company already lists, the same
 // title in the same place, is left to the company's own posting.
