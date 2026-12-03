@@ -1,11 +1,9 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import path from "node:path";
 import { after, before, describe, it } from "node:test";
-import dotenv from "dotenv";
+import "../../../../database/env.js";
 import pg from "pg";
 
-dotenv.config({ path: path.resolve(import.meta.dirname, "../../../.env"), quiet: true });
 const { DATABASE_URL } = process.env;
 
 // Runs the real queries through Supabase, so it can't sit in a rolled-back transaction: the throwaway user it makes

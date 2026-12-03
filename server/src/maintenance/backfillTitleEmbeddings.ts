@@ -1,5 +1,4 @@
-import path from "node:path";
-import dotenv from "dotenv";
+import "../../../database/env.js";
 import pg from "pg";
 import { embedJobTitles, embedTitles, jobTitleEmbeddingDeps, titleEmbeddingDeps, titlesToEmbed } from "../ai/embeddings/embeddings.js";
 import { queryText } from "../ai/embeddings/texts.js";
@@ -13,8 +12,6 @@ import { numberSettings, requireEnv } from "../shared/env.js";
 // a local copy first. With --dry-run nothing is embedded or written.
 //   npm run backfill:title-embeddings -- --dry-run
 //   npm run backfill:title-embeddings
-
-dotenv.config({ path: path.resolve(import.meta.dirname, "../../.env"), quiet: true });
 
 // gemini-embedding-2 text input on the paid tier, US$ per million tokens (ai.google.dev/gemini-api/docs/pricing).
 const PRICE_PER_MILLION_TOKENS = 0.2;

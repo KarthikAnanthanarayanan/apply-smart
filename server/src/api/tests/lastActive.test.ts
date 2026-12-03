@@ -1,12 +1,10 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import path from "node:path";
 import { after, before, describe, it } from "node:test";
-import dotenv from "dotenv";
+import "../../../../database/env.js";
 import pg from "pg";
 import { saveProfile } from "../../../../database/queries/profiles.js";
 
-dotenv.config({ path: path.resolve(import.meta.dirname, "../../../.env"), quiet: true });
 const { DATABASE_URL } = process.env;
 
 // Migrations are applied by hand, so this waits for 0031 rather than failing on a database that doesn't have it yet.

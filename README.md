@@ -27,22 +27,44 @@ your roles by embedding, and scores each one against your resume with a short no
 
 ## Run it locally
 
-Needs Node 24 or later and a Supabase project with the migrations in `database/migrations/` applied, in order.
+Development and tests run against a local Supabase in Docker, never production. Needs Node 24 or later, the Supabase
+CLI and Colima. The local stack runs in its own Colima VM, `applysmart`, so it never competes with other containers:
 
 ```sh
-cp server/.env.example server/.env        # Supabase URL and service key, DATABASE_URL, Gemini key and model
-cp frontend/.env.example frontend/.env    # Supabase URL and publishable key
-
-(cd database && npm install)
-(cd server && npm install && npm run api)     # API on :3001
-(cd server && npm run worker)                 # pipeline and scoring
-(cd frontend && npm install && npm run dev)   # app on :5173, proxies /api to the API
+colima start --profile applysmart --memory 8 --cpu 2   # start the VM
+colima stop --profile applysmart                       # stop it when done
 ```
 
-In Supabase Auth, list the site's origin and `http://localhost:5173` under Redirect URLs, and make the Magic Link email
-template show `{{ .Token }}`: the app signs in with the 6-digit code. Google sign-in appears once the Google provider is
-turned on. Each `.env.example` documents every variable. The service-role key stays in `server/.env`; nothing in
-`frontend/.env` is secret, since it is built into the bundle.
+Point Docker at it per command with `DOCKER_CONTEXT=colima-applysmart`, leaving the global context alone:
+
+```sh
+DOCKER_CONTEXT=colima-applysmart supabase start   # API :54321, Studio :54323, email inbox :54324, Postgres :54322
+DOCKER_CONTEXT=colima-applysmart supabase stop
+```
+
+`supabase/config.jsonc` leaves out Realtime, Edge Functions and Analytics, which the app doesn't use.
+
+Each package has two env files, both gitignored: `.env.local` (the local Supabase, the default) and `.env.production`
+(production, for deploys and real use only). `server/.env.example` and `frontend/.env.example` document every variable.
+
+```sh
+(cd database && npm install)
+(cd server && npm install && npm run dev)      # API on :3001 and the worker, against local (dev:local)
+(cd frontend && npm install && npm run dev)    # app on :5173 against local, proxies /api to the API
+```
+
+`npm run dev:prod` in `server/` and `frontend/` runs against production instead; the server picks its env file from
+`APP_ENV` (`local` unless set to `production`). The worker calls the real Gemini API in either case.
+
+Migrations: `npm run migrate` in `server/` applies the files in `database/migrations/` that
+`migrations.schema_migrations` hasn't recorded, in order, each in its own transaction. Add `-- --env production` for
+production and `--dry-run` to list them first. Production connects through the session pooler with `sslmode=verify-full`
+against Supabase's root CA in `server/certs/prod-ca.crt`.
+
+Locally, sign-in codes land in the email inbox at http://127.0.0.1:54324. In production's Supabase Auth, list the site's
+origin under Redirect URLs, and make the Magic Link email template show `{{ .Token }}`: the app signs in with the
+6-digit code. Google sign-in appears once the Google provider is turned on. The service-role key stays in the server's
+env files; nothing in the frontend's is secret, since it is built into the bundle.
 
 Useful server commands, from `server/scripts/`: `npm run pipeline:run` and `npm run discover:run` queue the nightly or
 weekly run now, and `npm run regrade` scores the test personas in `server/src/test-resumes/personas/` against live jobs,
@@ -52,10 +74,10 @@ as throwaway users, to check scoring quality after a prompt change.
 
 | Command | Where | What |
 | --- | --- | --- |
-| `npm test` | `server/` | Unit tests with `node:test`. The SQL tests run against `DATABASE_URL`. |
+| `npm test` | `server/` | Unit tests with `node:test`. The SQL tests run against the local Supabase (`server/.env.local`). |
 | `npm test` | `frontend/` | Component and unit tests with Vitest and Testing Library. |
 | `npm run e2e:clickthrough` | `frontend/` | Every control and page against a mocked API, at phone, tablet and desktop widths. |
-| `npm run e2e` | `frontend/` | Also the real journey: sign in, upload, confirm, apply, edit and delete. Needs the API, the worker and `server/.env`; it creates and deletes a throwaway user in that Supabase project. |
+| `npm run e2e` | `frontend/` | Also the real journey: sign in, upload, confirm, apply, edit and delete. Needs the API and the worker; it creates and deletes a throwaway user in the Supabase they use. |
 | `npm run typecheck` | `server/`, `frontend/` | `tsc --noEmit` |
 | `npm run format:check` | `config/` | Prettier over every package. |
 
@@ -63,8 +85,9 @@ as throwaway users, to check scoring quality after a prompt change.
 
 ```
 frontend/   src/pages, src/features (auth, jobs, upload, profile), src/components, src/api, e2e/
-server/     src/api, src/worker, src/jobs, src/matching, src/resumes, src/ai and others; scripts/ for manual runs
-database/   migrations/, queries/, client.ts
+server/     src/api, src/worker, src/jobs, src/matching, src/resumes, src/ai and others; scripts/ for manual runs; certs/
+database/   migrations/, queries/, client.ts, env.ts
+supabase/   local Supabase config
 config/     Prettier
 ```
 

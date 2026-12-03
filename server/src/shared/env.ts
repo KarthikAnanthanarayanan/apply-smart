@@ -15,7 +15,7 @@ export function requireEnv<const Names extends readonly string[]>(...names: Name
   if (missing.length > 0) {
     throw new Error(
       `Missing required environment variable${missing.length > 1 ? "s" : ""}: ${missing.join(", ")}. ` +
-        "Set it in server/.env (see server/.env.example).",
+        "Set it in server/.env.local or server/.env.production (see server/.env.example).",
     );
   }
   return names.map((name) => process.env[name]!.trim()) as { [K in keyof Names]: string };

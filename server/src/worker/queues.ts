@@ -1,5 +1,4 @@
-import path from "node:path";
-import dotenv from "dotenv";
+import "../../../database/env.js";
 import { PgBoss, type ConstructorOptions, type JobWithMetadata, type Queue } from "pg-boss";
 import type { JobBoard } from "../jobs/boards/shared/http.js";
 import type { ParseResumeData } from "../resumes/resumes.js";
@@ -13,8 +12,6 @@ import {
 import { errorMessage } from "../shared/errors.js";
 import { requireEnv } from "../shared/env.js";
 import { reportError } from "../shared/monitoring.js";
-
-dotenv.config({ path: path.resolve(import.meta.dirname, "../../.env") });
 
 // The nightly chain, each step queued when the one before it finishes:
 //   dispatch-job-syncs (3am) -> sync-{board}-jobs -> embed-job-titles -> cleanse-data -> dispatch-match-scoring

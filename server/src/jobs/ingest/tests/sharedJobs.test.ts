@@ -1,12 +1,10 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import path from "node:path";
 import { after, afterEach, before, describe, it } from "node:test";
-import dotenv from "dotenv";
+import "../../../../../database/env.js";
 import pg from "pg";
 import { ingestCompany, type Company } from "../ingestJobs.js";
 
-dotenv.config({ path: path.resolve(import.meta.dirname, "../../../../.env"), quiet: true });
 const { DATABASE_URL } = process.env;
 
 describe("a job two companies' boards share", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () => {

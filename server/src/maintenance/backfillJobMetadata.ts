@@ -1,5 +1,4 @@
-import path from "node:path";
-import dotenv from "dotenv";
+import "../../../database/env.js";
 import pg from "pg";
 import type { JobBoard } from "../jobs/boards/shared/http.js";
 import { jobMetadata, type JobMetadata } from "../jobs/metadata.js";
@@ -9,8 +8,6 @@ import { requireEnv } from "../shared/env.js";
 // Only empty values are filled unless --force is given, so it can be run again at any time. With --dry-run nothing is written, and each board's counts are printed.
 //   npm run backfill:metadata -- --dry-run
 //   npm run backfill:metadata [-- --force]
-
-dotenv.config({ path: path.resolve(import.meta.dirname, "../../.env"), quiet: true });
 
 const BATCH_SIZE = 500;
 const COLUMNS = ["work_mode", "employment_type", "posted_at"] as const;

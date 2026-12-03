@@ -3,13 +3,17 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "dev": "npm run dev:local",
+    "dev:local": "APP_ENV=local npm run api & APP_ENV=local npm run worker & wait",
+    "dev:prod": "APP_ENV=production npm run api & APP_ENV=production npm run worker & wait",
     "worker": "tsx src/worker/index.ts",
     "api": "tsx src/api/index.ts",
     "pipeline:run": "tsx scripts/queueRun.ts pipeline",
     "discover:run": "tsx scripts/queueRun.ts discover",
     "regrade": "tsx scripts/regradePersonas.ts",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test 'src/**/*.test.ts'",
+    "migrate": "tsx scripts/migrate.ts",
+    "test": "APP_ENV=local tsx --test 'src/**/*.test.ts'",
     "backfill:metadata": "tsx src/maintenance/backfillJobMetadata.ts",
     "backfill:title-embeddings": "tsx src/maintenance/backfillTitleEmbeddings.ts"
   },
