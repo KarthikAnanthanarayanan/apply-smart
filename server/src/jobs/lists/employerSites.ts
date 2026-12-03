@@ -9,6 +9,8 @@ import { isEmployerHost } from "./verifyAd.js";
 
 export type Get = (url: string) => Promise<PoliteResult>;
 const html: Get = (url) => politeGet(url, { accept: "text/html,application/xhtml+xml" });
+// A guessed domain mostly doesn't exist or isn't the employer's: one quick try each.
+const guess: Get = (url) => politeGet(url, { accept: "text/html,application/xhtml+xml", timeoutMs: 10_000, retries: 1 });
 
 export interface Link {
   url: string;
@@ -25,7 +27,8 @@ export interface EmployerSite {
 }
 
 const CAREERS_PATHS = ["/careers", "/jobs", "/graduates", "/early-careers", "/careers/graduates"];
-const MAX_CAREERS_PAGES = 6;
+const MAX_CAREERS_PAGES = 8;
+const MIN_SITE_LINKS = 10;
 const MAX_DEEPER_PAGES = 4;
 const TLDS = [".com.au", ".com", ".org.au", ".net.au", ".edu.au", ".gov.au", ".au", ".org"];
 const CAREERS_LINK =
@@ -40,14 +43,57 @@ export function isJobSiteHost(host: string): boolean {
 }
 
 // Domains the employer's site might be on, most likely first: "Kraft Heinz" -> kraftheinz.com.au, kraftheinz.com, ...
+const STATES: Record<string, string> = {
+  nsw: "nsw",
+  "new south wales": "nsw",
+  vic: "vic",
+  victoria: "vic",
+  qld: "qld",
+  queensland: "qld",
+  wa: "wa",
+  "western australia": "wa",
+  sa: "sa",
+  "south australia": "sa",
+  tas: "tas",
+  tasmania: "tas",
+  act: "act",
+  nt: "nt",
+  "northern territory": "nt",
+};
+
+// A state government body's domain: "NSW Health" -> health.nsw.gov.au, "Queensland Health" -> health.qld.gov.au.
+export function stateDomain(name: string): string | null {
+  const text = ` ${name
+    .toLowerCase()
+    .replace(/[^a-z ]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()} `;
+  for (const [words, state] of Object.entries(STATES).sort((a, b) => b[0].length - a[0].length)) {
+    if (!text.includes(` ${words} `)) continue;
+    const rest = text
+      .replace(` ${words} `, " ")
+      .replace(/\b(government|department|of|the|state)\b/g, " ")
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean);
+    return rest.length > 0 && rest.length <= 2 ? `${rest.join("")}.${state}.gov.au` : null;
+  }
+  return null;
+}
+
 export function guessDomains(name: string): string[] {
   const slugs = nameSlugs(name).filter((slug) => !slug.includes("_"));
   const [joined, hyphen, first] = [slugs[0], slugs[1], employerKey(name).split(" ")[0]];
   const domains: string[] = [];
+  const government = stateDomain(name);
+  if (government) domains.push(government);
   for (const tld of TLDS) if (joined) domains.push(`${joined}${tld}`);
   if (hyphen && hyphen !== joined) for (const tld of TLDS.slice(0, 2)) domains.push(`${hyphen}${tld}`);
   // The first word alone ("aldi" for "ALDI Stores") only when it's distinctive enough to be the brand.
   if (first && first !== joined && first.length >= 4) for (const tld of TLDS.slice(0, 2)) domains.push(`${first}${tld}`);
+  // The first two words, without what follows ("Mandarin Oriental Hotel Group" -> mandarinoriental).
+  const words = employerKey(name).split(" ");
+  if (words.length >= 3) for (const tld of TLDS.slice(0, 2)) domains.push(`${words[0]}${words[1]}${tld}`);
   return [...new Set(domains)];
 }
 
@@ -69,15 +115,26 @@ export function namesEmployer(pageHtml: string, name: string): boolean {
 }
 
 // The employer's homepage among the guessed domains, with its careers pages read. Null when no guess names it.
-export async function findEmployerSite(name: string, get: Get = html, domains = guessDomains(name)): Promise<EmployerSite | null> {
+export async function findEmployerSite(
+  name: string,
+  get: Get = html,
+  domains = guessDomains(name),
+  tryHome: Get = get === html ? guess : get,
+): Promise<EmployerSite | null> {
+  // A page that names the employer but links almost nowhere (a parked domain, a holding page) is kept only if no
+  // guess does better.
+  let thin: EmployerSite | null = null;
   for (const domain of domains) {
     for (const origin of [`https://www.${domain}`, `https://${domain}`]) {
-      const home = await get(`${origin}/`);
+      const home = await tryHome(`${origin}/`);
       if (!home.ok || !namesEmployer(home.text, name)) continue;
-      return readSite(new URL(home.url).origin, home.text, get);
+      const site = await readSite(new URL(home.url).origin, home.text, get);
+      if (site.links.length >= MIN_SITE_LINKS || site.careerPages.length > 0) return site;
+      thin ??= site;
+      break;
     }
   }
-  return null;
+  return thin;
 }
 
 export async function readSite(origin: string, homeHtml: string, get: Get = html): Promise<EmployerSite> {
@@ -101,7 +158,7 @@ export async function readSite(origin: string, homeHtml: string, get: Get = html
   // The employer's own pages, or its pages on a job site: never another site it happens to link to.
   const onSite = (url: string) => {
     const host = new URL(url).hostname.toLowerCase();
-    return isEmployerHost(url) && (site.hosts.has(host.replace(/^www\./, "")) || isJobSiteHost(host));
+    return isEmployerHost(url) && (onHosts(host, site.hosts) || isJobSiteHost(host));
   };
   const visited = new Set<string>();
   const careersLinks = (from: Link[]) =>
@@ -122,10 +179,20 @@ export async function readSite(origin: string, homeHtml: string, get: Get = html
     }
   };
   const found: Link[] = [];
-  await visit([...new Set([...careersLinks(site.links), ...CAREERS_PATHS.map((path) => `${origin}${path}`)])], MAX_CAREERS_PAGES);
+  const subdomains = ["careers", "jobs"].map((sub) => `https://${sub}.${siteHost(origin)}/`);
+  await visit(
+    [...new Set([...careersLinks(site.links), ...CAREERS_PATHS.map((path) => `${origin}${path}`), ...subdomains])],
+    MAX_CAREERS_PAGES,
+  );
   await visit([...new Set(careersLinks(found))], MAX_DEEPER_PAGES);
   site.searchUrls = [...new Set(site.searchUrls)].slice(0, 3);
   return site;
+}
+
+// A host that is one of these or a subdomain of one: jobs.health.nsw.gov.au is health.nsw.gov.au's.
+function onHosts(host: string, hosts: Set<string>): boolean {
+  const bare = host.replace(/^www\./, "");
+  return [...hosts].some((h) => bare === h || bare.endsWith(`.${h}`));
 }
 
 function siteHost(origin: string): string {

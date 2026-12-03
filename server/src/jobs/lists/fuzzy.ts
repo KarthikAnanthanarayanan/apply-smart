@@ -36,6 +36,13 @@ const LEGAL_WORDS = new Set([
   "company",
   "holdings",
   "group",
+  "se",
+  "ag",
+  "nv",
+  "gmbh",
+  "pte",
+  "llp",
+  "bv",
   "australia",
   "australian",
   "aus",
@@ -126,6 +133,32 @@ export function nameSimilarity(a: string, b: string): number {
   const [short, long] = ka.length <= kb.length ? [ka, kb] : [kb, ka];
   if (long.startsWith(`${short} `) && short.length >= 4) return 0.9;
   return trigramSimilarity(ka, kb);
+}
+
+// The names an employer goes by in one listing: "OPSM (EssilorLuxottica Group)" -> OPSM, EssilorLuxottica Group;
+// "Tencent/Lightspeed Studios" -> Tencent, Lightspeed Studios. The whole name comes first.
+export function nameVariants(name: string): string[] {
+  const variants = [name];
+  const outside = name
+    .replace(/\([^)]*\)/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  variants.push(outside, ...[...name.matchAll(/\(([^)]+)\)/g)].map((m) => m[1]!.trim()));
+  if (outside.includes("/")) variants.push(...outside.split("/").map((part) => part.trim()));
+  const seen = new Set<string>();
+  return variants.filter((variant, i) => {
+    // "(via Hays)" or "(Recruitment)" names an agency, not the employer.
+    if (i > 0 && /\b(via|recruit\w*|agency|contract\w*|behalf|hiring|staffing|temp)\b/i.test(variant)) return false;
+    const key = employerKey(variant);
+    if (key.length < 2 || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+// Whether a name is the employer's, by any name the listing gives it.
+export function isEmployer(name: string, listed: string): boolean {
+  return nameVariants(listed).some((variant) => nameSimilarity(name, variant) >= NAME_MATCH);
 }
 
 // Slugs an employer's board or site might use: "Kraft Heinz" -> kraftheinz, kraft-heinz, kraft_heinz, kraft.

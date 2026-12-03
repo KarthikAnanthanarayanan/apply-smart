@@ -3,7 +3,7 @@ import type { AtsJob, FetchJobsResult, JobBoard } from "../boards/shared/http.js
 import type { ListRole } from "../boards/githubList.js";
 import type { Company } from "../ingest/ingestJobs.js";
 import { isPrivateBoard } from "../discovery/discoverCompanies.js";
-import { employerKey, nameSimilarity, NAME_MATCH, placesAgree, titleSimilarity, TITLE_MATCH, words } from "./fuzzy.js";
+import { employerKey, isEmployer, nameSimilarity, placesAgree, titleSimilarity, TITLE_MATCH, words } from "./fuzzy.js";
 import { linksIn, type EmployerSite, type Link } from "./employerSites.js";
 import type { PoliteResult } from "./politeFetch.js";
 import type { Verification, VerifiedAd } from "./verifyAd.js";
@@ -60,7 +60,7 @@ export async function resolveRoles(
   roles: ListRole[],
   storedAds: Map<string, StoredAd>,
   deps: ResolveDeps,
-  concurrency = 4,
+  concurrency = 16, // employers at once; politeGet still sends any one host at most two requests at a time
 ): Promise<{ outcomes: RoleOutcome[]; added: KnownCompany[]; errors: string[] }> {
   const companies = (await deps.knownCompanies()).filter((c) => c.job_board !== "github_list" && c.id !== listId);
   const byEmployer = new Map<string, ListRole[]>();
@@ -73,12 +73,15 @@ export async function resolveRoles(
   const errors: string[] = [];
   const groups = [...byEmployer.values()];
   let next = 0;
+  let done = 0;
   const worker = async () => {
     while (next < groups.length) {
       const group = groups[next++]!;
       try {
         const result = await resolveEmployer(group, companies, storedAds, deps);
         outcomes.push(...result.outcomes);
+        const found = result.outcomes.filter((o) => o.status === "resolved").length;
+        console.log(`github_list: ${++done}/${groups.length} employers; ${group[0]!.company}: ${found}/${group.length} roles found`);
         added.push(...result.added);
         companies.push(...result.added);
       } catch (err) {
@@ -154,7 +157,7 @@ async function resolveEmployer(
   };
 
   // a. Our own data: the employer's boards we already fetch.
-  const known = companies.filter((c) => nameSimilarity(c.name, employer) >= NAME_MATCH);
+  const known = companies.filter((c) => isEmployer(c.name, employer));
   if (known.length > 0) matchJobs(pending, await deps.companyJobs(known.map((c) => c.id)), "our_data", take, deps);
   if (pending.length === 0) return { outcomes, added };
 
@@ -333,7 +336,7 @@ function hostsOf(urls: string[]): Set<string> {
 // The list's own job for an ad found on the employer's site: everything in it is the employer's ad, except the
 // employer's name and place when the ad leaves them out (facts the list gives).
 export function adJob(role: ListRole, ad: VerifiedAd, method: SiteMethod): Omit<AtsJob, "metadata"> {
-  const company = ad.employer && nameSimilarity(ad.employer, role.company) >= NAME_MATCH ? ad.employer : role.company;
+  const company = ad.employer && isEmployer(ad.employer, role.company) ? ad.employer : role.company;
   const city = ad.city ?? (ad.state ? null : role.city);
   const state = ad.state ?? role.state;
   return {

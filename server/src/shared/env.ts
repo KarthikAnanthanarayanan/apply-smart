@@ -34,6 +34,8 @@ export const numberSettings = {
   // Gemini scoring requests one user's run sends at once.
   scoringConcurrency: () => readPositiveInt("SCORING_CONCURRENCY") ?? 4,
   ingestLimit: () => readPositiveInt("INGEST_LIMIT"),
+  // A pause between batches of saved jobs, for a one-off run that mustn't crowd a small database (unset: none).
+  ingestSavePauseMs: () => readPositiveInt("INGEST_SAVE_PAUSE_MS") ?? 0,
   activeUserDays: () => readPositiveInt("ACTIVE_USER_DAYS") ?? 14,
 };
 

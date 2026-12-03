@@ -5,6 +5,7 @@ import { jobMetadata } from "../metadata.js";
 import type { FetchJobsResult, JobBoard } from "../boards/shared/http.js";
 import type { Company } from "../ingest/ingestJobs.js";
 import { findEmployerSite, probeBoards, sitemapUrls } from "./employerSites.js";
+import { nameVariants } from "./fuzzy.js";
 import { allowedByRobots, politeGet } from "./politeFetch.js";
 import { adJob, resolveRoles, storedAd, type ResolveDeps, type RoleOutcome, type StoredAd } from "./resolveRoles.js";
 import { verifyAd } from "./verifyAd.js";
@@ -68,8 +69,22 @@ export function defaultDeps(ingest: (company: Company) => Promise<string[]>): Re
     },
     addCompany,
     ingest,
-    findSite: (employer) => findEmployerSite(employer),
-    probeBoards: (employer) => probeBoards(employer),
+    // Each name the employer goes by, until one has a site; boards for its first two names.
+    findSite: async (employer) => {
+      for (const name of nameVariants(employer)) {
+        const site = await findEmployerSite(name);
+        if (site) return site;
+      }
+      return null;
+    },
+    probeBoards: async (employer) =>
+      (
+        await Promise.all(
+          nameVariants(employer)
+            .slice(0, 2)
+            .map((name) => probeBoards(name)),
+        )
+      ).flat(),
     verify: (url, role, hosts) => verifyAd(url, role, hosts),
     get: (url) => politeGet(url, { accept: "text/html,application/xhtml+xml" }),
     sitemap: (origin) => sitemapUrls(origin),

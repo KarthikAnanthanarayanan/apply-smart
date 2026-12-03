@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   findEmployerSite,
+  stateDomain,
   guessDomains,
   linksIn,
   namesEmployer,
@@ -127,5 +128,38 @@ describe("probeWorkday and probeBoards", () => {
     }));
     assert.deepEqual(found, [{ jobBoard: "greenhouse", boardId: "acme" }]);
     assert.ok(!requested.some((url) => url.includes("smartrecruiters")));
+  });
+});
+
+describe("stateDomain", () => {
+  it("names a state government body's domain", () => {
+    assert.equal(stateDomain("NSW Health"), "health.nsw.gov.au");
+    assert.equal(stateDomain("Queensland Health"), "health.qld.gov.au");
+    assert.equal(stateDomain("Department of Education Victoria"), "education.vic.gov.au");
+    assert.equal(stateDomain("Acme"), null);
+    assert.equal(guessDomains("NSW Health")[0], "health.nsw.gov.au");
+  });
+});
+
+describe("findEmployerSite, more", () => {
+  it("passes over a thin page that names the employer for a real site", async () => {
+    const get = web({
+      "https://www.hyatthotels.com.au/": "<title>Hyatt Hotels</title><a href='/x'>x</a>",
+      "https://www.hyatt.com.au/": `<title>Hyatt</title>${Array.from({ length: 12 }, (_, i) => `<a href="/p${i}">p</a>`).join("")}`,
+    });
+    assert.equal((await findEmployerSite("Hyatt Hotels", get, ["hyatthotels.com.au", "hyatt.com.au"]))!.origin, "https://www.hyatt.com.au");
+  });
+
+  it("counts the site's subdomains as its own careers pages", async () => {
+    const get = web({
+      "https://www.health.nsw.gov.au/": `<title>NSW Health</title><a href="https://jobs.health.nsw.gov.au/">Careers</a>`,
+      "https://jobs.health.nsw.gov.au/": `<a href="https://jobs.health.nsw.gov.au/job/1">Graduate Nurse</a>`,
+    });
+    const site = (await findEmployerSite("NSW Health", get, ["health.nsw.gov.au"]))!;
+    assert.ok(site.links.some((l) => l.text === "Graduate Nurse"));
+  });
+
+  it("tries the first two words of a long name", () => {
+    assert.ok(guessDomains("Mandarin Oriental Hotel Group").includes("mandarinoriental.com"));
   });
 });

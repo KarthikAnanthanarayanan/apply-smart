@@ -2,7 +2,7 @@ import { jobPostings } from "../boards/shared/jsonLd.js";
 import { isRecord, webUrlOrNull } from "../boards/shared/http.js";
 import { cleanText } from "../boards/githubList.js";
 import { placeJob } from "../location/normalise.js";
-import { nameSimilarity, NAME_MATCH, placesAgree, titleSimilarity, TITLE_MATCH } from "./fuzzy.js";
+import { isEmployer, placesAgree, titleSimilarity, TITLE_MATCH } from "./fuzzy.js";
 import { politeGet, type PoliteResult } from "./politeFetch.js";
 import type { ListRole } from "../boards/githubList.js";
 
@@ -60,7 +60,7 @@ export async function verifyAd(
   }
   const host = new URL(res.url).hostname.toLowerCase();
   const onEmployerSite = [...employerHosts].some((h) => host === h || host.endsWith(`.${h}`));
-  const byEmployer = ad.employer !== null && nameSimilarity(ad.employer, role.company) >= NAME_MATCH;
+  const byEmployer = ad.employer !== null && isEmployer(ad.employer, role.company);
   if (!onEmployerSite && !byEmployer) {
     log("rejected (employer)");
     return { ok: false, reason: "not shown to be the employer's ad", transient: false, score: ad.score };

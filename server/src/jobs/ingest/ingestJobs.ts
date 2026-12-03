@@ -171,6 +171,7 @@ async function ingestOneCompany(company: Company, lastAttempt: boolean): Promise
 
   const changed = rowsToSave(rows, stored);
   for (let start = 0; start < changed.length; start += SAVE_BATCH_SIZE) {
+    if (start > 0 && numberSettings.ingestSavePauseMs() > 0) await sleep(numberSettings.ingestSavePauseMs());
     const saveError = await saveBatch(changed.slice(start, start + SAVE_BATCH_SIZE));
     if (saveError) errors.push(`${label}: saving jobs failed: ${saveError}`);
   }

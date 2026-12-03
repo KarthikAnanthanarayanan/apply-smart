@@ -1,6 +1,16 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { employerKey, nameSimilarity, nameSlugs, NAME_MATCH, placesAgree, titleSimilarity, TITLE_MATCH } from "../fuzzy.js";
+import {
+  employerKey,
+  isEmployer,
+  nameSimilarity,
+  nameSlugs,
+  nameVariants,
+  NAME_MATCH,
+  placesAgree,
+  titleSimilarity,
+  TITLE_MATCH,
+} from "../fuzzy.js";
 
 describe("titleSimilarity", () => {
   it("scores the same role written differently at or above TITLE_MATCH", () => {
@@ -63,5 +73,16 @@ describe("placesAgree", () => {
     assert.ok(placesAgree({ city: null, state: null }, { city: "Perth", state: "Western Australia" }));
     assert.ok(placesAgree({ city: "Sydney", state: "New South Wales" }, { city: null, state: null }));
     assert.ok(!placesAgree({ city: "Sydney", state: "New South Wales" }, { city: "Perth", state: "Western Australia" }));
+  });
+});
+
+describe("nameVariants and isEmployer", () => {
+  it("splits a brand from its group, and alternatives, but never names an agency", () => {
+    assert.deepEqual(nameVariants("OPSM (EssilorLuxottica Group)"), ["OPSM (EssilorLuxottica Group)", "OPSM", "EssilorLuxottica Group"]);
+    assert.deepEqual(nameVariants("Tencent/Lightspeed Studios"), ["Tencent/Lightspeed Studios", "Tencent", "Lightspeed Studios"]);
+    assert.deepEqual(nameVariants("Acme (via Hays Recruitment)"), ["Acme (via Hays Recruitment)", "Acme"]);
+    assert.ok(isEmployer("GlaxoSmithKline", "GSK (GlaxoSmithKline)"));
+    assert.ok(isEmployer("Essilor Luxottica SA", "EssilorLuxottica SA") || isEmployer("EssilorLuxottica", "EssilorLuxottica SA"));
+    assert.ok(!isEmployer("Hays", "Acme (via Hays)"));
   });
 });
