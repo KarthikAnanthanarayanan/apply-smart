@@ -11,6 +11,7 @@ import {
   type AtsJob,
   type FetchJobsResult,
 } from "./shared/http.js";
+import { withMetadata } from "../metadata.js";
 import { getText, pageName, withCompanyName } from "./shared/names.js";
 import { joinAddress, placeJob } from "../location/normalise.js";
 
@@ -57,7 +58,7 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
           },
           companyBoardId,
         ),
-        remote: posting.jobLocationType === "TELECOMMUTE",
+        ...withMetadata("teamtailor", item, valid.title),
         applyUrl: stringOrNull(item.url),
         updatedAt: jobDate(item.date_modified, item.date_published),
         raw: item,

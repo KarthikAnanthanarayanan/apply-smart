@@ -10,6 +10,7 @@ import {
   type AtsJob,
   type FetchJobsResult,
 } from "./shared/http.js";
+import { withMetadata } from "../metadata.js";
 import { getText, hiringOrganization, jobPageOn, pageName, withCompanyName } from "./shared/names.js";
 import { joinAddress, placeJob } from "../location/normalise.js";
 
@@ -36,7 +37,7 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
         title: valid.title,
         ...placeJob({ locations }, companyBoardId),
         // isRemote is also true for hybrid jobs, so use workplaceType.
-        remote: job.workplaceType === "Remote",
+        ...withMetadata("ashby", job, valid.title),
         applyUrl: stringOrNull(job.jobUrl),
         // Ashby gives only publishedAt, the posting date.
         updatedAt: jobDate(null, job.publishedAt),

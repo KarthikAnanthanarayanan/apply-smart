@@ -14,6 +14,7 @@ import {
   type FetchDescriptionResult,
   type FetchJobsResult,
 } from "./shared/http.js";
+import { withMetadata } from "../metadata.js";
 import { withCompanyName } from "./shared/names.js";
 import { joinAddress, placeJob } from "../location/normalise.js";
 
@@ -73,7 +74,7 @@ export async function fetchJobs(companyBoardId: string, wait: (ms: number) => Pr
         },
         companyBoardId,
       ),
-      remote: places.length > 0 && places.every((place) => place.workplaceType === "REMOTE"),
+      ...withMetadata("rippling", { locations: places }, validJob(item.id, item.name)!.title),
       applyUrl: webUrlOrNull(item.url),
       // The list gives no dates: a job is dated when first stored.
       updatedAt: jobDate(null),

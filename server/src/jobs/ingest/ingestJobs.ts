@@ -46,6 +46,9 @@ interface JobRow {
   apply_url: string | null;
   raw_data: Record<string, unknown>;
   last_updated: string;
+  work_mode: string | null;
+  employment_type: string | null;
+  posted_at: string | null;
   content_hash?: string; // set by rowsToSave
 }
 
@@ -123,10 +126,12 @@ async function ingestOneCompany(company: Company, lastAttempt: boolean): Promise
     return errors;
   }
   const storedDates = new Map([...stored].map(([id, job]) => [id, job.lastUpdated]));
+  // A posting date read on an earlier night, for a board that no longer gives it exactly (Workday's "30+ Days Ago").
+  const storedPostedAt = new Map([...stored].flatMap(([id, job]) => (job.postedAt ? [[id, job.postedAt] as const] : [])));
   const storedDescriptions = new Map([...stored].flatMap(([id, job]) => (job.description ? [[id, job.description] as const] : [])));
 
   // Filter old jobs
-  let rows = filterJobs(company.id, fetched.jobs, Date.parse(ingestedAt), storedDates, storedDescriptions);
+  let rows = filterJobs(company.id, fetched.jobs, Date.parse(ingestedAt), storedDates, storedDescriptions, storedPostedAt);
   for (const row of rows) row.company_name = name;
 
   if (THIRD_PARTY_BOARDS.has(company.job_board)) {
@@ -244,6 +249,7 @@ export function filterJobs(
   now = Date.now(),
   storedDates: Map<string, string> = new Map(),
   storedDescriptions: Map<string, string> = new Map(),
+  storedPostedAt: Map<string, string> = new Map(),
 ): JobRow[] {
   const seenKeys = new Set<string>();
   const rows: JobRow[] = [];
@@ -253,7 +259,7 @@ export function filterJobs(
     // Every job still listed is kept, however old. One the board gives no date for (BambooHR lists none) is dated
     // when first stored, so its date stays the same while it's listed.
     const lastUpdated = job.updatedAt ?? storedDates.get(job.boardJobId) ?? new Date(now).toISOString();
-    const row = toJobRow(companyId, job, lastUpdated, storedDescriptions.get(job.boardJobId));
+    const row = toJobRow(companyId, job, lastUpdated, storedDescriptions.get(job.boardJobId), storedPostedAt.get(job.boardJobId));
     if (seenKeys.has(row.duplicate_key)) continue;
     seenKeys.add(row.duplicate_key);
     rows.push(row);
@@ -261,7 +267,7 @@ export function filterJobs(
   return rows;
 }
 
-function toJobRow(companyId: string, job: AtsJob, lastUpdated: string, storedDescription?: string): JobRow {
+function toJobRow(companyId: string, job: AtsJob, lastUpdated: string, storedDescription?: string, storedPostedAt?: string): JobRow {
   return {
     company_id: companyId,
     board_job_id: job.boardJobId,
@@ -273,6 +279,9 @@ function toJobRow(companyId: string, job: AtsJob, lastUpdated: string, storedDes
     apply_url: webUrlOrNull(job.applyUrl),
     raw_data: storedDescription && job.raw.description === undefined ? { ...job.raw, description: storedDescription } : job.raw,
     last_updated: lastUpdated,
+    work_mode: job.metadata.workMode,
+    employment_type: job.metadata.employmentType,
+    posted_at: job.metadata.postedAt ?? storedPostedAt ?? null,
   };
 }
 

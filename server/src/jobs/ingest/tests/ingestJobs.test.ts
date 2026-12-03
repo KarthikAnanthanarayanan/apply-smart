@@ -17,11 +17,31 @@ function job(overrides: Partial<AtsJob>): AtsJob {
     applyUrl: null,
     raw: {},
     updatedAt: null,
+    metadata: { workMode: null, employmentType: null, postedAt: null },
     ...overrides,
   };
 }
 
 describe("filterJobs", () => {
+  it("saves the job's metadata, keeping a posting date stored earlier when the board no longer gives one", () => {
+    const metadata = { workMode: "hybrid" as const, employmentType: "graduate" as const, postedAt: null };
+    const rows = filterJobs(
+      "company",
+      [job({ boardJobId: "1", city: "Sydney", metadata }), job({ boardJobId: "2", city: "Perth", metadata })],
+      NOW,
+      new Map(),
+      new Map(),
+      new Map([["1", "2026-11-20T00:00:00.000Z"]]),
+    );
+    assert.deepEqual(
+      rows.map((row) => [row.board_job_id, row.work_mode, row.employment_type, row.posted_at]),
+      [
+        ["1", "hybrid", "graduate", "2026-11-20T00:00:00.000Z"],
+        ["2", "hybrid", "graduate", null],
+      ],
+    );
+  });
+
   it("keeps only located, unique jobs, old ones included", () => {
     const rows = filterJobs(
       "company",

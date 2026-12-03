@@ -8,6 +8,7 @@ export type StoredJobs = Map<
   {
     duplicateKey: string;
     lastUpdated: string;
+    postedAt: string | null;
     description?: string | null;
     contentHash: string | null;
   }
@@ -15,7 +16,7 @@ export type StoredJobs = Map<
 
 export async function loadStoredJobs(companyId: string, withDescriptions = false): Promise<StoredJobs> {
   const jobs: StoredJobs = new Map();
-  const columns = `board_job_id, duplicate_key, last_updated, content_hash${withDescriptions ? ", description:raw_data->>description" : ""}`;
+  const columns = `board_job_id, duplicate_key, last_updated, posted_at, content_hash${withDescriptions ? ", description:raw_data->>description" : ""}`;
   for (let from = 0; ; from += PAGE_SIZE) {
     const { data, error } = await supabase
       .from("jobs")
@@ -29,6 +30,7 @@ export async function loadStoredJobs(companyId: string, withDescriptions = false
       jobs.set(row.board_job_id!, {
         duplicateKey: row.duplicate_key!,
         lastUpdated: row.last_updated!,
+        postedAt: row.posted_at ?? null,
         description: row.description,
         contentHash: row.content_hash,
       });

@@ -10,6 +10,7 @@ import {
   type AtsJob,
   type FetchJobsResult,
 } from "./shared/http.js";
+import { withMetadata } from "../metadata.js";
 import { getText, pageName, withCompanyName } from "./shared/names.js";
 import { joinAddress, placeJob } from "../location/normalise.js";
 
@@ -40,7 +41,7 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
         boardJobId: valid.id,
         title: valid.title,
         ...placeJob({ locations }, companyBoardId),
-        remote: offer.remote === true,
+        ...withMetadata("recruitee", offer, valid.title),
         applyUrl: webUrlOrNull(offer.careers_url),
         updatedAt: jobDate(offer.updated_at, offer.published_at, offer.created_at),
         raw: { ...offer, description },

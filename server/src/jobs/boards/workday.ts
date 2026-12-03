@@ -14,6 +14,7 @@ import {
   type FetchJobsResult,
   type NameKind,
 } from "./shared/http.js";
+import { withMetadata } from "../metadata.js";
 import {
   acceptName,
   cleanName,
@@ -87,7 +88,7 @@ export async function fetchJobs(companyBoardId: string, wait: (ms: number) => Pr
           host,
         ),
         locationText: stringOrNull(posting.locationsText),
-        remote: /remote/i.test(stringOrNull(posting.remoteType) ?? ""),
+        ...withMetadata("workday", posting, valid.title, stringOrNull(posting.postedOn)),
         applyUrl: `${origin}/${site}${valid.id}`,
         // Workday gives only the posting date, as text relative to now.
         updatedAt: jobDate(null, postedOnToDate(stringOrNull(posting.postedOn), Date.now())),

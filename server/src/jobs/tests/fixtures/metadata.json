@@ -1,0 +1,960 @@
+[
+  {
+    "raw": {
+      "id": "fd40b648-60be-48ae-953d-616a972be561",
+      "team": "Sales",
+      "title": "Global Account Manager, Strategic Account ",
+      "jobUrl": "https://jobs.ashbyhq.com/snowflake/fd40b648-60be-48ae-953d-616a972be561",
+      "address": {
+        "postalAddress": {
+          "addressRegion": "New South Wales",
+          "addressCountry": "Australia",
+          "addressLocality": "The Rocks"
+        }
+      },
+      "applyUrl": "https://jobs.ashbyhq.com/snowflake/fd40b648-60be-48ae-953d-616a972be561/application",
+      "isListed": true,
+      "isRemote": false,
+      "location": "AU-Sydney",
+      "department": "Sales",
+      "publishedAt": "2026-11-27T04:33:33.908+00:00",
+      "workplaceType": "OnSite",
+      "employmentType": "FullTime",
+      "secondaryLocations": []
+    },
+    "board": "ashby",
+    "title": "Global Account Manager, Strategic Account",
+    "lastUpdated": "2026-11-27T04:33:33.908+00:00"
+  },
+  {
+    "raw": {
+      "id": "ea4a90d1-db51-4fb3-a7a6-a7ff82e8be30",
+      "team": "Marketing",
+      "title": "Head of Marketing, APJ",
+      "jobUrl": "https://jobs.ashbyhq.com/exa/ea4a90d1-db51-4fb3-a7a6-a7ff82e8be30",
+      "address": null,
+      "applyUrl": "https://jobs.ashbyhq.com/exa/ea4a90d1-db51-4fb3-a7a6-a7ff82e8be30/application",
+      "isListed": true,
+      "isRemote": null,
+      "location": "Sydney",
+      "department": "Marketing",
+      "publishedAt": "2026-10-07T04:04:21.082+00:00",
+      "workplaceType": null,
+      "employmentType": "FullTime",
+      "secondaryLocations": []
+    },
+    "board": "ashby",
+    "title": "Head of Marketing, APJ",
+    "lastUpdated": "2026-10-07T04:04:21.082+00:00"
+  },
+  {
+    "raw": {
+      "id": "f2bf078d-d104-4a7b-96fd-5187a550f4a0",
+      "team": "Customer Support",
+      "title": "Technical Customer Support Specialist",
+      "jobUrl": "https://jobs.ashbyhq.com/ElevenLabs/f2bf078d-d104-4a7b-96fd-5187a550f4a0",
+      "address": {
+        "postalAddress": {
+          "addressCountry": "Japan"
+        }
+      },
+      "applyUrl": "https://jobs.ashbyhq.com/ElevenLabs/f2bf078d-d104-4a7b-96fd-5187a550f4a0/application",
+      "isListed": true,
+      "isRemote": true,
+      "location": "Japan",
+      "department": "Operations",
+      "publishedAt": "2026-11-22T08:33:38.823+00:00",
+      "workplaceType": "Remote",
+      "employmentType": "FullTime",
+      "secondaryLocations": [
+        {
+          "address": {
+            "postalAddress": {
+              "addressCountry": "Australia"
+            }
+          },
+          "location": "Australia"
+        },
+        {
+          "address": {
+            "postalAddress": {
+              "addressCountry": "New Zealand"
+            }
+          },
+          "location": "New Zealand"
+        },
+        {
+          "address": {
+            "postalAddress": {}
+          },
+          "location": "Taiwan"
+        }
+      ]
+    },
+    "board": "ashby",
+    "title": "Technical Customer Support Specialist",
+    "lastUpdated": "2026-11-22T08:33:38.823+00:00"
+  },
+  {
+    "raw": {
+      "id": "58ee07f7-dd0f-4eb5-b627-bcf464201abd",
+      "team": "Tech Support",
+      "title": "Technical Support Engineer",
+      "jobUrl": "https://jobs.ashbyhq.com/monday.com/58ee07f7-dd0f-4eb5-b627-bcf464201abd",
+      "address": {
+        "postalAddress": {
+          "addressRegion": "Sydney",
+          "streetAddress": "Level 4, 55 Market St",
+          "addressCountry": "Australia",
+          "addressLocality": "Sydney"
+        }
+      },
+      "applyUrl": "https://jobs.ashbyhq.com/monday.com/58ee07f7-dd0f-4eb5-b627-bcf464201abd/application",
+      "isListed": true,
+      "isRemote": true,
+      "location": "Sydney",
+      "department": "Tech Touch",
+      "publishedAt": "2026-11-27T03:24:50.929+00:00",
+      "workplaceType": "Hybrid",
+      "employmentType": "FullTime",
+      "secondaryLocations": []
+    },
+    "board": "ashby",
+    "title": "Technical Support Engineer",
+    "lastUpdated": "2026-11-27T03:24:50.929+00:00"
+  },
+  {
+    "raw": {
+      "id": "156",
+      "isRemote": null,
+      "location": {
+        "city": null,
+        "state": null
+      },
+      "atsLocation": {
+        "city": "Sydney",
+        "state": "New South Wales",
+        "country": "Australia",
+        "province": null
+      },
+      "departmentId": "18804",
+      "locationType": "1",
+      "employmentType": null,
+      "jobOpeningName": "Nurse Practitioner",
+      "departmentLabel": "Clinical Operations",
+      "employmentStatusLabel": "Full-Time"
+    },
+    "board": "bamboohr",
+    "title": "Nurse Practitioner",
+    "lastUpdated": "2026-11-29T13:06:58.581+00:00"
+  },
+  {
+    "raw": {
+      "id": "134",
+      "isRemote": null,
+      "location": {
+        "city": "Sydney",
+        "state": "New South Wales"
+      },
+      "atsLocation": {
+        "city": null,
+        "state": null,
+        "country": null,
+        "province": null
+      },
+      "departmentId": "18570",
+      "locationType": "2",
+      "employmentType": null,
+      "jobOpeningName": "Customer Success Specialist - Entry Level",
+      "departmentLabel": "Sales",
+      "employmentStatusLabel": "Full-Time"
+    },
+    "board": "bamboohr",
+    "title": "Customer Success Specialist - Entry Level",
+    "lastUpdated": "2026-11-29T13:04:54.315+00:00"
+  },
+  {
+    "raw": {
+      "id": "529",
+      "isRemote": null,
+      "location": {
+        "city": "Brisbane",
+        "state": "Queensland"
+      },
+      "atsLocation": {
+        "city": null,
+        "state": null,
+        "country": null,
+        "province": null
+      },
+      "departmentId": "18627",
+      "locationType": "0",
+      "employmentType": null,
+      "jobOpeningName": "Project Engineer",
+      "departmentLabel": "Infrastructure QLD",
+      "employmentStatusLabel": "FT"
+    },
+    "board": "bamboohr",
+    "title": "Project Engineer",
+    "lastUpdated": "2026-11-29T13:06:52.552+00:00"
+  },
+  {
+    "raw": {
+      "id": 4633656008,
+      "title": "Business Development Representative ",
+      "language": "en",
+      "location": {
+        "name": "Australia"
+      },
+      "metadata": null,
+      "updated_at": "2026-02-23T16:12:07-05:00",
+      "absolute_url": "https://job-boards.greenhouse.io/orkes/jobs/4633656008",
+      "company_name": "Orkes",
+      "requisition_id": "251",
+      "first_published": "2025-10-02T12:21:24-04:00",
+      "internal_job_id": 4219028008,
+      "application_deadline": null,
+      "include_ai_disclaimer": null,
+      "ai_opt_out_request_url": null
+    },
+    "board": "greenhouse",
+    "title": "Business Development Representative",
+    "lastUpdated": "2026-02-23T21:12:07+00:00"
+  },
+  {
+    "raw": {
+      "id": 5302971007,
+      "location": {
+        "name": "Sydney"
+      },
+      "metadata": [
+        {
+          "id": 4744161007,
+          "name": "Careers Site Category",
+          "value": "Software Engineering",
+          "value_type": "single_select"
+        },
+        {
+          "id": 4756220007,
+          "name": "Time Type",
+          "value": "Full time",
+          "value_type": "single_select"
+        },
+        {
+          "id": 4870662007,
+          "name": "Job Description",
+          "value": null,
+          "value_type": "long_text"
+        }
+      ],
+      "updated_at": "2026-12-01T02:45:42-05:00",
+      "first_published": "2026-11-20T02:52:33-05:00"
+    },
+    "board": "greenhouse",
+    "title": "Software Engineer II, Observability",
+    "lastUpdated": "2026-12-01T07:45:42+00:00"
+  },
+  {
+    "raw": {
+      "id": 4735164005,
+      "location": {
+        "name": "Remote - Australia"
+      },
+      "metadata": [
+        {
+          "id": 12887610005,
+          "name": "ADP Job Code",
+          "value": "063B08",
+          "value_type": "short_text"
+        }
+      ],
+      "updated_at": "2026-12-01T13:28:52-05:00",
+      "first_published": "2026-10-08T22:51:04-04:00"
+    },
+    "board": "greenhouse",
+    "title": "Senior Partner Manager",
+    "lastUpdated": "2026-12-01T18:28:52+00:00"
+  },
+  {
+    "raw": {
+      "id": 5841911004,
+      "location": {
+        "name": "Hybrid - Sydney"
+      },
+      "metadata": [
+        {
+          "id": 18783104004,
+          "name": "Career Site Categories",
+          "value": "Sales",
+          "value_type": "single_select"
+        }
+      ],
+      "updated_at": "2026-11-29T20:19:23-05:00",
+      "first_published": "2026-06-23T18:49:37-04:00"
+    },
+    "board": "greenhouse",
+    "title": "Account Executive, Majors (APAC)",
+    "lastUpdated": "2026-11-30T01:19:23+00:00"
+  },
+  {
+    "raw": {
+      "id": 4757151005,
+      "location": {
+        "name": "Perth, Australia"
+      },
+      "metadata": [
+        {
+          "id": 5623620005,
+          "name": "Company",
+          "value": "The Brand Agency",
+          "value_type": "single_select"
+        },
+        {
+          "id": 4939822005,
+          "name": "Region",
+          "value": "AUNZ",
+          "value_type": "single_select"
+        },
+        {
+          "id": 4939820005,
+          "name": "Business Unit",
+          "value": "Advertising",
+          "value_type": "single_select"
+        },
+        {
+          "id": 11476081005,
+          "name": "CAN-ON - Pay Transparency Job Posting Range",
+          "value": null,
+          "value_type": "currency_range"
+        },
+        {
+          "id": 5552379005,
+          "name": "Job Level (for LinkedIn)",
+          "value": "Mid-Senior level",
+          "value_type": "single_select"
+        },
+        {
+          "id": 4986114005,
+          "name": "Workplace Type",
+          "value": "Hybrid",
+          "value_type": "single_select"
+        },
+        {
+          "id": 12340203005,
+          "name": "EUPT Job Post Salary",
+          "value": null,
+          "value_type": "currency_range"
+        }
+      ],
+      "updated_at": "2026-11-19T22:43:04-05:00",
+      "first_published": "2026-11-19T22:43:04-05:00"
+    },
+    "board": "greenhouse",
+    "title": "Senior Media Planner",
+    "lastUpdated": "2026-11-20T03:43:04+00:00"
+  },
+  {
+    "raw": {
+      "id": "1133872",
+      "date": "2026-11-18T00:00:00.000Z",
+      "title": "Client Services & Scheduling Coordinator | Sunshine Coast",
+      "details": ["Administration", "Administration", "Sunshine Coast", "All Work Types"]
+    },
+    "board": "jobadder",
+    "title": "Client Services & Scheduling Coordinator | Sunshine Coast",
+    "lastUpdated": "2026-11-18T00:00:00+00:00"
+  },
+  {
+    "raw": {
+      "id": "926388",
+      "date": "2026-11-12T00:00:00.000Z",
+      "title": "Associate Nurse Unit Manager - Iona",
+      "details": ["Clinical Services", "Residential Aged Care", "Nhill, Victoria, 3418", "Full Time"]
+    },
+    "board": "jobadder",
+    "title": "Associate Nurse Unit Manager - Iona",
+    "lastUpdated": "2026-11-12T00:00:00+00:00"
+  },
+  {
+    "raw": {
+      "id": "928737",
+      "date": "2026-11-19T00:00:00.000Z",
+      "title": "Registered Nurse",
+      "details": ["Healthcare & Medicine", "Aged Care", "Gold Coast", "Part-time"]
+    },
+    "board": "jobadder",
+    "title": "Registered Nurse",
+    "lastUpdated": "2026-11-19T00:00:00+00:00"
+  },
+  {
+    "raw": {
+      "id": "930282",
+      "date": "2026-11-25T00:00:00.000Z",
+      "title": "Personal Assistant to Principal Office",
+      "details": ["Admin / Secretarial / Office Support", "Personal Assistant", "Melbourne", "Permanent - Part Time"]
+    },
+    "board": "jobadder",
+    "title": "Personal Assistant to Principal Office",
+    "lastUpdated": "2026-11-25T00:00:00+00:00"
+  },
+  {
+    "raw": {
+      "id": "82a40371-e53b-484d-8f52-79436265c125",
+      "text": "Performance Marketing & Creator Success Lead",
+      "country": "AU",
+      "applyUrl": "https://jobs.lever.co/jobgether/82a40371-e53b-484d-8f52-79436265c125/apply",
+      "createdAt": 1795669624412,
+      "hostedUrl": "https://jobs.lever.co/jobgether/82a40371-e53b-484d-8f52-79436265c125",
+      "categories": {
+        "team": "Marketing",
+        "location": "Australia",
+        "commitment": "Full-time",
+        "department": "Marketing",
+        "allLocations": ["Australia"]
+      },
+      "workplaceType": "remote"
+    },
+    "board": "lever",
+    "title": "Performance Marketing & Creator Success Lead",
+    "lastUpdated": "2026-11-26T05:07:04.412+00:00"
+  },
+  {
+    "raw": {
+      "id": "4c2e85f4-3457-47e1-b2eb-193d59d222df",
+      "text": "NOC Engineer",
+      "country": "AU",
+      "applyUrl": "https://jobs.lever.co/megaport/4c2e85f4-3457-47e1-b2eb-193d59d222df/apply",
+      "createdAt": 1795563615684,
+      "hostedUrl": "https://jobs.lever.co/megaport/4c2e85f4-3457-47e1-b2eb-193d59d222df",
+      "categories": {
+        "team": "Network Operations Engineering",
+        "location": "Brisbane, Queensland",
+        "commitment": "Full-time - Permanent",
+        "department": "Operations",
+        "allLocations": ["Brisbane, Queensland"]
+      },
+      "workplaceType": "onsite"
+    },
+    "board": "lever",
+    "title": "NOC Engineer",
+    "lastUpdated": "2026-11-24T23:40:15.684+00:00"
+  },
+  {
+    "raw": {
+      "id": "7ccbf273-232a-4fe9-b58d-26d0ff44bcf2",
+      "text": "Delivery Success Executive",
+      "country": "AU",
+      "applyUrl": "https://jobs.eu.lever.co/creatio/7ccbf273-232a-4fe9-b58d-26d0ff44bcf2/apply",
+      "createdAt": 1794583983657,
+      "hostedUrl": "https://jobs.eu.lever.co/creatio/7ccbf273-232a-4fe9-b58d-26d0ff44bcf2",
+      "categories": {
+        "team": "Customer Success APAC Team",
+        "location": "Sydney",
+        "department": "Customer Success Department",
+        "allLocations": ["Sydney"]
+      },
+      "workplaceType": "hybrid"
+    },
+    "board": "lever",
+    "title": "Delivery Success Executive",
+    "lastUpdated": "2026-11-13T15:33:03.657+00:00"
+  },
+  {
+    "raw": {
+      "id": "2890172",
+      "name": "PhD Programme - 2027/2028 Academic Year",
+      "domain": "jobs.personio.com",
+      "office": ["London, UK"],
+      "schedule": "full-time",
+      "createdAt": "2026-11-16T11:48:00+00:00",
+      "seniority": "entry-level",
+      "department": "PhD",
+      "occupation": "general_and_other_engineering",
+      "subcompany": "QUANTUM MOTION TECHNOLOGIES LIMITED",
+      "employmentType": "intern",
+      "additionalOffices": {
+        "office": ["Oxford, UK", "Sydney, AU", "San Sebastián, ES", "Melbourne, AU"]
+      },
+      "yearsOfExperience": "lt-1",
+      "occupationCategory": "engineering",
+      "recruitingCategory": "PhD"
+    },
+    "board": "personio",
+    "title": "PhD Programme - 2027/2028 Academic Year",
+    "lastUpdated": "2026-11-16T11:48:00+00:00"
+  },
+  {
+    "raw": {
+      "id": "599898",
+      "job": {
+        "id": "599704",
+        "division": null,
+        "department": {
+          "id": "72852",
+          "name": "Cyber Services and Capabilities"
+        },
+        "requisition_id": "R10483",
+        "structure_custom_group_one": {
+          "id": "11499",
+          "name": "574 Assurance APAC Australia MSS/ SNO Direct (SNO)",
+          "title": "Cost Center"
+        }
+      },
+      "url": "https://nccgroup.pinpointhq.com/en/postings/4951c814-a4a3-4b39-8dbb-7018e9b73230",
+      "path": "/en/postings/4951c814-a4a3-4b39-8dbb-7018e9b73230",
+      "title": "ServiceNow Developer",
+      "location": {
+        "id": "79909",
+        "city": "Sydney",
+        "name": "AUS Sydney Clarence Street",
+        "province": "New South Wales",
+        "postal_code": "NSW 2000",
+        "street_address": "Level 23, 45 Clarence Street"
+      },
+      "deadline_at": null,
+      "compensation": null,
+      "reporting_to": "Rik Vonk",
+      "workplace_type": "hybrid",
+      "benefits_header": "Job Benefits",
+      "employment_type": "full_time",
+      "workplace_type_text": "Hybrid",
+      "compensation_maximum": null,
+      "compensation_minimum": null,
+      "compensation_visible": false,
+      "employment_type_text": "Full Time",
+      "compensation_currency": null,
+      "compensation_frequency": null,
+      "key_responsibilities_header": "Key Responsibilities",
+      "skills_knowledge_expertise_header": "Skills, Knowledge & Expertise"
+    },
+    "board": "pinpoint",
+    "title": "ServiceNow Developer",
+    "lastUpdated": "2026-12-02T00:16:39.193+00:00"
+  },
+  {
+    "raw": {
+      "id": 2676102,
+      "city": "Sydney",
+      "guid": "1vylc",
+      "slug": "channel-business-manager-anz",
+      "tags": [],
+      "title": "Channel Business Manager ANZ",
+      "hybrid": false,
+      "remote": true,
+      "salary": {
+        "max": null,
+        "min": null,
+        "period": null,
+        "currency": null
+      },
+      "status": "published",
+      "country": "Australia",
+      "on_site": false,
+      "close_at": null,
+      "location": "Remote job",
+      "position": 160,
+      "locations": [
+        {
+          "id": 249242,
+          "city": "Sydney",
+          "name": "Sydney",
+          "note": null,
+          "state": "New South Wales",
+          "street": null,
+          "country": "Australia",
+          "state_code": "NSW",
+          "postal_code": null,
+          "country_code": "AU",
+          "translations": {
+            "en": {
+              "city": "Sydney",
+              "name": "Sydney",
+              "note": null,
+              "street": null,
+              "postal_code": null
+            }
+          }
+        }
+      ],
+      "max_hours": null,
+      "min_hours": null,
+      "created_at": "2026-07-13 21:02:06 UTC",
+      "department": "Partnerships",
+      "options_cv": "required",
+      "state_code": "NSW",
+      "state_name": "New South Wales",
+      "updated_at": "2026-11-25 10:50:17 UTC",
+      "careers_url": "https://aikidosecurity.recruitee.com/o/channel-business-manager-anz",
+      "postal_code": null,
+      "company_name": "Aikido Security",
+      "country_code": "AU",
+      "published_at": "2026-07-13 21:05:44 UTC",
+      "category_code": "sales",
+      "mailbox_email": "job.1vylc@aikidosecurity.recruitee.com",
+      "options_phone": "required",
+      "options_photo": "off",
+      "options_title": "off",
+      "sharing_title": "Channel Sales Manager ANZ",
+      "education_code": "bachelor_degree",
+      "experience_code": "experienced",
+      "careers_apply_url": "https://aikidosecurity.recruitee.com/o/channel-business-manager-anz/c/new",
+      "locations_question": "What is your preferred work location?",
+      "max_hours_per_week": null,
+      "min_hours_per_week": null,
+      "options_salutation": "off",
+      "employment_type_code": "fulltime_permanent",
+      "options_cover_letter": "off",
+      "locations_question_type": "multiple_choice",
+      "location_question_visible": false,
+      "locations_question_required": true
+    },
+    "board": "recruitee",
+    "title": "Channel Business Manager ANZ",
+    "lastUpdated": "2026-11-25T10:50:17+00:00"
+  },
+  {
+    "raw": {
+      "id": "87fc66f5-c5af-42ce-9bd0-0f17faf77b7a",
+      "url": "https://ats.rippling.com/rippling/jobs/87fc66f5-c5af-42ce-9bd0-0f17faf77b7a",
+      "name": "Account Manager, SMB APAC",
+      "language": "en-US",
+      "locations": [
+        {
+          "city": "Sydney",
+          "name": "Sydney, Australia",
+          "state": "New South Wales",
+          "country": "Australia",
+          "stateCode": "NSW",
+          "countryCode": "AU",
+          "workplaceType": "ON_SITE"
+        }
+      ],
+      "department": {
+        "name": "Sales",
+        "displayName": "Sales"
+      }
+    },
+    "board": "rippling",
+    "title": "Account Manager, SMB APAC",
+    "lastUpdated": "2026-12-02T00:17:31.94+00:00"
+  },
+  {
+    "raw": {
+      "id": "744000158469169",
+      "ref": "https://api.smartrecruiters.com/v1/companies/aecom2/postings/744000158469169",
+      "name": "Relocate to Ireland - Water Opportunities",
+      "uuid": "53a3ca82-30e2-4114-9672-01b758b5dded",
+      "jobAdId": "7c2c6378-bc1d-4ac9-83bb-2b252fd96831",
+      "function": {
+        "id": "engineering",
+        "label": "Engineering"
+      },
+      "industry": {
+        "id": "construction",
+        "label": "Construction"
+      },
+      "language": {
+        "code": "en-GB",
+        "label": "English (UK)",
+        "labelNative": "English (UK)"
+      },
+      "location": {
+        "city": "Sydney",
+        "hybrid": false,
+        "region": "NSW",
+        "remote": false,
+        "country": "au",
+        "latitude": "-33.8622503",
+        "longitude": "151.207684",
+        "fullLocation": "Sydney, NSW, Australia"
+      },
+      "refNumber": "REF59779P",
+      "department": {},
+      "visibility": "PUBLIC",
+      "releasedDate": "2026-10-29T09:28:29.192Z",
+      "experienceLevel": {
+        "id": "associate",
+        "label": "Associate"
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      }
+    },
+    "board": "smartrecruiters",
+    "title": "Relocate to Ireland - Water Opportunities",
+    "lastUpdated": "2026-10-29T09:28:29.192+00:00"
+  },
+  {
+    "raw": {
+      "id": "744000141641789",
+      "ref": "https://api.smartrecruiters.com/v1/companies/aecom2/postings/744000141641789",
+      "name": "Senior Electrical Engineer",
+      "uuid": "97672406-86e5-4d4e-9e4d-88927455508c",
+      "jobAdId": "4efcd32a-aeec-4515-8813-082b441cf4c8",
+      "function": {
+        "id": "engineering",
+        "label": "Engineering"
+      },
+      "industry": {
+        "id": "construction",
+        "label": "Construction"
+      },
+      "language": {
+        "code": "en",
+        "label": "English",
+        "labelNative": "English (US)"
+      },
+      "location": {
+        "city": "Fortitude Valley",
+        "hybrid": true,
+        "region": "QLD",
+        "remote": false,
+        "country": "au",
+        "fullLocation": "Fortitude Valley, QLD, Australia"
+      },
+      "refNumber": "J10156363",
+      "department": {},
+      "visibility": "PUBLIC",
+      "releasedDate": "2026-08-05T06:06:40.826Z",
+      "experienceLevel": {
+        "id": "associate",
+        "label": "Associate"
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      }
+    },
+    "board": "smartrecruiters",
+    "title": "Senior Electrical Engineer",
+    "lastUpdated": "2026-08-05T06:06:40.826+00:00"
+  },
+  {
+    "raw": {
+      "id": "f909388a-9e97-428c-8337-ebdd5f91a1c7",
+      "url": "https://superloop-1733718881.teamtailor.com/jobs/8186152-systems-support-team-leader",
+      "title": "Systems Support Team Leader",
+      "_jobposting": {
+        "@type": "JobPosting",
+        "title": "Systems Support Team Leader",
+        "@context": "http://schema.org/",
+        "datePosted": "2026-08-07T14:53:30+10:00",
+        "directApply": true,
+        "jobLocation": [
+          {
+            "@type": "Place",
+            "address": {
+              "@type": "PostalAddress",
+              "postalCode": "2000",
+              "addressRegion": null,
+              "streetAddress": "Shelley Street",
+              "addressCountry": "AU",
+              "addressLocality": "Sydney"
+            }
+          },
+          {
+            "@type": "Place",
+            "address": {
+              "@type": "PostalAddress",
+              "postalCode": "4000",
+              "addressRegion": null,
+              "streetAddress": "level 1/545 Queen St",
+              "addressCountry": "AU",
+              "addressLocality": "Brisbane City"
+            }
+          }
+        ],
+        "employmentType": "FULL_TIME"
+      },
+      "date_published": "2026-08-07T14:53:30+10:00"
+    },
+    "board": "teamtailor",
+    "title": "Systems Support Team Leader",
+    "lastUpdated": "2026-08-07T04:53:30+00:00"
+  },
+  {
+    "raw": {
+      "url": "https://apply.workable.com/j/F9C44B8016",
+      "city": "Sydney",
+      "code": "",
+      "state": "New South Wales",
+      "title": "Remote Online Consumer Research Participant (Part-Time / Casual)",
+      "country": "Australia",
+      "function": "Administrative",
+      "industry": "Market Research",
+      "education": "Unspecified",
+      "locations": [
+        {
+          "city": "Sydney",
+          "hidden": false,
+          "region": "New South Wales",
+          "country": "Australia",
+          "countryCode": "AU"
+        }
+      ],
+      "shortcode": "F9C44B8016",
+      "shortlink": "https://apply.workable.com/j/F9C44B8016",
+      "created_at": "2025-04-23",
+      "department": "AU - WHITE",
+      "experience": null,
+      "published_on": "2025-04-23",
+      "telecommuting": true,
+      "application_url": "https://apply.workable.com/j/F9C44B8016/apply",
+      "employment_type": "Part-time"
+    },
+    "board": "workable",
+    "title": "Remote Online Consumer Research Participant (Part-Time / Casual)",
+    "lastUpdated": "2025-04-23T00:00:00+00:00"
+  },
+  {
+    "raw": {
+      "url": "https://apply.workable.com/j/3D33D72C58",
+      "city": "Southbank",
+      "code": "",
+      "state": "Victoria",
+      "title": "Casual Robot Companion Facilitator - Metro Based",
+      "country": "Australia",
+      "function": "",
+      "industry": "Consumer Electronics",
+      "education": "",
+      "locations": [
+        {
+          "city": "Southbank",
+          "hidden": false,
+          "region": "Victoria",
+          "country": "Australia",
+          "countryCode": "AU"
+        }
+      ],
+      "shortcode": "3D33D72C58",
+      "shortlink": "https://apply.workable.com/j/3D33D72C58",
+      "created_at": "2025-11-12",
+      "department": "Customer Success",
+      "experience": "",
+      "published_on": "2026-11-11",
+      "telecommuting": false,
+      "application_url": "https://apply.workable.com/j/3D33D72C58/apply",
+      "employment_type": "Contract"
+    },
+    "board": "workable",
+    "title": "Casual Robot Companion Facilitator - Metro Based",
+    "lastUpdated": "2026-11-11T00:00:00+00:00"
+  },
+  {
+    "raw": {
+      "url": "https://apply.workable.com/j/F6529C4A49",
+      "city": "Cranbourne South",
+      "code": null,
+      "state": "Victoria",
+      "title": "VCE Curriculum Content Builder - Unit 1 & 2 Media",
+      "country": "Australia",
+      "function": "Education",
+      "industry": "Primary/Secondary Education",
+      "education": "Bachelor's Degree",
+      "locations": [
+        {
+          "city": "Cranbourne South",
+          "hidden": false,
+          "region": "Victoria",
+          "country": "Australia",
+          "countryCode": "AU"
+        }
+      ],
+      "shortcode": "F6529C4A49",
+      "shortlink": "https://apply.workable.com/j/F6529C4A49",
+      "created_at": "2026-07-24",
+      "department": "Victoria Online",
+      "experience": null,
+      "published_on": "2026-07-26",
+      "telecommuting": true,
+      "application_url": "https://apply.workable.com/j/F6529C4A49/apply",
+      "employment_type": "Contract"
+    },
+    "board": "workable",
+    "title": "VCE Curriculum Content Builder - Unit 1 & 2 Media",
+    "lastUpdated": "2026-07-26T00:00:00+00:00"
+  },
+  {
+    "raw": {
+      "url": "https://apply.workable.com/j/7EEC1ED6D2",
+      "city": "",
+      "code": "",
+      "state": "",
+      "title": "Data and Reporting Analyst",
+      "country": "Australia",
+      "function": "",
+      "industry": "Information Technology and Services",
+      "education": "",
+      "locations": [
+        {
+          "city": "",
+          "hidden": false,
+          "region": null,
+          "country": "Australia",
+          "countryCode": "AU"
+        }
+      ],
+      "shortcode": "7EEC1ED6D2",
+      "shortlink": "https://apply.workable.com/j/7EEC1ED6D2",
+      "created_at": "2026-12-01",
+      "department": "Staff Augmentation",
+      "experience": "",
+      "published_on": "2026-12-01",
+      "telecommuting": true,
+      "application_url": "https://apply.workable.com/j/7EEC1ED6D2/apply",
+      "employment_type": "Full-time"
+    },
+    "board": "workable",
+    "title": "Data and Reporting Analyst",
+    "lastUpdated": "2026-12-01T00:00:00+00:00"
+  },
+  {
+    "raw": {
+      "title": "Casual Academics - Melbourne Dental School",
+      "timeType": "Variable time",
+      "bulletFields": ["JR-017697"],
+      "externalPath": "/job/Parkville-Victoria/Casual-Academics---Melbourne-Dental-School_JR-017697-1",
+      "locationsText": "Parkville, Victoria"
+    },
+    "board": "workday",
+    "title": "Casual Academics - Melbourne Dental School",
+    "lastUpdated": "2026-11-01T00:00:00+00:00"
+  },
+  {
+    "raw": {
+      "title": "Senior Reporting Consultant – Higher Education",
+      "remoteType": "Flex",
+      "bulletFields": ["JR-0109686"],
+      "externalPath": "/job/Australia-VIC-Melbourne/Senior-Reporting-Consultant---Higher-Education_JR-0109686-1",
+      "locationsText": "2 Locations"
+    },
+    "board": "workday",
+    "title": "Senior Reporting Consultant – Higher Education",
+    "lastUpdated": "2026-11-27T00:00:00+00:00"
+  },
+  {
+    "raw": {
+      "title": "Vice President / Senior Vice President, Project Finance & Infrastructure",
+      "remoteType": "Onsite",
+      "bulletFields": ["AP-24664369"],
+      "externalPath": "/job/Sydney/SVP--Credit-Ratings--APAC_AP-24664369",
+      "locationsText": "Sydney"
+    },
+    "board": "workday",
+    "title": "Vice President / Senior Vice President, Project Finance & Infrastructure",
+    "lastUpdated": "2026-11-25T00:00:00+00:00"
+  },
+  {
+    "raw": {
+      "title": "Senior Sales Executive  - IDV",
+      "remoteType": "Hybrid or Remote Eligible",
+      "bulletFields": ["R004403"],
+      "externalPath": "/job/Australia---Sydney/Senior-Sales-Executive----IDV_R004403",
+      "locationsText": "3 Locations"
+    },
+    "board": "workday",
+    "title": "Senior Sales Executive  - IDV",
+    "lastUpdated": "2026-11-01T00:00:00+00:00"
+  }
+]

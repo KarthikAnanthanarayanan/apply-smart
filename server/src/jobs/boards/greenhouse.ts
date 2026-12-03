@@ -10,6 +10,7 @@ import {
   type AtsJob,
   type FetchJobsResult,
 } from "./shared/http.js";
+import { withMetadata } from "../metadata.js";
 import { cleanName, getText, pageName, spelledName, withCompanyName, wordKey } from "./shared/names.js";
 import { placeJob } from "../location/normalise.js";
 
@@ -43,7 +44,7 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
           companyBoardId,
         ),
         // Greenhouse has no remote field, only the location's text: "Remote - Australia".
-        remote: /\bremote\b/i.test(location ?? ""),
+        ...withMetadata("greenhouse", job, valid.title),
         applyUrl: stringOrNull(job.absolute_url),
         // updated_at moves when the job is edited or reposted; first_published is the original posting date.
         updatedAt: jobDate(job.updated_at, job.first_published),

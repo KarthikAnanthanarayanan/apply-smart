@@ -12,6 +12,7 @@ import {
   type FetchDescriptionResult,
   type FetchJobsResult,
 } from "./shared/http.js";
+import { withMetadata } from "../metadata.js";
 import { withCompanyName } from "./shared/names.js";
 import { joinAddress, placeJob } from "../location/normalise.js";
 
@@ -51,7 +52,7 @@ export async function fetchJobs(companyBoardId: string, wait: (ms: number) => Pr
           { locations: [{ address: joinAddress(place.city, place.region, country), text: stringOrNull(place.fullLocation) }] },
           companyBoardId,
         ),
-        remote: place.remote === true,
+        ...withMetadata("smartrecruiters", posting, valid.title),
         applyUrl: `https://jobs.smartrecruiters.com/${encodeURIComponent(stringOrNull(company.identifier) ?? companyBoardId)}/${encodeURIComponent(valid.id)}`,
         updatedAt: jobDate(null, posting.releasedDate),
         raw: posting,

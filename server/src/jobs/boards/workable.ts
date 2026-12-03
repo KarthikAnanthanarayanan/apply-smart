@@ -9,6 +9,7 @@ import {
   type AtsJob,
   type FetchJobsResult,
 } from "./shared/http.js";
+import { withMetadata } from "../metadata.js";
 import { getText, pageName, withCompanyName } from "./shared/names.js";
 import { joinAddress, placeJob } from "../location/normalise.js";
 
@@ -40,7 +41,7 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
         },
         companyBoardId,
       ),
-      remote: job.telecommuting === true,
+      ...withMetadata("workable", job, valid.title),
       applyUrl: stringOrNull(job.url),
       // Workable gives posting dates only.
       updatedAt: jobDate(null, job.published_on, job.created_at),

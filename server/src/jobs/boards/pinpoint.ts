@@ -10,6 +10,7 @@ import {
   type AtsJob,
   type FetchJobsResult,
 } from "./shared/http.js";
+import { withMetadata } from "../metadata.js";
 import { getText, pageName, withCompanyName } from "./shared/names.js";
 import { joinAddress, placeJob } from "../location/normalise.js";
 
@@ -46,7 +47,7 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
           { locations: [{ address: joinAddress(place.city, place.province, place.postal_code), text: stringOrNull(place.name) }] },
           companyBoardId,
         ),
-        remote: posting.workplace_type === "remote",
+        ...withMetadata("pinpoint", posting, valid.title),
         applyUrl: webUrlOrNull(posting.url),
         // Pinpoint gives no dates: a job is dated when first stored.
         updatedAt: jobDate(null),

@@ -2,6 +2,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { retryAfterHeaderMs } from "../../../shared/retryAfter.js";
 import { errorMessage } from "../../../shared/errors.js";
 import { oneLine } from "../../../ai/prompts/promptText.js";
+import type { JobMetadata } from "../../metadata.js";
 
 const JOB_BOARDS = [
   "greenhouse",
@@ -28,6 +29,7 @@ export interface AtsJob {
   state: string | null;
   country: string | null; // "Australia", or null when the job is outside Australia
   remote: boolean; // from the board's own remote/workplace field
+  metadata: JobMetadata; // work mode, job type and posting date, from jobMetadata
   applyUrl: string | null;
   raw: Record<string, unknown>;
   // When the board says the job was last updated, else when it was posted, else null (see jobDate).

@@ -11,6 +11,7 @@ import {
   type AtsJob,
   type FetchJobsResult,
 } from "./shared/http.js";
+import { withMetadata } from "../metadata.js";
 import { getText, hiringOrganization, jobPageOn, pageName, withCompanyName } from "./shared/names.js";
 import { joinAddress, placeJob } from "../location/normalise.js";
 
@@ -66,7 +67,7 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
           },
           companyBoardId,
         ),
-        remote: job.workplaceType === "remote",
+        ...withMetadata("lever", job, valid.title),
         applyUrl: stringOrNull(job.hostedUrl),
         // Lever gives only createdAt, the posting date.
         updatedAt: jobDate(null, job.createdAt),

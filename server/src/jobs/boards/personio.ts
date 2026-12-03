@@ -1,5 +1,6 @@
 import { XMLParser } from "fast-xml-parser";
 import { getTextRetrying, isRecord, jobDate, records, stringOrNull, validJob, type AtsJob, type FetchJobsResult } from "./shared/http.js";
+import { withMetadata } from "../metadata.js";
 import { getText, pageName, withCompanyName } from "./shared/names.js";
 import { placeJob } from "../location/normalise.js";
 
@@ -53,7 +54,7 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
         boardJobId: valid.id,
         title: valid.title,
         ...placeJob({ locations: offices.map((office) => ({ text: office })) }, companyBoardId),
-        remote: offices.length > 0 && offices.every((office) => /\bremote\b/i.test(office)),
+        ...withMetadata("personio", position, valid.title),
         applyUrl: `${boardUrl(companyBoardId, domain)}/job/${encodeURIComponent(valid.id)}?language=en`,
         updatedAt: jobDate(null, position.createdAt),
         raw: { ...position, description, domain },

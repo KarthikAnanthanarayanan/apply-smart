@@ -1,4 +1,5 @@
 import { getTextRetrying, jobDate, validJob, type AtsJob, type FetchDescriptionResult, type FetchJobsResult } from "./shared/http.js";
+import { withMetadata } from "../metadata.js";
 import { pageName, pageTitle, withCompanyName } from "./shared/names.js";
 import { placeJob } from "../location/normalise.js";
 import { htmlToText } from "../ingest/jobDescription.js";
@@ -20,7 +21,7 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
       boardJobId: id,
       title,
       ...placeJob({ locations: [{ text: location }] }, companyBoardId),
-      remote: /\b(fully remote|remote|work from home|wfh)\b/i.test(location ?? ""),
+      ...withMetadata("jobadder", { date, details }, title),
       applyUrl: `${HOST}/${companyBoardId}/${id}`,
       updatedAt: jobDate(null, date),
       raw: { id, title, date, details },

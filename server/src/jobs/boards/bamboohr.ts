@@ -14,6 +14,7 @@ import {
   type FetchDescriptionResult,
   type FetchJobsResult,
 } from "./shared/http.js";
+import { withMetadata } from "../metadata.js";
 import { getText, pageName, withCompanyName } from "./shared/names.js";
 import { joinAddress, placeJob } from "../location/normalise.js";
 
@@ -59,7 +60,7 @@ export async function fetchJobs(companyBoardId: string, wait: (ms: number) => Pr
         },
         companyBoardId,
       ),
-      remote: job.isRemote === true,
+      ...withMetadata("bamboohr", raw, valid.title),
       applyUrl: `${base}/${encodeURIComponent(valid.id)}`,
       // BambooHR's list gives no dates.
       updatedAt: jobDate(null),
