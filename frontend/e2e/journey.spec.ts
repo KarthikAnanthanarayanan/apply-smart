@@ -108,7 +108,8 @@ test("a visitor browses, signs in, adds a resume, gets scored matches, clicks Ap
   await applyFirst();
   const toast = page.getByRole("status").filter({ hasText: "Saved to Clicked." });
   await expect(toast).toBeVisible();
-  await expect(page.locator("article.job h3", { hasText: firstTitle })).toHaveCount(0);
+  // Exact: another card's title can start with this one ("Research Officer - Assay Development").
+  await expect(page.locator("article.job").getByRole("heading", { level: 3, name: firstTitle, exact: true })).toHaveCount(0);
   await toast.getByRole("button", { name: "Undo" }).click();
   await expect(page.locator("article.job h3").first()).toHaveText(firstTitle);
   await applyFirst();
