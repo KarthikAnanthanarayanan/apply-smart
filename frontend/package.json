@@ -8,7 +8,8 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "e2e:clickthrough": "playwright test e2e/clickthrough.spec.ts --project=desktop"
   },
   "dependencies": {
     "@sentry/browser": "11.14.0",

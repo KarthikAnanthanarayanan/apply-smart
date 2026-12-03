@@ -1,8 +1,8 @@
 # Apply Smart frontend
 
-React, Vite and TypeScript. It reproduces `design/prototype.dc.html` (layout, tokens, fonts, spacing, radii, copy, icons,
-animations and states) and runs it against the real API and Supabase Auth. `JOURNEY.md` lists every step of the journey
-and whether it is built.
+React, Vite and TypeScript. It reproduces `docs/design/apply-smart-prototype.html` (layout, tokens, fonts, spacing,
+radii, copy, icons, animations and states) and runs it against the real API and Supabase Auth. `JOURNEY.md` lists every
+step of the journey and whether it is built.
 
 ## Run it
 
@@ -48,50 +48,43 @@ Supabase Auth settings the app relies on (Supabase dashboard → Authentication)
 | `npm run preview` | Serve the build on port 4173, with the same `/api` proxy |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm test` | Unit and component tests (Vitest, jsdom, Testing Library) |
-| `npm run e2e` | The whole journey in Playwright at 1440, 768 and 375 px wide |
+| `npm run e2e` | Every Playwright test: the real journey at 1440, 768 and 375 px wide, and the click-through |
+| `npm run e2e:clickthrough` | Every control and page change against a mocked API, and the layout at 360, 768 and 1280 px |
 
-`npm run e2e` needs the API, the worker and `server/.env`. For each width it creates a confirmed throwaway user with
+`npm run e2e:clickthrough` needs only the dev server: `e2e/mockApi.ts` stands in for the API and Supabase Auth.
+
+The journey (`e2e/journey.spec.ts`) needs the API, the worker and `server/.env`. For each width it creates a confirmed throwaway user with
 the admin API and answers the "send code" request itself, so no email is sent. It then signs in with a real one-time
 code from the admin API, uploads a PDF made from the electrician persona, confirms the profile, waits for scored
-matches, applies to one (with undo and the Applied tab), edits and saves the profile, checks the applied role kept,
-and deletes the account through the app. The user is deleted again afterwards
+matches, clicks Apply on one (with undo and the Clicked tab), edits and saves the profile, and deletes the account
+through the app. The user is deleted again afterwards
 in case the test stopped early.
 
 ## Layout
 
 Tests sit next to what they test.
 
-- `src/App.tsx`: the journey's state: session, view, upload, sign-in, confirm and save. It composes the pages, bars
+- `src/App.tsx`: the journey's state: session, page, upload, sign-in, confirm and save. It composes the pages, bars
   and dialogs.
-- `src/pages/`: one per screen. `FeedPage` lists jobs or matches, and `ProfilePage` shows a signed-in profile.
+- `src/pages/`: one per page: `JobsPage`, `HowPage`, `AddProfilePage`, `ProfilePage` and `PrivacyPage`.
 - `src/features/`: each feature's components, hooks and logic together.
   - `auth/`: sign-in dialog, Supabase sign-in calls, session hook.
-  - `search/`: search box, empty state, the search hook and its wording.
-  - `feed/`: job card and its parts, live scoring, paging and infinite scroll.
-  - `applied/`: the "Your matches" and "Applied" tabs, moving a match between them with undo, and the applied line.
-  - `upload/`: choose and reading dialogs, file checks, drag and drop, upload and polling.
-  - `profile/`: the profile cards and fields, review and unsaved bars, and the draft logic.
-- `src/components/`: shared UI: header, "How it works" drawer, hero and its scroll effects, modal shell, floating bar,
-  toast, back to top, notice, and `icons/` (one per file).
+  - `jobs/`: job card, score ring, tabs, the lists and paging, Clicked with undo, live scoring, card motion.
+  - `upload/`: the parsing dialog, file checks, upload and polling.
+  - `profile/`: the profile fields and the draft logic.
+- `src/components/`: shared UI: header, hero and its art, modal, floating bar, toast, busy button, footer and icons.
 - `src/api/`: one typed client per backend area (`jobs`, `matches`, `profile`, `resume`, `account`) over `client.ts`.
-- `src/lib/`: config, the Supabase client, storage, motion, formatting, optional Sentry, and small shared hooks.
+- `src/lib/`: config, the Supabase client, hash routing with page transitions, storage (and a visitor's Clicked list),
+  motion, formatting, optional Sentry.
 - `src/site/`: what the build writes from `VITE_SITE_URL`: `robots.txt`, `sitemap.xml` and the absolute link tags.
-- `src/styles/`: `tokens.css` (colours, radii, shadows, timing) and `global.css` (the prototype's CSS).
+- `src/styles/app.css`: the prototype's CSS, with a few additions marked at the end.
 
 ## Left out or changed, and why
 
 | What | Why |
 | --- | --- |
-| Starting without a resume ("basics" path) | The backend scores only users with a parsed resume, so the flow always starts with one. |
-| Editing experience, projects and education | No endpoint stores edits to them. They are shown read-only as read from the resume. |
-| Hybrid and on-site filters | Jobs only record whether they are remote. |
 | Company logos | No logo data. The card shows the company’s initial in the logo’s place. |
-| A total on the live scoring bar | How many jobs will be scored isn't known up front, so the bar shows the count so far and fills towards it. |
-| "Your matches are ready" dialog and the nudge card | Defined in the prototype but never shown in its journey. |
-| "Posted …" dates on cards | The prototype computes them but doesn't render them. |
+| Four levels on the page, six in the backend | The backend has entry, junior, mid, senior, lead and executive; a saved junior shows as Entry and an executive as Lead. |
 | Resume file name on another device | The API doesn't store the file name, so it is shown only in the browser that uploaded it. |
-| Six levels instead of four | The backend has six (entry, junior, mid, senior, lead, executive). |
-| State and city fields on the profile | Confirming a profile needs a state. |
-| Sign-in dialog, Sign out button | The prototype has no accounts. |
-| Docked search wraps under the logo below 560 px | In the prototype it overflows the screen at phone widths. |
-| A `main` landmark and a visually hidden jobs heading | So screen readers get one main region and headings in order. |
+| Sign-in dialog and a Sign out link | The prototype has no accounts. |
+| Tab counts | The prototype styles them but doesn't show them. |

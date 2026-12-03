@@ -1,0 +1,282 @@
+import { expect, test, type Page } from "@playwright/test";
+import { JOBS, mockApi } from "./mockApi";
+
+// Every control and page change against the mocked API (e2e/mockApi.ts), so it runs without the database or Gemini.
+// SHOTS_DIR, if set, saves each page at 360, 768 and 1280px wide.
+
+const nav = (page: Page) => page.getByRole("navigation", { name: "Main" });
+const card = (page: Page, title: string) => page.locator("article.job", { has: page.getByRole("heading", { name: title, exact: true }) });
+
+async function signIn(page: Page) {
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("heading", { name: "Sign in to save your profile" })).toBeVisible();
+  await dialog.getByLabel("Email address").fill("liam@example.com");
+  await dialog.getByRole("button", { name: "Email me a code" }).click();
+  await dialog.getByLabel("6-digit code").fill("123456");
+  await dialog.getByRole("button", { name: "Sign in" }).click();
+}
+
+test.describe("click-through", () => {
+  test.beforeEach(({}, info) => test.skip(info.project.name !== "desktop", "one pass is enough; layout widths are checked below"));
+
+  test("a visitor browses, clicks Apply, moves pages both ways and reads the policy", async ({ page, context }) => {
+    await mockApi(page);
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "The best side of the job market" })).toBeVisible();
+    await expect(page.getByRole("tab", { name: "More roles" })).toHaveAttribute("aria-selected", "true");
+
+    // Tags: type in blue, mode in teal, the date green when fresh and grey when not; a null value has no tag
+    const grad = card(page, "2028 Technology Graduate Program");
+    await expect(grad.locator('.mc[data-c="blue"]')).toHaveText("Graduate program");
+    await expect(grad.locator('.mc[data-c="teal"]')).toHaveText("Hybrid");
+    await expect(grad.locator('.mc[data-c="green"]')).toHaveText("Posted 1 day ago");
+    await card(page, "Management Accountant").scrollIntoViewIfNeeded();
+    await expect(card(page, "Management Accountant").locator('.mc[data-c="slate"]')).toHaveText("Posted 34 days ago");
+    await card(page, "Commercial Electrician").scrollIntoViewIfNeeded();
+    await expect(card(page, "Commercial Electrician").locator(".mc")).toHaveText(["On-site"]);
+    await card(page, "Registered Nurse, Surgical").scrollIntoViewIfNeeded();
+    await expect(card(page, "Registered Nurse, Surgical").locator(".mc")).toHaveText(["Full-time", "Posted 2 days ago"]);
+    await page.evaluate(() => window.scrollTo(0, 0));
+
+    // Search filters by keyword
+    await page.getByPlaceholder("What’s your dream role?").fill("intern");
+    await expect(page.locator("article.job")).toHaveCount(3); // Internal Engineering too: a keyword match
+    await page.getByPlaceholder("What’s your dream role?").fill("zzz");
+    await expect(page.getByRole("heading", { name: "Nothing matches that search" })).toBeVisible();
+    await page.getByRole("button", { name: "Clear search" }).click();
+    await expect(page.locator("article.job")).toHaveCount(JOBS.length);
+
+    // Yours and Clicked, and the pill moves
+    await page.getByRole("tab", { name: "Yours" }).click();
+    await expect(page.getByRole("heading", { name: "See which jobs are yours" })).toBeVisible();
+    await page.getByRole("tab", { name: "Clicked" }).click();
+    await expect(page.getByRole("heading", { name: "Nothing clicked yet" })).toBeVisible();
+    await page.getByRole("tab", { name: "More roles" }).click();
+
+    // Apply opens the employer's page, the card leaves, Undo brings it back
+    const popup = context.waitForEvent("page");
+    await card(page, "Data Engineering Intern").getByRole("link", { name: /Apply/ }).click();
+    expect((await popup).url()).toBe(JOBS[1]!.applyUrl);
+    await expect(page.getByRole("status")).toContainText("Opened Kestrel Data’s careers page. Saved to Clicked.");
+    await expect(card(page, "Data Engineering Intern")).toHaveCount(0);
+    await page.getByRole("button", { name: "Undo" }).click();
+    await expect(card(page, "Data Engineering Intern")).toHaveCount(1);
+    await card(page, "Data Engineering Intern").getByRole("link", { name: /Apply/ }).click();
+    await expect(card(page, "Data Engineering Intern")).toHaveCount(0);
+    await page.getByRole("tab", { name: "Clicked" }).click();
+    await expect(card(page, "Data Engineering Intern").getByText(/^Clicked on /)).toBeVisible();
+    await page.reload();
+    await page.getByRole("tab", { name: "Clicked" }).click();
+    await expect(card(page, "Data Engineering Intern")).toHaveCount(1); // kept on the device
+    await card(page, "Data Engineering Intern").getByRole("button", { name: "Move back" }).click();
+    await expect(page.getByRole("status")).toContainText("Moved back to your jobs.");
+    await expect(page.getByRole("heading", { name: "Nothing clicked yet" })).toBeVisible();
+
+    // Pages, both ways: header, buttons, browser Back and Forward
+    await nav(page).getByRole("button", { name: "How it works" }).click();
+    await expect(page).toHaveURL(/#how$/);
+    await expect(page.getByRole("heading", { name: "Only jobs worth your time" })).toBeVisible();
+    await expect(page.locator(".stat b").first()).toHaveText("14,774");
+    await expect(page.getByText("1,132 employer career sites, checked every night.")).toBeVisible();
+    await expect(nav(page).getByRole("button", { name: "How it works" })).toHaveAttribute("aria-current", "page");
+    await page.goBack();
+    await expect(page.getByRole("heading", { name: "The best side of the job market" })).toBeVisible();
+    await page.goForward();
+    await expect(page.getByRole("heading", { name: "Only jobs worth your time" })).toBeVisible();
+    await nav(page).getByRole("button", { name: "Jobs" }).click();
+    await page.getByRole("button", { name: "How it works" }).last().click();
+    await expect(page).toHaveURL(/#how$/);
+    await page.getByRole("link", { name: "Apply Smart, go to Jobs" }).click();
+    await expect(page).toHaveURL(/#jobs$/);
+
+    // Privacy: footer link, contents links, placeholders, back to jobs; no hero
+    await page.getByRole("link", { name: "Privacy Policy" }).click();
+    await expect(page).toHaveURL(/#privacy$/);
+    await expect(page.getByRole("heading", { name: "Privacy Policy", level: 1 })).toBeVisible();
+    await expect(page.locator(".fill")).toHaveText(["[legal name and ABN]", "[privacy email]"]);
+    await expect(page.locator(".hero")).toBeHidden();
+    await page.getByRole("button", { name: "Contact and complaints" }).click();
+    await expect(page.getByRole("heading", { name: "Contact and complaints" })).toBeFocused();
+    await page.getByRole("link", { name: "Back to jobs" }).click();
+    await expect(page).toHaveURL(/#jobs$/);
+    await page.goto("/#privacy");
+    await expect(page.getByRole("heading", { name: "Privacy Policy", level: 1 })).toBeVisible();
+  });
+
+  test("a visitor fills in the basics, signs in, watches matches arrive, edits the profile, uploads a resume and deletes the account", async ({
+    page,
+    context,
+  }) => {
+    const api = await mockApi(page, 2);
+    await page.goto("/");
+    await nav(page).locator("..").getByRole("button", { name: "Add your profile" }).click();
+    await expect(page).toHaveURL(/#profile$/);
+    await expect(page.getByRole("heading", { name: "Your dream job is one upload away" })).toBeVisible();
+    await expect(page.locator(".proof strong")).toHaveText("78%");
+    await expect(page.locator(".cta")).toHaveCount(0); // no Add your profile button on its own page
+
+    await page.getByRole("button", { name: "No resume handy? Fill in the basics" }).click();
+    await expect(page.getByLabel("Roles")).toBeFocused();
+    await page.getByRole("button", { name: "Create my profile" }).click();
+    await expect(page.getByRole("alert")).toHaveText("Add at least one role first");
+    await page.getByLabel("Roles").fill("Software Engineer");
+    await page.keyboard.press("Enter");
+    await page.getByLabel("Roles").fill("Data Analyst");
+    await page.keyboard.press("Enter");
+    await page.getByRole("button", { name: "Remove Data Analyst" }).click();
+    await page.getByRole("radio", { name: "Mid" }).click();
+    await page.getByPlaceholder("Institution").fill("UNSW");
+    await page.getByPlaceholder("Degree").fill("Bachelor of Computer Science");
+    await page.getByPlaceholder("Graduation year").pressSequentially("20x27");
+    await expect(page.getByPlaceholder("Graduation year")).toHaveValue("2027");
+
+    // Sign in is asked for; Esc closes it and focus goes back
+    const create = page.getByRole("button", { name: "Create my profile" });
+    await create.click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(create).toBeFocused();
+    await create.click();
+    await signIn(page);
+
+    // Straight to Jobs; matches arrive one at a time, best first
+    await expect(page).toHaveURL(/#jobs$/);
+    await expect(page.getByRole("heading", { name: "Liam, your jobs are ranked and ready" })).toBeVisible();
+    await expect(page.getByRole("tab", { name: "Yours" })).toHaveAttribute("aria-selected", "true");
+    expect(api.confirms[0]).toMatchObject({
+      wanted_roles: ["Software Engineer"],
+      level: "mid",
+      education: ["Bachelor of Computer Science, UNSW (2027)"],
+    });
+    await expect(page.locator("article.job.arrive").first()).toBeVisible();
+    await expect(page.locator(".skeleton")).toHaveCount(0);
+    const firstTwo = await page.locator("article.job h3").allTextContents();
+    expect(firstTwo[0]).toBe("2028 Technology Graduate Program");
+    await expect(page.getByRole("status")).toContainText(`All ${JOBS.length} jobs scored. Best match first.`, { timeout: 30_000 });
+    await expect(page.locator("article.job")).toHaveCount(6);
+    await expect(card(page, "2028 Technology Graduate Program").getByRole("img", { name: "Match score 91 out of 100" })).toBeVisible();
+    await expect(card(page, "2028 Technology Graduate Program").getByText("Why you’d fit")).toBeVisible();
+    await page.getByRole("tab", { name: "More roles" }).click();
+    await expect(page.locator("article.job")).toHaveCount(6);
+
+    // Apply on a match: saved to applied_at, Undo clears it
+    await page.getByRole("tab", { name: "Yours" }).click();
+    const popup = context.waitForEvent("page");
+    await card(page, "Junior Data Analyst").getByRole("link", { name: /Apply/ }).click();
+    await popup;
+    await expect(card(page, "Junior Data Analyst")).toHaveCount(0);
+    await page.getByRole("button", { name: "Undo" }).click();
+    await expect(card(page, "Junior Data Analyst")).toHaveCount(1);
+    await expect.poll(() => api.appliedCalls).toEqual([`POST ${JOBS[5]!.jobId}`, `DELETE ${JOBS[5]!.jobId}`]);
+
+    // How it works counts the user's matches
+    await nav(page).getByRole("button", { name: "How it works" }).click();
+    await expect(page.getByText("scored for you")).toBeVisible();
+
+    // Profile: avatar, name, sections; the save bar only once something changed
+    await page.getByRole("button", { name: "Your profile" }).click();
+    await expect(page.getByRole("heading", { name: "Liam Nguyen" })).toBeVisible();
+    await expect(page.locator(".fbar")).toHaveCount(0);
+    await page.getByRole("radio", { name: "Senior" }).click();
+    await expect(page.locator(".fbar")).toContainText("You have unsaved changes");
+    await page.getByRole("button", { name: "Discard" }).click();
+    await expect(page.locator(".fbar")).toHaveCount(0);
+    await expect(page.getByRole("radio", { name: "Mid" })).toHaveAttribute("aria-checked", "true");
+
+    await page.getByRole("button", { name: "Add experience" }).click();
+    await expect(page.getByPlaceholder("Job title")).toBeFocused();
+    await page.getByPlaceholder("Job title").fill("Casual Crew Member");
+    await page.getByPlaceholder("Company").fill("Boost Juice");
+    await page.getByPlaceholder("e.g. Feb 2024 – present").fill("Mar 2023 – Nov 2025");
+    await page.getByPlaceholder("What you did, one per line").fill("Served 200+ customers a shift\nTrained 5 new starters");
+    await page.getByRole("button", { name: "Done" }).click();
+    await expect(page.getByText("Trained 5 new starters")).toBeVisible();
+    await page.getByRole("button", { name: "Add project" }).click();
+    await page.getByPlaceholder("Describe the project").fill("BusTime Bot: a Discord bot for Sydney bus arrivals.");
+    await page.getByRole("button", { name: "Done" }).click();
+    await page.getByRole("button", { name: "Save and rescore" }).click();
+    await expect(page.getByRole("status")).toContainText("Saved. Your jobs have been rescored.");
+    await expect(page.locator(".fbar")).toHaveCount(0);
+    expect(api.confirms[1]).toMatchObject({
+      experience: [
+        {
+          title: "Casual Crew Member",
+          company: "Boost Juice",
+          start: "Mar 2023",
+          end: "Nov 2025",
+          highlights: ["Served 200+ customers a shift", "Trained 5 new starters"],
+        },
+      ],
+      projects: [{ name: "BusTime Bot", description: "BusTime Bot: a Discord bot for Sydney bus arrivals." }],
+    });
+    await page.getByRole("button", { name: "Remove Casual Crew Member" }).click();
+    await expect(page.locator(".fbar")).toContainText("You have unsaved changes");
+    await page.getByRole("button", { name: "Discard" }).click();
+
+    // A resume: the parsing dialog's four steps, then the review bar
+    await page
+      .locator('input[type="file"]')
+      .setInputFiles({ name: "liam.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4") });
+    const parsing = page.getByRole("dialog");
+    await expect(parsing.getByRole("heading", { name: "Reading your resume" })).toBeVisible();
+    await expect(parsing.locator(".msteps li")).toHaveCount(4);
+    await page.keyboard.press("Escape");
+    await expect(parsing).toBeVisible(); // can't be closed while reading
+    await expect(page.locator(".fbar")).toContainText("Looks right?", { timeout: 15_000 });
+    await expect(page.getByPlaceholder("Institution")).toHaveValue("University of New South Wales");
+    await expect(page.getByText("liam.pdf")).toBeVisible();
+    await page.getByRole("button", { name: "Find my matches" }).click();
+    await expect(page).toHaveURL(/#jobs$/);
+    await expect(page.getByRole("status")).toContainText("jobs scored", { timeout: 30_000 });
+
+    // Delete: Keep backs out, Delete starts over
+    await page.getByRole("button", { name: "Your profile" }).click();
+    await page.getByRole("button", { name: "Delete my account and start over" }).click();
+    await expect(page.getByRole("button", { name: "Keep my account" })).toBeFocused();
+    await page.getByRole("button", { name: "Keep my account" }).click();
+    await expect(page.getByRole("button", { name: "Delete my account and start over" })).toBeFocused();
+    await page.getByRole("button", { name: "Delete my account and start over" }).click();
+    await page.getByRole("button", { name: "Delete and start over" }).click();
+    await expect(page.getByRole("status")).toContainText("Your account and data were deleted.");
+    await expect(page.getByRole("button", { name: "Your profile" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Your dream job is one upload away" })).toBeVisible();
+  });
+
+  test("with reduced motion, cards show at once and pages swap without animation", async ({ browser }) => {
+    const context = await browser.newContext({ reducedMotion: "reduce", viewport: { width: 1280, height: 900 } });
+    const page = await context.newPage();
+    await mockApi(page);
+    await page.goto("http://localhost:5173/");
+    await expect(page.locator("article.job.instant")).toHaveCount(JOBS.length);
+    await expect(page.locator(".hero.play")).toHaveCount(0);
+    await nav(page).getByRole("button", { name: "How it works" }).click();
+    await expect(page.getByRole("heading", { name: "Only jobs worth your time" })).toBeVisible();
+    await context.close();
+  });
+});
+
+test.describe("layout", () => {
+  test.beforeEach(({}, info) => test.skip(info.project.name !== "desktop", "sets its own widths"));
+  for (const width of [360, 768, 1280]) {
+    test(`fits ${width}px wide`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await mockApi(page);
+      for (const view of ["jobs", "how", "profile", "privacy"]) {
+        await page.goto(`/#${view}`);
+        await page.waitForTimeout(2600);
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+        expect(overflow, `${view} scrolls sideways`).toBeLessThanOrEqual(0);
+        const header = await page.locator(".top").boundingBox();
+        expect(header!.height, `${view} header wraps`).toBeLessThan(80);
+        if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/${view}-${width}.png`, fullPage: true });
+      }
+      if (width === 360) {
+        await page.goto("/#jobs");
+        const apply = await page.locator("article.job .apply").first().boundingBox();
+        const art = await page.locator("article.job").first().boundingBox();
+        expect(apply!.width).toBeGreaterThan(art!.width - 60); // Apply spans the card on phones
+      }
+    });
+  }
+});

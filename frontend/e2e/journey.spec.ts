@@ -49,35 +49,29 @@ test.afterAll(async () => {
   if (error && !/not.?found/i.test(error.message)) throw error;
 });
 
-test("a visitor browses, signs in, adds a resume, gets scored matches, applies and undoes, edits the profile and deletes the account", async ({
+// Against the real API, database and Gemini: needs migrations 0057 to 0059 applied.
+test("a visitor browses, signs in, adds a resume, gets scored matches, clicks Apply and undoes, edits the profile and deletes the account", async ({
   page,
 }) => {
   await page.route("**/auth/v1/otp**", (route) => route.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
+  const nav = page.getByRole("navigation", { name: "Main" });
 
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "All we need is your resume." })).toBeVisible();
-
-  await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Jobs" }).click();
-  await expect(page.getByRole("heading", { name: "Your next climb starts here." })).toBeVisible();
-  await expect(page.getByText("Roles from the corners of the web, not just the crowded job boards.")).toBeVisible();
-  await expect(page.locator("article.lp-job").first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: "The best side of the job market" })).toBeVisible();
+  await expect(page.locator("article.job").first()).toBeVisible();
   await expect(page.getByRole("button", { name: /See your match score for/ }).first()).toBeVisible();
 
-  await expect(page.locator("#lp-engine")).toHaveAttribute("aria-hidden", "true");
-  await page.getByRole("button", { name: "How it works" }).click();
-  await expect(page.locator("#lp-engine")).toContainText("jobs read overnight");
-  await expect(page.locator("#lp-engine")).not.toContainText("—");
-  await page.getByRole("button", { name: "How it works" }).click();
+  await nav.getByRole("button", { name: "How it works" }).click();
+  await expect(page.getByRole("heading", { name: "Only jobs worth your time" })).toBeVisible();
+  await expect(page.locator(".stat b").first()).not.toHaveText("—");
+  await nav.getByRole("button", { name: "Jobs" }).click();
 
-  await page.locator("#lp-q").fill("electrician");
-  await page.locator("#lp-q").press("Enter");
-  await expect(page.locator("article.lp-job").first()).toContainText(/electrician/i);
-  await page.locator("#lp-q").fill("");
-  await expect(page.getByRole("status").filter({ hasText: /then the newest of/ })).toHaveCount(1);
+  await page.getByPlaceholder("What’s your dream role?").fill("electrician");
+  await expect(page.locator("article.job h3").first()).toContainText(/electrician/i);
+  await page.getByPlaceholder("What’s your dream role?").fill("");
 
-  await page.getByRole("button", { name: "Add your resume" }).first().click();
-  await expect(page.getByRole("status").filter({ hasText: "Add your resume to unlock your scores and reasons." })).toBeVisible();
-
+  await page.getByRole("button", { name: "Add your profile" }).first().click();
+  await expect(page.getByRole("heading", { name: "Your dream job is one upload away" })).toBeVisible();
   const pdf = await resumePdf(page);
   await page.locator('input[type="file"]').first().setInputFiles({ name: "jack-obrien.pdf", mimeType: "application/pdf", buffer: pdf });
 
@@ -92,72 +86,50 @@ test("a visitor browses, signs in, adds a resume, gets scored matches, applies a
   await dialog.getByRole("button", { name: "Sign in" }).click();
 
   await expect(dialog.getByRole("heading", { name: "Reading your resume" })).toBeVisible();
-  await expect(page.getByText("We filled this in from your resume.")).toBeVisible({ timeout: 3 * 60 * 1000 });
-  await expect(page.getByRole("region", { name: "Confirm your profile" })).toBeVisible();
-  await expect(page.locator("#pr-state")).toHaveValue("Queensland");
+  await expect(page.locator(".fbar")).toContainText("Looks right?", { timeout: 3 * 60 * 1000 });
+  await expect(page.getByText("jack-obrien.pdf")).toBeVisible();
 
   await page.getByRole("button", { name: "Find my matches" }).click();
-  await expect(page.locator(".lp-live")).toBeVisible();
+  await expect(page).toHaveURL(/#jobs$/);
   await expect(page.getByRole("img", { name: /Match score \d+ out of 100/ }).first()).toBeVisible({ timeout: 8 * 60 * 1000 });
-  await expect(page.locator(".lp-fit, .lp-chk").first()).toBeVisible();
-  await expect(page.locator(".lp-live")).toBeHidden({ timeout: 8 * 60 * 1000 });
+  await expect(page.getByRole("status").filter({ hasText: /jobs scored\. Best match first\./ })).toBeVisible({ timeout: 8 * 60 * 1000 });
 
-  const tabs = page.getByRole("tablist", { name: "Your roles" });
-  await expect(tabs.getByRole("tab", { name: /^Your matches \(\d+\)$/ })).toHaveAttribute("aria-selected", "true");
-  await expect(tabs.getByRole("tab", { name: "Applied (0)" })).toBeVisible();
-  const toast = page.getByRole("status").filter({ hasText: "Moved to Applied · Undo" });
-  const firstTitle = (await page.locator("article.lp-job h3").first().textContent())!;
+  if ((await page.locator("article.job").count()) === 0) await page.getByRole("tab", { name: "More roles" }).click();
+  const firstTitle = (await page.locator("article.job h3").first().textContent())!;
   const applyFirst = async () => {
     const opened = page.context().waitForEvent("page");
     await page
-      .locator("article.lp-job")
+      .locator("article.job")
       .first()
       .getByRole("link", { name: /^Apply/ })
       .click();
     await (await opened).close();
   };
-
   await applyFirst();
+  const toast = page.getByRole("status").filter({ hasText: "Saved to Clicked." });
   await expect(toast).toBeVisible();
-  await expect(page.locator("article.lp-job h3", { hasText: firstTitle })).toHaveCount(0);
-  await expect(tabs.getByRole("tab", { name: "Applied (1)" })).toBeVisible();
+  await expect(page.locator("article.job h3", { hasText: firstTitle })).toHaveCount(0);
   await toast.getByRole("button", { name: "Undo" }).click();
-  await expect(page.locator("article.lp-job h3").first()).toHaveText(firstTitle);
-  await expect(tabs.getByRole("tab", { name: "Applied (0)" })).toBeVisible();
-
+  await expect(page.locator("article.job h3").first()).toHaveText(firstTitle);
   await applyFirst();
-  await expect(tabs.getByRole("tab", { name: "Applied (1)" })).toBeVisible();
-  await tabs.getByRole("tab", { name: "Applied (1)" }).click();
-  const appliedCard = page.locator("article.lp-job").first();
-  await expect(appliedCard.locator("h3")).toHaveText(firstTitle);
-  await expect(appliedCard).toContainText(/Applied on \d{1,2} [A-Z][a-z]{2}/);
-  await expect(appliedCard.getByRole("img", { name: /Match score \d+ out of 100/ })).toBeVisible();
-  await appliedCard.getByRole("button", { name: /Not applied\? Move back/ }).click();
-  await expect(page.getByRole("heading", { name: "Nothing applied yet" })).toBeVisible();
-  await tabs.getByRole("tab", { name: /^Your matches/ }).click();
-  await expect(page.locator("article.lp-job h3").first()).toHaveText(firstTitle);
-  await applyFirst();
-  await expect(tabs.getByRole("tab", { name: "Applied (1)" })).toBeVisible();
+  await page.getByRole("tab", { name: "Clicked" }).click();
+  const clicked = page.locator("article.job").first();
+  await expect(clicked.locator("h3")).toHaveText(firstTitle);
+  await expect(clicked).toContainText(/Clicked on \d{1,2} [A-Z][a-z]{2}/);
+  await clicked.getByRole("button", { name: "Move back" }).click();
+  await expect(page.getByRole("heading", { name: "Nothing clicked yet" })).toBeVisible();
 
   await page.getByRole("button", { name: "Your profile" }).click();
-  await expect(page.getByText("All changes saved. Your feed is up to date.")).toBeVisible();
-  await page.getByRole("radiogroup", { name: "Level" }).getByRole("radio").first().click();
-  await expect(page.getByRole("region", { name: "Unsaved changes" })).toBeVisible();
-  await page.getByRole("region", { name: "Unsaved changes" }).getByRole("button", { name: "Save and rescore" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Saved. Your feed has been rescored." })).toBeVisible();
-  await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Jobs" }).click();
-  await expect(tabs.getByRole("tab", { name: "Applied (1)" })).toBeVisible();
-  await tabs.getByRole("tab", { name: "Applied (1)" }).click();
-  await expect(page.locator("article.lp-job h3").first()).toHaveText(firstTitle);
-  await tabs.getByRole("tab", { name: /^Your matches/ }).click();
-  await expect(page.getByRole("img", { name: /Match score \d+ out of 100/ }).first()).toBeVisible({ timeout: 8 * 60 * 1000 });
-  await page.getByRole("button", { name: "Your profile" }).click();
+  await expect(page.locator(".fbar")).toHaveCount(0);
+  await page.getByRole("radiogroup", { name: "Level" }).getByRole("radio", { name: "Lead" }).click();
+  await page.getByRole("button", { name: "Save and rescore" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Saved. Your jobs have been rescored." })).toBeVisible();
 
   await page.getByRole("button", { name: "Delete my account and start over" }).click();
   await expect(page.getByRole("button", { name: "Keep my account" })).toBeFocused();
   await page.getByRole("button", { name: "Delete and start over" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Your account and data were deleted." })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "All we need is your resume." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your dream job is one upload away" })).toBeVisible();
 
   const { data } = await admin.auth.admin.getUserById(userId!);
   expect(data.user).toBeNull();
