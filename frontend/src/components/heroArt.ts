@@ -21,7 +21,7 @@ export const HERO_ART = `
           <text x="14" y="40" style="font-family:Inter,system-ui,sans-serif;font-weight:700;font-size:12px;fill:var(--ink)">Greenhouse</text>
           <rect x="14" y="50" width="96" height="7" rx="3.5" style="fill:var(--slate)" opacity=".3"/><rect x="14" y="63" width="70" height="7" rx="3.5" style="fill:var(--slate)" opacity=".3"/>
         </g></g>
-        <g class="src" style="--sx:-630px;--sy:360px;--mx:-300px;--my:150px;animation-delay:110ms"><g transform="translate(436 148)">
+        <g class="src" style="--sx:-630px;--sy:120px;--mx:-300px;--my:110px;animation-delay:110ms"><g transform="translate(436 148)">
           <rect width="128" height="84" rx="10" style="fill:var(--surface);stroke:var(--line)" stroke-width="2"/>
           <rect x="1" y="1" width="126" height="18" rx="9" style="fill:var(--tint)"/>
           <circle cx="12" cy="10" r="2.5" style="fill:var(--line)"/><circle cx="21" cy="10" r="2.5" style="fill:var(--line)"/><circle cx="30" cy="10" r="2.5" style="fill:var(--line)"/>
@@ -42,7 +42,7 @@ export const HERO_ART = `
           <text x="14" y="40" style="font-family:Inter,system-ui,sans-serif;font-weight:700;font-size:12px;fill:var(--ink)">Workable</text>
           <rect x="14" y="50" width="96" height="7" rx="3.5" style="fill:var(--slate)" opacity=".3"/><rect x="14" y="63" width="70" height="7" rx="3.5" style="fill:var(--slate)" opacity=".3"/>
         </g></g>
-        <g class="src" style="--sx:672px;--sy:360px;--mx:320px;--my:150px;animation-delay:275ms"><g transform="translate(436 148)">
+        <g class="src" style="--sx:672px;--sy:120px;--mx:320px;--my:110px;animation-delay:275ms"><g transform="translate(436 148)">
           <rect width="128" height="84" rx="10" style="fill:var(--surface);stroke:var(--line)" stroke-width="2"/>
           <rect x="1" y="1" width="126" height="18" rx="9" style="fill:var(--tint)"/>
           <circle cx="12" cy="10" r="2.5" style="fill:var(--line)"/><circle cx="21" cy="10" r="2.5" style="fill:var(--line)"/><circle cx="30" cy="10" r="2.5" style="fill:var(--line)"/>

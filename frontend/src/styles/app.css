@@ -242,13 +242,18 @@ button {
 .hero {
   position: relative;
   overflow: hidden;
-  padding-top: 24px;
+  padding-top: 12px;
 }
 .art {
   position: relative;
   max-width: min(820px, 100vh);
   margin: 0 auto;
   padding: 0 clamp(8px, 3vw, 24px);
+}
+/* The page's card overlaps the hero's last 28px, so this art ends 40px up: clear of the card, cards in flight included. */
+.art-main,
+.art-how {
+  padding-bottom: 40px;
 }
 .hero {
   background: linear-gradient(180deg, var(--tint) 0%, var(--surface) 100%);
