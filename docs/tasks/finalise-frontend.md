@@ -109,8 +109,8 @@ Then stop for my review.
 
 ## Progress
 
-- [ ] Part 1: migrations written and applied locally
-- [ ] Part 2: metadata module + fetchers updated, unit tests passing
+- [x] Part 1: migrations written and applied locally (to a local rebuild of every migration in the as-schema-check container; applying them to the Supabase database was blocked by Claude Code's permission check, so that's left for you)
+- [x] Part 2: metadata module + fetchers updated, unit tests passing
 - [ ] Part 3: backfill script written, dry-run table pasted below
 - [ ] Part 4: API fields, public visitor feed, Clicked endpoints, How it works stats
 - [ ] Part 5: frontend matches the prototype (360 / 768 / 1280px checked)
