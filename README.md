@@ -4,7 +4,7 @@ Apply Smart ranks Australian job openings against your resume. Upload a PDF or D
 from it, and every night the pipeline pulls fresh openings straight from company job boards, finds the ones closest to
 your roles by embedding, and scores each one against your resume with a short note on why.
 
-<img alt="Architecture: resume upload, nightly job sync, embedding match and scoring" src=".github/architecture.svg" />
+<img alt="Architecture: resume upload, nightly job sync, embedding match and scoring" src="config/architecture.svg" />
 
 ## Stack
 
@@ -13,7 +13,7 @@ your roles by embedding, and scores each one against your resume with a short no
 | `frontend/` | React 19, Vite, TypeScript, Supabase Auth (email codes and Google). Vitest and Playwright. |
 | `server/` | Node, Hono API, a pg-boss worker for the nightly pipeline, Gemini for parsing, embeddings and scoring, Zod. |
 | `database/` | Supabase Postgres with pgvector: SQL migrations and the typed queries the server uses. |
-| `config/` | Prettier, shared by every package. |
+| `config/` | Prettier, shared by every package; the local Supabase config; the architecture diagram. |
 
 ## How it works
 
@@ -35,14 +35,16 @@ colima start --profile applysmart --memory 8 --cpu 2   # start the VM
 colima stop --profile applysmart                       # stop it when done
 ```
 
-Point Docker at it per command with `DOCKER_CONTEXT=colima-applysmart`, leaving the global context alone:
+From `config/`, these run the Supabase CLI against that VM (`DOCKER_CONTEXT=colima-applysmart`), leaving the global
+Docker context alone:
 
 ```sh
-DOCKER_CONTEXT=colima-applysmart supabase start   # API :54321, Studio :54323, email inbox :54324, Postgres :54322
-DOCKER_CONTEXT=colima-applysmart supabase stop
+npm run supabase:start    # API :54321, Studio :54323, email inbox :54324, Postgres :54322
+npm run supabase:stop
+npm run supabase:status   # URLs and local keys
 ```
 
-`supabase/config.jsonc` leaves out Realtime, Edge Functions and Analytics, which the app doesn't use.
+`config/supabase/config.jsonc` leaves out Realtime, Edge Functions and Analytics, which the app doesn't use.
 
 Each package has two env files, both gitignored: `.env.local` (the local Supabase, the default) and `.env.production`
 (production, for deploys and real use only). `server/.env.example` and `frontend/.env.example` document every variable.
@@ -88,8 +90,7 @@ as throwaway users, to check scoring quality after a prompt change.
 frontend/   src/pages, src/features (auth, jobs, upload, profile), src/components, src/api, e2e/
 server/     src/api, src/worker, src/jobs, src/matching, src/resumes, src/ai and others; scripts/ for manual runs; certs/
 database/   migrations/, queries/, client.ts, env.ts
-supabase/   local Supabase config
-config/     Prettier
+config/     Prettier, supabase/ (local Supabase config), architecture.svg
 ```
 
 Tests sit in a `tests/` folder beside the code they cover on the server, and next to the file in the frontend.
