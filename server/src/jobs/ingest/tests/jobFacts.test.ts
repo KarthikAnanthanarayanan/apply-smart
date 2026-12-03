@@ -1,0 +1,212 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { jobFacts, readJobFacts, titleSeniority } from "../jobFacts.js";
+
+// Ads written the way each industry's boards write them, as Lever (plain text) or Greenhouse (HTML) send them.
+const plain = (text: string) => ({ descriptionPlain: text });
+const html = (text: string) => ({ content: text });
+
+const TECH_GRADUATE = plain(`About the role
+Join our 2027 graduate program and rotate through three engineering teams.
+What you'll do
+- Build and test services in TypeScript and Go
+- Work with a senior engineer on code reviews
+What we're looking for
+- You must have graduated in 2025 or 2026 with a degree in Computer Science or a related field
+- Applicants must be Australian citizens or permanent residents
+- Experience with Python or Java (desirable)
+We are an equal opportunity employer and consider all applicants without regard to race, national origin or citizenship status.`);
+
+const TECH_DEFENCE = html(`<p>We're hiring a Senior Software Engineer for a Defence program in Canberra.</p>
+<h3>Requirements</h3>
+<ul><li>5+ years of experience building distributed systems</li>
+<li>Australian citizenship is required (security clearance desirable)</li>
+<li>A current NV1 security clearance, or the ability to obtain and maintain one</li></ul>`);
+
+const TECH_INTERNSHIP = plain(`Our internship is open to undergraduate students in their penultimate year of study.
+What you'll do
+- Ship a feature end to end with your team
+Requirements
+- Currently enrolled in a Bachelor of Computer Science or Software Engineering
+- A driver's licence is a bonus`);
+
+const NURSING = plain(`About the role
+As a Registered Nurse on our medical ward you'll deliver patient-centred care.
+Key responsibilities
+- Assess, plan and evaluate care for your patients
+- Maintain a valid driver's licence for community visits
+About you
+- Current AHPRA registration as a Registered Nurse (Division 1)
+- 2+ years of post-registration experience in acute care
+- A current Working with Children Check, or willingness to obtain one prior to commencement
+- National Police Check (we will arrange this for you)`);
+
+const GRADUATE_NURSING = plain(`Our Transition to Practice program is for newly registered nurses.
+Eligibility
+- To be eligible you must have graduated within the last two years
+- Be registered with the Nursing and Midwifery Board of Australia, or eligible for registration before commencement`);
+
+const ACCOUNTING_GRADUATE = plain(`Graduate Accountant
+About the role
+Prepare financial statements and tax returns for small business clients.
+About you
+- In your final year, or have recently completed a degree in Accounting or Commerce
+- An intention to undertake CA or CPA studies
+- Strong Excel skills`);
+
+const ACCOUNTING_SENIOR = html(`<h3>The role</h3><p>Lead month-end close for our APAC entities.</p>
+<h3>Requirements</h3><ul>
+<li>CA or CPA qualified</li>
+<li>At least 6 years of experience in a similar role</li>
+<li>Experience tracking CPA, CTR and ROAS for paid campaigns is a plus</li></ul>`);
+
+const MARKETING = html(`<h3>About you</h3><ul>
+<li>Comfortable with performance metrics (CTR, CVR, CPA) and able to explain why a campaign won</li>
+<li>3 years of experience in paid social</li></ul>`);
+
+const ELECTRICIAN = plain(`We're seeking an A-grade electrician for commercial fit-outs across Brisbane.
+Requirements
+- Current QLD Electrical Licence (A Grade)
+- Current Construction White Card
+- Full manual driver's licence
+- Forklift licence (advantageous but not essential)
+- EWP ticket highly regarded`);
+
+const TRADES_ALTERNATIVE = plain(`Requirements
+- Trade qualifications or an electrical licence
+- Construction induction card or equivalent`);
+
+const GOVERNMENT = plain(`APS 5 Policy Officer
+The role
+You'll draft briefs for the Minister and coordinate across teams.
+Eligibility
+- To be eligible for employment with the department, applicants must be an Australian citizen.
+- The successful applicant must be able to obtain and maintain a Baseline security clearance.
+Desirable
+- A Bachelor degree in public policy
+- Experience with Cabinet processes is mandatory for this role`);
+
+const HOSPITALITY = plain(`Requirements
+- A current Responsible Service of Alcohol (RSA) certificate
+- Australian Citizenship, Permanent Residency or full Australian working rights
+- No experience required, full training provided`);
+
+const LEGAL = plain(`What you'll need
+- Admitted as a solicitor in NSW, holding a current practising certificate
+- 3+ years' post-admission experience in commercial litigation`);
+
+describe("jobFacts", () => {
+  it("reads a tech graduate program's window and citizenship, not its equal opportunity line", () => {
+    assert.deepEqual(jobFacts("Graduate Software Engineer", TECH_GRADUATE), {
+      seniority: "graduate",
+      graduation: { from: 2025, to: 2026 },
+      citizenship: "citizen_or_pr",
+    });
+  });
+
+  it("requires citizenship but no clearance that can be obtained once hired", () => {
+    assert.deepEqual(jobFacts("Senior Software Engineer", TECH_DEFENCE), { seniority: "senior", citizenship: "citizen" });
+  });
+
+  it("reads an internship's penultimate year and leaves out a licence that's only a bonus", () => {
+    assert.deepEqual(jobFacts("Software Engineering Intern", TECH_INTERNSHIP), {
+      seniority: "intern",
+      graduation: { penultimate: true },
+    });
+  });
+
+  it("reads a nurse's registration and checks, and a duty that names a licence", () => {
+    assert.deepEqual(jobFacts("Registered Nurse - Medical Ward", NURSING), {
+      seniority: "mid",
+      credentials: ["ahpra", "driver_licence", "police_check", "wwcc"],
+    });
+  });
+
+  it("reads a graduate nursing window and no registration they can still be eligible for", () => {
+    assert.deepEqual(jobFacts("Transition to Practice Registered Nurse", GRADUATE_NURSING), {
+      seniority: "graduate",
+      graduation: { recentYears: 2 },
+    });
+  });
+
+  it("gives an accounting graduate a final-year-or-recent window and no CPA they only intend to start", () => {
+    assert.deepEqual(jobFacts("Graduate Accountant", ACCOUNTING_GRADUATE), {
+      seniority: "graduate",
+      graduation: { finalYear: true, recentYears: 2 },
+    });
+  });
+
+  it("requires CA or CPA from a senior accountant, read as one credential", () => {
+    assert.deepEqual(jobFacts("Financial Controller", ACCOUNTING_SENIOR), { seniority: "senior", credentials: ["cpa_ca"] });
+  });
+
+  it("doesn't read cost per acquisition as a CPA", () => {
+    assert.deepEqual(jobFacts("Paid Social Specialist", MARKETING), { seniority: "mid" });
+  });
+
+  it("reads an electrician's licences and leaves out what's only advantageous", () => {
+    assert.deepEqual(jobFacts("Electrician", ELECTRICIAN), {
+      credentials: ["electrical_licence", "white_card", "driver_licence"],
+    });
+  });
+
+  it("requires no credential offered as one of several ways in, or with an equivalent", () => {
+    assert.deepEqual(jobFacts("Maintenance Technician", TRADES_ALTERNATIVE), { credentials: ["white_card"] });
+  });
+
+  it("reads a government role's citizenship, its APS level, and a must under a desirable heading", () => {
+    assert.deepEqual(jobFacts("APS 5 Policy Officer", GOVERNMENT), { seniority: "mid", citizenship: "citizen" });
+  });
+
+  it("reads no citizenship when any work rights will do", () => {
+    assert.deepEqual(jobFacts("Bartender", HOSPITALITY), { seniority: "entry", credentials: ["rsa"] });
+  });
+
+  it("reads a lawyer's practising certificate", () => {
+    assert.deepEqual(jobFacts("Lawyer", LEGAL), { seniority: "mid", credentials: ["practising_certificate"] });
+  });
+
+  it("reads nothing from a job without a description", () => {
+    assert.deepEqual(jobFacts("Software Engineer", { source: "list_role", key_skills: ["React"] }), {});
+  });
+});
+
+describe("titleSeniority", () => {
+  for (const [title, level] of [
+    ["Senior Data Engineer", "senior"],
+    ["Leading Hand Carpenter", "senior"],
+    ["Staff Software Engineer", "senior"],
+    ["Principal Consultant", "lead"],
+    ["Nurse Unit Manager", "lead"],
+    ["Head of Engineering", "exec"],
+    ["Art Director", "lead"],
+    ["2027 Graduate Program - Engineering", "graduate"],
+    ["Summer Vacation Program", "intern"],
+    ["Junior Accountant", "entry"],
+    ["Apprentice Electrician", "entry"],
+    ["APS 3 Service Officer", "entry"],
+    ["EL1 Assistant Director", "lead"],
+    ["Executive Assistant", null],
+    ["Assistant Store Manager", null],
+    ["Graduate Recruitment Manager", null],
+    ["Lead Generation Specialist", null],
+    ["Software Engineer", null],
+  ] as const) {
+    it(`reads "${title}" as ${level ?? "no level"}`, () => assert.equal(titleSeniority(title), level));
+  }
+});
+
+describe("readJobFacts", () => {
+  it("keeps what it knows and drops what it doesn't", () => {
+    assert.deepEqual(
+      readJobFacts({ seniority: "senior", credentials: ["ahpra", "pilot_licence"], graduation: { from: "soon" }, citizenship: "citizen" }),
+      { seniority: "senior", credentials: ["ahpra"], citizenship: "citizen" },
+    );
+  });
+
+  it("reads missing or broken facts as none", () => {
+    assert.deepEqual(readJobFacts(null), {});
+    assert.deepEqual(readJobFacts("facts"), {});
+    assert.deepEqual(readJobFacts({ credentials: ["pilot_licence"] }), {});
+  });
+});
