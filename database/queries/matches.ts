@@ -77,9 +77,10 @@ export async function loadRelatedCandidates(userId: string, titles: string[], li
   return data as unknown[];
 }
 
-// The open jobs nearest one of the user's titles that they have no match for, at least floor similar, nearest first.
-export async function loadTitleCandidates(userId: string, title: string, floor: number, limit: number): Promise<unknown[]> {
-  const { data, error } = await supabase.rpc("title_candidates", { p_user_id: userId, p_title: title, p_floor: floor, p_limit: limit });
+// The open jobs one of the user's titles finds that they have no match for, nearest first: every one at least cutoff
+// similar, and at least its nearest least.
+export async function loadTitleCandidates(userId: string, title: string, cutoff: number, least: number): Promise<unknown[]> {
+  const { data, error } = await supabase.rpc("title_candidates", { p_user_id: userId, p_title: title, p_cutoff: cutoff, p_least: least });
   if (error) throw new Error(`Could not load title candidates: ${error.message}`);
   return data as unknown[];
 }
@@ -159,8 +160,9 @@ export async function removeRoleMatches(userId: string, removed: string[], remai
   return data as number;
 }
 
-// The user's matches scored with details they've since changed, not applied to, highest previous score first.
-export async function loadStaleMatches(userId: string, limit: number): Promise<unknown[]> {
+// The user's matches scored with details they've since changed, not applied to, highest previous score first: up to
+// limit, or all of them.
+export async function loadStaleMatches(userId: string, limit: number | null = null): Promise<unknown[]> {
   const { data, error } = await supabase.rpc("stale_matches", { p_user_id: userId, p_limit: limit });
   if (error) throw new Error(`Could not load stale matches: ${error.message}`);
   return data as unknown[];

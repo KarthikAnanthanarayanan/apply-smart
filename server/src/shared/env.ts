@@ -32,6 +32,8 @@ export const numberSettings = {
   geminiGenerateBackgroundRequestsPerDay: () => readPositiveInt("GEMINI_GENERATE_BACKGROUND_REQUESTS_PER_DAY") ?? 300,
   geminiEmbedTextsPerMinute: () => readPositiveInt("GEMINI_EMBED_TEXTS_PER_MINUTE") ?? 100,
   geminiEmbedBackgroundTextsPerDay: () => readPositiveInt("GEMINI_EMBED_BACKGROUND_TEXTS_PER_DAY") ?? 800,
+  // Gemini scoring requests one user's run sends at once.
+  scoringConcurrency: () => readPositiveInt("SCORING_CONCURRENCY") ?? 4,
   ingestLimit: () => readPositiveInt("INGEST_LIMIT"),
   activeUserDays: () => readPositiveInt("ACTIVE_USER_DAYS") ?? 14,
 };

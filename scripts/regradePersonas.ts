@@ -24,7 +24,6 @@ import { deleteAccount, databaseStore } from "../server/src/account/deleteAccoun
 //   npm run regrade [-- persona_key ...] [--cap <scoring requests>] [--out <file>]
 // Results, with every card and its ad, go to server/data/regrade/ (or --out) for review.
 const PERSONAS_DIR = path.resolve(import.meta.dirname, "../server/src/test-resumes/personas");
-const CANDIDATE_LIMIT = 250; // scoring keys in a pool, as scoreMatches takes them
 const MAX_PASSES = 4; // scoring runs to fill a pool before the persona is reported incomplete
 
 interface Persona {
@@ -145,7 +144,7 @@ async function regrade(persona: Persona, created: string[]) {
   // The jobs the first pass picked from what its titles found, as scoreMatches picks them.
   const fixPool = () => {
     if (pool.size > 0) return;
-    for (const [key, group] of groupByScoringKey(selectCandidates(firstPass, CANDIDATE_LIMIT).jobs, CANDIDATE_LIMIT)) {
+    for (const [key, group] of groupByScoringKey(selectCandidates(firstPass).jobs)) {
       pool.set(key, group);
       for (const job of group) poolIds.add(job.id);
     }

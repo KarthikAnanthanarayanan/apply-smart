@@ -20,7 +20,7 @@ import { fetchDescription, fetchJobs, hasSeparateDescriptions, type DescriptionB
 import { PAGE_INTERVAL_MS, webUrlOrNull, type AtsJob, type FetchJobsResult, type JobBoard } from "../boards/shared/http.js";
 import { errorMessage } from "../../shared/errors.js";
 import { normaliseTitle } from "../../../../database/queries/titles.js";
-import { embedTitles } from "../../ai/embeddings/embeddings.js";
+import { embedJobTitles } from "../../ai/embeddings/embeddings.js";
 import { renamedTo } from "../companyNames.js";
 import { isNotAnOpeningTitle, saysApplicationsClosed } from "./notAnOpening.js";
 import { numberSettings } from "../../shared/env.js";
@@ -173,9 +173,14 @@ async function ingestOneCompany(company: Company, lastAttempt: boolean): Promise
 
 // HELPERS
 
-// Embeds the saved jobs' titles the titles cache doesn't have yet. A cached title cost nothing: its jobs took its
-// embedding as they were saved. A title that fails here is embedded by the nightly embed-job-titles step instead.
-export async function embedNewTitles(label: string, rows: Pick<JobRow, "title">[], embed = embedTitles): Promise<void> {
+// Embeds the titles of the saved jobs that no other job had, once each. A job whose title another job has took that
+// one's embedding as it was saved, at no cost. A title that fails here is embedded by the next
+// npm run backfill:title-embeddings or a later save of a job with it.
+export async function embedNewTitles(
+  label: string,
+  rows: Pick<JobRow, "title">[],
+  embed: (titles: string[]) => Promise<{ errors: string[] }> = embedJobTitles,
+): Promise<void> {
   if (rows.length === 0) return;
   try {
     const { errors } = await embed(rows.map((row) => row.title));

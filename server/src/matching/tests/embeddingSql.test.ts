@@ -26,19 +26,18 @@ describe("embedding matching SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't 
   let company: string;
 
   const q = (sql: string, params: unknown[] = []) => client.query(sql, params);
-  async function cache(title: string, embedding: string): Promise<void> {
-    await q("insert into titles (title, embedding) values ($1, $2) on conflict (title) do update set embedding = excluded.embedding", [
-      title,
-      embedding,
-    ]);
+  async function custom(title: string, embedding: string): Promise<void> {
+    await q("insert into custom_titles (title, embedding) values ($1, $2)", [title, embedding]);
   }
-  async function job(title: string): Promise<string> {
+  // A job with this title, given this embedding for its normalised title when no job had one to copy.
+  async function job(title: string, embedding?: string): Promise<string> {
     const id = randomUUID();
     await q(
       `insert into jobs (id, company_id, company_name, board_job_id, duplicate_key, title, raw_data)
        values ($1::uuid, $2, 'Acme', $1::text, $1::text, $3, '{}')`,
       [id, company, title],
     );
+    if (embedding) await q("select save_job_title_embeddings($1, $2)", [[normaliseTitle(title)], [embedding]]);
     return id;
   }
   const embeddingOf = async (id: string) => (await q("select title_embedding::text as e from jobs where id = $1", [id])).rows[0].e;
@@ -67,31 +66,43 @@ describe("embedding matching SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't 
     }
   });
 
-  it("gives a stored job its title's cached embedding, and every job a title embedded later", async () => {
-    await cache(`cached ${tag}`, at(0.9));
-    const cached = await job(`  Cached   ${tag.toUpperCase()} `);
-    const stored = (await q("select embedding::text as e from titles where title = $1", [`cached ${tag}`])).rows[0].e;
-    assert.equal(await embeddingOf(cached), stored);
+  it("gives a new job the embedding of a job with its normalised title, and embeds a title no job has once for all", async () => {
+    const first = await job(`Copied ${tag}`, at(0.9));
+    const copy = await job(`  copied   ${tag.toUpperCase()} `);
+    assert.notEqual(await embeddingOf(first), null);
+    assert.equal(await embeddingOf(copy), await embeddingOf(first));
 
-    const later = await job(`Later ${tag}`);
-    const twin = await job(`later  ${tag}`);
-    assert.equal(await embeddingOf(later), null);
-    await cache(`later ${tag}`, at(0.8));
-    assert.notEqual(await embeddingOf(later), null);
-    assert.equal(await embeddingOf(later), await embeddingOf(twin));
+    const fresh = await job(`Fresh ${tag}`);
+    const twin = await job(`fresh  ${tag}`);
+    assert.equal(await embeddingOf(fresh), null);
+    const listed = (await q("select title from unembedded_job_titles($1)", [[`fresh ${tag}`, `copied ${tag}`]])).rows;
+    assert.deepEqual(listed, [{ title: `fresh ${tag}` }]);
+    assert.equal((await q("select save_job_title_embeddings($1, $2) as n", [[`fresh ${tag}`], [at(0.8)]])).rows[0].n, 2);
+    assert.notEqual(await embeddingOf(fresh), null);
+    assert.equal(await embeddingOf(twin), await embeddingOf(fresh));
   });
 
-  it("fills jobs left without their title's embedding", async () => {
-    await cache(`refill ${tag}`, at(0.7));
-    const id = await job(`Refill ${tag}`);
-    await q("update jobs set title_embedding = null where id = $1", [id]);
-    assert.ok((await q("select fill_job_title_embeddings() as n")).rows[0].n >= 1);
-    assert.notEqual(await embeddingOf(id), null);
+  it("keeps a job's embedding when its title changes only in case or spacing, and swaps it when the title changes", async () => {
+    const id = await job(`Steady ${tag}`, at(0.7));
+    const before = await embeddingOf(id);
+    await q("update jobs set title = $2 where id = $1", [id, `STEADY  ${tag}`]);
+    assert.equal(await embeddingOf(id), before);
+    const other = await job(`Moved ${tag}`, at(0.3, 9));
+    await q("update jobs set title = $2 where id = $1", [id, `moved ${tag}`]);
+    assert.equal(await embeddingOf(id), await embeddingOf(other));
+    await q("update jobs set title = $2 where id = $1", [id, `Nobody has ${tag}`]);
+    assert.equal(await embeddingOf(id), null);
   });
 
-  it("finds a title's nearest jobs the user has no match for, at least the floor similar, nearest first", async () => {
+  it("keeps custom_titles to normalised titles", async () => {
+    await custom(`analyst ${tag}`, at(0.5));
+    await assert.rejects(q("savepoint s").then(() => custom(`Analyst ${tag}`, at(0.5))));
+    await q("rollback to savepoint s");
+  });
+
+  it("finds every job at the cut-off and at least the nearest few, the user has no match for, nearest first", async () => {
     const role = `role ${tag}`;
-    await cache(role, at(1));
+    await custom(role, at(1));
     const ids: Record<string, string> = {};
     for (const [key, similarity] of [
       ["close", 0.95],
@@ -99,47 +110,47 @@ describe("embedding matching SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't 
       ["edge", 0.65],
       ["far", 0.5],
       ["matched", 0.9],
-    ] as const) {
-      await cache(`${key} ${tag}`, at(similarity, 2));
-      ids[key] = await job(`${key} ${tag}`);
-    }
+    ] as const)
+      ids[key] = await job(`${key} ${tag}`, at(similarity, 2));
     await q("insert into job_matches (user_id, job_id, match_score) values ($1, $2, 50)", [user, ids.matched]);
+    const ours = async (userId: string, cutoff: number, least: number) =>
+      (await q("select id, similarity from title_candidates($1, $2, $3, $4)", [userId, role, cutoff, least])).rows.filter((row) =>
+        Object.values(ids).includes(row.id),
+      );
 
-    const found = (await q("select id, similarity from title_candidates($1, $2, 0.6, 10)", [user, role])).rows;
-    const ours = found.filter((row) => Object.values(ids).includes(row.id));
+    // Every job at 0.75 or more, however few the least asked for.
+    const atCutoff = await ours(user, 0.75, 1);
     assert.deepEqual(
-      ours.map((row) => row.id),
-      [ids.close, ids.near, ids.edge],
+      atCutoff.map((row) => row.id),
+      [ids.close, ids.near],
     );
-    assert.ok(Math.abs(ours[0].similarity - 0.95) < 1e-4);
-    assert.ok(found.every((row) => row.similarity >= 0.6));
+    assert.ok(Math.abs(atCutoff[0].similarity - 0.95) < 1e-4);
+    // At least the least nearest, whatever their similarity.
+    assert.deepEqual(
+      (await ours(user, 0.99, 50)).map((row) => row.id),
+      [ids.close, ids.near, ids.edge, ids.far],
+    );
     // Another user still gets the job this one has.
-    const theirs = (await q("select id from title_candidates($1, $2, 0.6, 10)", [other, role])).rows.map((row) => row.id);
-    assert.ok(theirs.includes(ids.matched));
-    // Up to the limit, and nothing for a title not embedded.
-    assert.equal((await q("select count(*)::int as n from title_candidates($1, $2, 0.6, 1)", [user, role])).rows[0].n, 1);
+    assert.ok((await ours(other, 0.75, 1)).some((row) => row.id === ids.matched));
+    // Nothing for a title custom_titles hasn't got.
     assert.equal((await q("select count(*)::int as n from title_candidates($1, $2, 0, 10)", [user, `unembedded ${tag}`])).rows[0].n, 0);
   });
 
   it("deletes only a removed title's matches, keeping applied ones and moving those a remaining title reaches", async () => {
     const removed = `removed ${tag}`;
     const kept = `kept ${tag}`;
-    await cache(removed, at(1));
-    await cache(kept, at(0.0001, 3)); // nearly orthogonal to removed, along axis 3
+    await custom(removed, at(1));
+    await custom(kept, at(0.0001, 3)); // nearly orthogonal to removed, along axis 3
     const reachedEmbedding = (() => {
       const values = new Array<number>(768).fill(0);
       values[3] = 0.9;
       values[4] = Math.sqrt(1 - 0.81);
       return `[${values.join(",")}]`;
     })();
-    await cache(`reached ${tag}`, reachedEmbedding);
-    await cache(`alone ${tag}`, at(0.9, 5));
-    await cache(`applied ${tag}`, at(0.9, 6));
-    await cache(`other ${tag}`, at(0.9, 7));
-    const reached = await job(`reached ${tag}`);
-    const alone = await job(`alone ${tag}`);
-    const applied = await job(`applied ${tag}`);
-    const otherTitle = await job(`other ${tag}`);
+    const reached = await job(`reached ${tag}`, reachedEmbedding);
+    const alone = await job(`alone ${tag}`, at(0.9, 5));
+    const applied = await job(`applied ${tag}`, at(0.9, 6));
+    const otherTitle = await job(`other ${tag}`, at(0.9, 7));
     await q(
       `insert into job_matches (user_id, job_id, match_score, matched_title, applied_at) values
        ($1, $2, 70, $6, null), ($1, $3, 70, $6, null), ($1, $4, 70, $6, now()), ($1, $5, 70, $7, null)`,
@@ -160,19 +171,22 @@ describe("embedding matching SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't 
     assert.equal(left.get(otherTitle), kept, "another title's match is untouched");
   });
 
-  it("lists stale matches with the title that found them, and fills a match's title from its user's nearest", async () => {
+  it("lists stale matches with the title that found them and no rank, and fills a match's title from its user's nearest", async () => {
     await q("update profiles set profile_hash = 'new', wanted_roles = $2 where id = $1", [other, ["Fill Near", "Fill Far"]]);
-    await cache("fill near", at(1));
-    await cache("fill far", at(0.1, 8));
-    await cache(`fill job ${tag}`, at(0.9, 2));
-    const id = await job(`fill job ${tag}`);
+    await custom("fill near", at(1));
+    await custom("fill far", at(0.1, 8));
+    const id = await job(`fill job ${tag}`, at(0.9, 2));
     await q("insert into job_matches (user_id, job_id, match_score, profile_hash, matched_title) values ($1, $2, 60, 'old', null)", [
       other,
       id,
     ]);
 
     assert.ok((await q("select fill_matched_titles() as n")).rows[0].n >= 1);
-    const stale = (await q("select id, matched_title from stale_matches($1, 10)", [other])).rows;
-    assert.deepEqual(stale, [{ id, matched_title: "fill near" }]);
+    const stale = (await q("select * from stale_matches($1, null)", [other])).rows;
+    assert.deepEqual(
+      stale.map((row) => ({ id: row.id, matched_title: row.matched_title })),
+      [{ id, matched_title: "fill near" }],
+    );
+    assert.ok(!("best_rank" in stale[0]));
   });
 });

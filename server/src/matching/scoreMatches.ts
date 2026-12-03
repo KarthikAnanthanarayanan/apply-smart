@@ -20,7 +20,7 @@ import {
 import { scoringKey } from "./scoringKey.js";
 import { checkProblem, closestAcceptable, MET_REQUIREMENT, missesRequiredExperience, noteProblem, withoutLabel } from "./noteRules.js";
 import { matchedFieldsChanged, roleTitles, rolesChanged } from "../resumes/confirmProfile.js";
-import { describeSelection, MATCH_FLOOR, selectCandidates } from "./selectCandidates.js";
+import { describeSelection, MATCH_CUTOFF, MIN_CANDIDATES, selectCandidates, titleShares } from "./selectCandidates.js";
 import { embedTitles } from "../ai/embeddings/embeddings.js";
 import { loadLatestResumeProfile } from "../resumes/resumes.js";
 import { GeminiDailyQuotaError } from "../ai/llm/client/errors.js";
@@ -28,14 +28,14 @@ import { generateStructured } from "../ai/llm/structured.js";
 import { generationPausedUntil } from "../ai/llm/client/generate.js";
 import { scoringDescription } from "../jobs/ingest/adSections.js";
 import { LEVELS, type ResumeProfile } from "../resumes/profile.js";
+import { numberSettings } from "../shared/env.js";
 import { errorMessage } from "../shared/errors.js";
 import { retrySave, saveFailed } from "../shared/retrySave.js";
 import { SCHEDULE_TIME_ZONE } from "../worker/queues.js";
 
-const CANDIDATE_LIMIT = 250; // jobs per run, stale ones included: postings that share a scoring key are scored once
-// Four scoring requests and at most one rewrite request: a run never costs more than five.
-const SCORING_REQUESTS = 4;
-const SCORING_BATCH_SIZE = Math.ceil(CANDIDATE_LIMIT / SCORING_REQUESTS); // jobs per Gemini request
+// Jobs per Gemini scoring request. A run sends as many as its candidates need: postings that share a scoring key are
+// scored once.
+const SCORING_BATCH_SIZE = 50;
 const REWRITE_AD_CHARS = 700; // of each job's ad, sent with its notes to be rewritten
 // On-demand runs a user gets each day that re-score matches made stale by their edits; the nightly run finishes the rest.
 export const MAX_RESCORE_RUNS_PER_DAY = 3;
@@ -174,9 +174,11 @@ interface ScoringResult {
 }
 
 // onDemand: a run the user's save queued, which counts towards MAX_RESCORE_RUNS_PER_DAY when it re-scores.
+// concurrency: scoring requests sent at once, SCORING_CONCURRENCY unless given.
 interface ScoringOptions {
   onDemand?: boolean;
   now?: Date;
+  concurrency?: number;
 }
 
 // Scores the user's next candidate jobs and saves them to job_matches, which Realtime pushes to their feed.
@@ -207,17 +209,24 @@ async function runScoring(userId: string, deps: typeof scoringDeps, options: Sco
 
   const held: HeldNotes = new Map();
   let saved = 0;
-  let outcome: ScoringOutcome = "scored";
+  let outcome = "scored" as ScoringOutcome;
   const copied = await saveCopiedRows(userId, prepared, deps);
   if (typeof copied === "string") errors.push(copied);
   else saved += copied;
-  for (let start = 0; start < jobs.length; start += SCORING_BATCH_SIZE) {
-    const batch = jobs.slice(start, start + SCORING_BATCH_SIZE);
-    const label = `user ${userId}: scoring batch ${start / SCORING_BATCH_SIZE + 1}`;
+  // Batches go to Gemini a few at once, each saved as it's answered, so the feed fills in as they land. A changed
+  // profile or a used-up quota stops batches not started yet.
+  const batches = Array.from({ length: Math.ceil(jobs.length / SCORING_BATCH_SIZE) }, (_, i) =>
+    jobs.slice(i * SCORING_BATCH_SIZE, (i + 1) * SCORING_BATCH_SIZE),
+  );
+  let stopped = null as "profile changed" | null;
+  await inParallel(batches, options.concurrency ?? numberSettings.scoringConcurrency(), async (batch, i) => {
+    if (stopped || outcome !== "scored") return;
+    const label = `user ${userId}: scoring batch ${i + 1}`;
     try {
       if (await profileChanged(userId, profile, deps)) {
         console.log(`${label}: profile changed before scoring, stopping`);
-        return { outcome: "profile changed", errors };
+        stopped = "profile changed";
+        return;
       }
       const answer = await deps.generateStructured(
         z.array(z.unknown()),
@@ -226,24 +235,34 @@ async function runScoring(userId: string, deps: typeof scoringDeps, options: Sco
         z.array(ScoreSchema),
       );
       const result = await saveScores(userId, profile, batch, answer, label, held, prepared, deps);
-      if (result === "profile changed") return { outcome: result, errors };
-      if (typeof result === "string") errors.push(result);
+      if (result === "profile changed") stopped = result;
+      else if (typeof result === "string") errors.push(result);
       else saved += result;
     } catch (err) {
       // The rest are scored on a later run, once the quota resets.
-      if (err instanceof GeminiDailyQuotaError) {
-        outcome = "generation used up";
-        break;
-      }
-      errors.push(`${label}: ${errorMessage(err)}`);
+      if (err instanceof GeminiDailyQuotaError) outcome = "generation used up";
+      else errors.push(`${label}: ${errorMessage(err)}`);
     }
-  }
-  console.log(`user ${userId}: scored ${saved}/${prepared.postings} candidate jobs, ${prepared.summary}`);
+  });
+  if (stopped) return { outcome: stopped, errors };
+  console.log(`user ${userId}: graded ${saved}/${prepared.postings} candidate jobs, ${prepared.summary}`);
   if (held.size > 0 && outcome === "scored") {
     const rewriteOutcome = await rewriteHeldNotes(userId, profile, prepared, held, errors, deps);
     if (rewriteOutcome) outcome = rewriteOutcome;
   }
   return { outcome, errors };
+}
+
+// Runs work on every item, at most limit at once, in order of starting.
+async function inParallel<T>(items: T[], limit: number, work: (item: T, index: number) => Promise<void>): Promise<void> {
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const index = next++;
+      await work(items[index]!, index);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(Math.max(limit, 1), items.length) }, worker));
 }
 
 interface PreparedScoring {
@@ -285,18 +304,25 @@ async function prepareScoring(
   } catch (err) {
     errors.push(`embedding their titles failed: ${errorMessage(err)}`);
   }
-  // Stale matches go first, so they take places before new jobs.
+  // Stale matches go first, so they're scored before new jobs.
   const stale = await staleCandidates(userId, errors, deps, options);
-  const budget = CANDIDATE_LIMIT - stale.length;
+  // Each title's jobs load at once; merging them below keeps a job two titles found once, so it's graded once.
   const byTitle = new Map<string, (Candidate & { similarity: number })[]>();
-  for (const title of budget > 0 ? titles : []) {
-    try {
-      byTitle.set(title, (await deps.loadTitleCandidates(userId, title, MATCH_FLOOR, budget)) as (Candidate & { similarity: number })[]);
-    } catch (err) {
-      errors.push(`loading candidates for "${title}" failed: ${errorMessage(err)}`);
-    }
-  }
-  const selection = selectCandidates(byTitle, budget);
+  const loaded = await Promise.all(
+    [...titleShares(titles, MIN_CANDIDATES)].map(async ([title, share]) => {
+      try {
+        return [
+          title,
+          (await deps.loadTitleCandidates(userId, title, MATCH_CUTOFF, share)) as (Candidate & { similarity: number })[],
+        ] as const;
+      } catch (err) {
+        errors.push(`loading candidates for "${title}" failed: ${errorMessage(err)}`);
+        return null;
+      }
+    }),
+  );
+  for (const entry of loaded) if (entry) byTitle.set(entry[0], entry[1]);
+  const selection = selectCandidates(byTitle);
   const found: Candidate[] = [...stale, ...selection.jobs];
 
   // title_candidates leaves out jobs already in job_matches, so a user with none left costs no Gemini request.
@@ -307,7 +333,7 @@ async function prepareScoring(
 
   // Each job is scored against the title that found it, given with the job, not against every title they want.
   const candidate = { resume, level: profile.level };
-  const groups = groupByScoringKey(found, CANDIDATE_LIMIT);
+  const groups = groupByScoringKey(found);
   const scored = await scoredKeys(userId, groups, profile.profile_hash, errors, deps);
   const toScore = [...groups].filter(([key]) => !scored.has(key)).sort(byPreviousScoreThenKey);
   const instruction = buildScoringInstruction(candidate);
@@ -328,7 +354,7 @@ async function prepareScoring(
 // on-demand run would go past the day's MAX_RESCORE_RUNS_PER_DAY.
 async function staleCandidates(userId: string, errors: string[], deps: typeof scoringDeps, options: ScoringOptions): Promise<Candidate[]> {
   try {
-    const rows = (await deps.loadStaleMatches(userId, CANDIDATE_LIMIT)) as (Candidate & { previous_score: number })[];
+    const rows = (await deps.loadStaleMatches(userId)) as (Candidate & { previous_score: number })[];
     if (rows.length === 0 || !options.onDemand) return rows;
     if (await deps.claimRescoreRun(userId, scheduleDay(options.now ?? new Date()), MAX_RESCORE_RUNS_PER_DAY)) return rows;
     console.log(
@@ -352,9 +378,9 @@ function byPreviousScoreThenKey([a, groupA]: [string, Candidate[]], [b, groupB]:
   return previous(groupB) - previous(groupA) || (a < b ? -1 : 1);
 }
 
-// The candidates by scoring key, in the order match_candidates found them, up to limit keys. Each key's postings are
-// in job id order, so the first is the one sent to Gemini.
-export function groupByScoringKey(candidates: Candidate[], limit: number): Map<string, Candidate[]> {
+// The candidates by scoring key, in the order they were found, up to limit keys. Each key's postings are in job id
+// order, so the first is the one sent to Gemini.
+export function groupByScoringKey(candidates: Candidate[], limit = Infinity): Map<string, Candidate[]> {
   const groups = new Map<string, Candidate[]>();
   for (const job of candidates) {
     const key = job.scoring_key ?? scoringKey(job);

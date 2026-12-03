@@ -1,11 +1,9 @@
-// How a user's titles pick the jobs a run scores: each title takes its nearest jobs by the cosine similarity of their
-// title embeddings, at least MATCH_CUTOFF similar, lowering that in CUTOFF_STEP steps to MATCH_FLOOR while it has fewer
-// than its share of the run's places.
+// How a user's titles pick the jobs a run scores, by the cosine similarity of their title embeddings: each title takes
+// every ungraded open job at least MATCH_CUTOFF similar, however many, and when that's fewer than its share of
+// MIN_CANDIDATES (split evenly across the titles) lowers its cut-off in CUTOFF_STEP steps to fill its share.
 export const MATCH_CUTOFF = 0.75;
-export const MATCH_FLOOR = 0.6;
 export const CUTOFF_STEP = 0.05;
-// Jobs a run tops up to from any title's next nearest, at or above MATCH_FLOOR, when its titles found fewer.
-export const MIN_SCORED_JOBS = 100;
+export const MIN_CANDIDATES = 250;
 
 // A job one title found, as title_candidates returns it.
 export interface FoundJob {
@@ -17,7 +15,7 @@ export type Picked<T extends FoundJob> = T & { matched_title: string };
 
 export interface TitlePick {
   title: string;
-  share: number;
+  share: number; // the fewest it takes while ungraded jobs are left
   picked: number; // before merging with the other titles' jobs
   cutoff: number; // where its cut-off ended
 }
@@ -25,65 +23,39 @@ export interface TitlePick {
 export interface Selection<T extends FoundJob> {
   jobs: Picked<T>[]; // most similar first
   titles: TitlePick[];
-  toppedUp: number;
-  lowest: number | null; // the least similar job picked
 }
 
-// MATCH_CUTOFF, then each step down to MATCH_FLOOR, in hundredths so 0.75 - 3 * 0.05 is 0.6 exactly.
-const CUTOFFS = Array.from(
-  { length: Math.round((MATCH_CUTOFF - MATCH_FLOOR) / CUTOFF_STEP) + 1 },
-  (_, i) => Math.round((MATCH_CUTOFF - i * CUTOFF_STEP) * 100) / 100,
-);
+// Each title's share of places: an even split, the first titles taking one more each for the remainder.
+export function titleShares(titles: string[], places: number): Map<string, number> {
+  const each = titles.length === 0 ? 0 : Math.floor(places / titles.length);
+  return new Map(titles.map((title, i) => [title, each + (i < places % titles.length ? 1 : 0)]));
+}
 
-// Picks up to budget jobs from what each title found (nearest first, none below MATCH_FLOOR): budget split evenly
-// across the titles, each job kept once with its highest similarity and the title that gave it, then topped up to
-// min(MIN_SCORED_JOBS, budget) from any title's next nearest.
-export function selectCandidates<T extends FoundJob>(found: Map<string, T[]>, budget: number, min = MIN_SCORED_JOBS): Selection<T> {
-  const titles = [...found.keys()];
-  if (titles.length === 0 || budget <= 0) return { jobs: [], titles: [], toppedUp: 0, lowest: null };
-
+// Picks each title's jobs from what it found (every job at least MATCH_CUTOFF similar, and at least its share of its
+// nearest, nearest first): all of those at MATCH_CUTOFF or more when that fills its share; otherwise its share of the
+// nearest, the cut-off stepped down to the last of them. A job more than one title found is kept once, with its highest
+// similarity and the title that gave it.
+export function selectCandidates<T extends FoundJob>(found: Map<string, T[]>, places = MIN_CANDIDATES): Selection<T> {
   const merged = new Map<string, Picked<T>>();
-  const keep = (job: T, title: string) => {
-    const kept = merged.get(job.id);
-    if (!kept || job.similarity > kept.similarity) merged.set(job.id, { ...job, matched_title: title });
-  };
-
-  const picks = titles.map((title, i) => {
-    const share = Math.floor(budget / titles.length) + (i < budget % titles.length ? 1 : 0);
+  const picks: TitlePick[] = [];
+  for (const [title, share] of titleShares([...found.keys()], places)) {
     const jobs = found.get(title)!;
-    let cutoff = CUTOFFS[0]!;
-    let picked = jobs.filter((job) => job.similarity >= cutoff).slice(0, share);
-    for (const lower of CUTOFFS.slice(1)) {
-      if (picked.length >= share) break;
-      cutoff = lower;
-      picked = jobs.filter((job) => job.similarity >= cutoff).slice(0, share);
+    // In hundredths, so 0.75 - 3 * 0.05 is 0.60 exactly.
+    let cutoff = Math.round(MATCH_CUTOFF * 100);
+    const atCutoff = () => jobs.filter((job) => job.similarity >= cutoff / 100);
+    while (atCutoff().length < share && jobs.some((job) => job.similarity < cutoff / 100)) cutoff -= Math.round(CUTOFF_STEP * 100);
+    const picked = cutoff === Math.round(MATCH_CUTOFF * 100) ? atCutoff() : atCutoff().slice(0, share);
+    for (const job of picked) {
+      const kept = merged.get(job.id);
+      if (!kept || job.similarity > kept.similarity) merged.set(job.id, { ...job, matched_title: title });
     }
-    for (const job of picked) keep(job, title);
-    return { title, share, picked: picked.length, cutoff };
-  });
-
-  const target = Math.min(min, budget);
-  let toppedUp = 0;
-  if (merged.size < target) {
-    const next = titles
-      .flatMap((title) => found.get(title)!.map((job) => ({ job, title })))
-      .filter(({ job }) => job.similarity >= MATCH_FLOOR && !merged.has(job.id))
-      .sort((a, b) => b.job.similarity - a.job.similarity);
-    for (const { job, title } of next) {
-      if (merged.size >= target) break;
-      if (merged.has(job.id)) continue;
-      merged.set(job.id, { ...job, matched_title: title });
-      toppedUp++;
-    }
+    picks.push({ title, share, picked: picked.length, cutoff: cutoff / 100 });
   }
-
   const jobs = [...merged.values()].sort((a, b) => b.similarity - a.similarity || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  return { jobs, titles: picks, toppedUp, lowest: jobs.at(-1)?.similarity ?? null };
+  return { jobs, titles: picks };
 }
 
-// One line for a run's log: each title's jobs and where its cut-off ended, the top-ups and the lowest similarity used.
+// One line for a run's log: each title's jobs taken of its share and where its cut-off ended.
 export function describeSelection(selection: Selection<FoundJob>): string {
-  const titles = selection.titles.map((t) => `"${t.title}" ${t.picked}/${t.share} at ${t.cutoff.toFixed(2)}`).join(", ");
-  const lowest = selection.lowest === null ? "none" : selection.lowest.toFixed(3);
-  return `${titles || "no embedded titles"}; ${selection.toppedUp} topped up; lowest similarity ${lowest}`;
+  return selection.titles.map((t) => `"${t.title}" ${t.picked}/${t.share} at ${t.cutoff.toFixed(2)}`).join(", ") || "no embedded titles";
 }

@@ -6,7 +6,7 @@ import { daysBefore } from "../shared/time.js";
 import { loadUnmatchedTitles } from "../../../database/queries/titles.js";
 import { ConfirmedProfileSchema, type ConfirmedProfile, type ResumeProfile } from "./profile.js";
 import { lookupStandardTitleIds } from "../../../database/queries/titleSynonyms.js";
-import { loadEmbeddedTitles, normaliseTitle } from "../../../database/queries/titles.js";
+import { loadCustomTitles, normaliseTitle } from "../../../database/queries/titles.js";
 import { embedTitles } from "../ai/embeddings/embeddings.js";
 import { MATCH_CUTOFF } from "../matching/selectCandidates.js";
 import { errorMessage, validationMessage } from "../shared/errors.js";
@@ -133,13 +133,13 @@ const profileStore: ProfileStore = {
   embedTitles: embedAndCheck,
 };
 
-// Embeds the titles the cache doesn't have yet. Which of them have an embedding once it's done: a title that couldn't
+// Adds the titles custom_titles doesn't have yet. Which of them it has once it's done: a title that couldn't
 // be embedded now is tried again by its next scoring run.
 async function embedAndCheck(titles: string[], errors: string[]): Promise<Set<string>> {
   try {
     const result = await embedTitles(titles);
     errors.push(...result.errors);
-    return await loadEmbeddedTitles(titles);
+    return await loadCustomTitles(titles);
   } catch (err) {
     errors.push(`embedding titles failed: ${errorMessage(err)}`);
     return new Set();
