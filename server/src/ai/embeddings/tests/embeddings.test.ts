@@ -27,7 +27,8 @@ describe("normaliseTitle", () => {
     assert.equal(normaliseTitle("  Senior\t\tData   Analyst  "), "senior data analyst");
     assert.equal(normaliseTitle("Data Analyst"), normaliseTitle("data  analyst "));
     assert.equal(normaliseTitle("Lead\u2003Nurse"), "lead nurse");
-    assert.equal(normaliseTitle("Lead\u00a0Nurse"), "lead\u00a0nurse"); // a no-break space isn't \s to Postgres
+    assert.equal(normaliseTitle("Lead\u00a0Nurse"), "lead nurse"); // a no-break space is \s to Supabase's Postgres (ICU)
+    assert.equal(normaliseTitle("Lead\ufeffNurse"), "lead\ufeffnurse"); // a zero-width no-break space isn't
   });
 
   it("trims spaces only, as the database's trim does: other whitespace at either end becomes one space", () => {
