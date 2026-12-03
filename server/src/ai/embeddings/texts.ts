@@ -4,12 +4,12 @@ export function toVector(values: number[]): string {
 }
 
 // PATH 2: Custom titles (job titles and user roles) are embedded:
-// -> new title, not yet in title_synonyms
+// -> new title, not yet in custom_titles (a user's role) or on a job with the same normalised title
 //      "Senior Backend Engineer" -> normalised -> "senior backend engineer"
 // -> titleText
 //      "task: search result | query: senior backend engineer"
 // -> embedding model
-//      vector -> saved in titles.embedding (once ever)
+//      vector -> saved in custom_titles.embedding or jobs.title_embedding (once ever)
 
 // "task: search result | query: senior backend engineer"
 export function queryText(query: string): string {

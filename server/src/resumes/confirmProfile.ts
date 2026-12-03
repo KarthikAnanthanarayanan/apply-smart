@@ -23,7 +23,7 @@ type SavedProfile = MatchedFields & { profile_hash?: string | null; last_scoring
 // Seconds a re-scoring run for changed details waits after the user's last save.
 export const RESCORE_DEBOUNCE_SECONDS = 60;
 
-// Saves what the user confirmed and link their customTitles to standardTitles and queues 1 message in SCORE_MATCHES per userId
+// Saves what the user confirmed, embeds the titles custom_titles doesn't have yet and queues 1 message in SCORE_MATCHES per userId
 export async function confirmProfile(
   queueScoring: (userId: string, delaySeconds?: number) => Promise<void>,
   userId: string,
