@@ -94,8 +94,10 @@ export async function deleteCompaniesWithoutJobsSince(cutoff: string): Promise<D
   return deleted(supabase.from("companies").delete().lt("last_au_job_at", cutoff).neq("job_board", "github_list"));
 }
 
+// Nor is a GitHub list deleted for failing: a list that changed its format fails on purpose, closing nothing, and
+// deleting it would take every ad it holds with it.
 export async function deleteCompaniesFailingFetches(minFailures: number): Promise<DeletedCompany[]> {
-  return deleted(supabase.from("companies").delete().gte("fetch_failures", minFailures));
+  return deleted(supabase.from("companies").delete().gte("fetch_failures", minFailures).neq("job_board", "github_list"));
 }
 
 async function deleted(query: ReturnType<ReturnType<typeof supabase.from>["delete"]>): Promise<DeletedCompany[]> {
