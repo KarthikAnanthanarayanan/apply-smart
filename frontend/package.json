@@ -11,6 +11,7 @@
     "e2e": "playwright test"
   },
   "dependencies": {
+    "@sentry/browser": "11.14.0",
     "@supabase/supabase-js": "^2.120.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

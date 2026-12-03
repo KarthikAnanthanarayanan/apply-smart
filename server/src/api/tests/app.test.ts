@@ -5,9 +5,9 @@ import { listMatches, type LoadMatchRows } from "../../matching/listMatches.js";
 import type { ResumeStatus } from "../../resumes/resumes.js";
 import { uploadResume } from "../../resumes/uploadResume.js";
 import { isOnDemand } from "../../ai/llm/client/gate.js";
-import { createApp, readApiPort } from "../app.js";
+import { createApp, readApiPort, readCorsOrigins, readProxyHops } from "../app.js";
 import type { ApiDeps, PublicDeps } from "../types.js";
-import { clientAddress } from "../routes/public.js";
+import { addressReader } from "../clientAddress.js";
 
 const TOKENS: Record<string, string> = { "alice-token": "alice", "bob-token": "bob" };
 const RESUMES: Record<string, ResumeStatus> = {
@@ -15,22 +15,25 @@ const RESUMES: Record<string, ResumeStatus> = {
   bob: { resumeId: "r-bob", status: "failed", error: "No text was found", profile: null },
 };
 
-function app(overrides: Partial<ApiDeps & PublicDeps> = {}) {
-  return createApp({
-    userIdFromToken: async (token) => TOKENS[token] ?? null,
-    recordActivity: () => {},
-    loadResumeStatus: async (userId) => RESUMES[userId] ?? null,
-    uploadResume: async () => ({ ok: true, resumeId: "r-new", status: "parsing" }),
-    confirmProfile: async () => ({ ok: true, unmappedRoles: [], errors: [] }),
-    listMatches: async () => ({ ok: true, matches: [], nextCursor: null, counts: { open: 0, applied: 0 } }),
-    setApplied: async () => undefined,
-    deleteAccount: async () => {},
-    loadProfile: async () => ({ profile: null, matches: 0, scoring: false }),
-    listFeed: async () => ({ ok: true, jobs: [], nextCursor: null, total: 0 }),
-    loadStats: async () => ({ jobs: 3, employers: 2, standardTitles: 1 }),
-    clientAddress,
-    ...overrides,
-  });
+function app(overrides: Partial<ApiDeps & PublicDeps> = {}, options: Parameters<typeof createApp>[1] = {}) {
+  return createApp(
+    {
+      userIdFromToken: async (token) => TOKENS[token] ?? null,
+      recordActivity: () => {},
+      loadResumeStatus: async (userId) => RESUMES[userId] ?? null,
+      uploadResume: async () => ({ ok: true, resumeId: "r-new", status: "parsing" }),
+      confirmProfile: async () => ({ ok: true, unmappedRoles: [], errors: [] }),
+      listMatches: async () => ({ ok: true, matches: [], nextCursor: null, counts: { open: 0, applied: 0 } }),
+      setApplied: async () => undefined,
+      deleteAccount: async () => {},
+      loadProfile: async () => ({ profile: null, matches: 0, scoring: false }),
+      listFeed: async () => ({ ok: true, jobs: [], nextCursor: null, total: 0 }),
+      loadStats: async () => ({ jobs: 3, employers: 2, standardTitles: 1 }),
+      clientAddress: addressReader(2),
+      ...overrides,
+    },
+    options,
+  );
 }
 
 const auth = (token: string) => ({ authorization: `Bearer ${token}` });
@@ -698,5 +701,128 @@ describe("GET /matches filters", () => {
     };
     await app({ listMatches }).request("/api/v1/matches?limit=5&q=react", { headers: auth("alice-token") });
     assert.deepEqual(seen, ["alice", { limit: "5", q: "react" }, { limit: ["5"], q: ["react"] }]);
+  });
+});
+
+describe("client address", () => {
+  const seen = async (hops: number, forwarded?: string) => {
+    const api = createApp({
+      ...({} as ApiDeps & PublicDeps),
+      loadStats: async () => ({ jobs: 0, employers: 0, standardTitles: 0 }),
+      clientAddress: addressReader(hops),
+    });
+    let address = "";
+    api.use("/probe", async (c) => {
+      address = addressReader(hops)(c);
+      return c.text("ok");
+    });
+    await api.request("/probe", { headers: forwarded ? { "x-forwarded-for": forwarded } : {} });
+    return address;
+  };
+
+  it("ignores X-Forwarded-For with no trusted proxy, so a client can't pick its own address", async () => {
+    assert.equal(await seen(0, "6.6.6.6"), "unknown");
+  });
+
+  it("takes the address the outermost trusted proxy saw, not one the client added in front", async () => {
+    assert.equal(await seen(1, "6.6.6.6, 1.2.3.4"), "1.2.3.4");
+    assert.equal(await seen(2, "6.6.6.6, 1.2.3.4, 10.0.0.1"), "1.2.3.4");
+  });
+
+  it("falls back to the connection when the header is shorter than the proxy chain", async () => {
+    assert.equal(await seen(2, "1.2.3.4"), "unknown");
+  });
+
+  it("reads TRUSTED_PROXY_HOPS", () => {
+    assert.equal(readProxyHops(undefined), 0);
+    assert.equal(readProxyHops("1"), 1);
+    assert.throws(() => readProxyHops("-1"), /TRUSTED_PROXY_HOPS/);
+    assert.throws(() => readProxyHops("one"), /TRUSTED_PROXY_HOPS/);
+  });
+});
+
+describe("hardening", () => {
+  it("answers /health without a token", async () => {
+    for (const path of ["/health", "/api/v1/health"]) {
+      const res = await app().request(path);
+      assert.equal(res.status, 200);
+      assert.deepEqual(await res.json(), { status: "ok" });
+    }
+  });
+
+  it("sends security headers on every response", async () => {
+    for (const path of ["/api/v1/jobs", "/api/v1/profile", "/nowhere"]) {
+      const res = await app().request(path);
+      assert.equal(res.headers.get("x-content-type-options"), "nosniff");
+      assert.equal(res.headers.get("x-frame-options"), "DENY");
+      assert.equal(res.headers.get("content-security-policy"), "default-src 'none'; frame-ancestors 'none'");
+      assert.ok(res.headers.get("strict-transport-security"));
+      assert.equal(res.headers.get("referrer-policy"), "no-referrer");
+    }
+  });
+
+  it("allows only the configured origins to call it from another origin", async () => {
+    const api = app({}, { corsOrigins: ["https://applysmart.example"] });
+    const preflight = (origin: string) =>
+      api.request("/api/v1/matches", {
+        method: "OPTIONS",
+        headers: { origin, "access-control-request-method": "GET", "access-control-request-headers": "authorization" },
+      });
+    const allowed = await preflight("https://applysmart.example");
+    assert.equal(allowed.headers.get("access-control-allow-origin"), "https://applysmart.example");
+    assert.match(allowed.headers.get("access-control-allow-headers") ?? "", /Authorization/i);
+    assert.equal((await preflight("https://evil.example")).headers.get("access-control-allow-origin"), null);
+    const list = await api.request("/api/v1/jobs", { headers: { origin: "https://applysmart.example" } });
+    assert.equal(list.headers.get("access-control-allow-origin"), "https://applysmart.example");
+  });
+
+  it("sends no CORS headers when no origins are configured", async () => {
+    const res = await app().request("/api/v1/jobs", { headers: { origin: "https://applysmart.example" } });
+    assert.equal(res.headers.get("access-control-allow-origin"), null);
+  });
+
+  it("reads CORS_ORIGINS and rejects anything that isn't an origin", () => {
+    assert.deepEqual(readCorsOrigins(undefined), []);
+    assert.deepEqual(readCorsOrigins(" https://a.example/, https://b.example "), ["https://a.example", "https://b.example"]);
+    assert.throws(() => readCorsOrigins("a.example"), /CORS_ORIGINS/);
+    assert.throws(() => readCorsOrigins("https://a.example/app"), /CORS_ORIGINS/);
+  });
+
+  it("limits the signed-in reads that the app polls", async () => {
+    for (const path of ["/api/v1/matches", "/api/v1/profile", "/api/v1/resume"]) {
+      const api = app();
+      for (let i = 0; i < 120; i++) assert.equal((await api.request(path, { headers: auth("alice-token") })).status, 200, path);
+      const limited = await api.request(path, { headers: auth("alice-token") });
+      assert.equal(limited.status, 429, path);
+      assert.ok(Number(limited.headers.get("retry-after")) > 0);
+    }
+  });
+
+  it("limits requests per address before checking tokens", async () => {
+    let checked = 0;
+    const api = app({
+      userIdFromToken: async () => {
+        checked++;
+        return null;
+      },
+    });
+    const junk = { authorization: "Bearer junk", "x-forwarded-for": "6.6.6.6, 10.0.0.1" };
+    for (let i = 0; i < 600; i++) assert.equal((await api.request("/api/v1/profile", { headers: junk })).status, 401);
+    assert.equal((await api.request("/api/v1/profile", { headers: junk })).status, 429);
+    assert.equal(checked, 600);
+  });
+
+  it("reports unexpected errors when monitoring is on", async () => {
+    const reported: string[] = [];
+    const api = app(
+      {
+        loadProfile: async () => {
+          throw new Error("boom");
+        },
+      },
+      { reportError: (_err, where) => reported.push(where) },
+    );
+    assert.equal((await api.request("/api/v1/profile", { headers: auth("alice-token") })).status, 500);
+    assert.deepEqual(reported, ["GET /api/v1/profile"]);
   });
 });

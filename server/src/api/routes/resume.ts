@@ -18,7 +18,8 @@ export function resumeRoutes(deps: ApiDeps): Hono<ApiEnv> {
   const routes = new Hono<ApiEnv>();
 
   // gets the user's latest resume and how far its parsing has got; the frontend polls it while parsing.
-  routes.get("/resume", async (c) => {
+  const statusRate = rateLimit({ name: "resume status", limit: 120, windowMs: 60_000 });
+  routes.get("/resume", statusRate, async (c) => {
     const resume = await deps.loadResumeStatus(c.get("userId")); // load resume
     if (!resume) return c.json({ error: "No resume uploaded yet." }, 404);
     return c.json({

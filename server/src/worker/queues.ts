@@ -11,6 +11,7 @@ import {
 } from "../../../database/queries/pgboss.js";
 import { errorMessage } from "../shared/errors.js";
 import { requireEnv } from "../shared/env.js";
+import { reportError } from "../shared/monitoring.js";
 
 dotenv.config({ path: path.resolve(import.meta.dirname, "../../.env") });
 
@@ -152,7 +153,10 @@ export async function startBoss(options: Omit<ConstructorOptions, "connectionStr
   const [DATABASE_URL] = requireEnv("DATABASE_URL");
 
   const boss = new PgBoss({ connectionString: DATABASE_URL, ...options });
-  boss.on("error", (err) => console.error("pg-boss error:", err));
+  boss.on("error", (err) => {
+    console.error("pg-boss error:", err);
+    reportError(err, "pg-boss");
+  });
   await boss.start();
 
   for (const [name, { policy, ...options }] of Object.entries(QUEUE_SETTINGS)) {
@@ -247,6 +251,7 @@ export async function runStep(
         await queueFollowing(error);
       } catch (err) {
         console.error(`${job.name}: could not queue the next step:`, err);
+        reportError(err, `${job.name}: queue next step`);
       }
     }
   }
@@ -258,6 +263,7 @@ export async function logFailure(name: string, run: () => Promise<void>): Promis
     await run();
   } catch (err) {
     console.error(`${name} failed:`, err);
+    reportError(err, name);
     throw err;
   }
 }

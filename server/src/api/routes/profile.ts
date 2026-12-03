@@ -23,7 +23,8 @@ export function profileRoutes(deps: ApiDeps): Hono<ApiEnv> {
     windowMs: 60 * 60_000,
   });
 
-  routes.get("/profile", async (c) => c.json(await deps.loadProfile(c.get("userId"))));
+  const readRate = rateLimit({ name: "profile", limit: 120, windowMs: 60_000 });
+  routes.get("/profile", readRate, async (c) => c.json(await deps.loadProfile(c.get("userId"))));
 
   routes.post("/profile/confirm", confirmRate, limit, async (c) => {
     let body: unknown;

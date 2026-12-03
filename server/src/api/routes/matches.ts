@@ -10,7 +10,8 @@ const NO_MATCH = "You have no match for that job.";
 export function matchesRoutes(deps: ApiDeps): Hono<ApiEnv> {
   const routes = new Hono<ApiEnv>();
 
-  routes.get("/matches", async (c) => {
+  const listRate = rateLimit({ name: "match list", limit: 120, windowMs: 60_000 });
+  routes.get("/matches", listRate, async (c) => {
     const page = await deps.listMatches(c.get("userId"), c.req.query(), c.req.queries());
     if (!page.ok) return c.json({ error: page.reason }, 400);
     return c.json({ matches: page.matches, nextCursor: page.nextCursor, counts: page.counts });

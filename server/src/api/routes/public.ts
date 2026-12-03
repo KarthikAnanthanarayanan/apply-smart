@@ -1,10 +1,6 @@
-import { Hono, type Context } from "hono";
+import { Hono } from "hono";
 import { rateLimit } from "../middleware/rateLimit.js";
 import type { ApiEnv, PublicDeps } from "../types.js";
-
-export function clientAddress(c: Context<ApiEnv>): string {
-  return c.req.header("x-forwarded-for")?.split(",")[0]?.trim() || c.req.header("x-real-ip")?.trim() || "unknown";
-}
 
 export function publicRoutes(deps: PublicDeps): Hono<ApiEnv> {
   const routes = new Hono<ApiEnv>();

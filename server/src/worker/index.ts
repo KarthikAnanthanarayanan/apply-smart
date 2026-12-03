@@ -40,11 +40,13 @@ import {
 } from "./queues.js";
 import type { JobBoard } from "../jobs/boards/shared/http.js";
 import { checkSettings, numberSettings } from "../shared/env.js";
+import { startMonitoring, stopMonitoring } from "../shared/monitoring.js";
 
 const INSERT_BATCH_SIZE = 500; // messages per pg-boss insert
 const PARSE_CONCURRENCY = 3; // resumes parsed at once, each a different user's
 
 checkSettings();
+await startMonitoring("worker");
 const boss = await startBoss();
 
 // The nightly chain starts at 3am; every later step is queued by the one before it.
@@ -204,6 +206,7 @@ async function shutdown(signal: NodeJS.Signals): Promise<void> {
     console.error("pg-boss did not stop cleanly:", err);
     process.exitCode = 1;
   }
+  await stopMonitoring();
 }
 
 // OS stops for quick shutdown.

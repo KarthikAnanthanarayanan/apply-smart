@@ -5,7 +5,7 @@ import { confirmProfile } from "../resumes/confirmProfile.js";
 import { loadResumeStatus } from "../resumes/resumes.js";
 import { uploadResume } from "../resumes/uploadResume.js";
 import { deleteQueuedUserJobs, isScoring, queueMatchScoring, queueResumeParse, startBoss } from "../worker/queues.js";
-import { API_PREFIX, createApp, readApiPort } from "./app.js";
+import { API_PREFIX, createApp, readApiPort, readCorsOrigins, readProxyHops } from "./app.js";
 import { userIdFromToken } from "./middleware/auth.js";
 import { activityRecorder } from "./middleware/activity.js";
 import { touchLastActive } from "../../../database/queries/profiles.js";
@@ -15,38 +15,46 @@ import { countEmployers, countFeed, countRows } from "../../../database/queries/
 import { countMatches, setApplied } from "../../../database/queries/matches.js";
 import { loadProfile } from "../../../database/queries/profiles.js";
 import { ConfirmedProfileSchema } from "../resumes/profile.js";
-import { clientAddress } from "./routes/public.js";
+import { addressReader } from "./clientAddress.js";
+import { reportError, startMonitoring, stopMonitoring } from "../shared/monitoring.js";
 import type { JobStats } from "./types.js";
 
 // This connects boss to API
 
 checkSettings();
+const corsOrigins = readCorsOrigins(process.env.CORS_ORIGINS);
+const proxyHops = readProxyHops(process.env.TRUSTED_PROXY_HOPS);
+const port = readApiPort(process.env.API_PORT);
+await startMonitoring("api");
 const boss = await startBoss({ max: 2, supervise: false, schedule: false });
 
 // This creates the whole app for the user by registering the functions API calls (app.userIdFromToken(...))
 
-const app = createApp({
-  userIdFromToken,
-  recordActivity: activityRecorder(touchLastActive),
-  loadResumeStatus,
-  uploadResume: (userId, bytes) => uploadResume((data) => queueResumeParse(boss, data), userId, bytes),
-  confirmProfile: (userId, body) => confirmProfile((id) => queueMatchScoring(boss, id), userId, body),
-  listMatches: (userId, query, filterQuery) => listMatches(userId, query, undefined, filterQuery),
-  setApplied: (userId, jobId, applied) => setApplied(userId, jobId, applied ? new Date().toISOString() : null),
-  loadProfile: async (userId) => {
-    const [saved, matches, scoring] = await Promise.all([loadProfile(userId), countMatches(userId), isScoring(boss, userId)]);
-    const parsed = ConfirmedProfileSchema.safeParse(saved);
-    return { profile: parsed.success ? parsed.data : null, matches, scoring };
+const app = createApp(
+  {
+    userIdFromToken,
+    recordActivity: activityRecorder(touchLastActive),
+    loadResumeStatus,
+    uploadResume: (userId, bytes) => uploadResume((data) => queueResumeParse(boss, data), userId, bytes),
+    confirmProfile: (userId, body) => confirmProfile((id) => queueMatchScoring(boss, id), userId, body),
+    listMatches: (userId, query, filterQuery) => listMatches(userId, query, undefined, filterQuery),
+    setApplied: (userId, jobId, applied) => setApplied(userId, jobId, applied ? new Date().toISOString() : null),
+    loadProfile: async (userId) => {
+      const [saved, matches, scoring] = await Promise.all([loadProfile(userId), countMatches(userId), isScoring(boss, userId)]);
+      const parsed = ConfirmedProfileSchema.safeParse(saved);
+      return { profile: parsed.success ? parsed.data : null, matches, scoring };
+    },
+    listFeed: (query) => listFeed(query),
+    loadStats: cachedStats(),
+    clientAddress: addressReader(proxyHops),
+    deleteAccount: (userId) =>
+      deleteAccount(
+        userId,
+        databaseStore((id) => deleteQueuedUserJobs(boss, id)),
+      ),
   },
-  listFeed: (query) => listFeed(query),
-  loadStats: cachedStats(),
-  clientAddress,
-  deleteAccount: (userId) =>
-    deleteAccount(
-      userId,
-      databaseStore((id) => deleteQueuedUserJobs(boss, id)),
-    ),
-});
+  { corsOrigins, reportError },
+);
 
 function cachedStats(): () => Promise<JobStats> {
   let cached: { at: number; stats: Promise<JobStats> } | null = null;
@@ -64,7 +72,6 @@ function cachedStats(): () => Promise<JobStats> {
   };
 }
 
-const port = readApiPort(process.env.API_PORT);
 const server = serve({ fetch: app.fetch, port }, () => console.log(`API listening on http://localhost:${port}${API_PREFIX}`));
 
 // Graceful shutdown
@@ -80,6 +87,7 @@ async function shutdown(signal: NodeJS.Signals): Promise<void> {
     console.error("pg-boss did not stop cleanly:", err);
     process.exitCode = 1;
   }
+  await stopMonitoring();
 }
 
 process.on("SIGINT", (signal) => void shutdown(signal));

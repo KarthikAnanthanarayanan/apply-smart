@@ -11,7 +11,12 @@ and whether it is built.
    - `VITE_SUPABASE_URL`: the project URL.
    - `VITE_SUPABASE_ANON_KEY`: the publishable (or anon) key. It is safe in a browser.
    - `VITE_API_URL` (optional): the API's origin when it isn't served from the same origin. Leave it empty in
-     development; Vite proxies `/api` to `http://localhost:3001`, or to `API_PROXY_TARGET` if that is set.
+     development; Vite proxies `/api` to `http://localhost:3001`, or to `API_PROXY_TARGET` if that is set. When it is
+     set, add this site's origin to the server's `CORS_ORIGINS`.
+   - `VITE_SITE_URL` (optional): the public origin, for the canonical link, the link preview image and `sitemap.xml`,
+     which the build writes next to `robots.txt`.
+   - `VITE_SENTRY_DSN` and `VITE_SENTRY_ENVIRONMENT` (optional): send browser errors to Sentry. Without a DSN the
+     Sentry SDK is never loaded.
 3. `npm install`, then `npm run dev` and open http://localhost:5173.
 
 The service role key never goes in this folder's `.env` or in the bundle. Only the Playwright test reads it, from
@@ -23,6 +28,16 @@ Email one-time codes and Google, through Supabase Auth with PKCE. The "Continue 
 the Supabase project has the Google provider turned on (it reads `/auth/v1/settings`). To turn it on, create an OAuth
 client in Google Cloud, add its ID and secret under Authentication → Providers → Google in Supabase, and add the
 site's URL to the allowed redirect URLs.
+
+Supabase Auth settings the app relies on (Supabase dashboard → Authentication):
+
+- URL Configuration: Site URL is the production origin, and Redirect URLs list it and `http://localhost:5173`. Sign-in
+  links and Google send people back to `window.location.origin`, so any other origin is refused.
+- Email: the app asks for the 6-digit code, so the Magic Link template must show `{{ .Token }}` (it can keep the link
+  too), and Email OTP length stays at 6.
+- Supabase's built-in email service sends only a few emails an hour per project, and the app explains that limit when
+  it is hit. For real users, set up custom SMTP under Authentication → Emails → SMTP Settings (any provider, such as
+  Resend, with a verified sending domain), then raise the email rate limit under Rate Limits.
 
 ## Scripts
 
