@@ -114,7 +114,7 @@ Then stop for my review.
 - [x] Part 3: backfill script written, dry-run table pasted below
 - [x] Part 4: API fields, public visitor feed, Clicked endpoints, How it works stats
 - [x] Part 5: frontend matches the prototype (360 / 768 / 1280px checked)
-- [ ] Part 6: typecheck, lint, tests, click-through report, summary
+- [x] Part 6: typecheck, lint, tests, click-through report, summary
 
 ### Backfill dry-run results
 
@@ -145,4 +145,83 @@ sites don't fill `remoteType` or `timeType`. The nightly sync fills the same col
 
 ### Summary for review
 
-(migrations, files changed, deviations from the prototype and why, anything not completed)
+**Before anything else:** apply 0057, 0058 and 0059 to Supabase. Claude Code's permission check blocked me from writing
+to the live database, so they're tested only on a local rebuild of every migration. Until they're applied, the
+deployed API's feed and match lists will fail, because they read columns and functions that don't exist there yet.
+Then run the backfill (`npm run backfill:metadata` in `server/`) once you're happy with the dry run above.
+
+**Migrations added**
+
+- `0057_job_metadata.sql`: `jobs.work_mode`, `employment_type` and `posted_at`, an index on `posted_at`, and a check
+  that `remote` equals `work_mode = 'remote'`. A job with no work mode keeps whatever `remote` it had.
+- `0058_profile_details.sql`: `profiles.education`, `experience` and `projects` (jsonb lists), seeded for existing
+  profiles from their newest parsed resume. Scoring reads them from the profile.
+- `0059_feed_metadata.sql`: `fresh_job_ids()` (the 20 newest by `posted_at`, across all jobs), `feed_jobs` newest
+  posted first with the new fields and `is_fresh`, `list_matches` with the `yours` (60+) and `more` views, and
+  `match_view_counts`.
+
+**Files changed** (171 files, excluding `docs/`)
+
+- Database: the three migrations, and `database/queries/` `feed.ts`, `jobs.ts`, `matches.ts`, `profiles.ts`.
+- Metadata: `server/src/jobs/metadata.ts` with its tests and real-row fixtures. All 14 fetchers in
+  `server/src/jobs/boards/` call it; `ingest/ingestJobs.ts` stores the fields and keeps a stored `posted_at`.
+- Backfill: `server/src/maintenance/backfillJobMetadata.ts`, with tests, as `npm run backfill:metadata`.
+- API: `api/index.ts` (stats from real counts, cached a day), `api/routes/profile.ts` (body limit raised to 64 KB for
+  the details), `jobs/search/listFeed.ts`, `matching/listMatches.ts`, `matching/scoreMatches.ts`,
+  `resumes/profile.ts`, `resumes/confirmProfile.ts`, and their tests.
+- Frontend: rebuilt under `frontend/src` (new `pages/`, `features/jobs/`, `components/`, `lib/router.ts`,
+  `styles/app.css`); the old components, feed, search and applied folders are gone. Also `e2e/clickthrough.spec.ts`,
+  `e2e/mockApi.ts`, the rewritten `e2e/journey.spec.ts`, `README.md`, `JOURNEY.md` and `package.json`
+  (`npm run e2e:clickthrough`).
+
+**Checks**
+
+- Typecheck: server and frontend pass. Lint: there is no linter in the repo; `prettier --check` passes everywhere.
+  The frontend build passes.
+- Frontend unit tests: 38 pass. New: job tags and dates, routing, the profile draft.
+- Server: 907 of 918 pass against the live database. The failures are 4 tests needing `jobs.posted_at`, 1 needing
+  `match_view_counts` (both wait on the migrations), and 3 in `queues.test.ts` that hit the live pooler's 15-connection
+  limit when DB test files run in parallel; they pass on their own. Against the local rebuild with 0059, the SQL
+  tests for `is_fresh`, the Yours / More roles split and the counts all pass. New metadata tests: 31.
+- Click-through (`npm run e2e:clickthrough`, 6 tests, all pass). It runs against a mocked API because live doesn't
+  have the migrations. It covers:
+  - Every header, footer and in-page control, and Back and Forward between every page.
+  - Tabs, tags, search, Apply with Undo, and Clicked with Move back, as a visitor and signed in.
+  - The basics, sign-in and Esc, live scoring, profile edits with Discard and Save, resume upload with the four
+    parsing steps, and delete with Keep.
+  - Reduced motion.
+  - No sideways scroll at 360, 768 and 1280px, the header on one row, and Apply spanning the card on phones.
+
+  It found two bugs, both fixed:
+  - Cards waiting to slide in made phones scroll sideways.
+  - Focus didn't return after "Keep my account".
+
+  The real journey (`e2e/journey.spec.ts`) is rewritten for the new UI but not run: it needs the migrations on live.
+
+**Where it differs from the prompt or the prototype, and why**
+
+- **API field names** are camelCase (`workMode`, `employmentType`, `postedAt`, `isFresh`, `applyUrl`, `company`), as
+  every existing API field is. `company` already carried `company_name`, so there's no separate `company_name`.
+- **Levels:** the page offers Entry, Mid, Senior and Lead, but the backend keeps six. A saved junior shows as Entry and
+  an executive as Lead.
+- **Name:** profiles have no name column, so the name comes from the sign-in account (Google gives one). Email sign-ins
+  show "Your profile" and "You".
+- **Sign-in and Sign out:** the prototype has no accounts. Sign-in is asked for the first time a visitor saves, in the
+  prototype's dialog style, and Account has a small "Sign out" link.
+- **Title over board:** a title saying intern or graduate wins over the board's job type ("2028 Graduate Program"
+  listed as Full-time shows Graduate program).
+- **Visitor feed:** newest posted first, as the prompt asks, replacing the old entry-level mix.
+- **Two empty-state texts** said "Others" and "Your matches". They now say "More roles" and "Yours", the tab names.
+- **Tab counts:** the prototype styles counts but doesn't show them, so they're left off. The API still returns them.
+- **Extra boards:** SmartRecruiters, Recruitee, Breezy, Pinpoint and Personio aren't in the prompt's list, but they're
+  handled the same way.
+- **Profile state** is optional now: the profile page has no location field.
+
+**Not completed**
+
+- The migrations aren't applied to Supabase, and the real backfill hasn't run. Both are yours, as above.
+- The real-API Playwright journey hasn't run, for the same reason.
+- A visitor's Clicked list stays on their device after they sign in. It isn't copied to their account, because those
+  jobs may not be among their matches.
+- "Fill in the basics" before a Google sign-in loses what was typed, because the redirect reloads the page. Email
+  codes keep it.
