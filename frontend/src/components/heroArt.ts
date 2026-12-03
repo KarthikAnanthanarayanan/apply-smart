@@ -7,56 +7,56 @@ export const HERO_ART = `
         <ellipse cx="500" cy="372" rx="330" ry="14" style="fill:var(--navy)" opacity=".06"/>
         <!-- intro: postings from across the web get pulled in and condensed -->
         <g class="intro" aria-hidden="true">
-        <g class="src" style="--sx:-798px;--sy:-288px;--mx:-380px;--my:-120px;animation-delay:0ms"><g transform="translate(436 148)">
+        <g class="src" style="--sx:-919px;--sy:-110px;--mx:-400px;--my:-110px;--r:-8deg;animation-delay:0ms"><g transform="translate(436 148)">
           <rect width="128" height="84" rx="10" style="fill:var(--surface);stroke:var(--line)" stroke-width="2"/>
           <rect x="1" y="1" width="126" height="18" rx="9" style="fill:var(--tint)"/>
           <circle cx="12" cy="10" r="2.5" style="fill:var(--line)"/><circle cx="21" cy="10" r="2.5" style="fill:var(--line)"/><circle cx="30" cy="10" r="2.5" style="fill:var(--line)"/>
           <text x="14" y="40" style="font-family:Inter,system-ui,sans-serif;font-weight:700;font-size:12px;fill:var(--ink)">Workday</text>
           <rect x="14" y="50" width="96" height="7" rx="3.5" style="fill:var(--slate)" opacity=".3"/><rect x="14" y="63" width="70" height="7" rx="3.5" style="fill:var(--slate)" opacity=".3"/>
         </g></g>
-        <g class="src" style="--sx:-882px;--sy:96px;--mx:-420px;--my:40px;animation-delay:55ms"><g transform="translate(436 148)">
+        <g class="src" style="--sx:-1011px;--sy:10px;--mx:-440px;--my:10px;--r:6deg;animation-delay:55ms"><g transform="translate(436 148)">
           <rect width="128" height="84" rx="10" style="fill:var(--surface);stroke:var(--line)" stroke-width="2"/>
           <rect x="1" y="1" width="126" height="18" rx="9" style="fill:var(--tint)"/>
           <circle cx="12" cy="10" r="2.5" style="fill:var(--line)"/><circle cx="21" cy="10" r="2.5" style="fill:var(--line)"/><circle cx="30" cy="10" r="2.5" style="fill:var(--line)"/>
           <text x="14" y="40" style="font-family:Inter,system-ui,sans-serif;font-weight:700;font-size:12px;fill:var(--ink)">Greenhouse</text>
           <rect x="14" y="50" width="96" height="7" rx="3.5" style="fill:var(--slate)" opacity=".3"/><rect x="14" y="63" width="70" height="7" rx="3.5" style="fill:var(--slate)" opacity=".3"/>
         </g></g>
-        <g class="src" style="--sx:-630px;--sy:120px;--mx:-300px;--my:110px;animation-delay:110ms"><g transform="translate(436 148)">
+        <g class="src" style="--sx:-736px;--sy:55px;--mx:-320px;--my:55px;--r:-5deg;animation-delay:110ms"><g transform="translate(436 148)">
           <rect width="128" height="84" rx="10" style="fill:var(--surface);stroke:var(--line)" stroke-width="2"/>
           <rect x="1" y="1" width="126" height="18" rx="9" style="fill:var(--tint)"/>
           <circle cx="12" cy="10" r="2.5" style="fill:var(--line)"/><circle cx="21" cy="10" r="2.5" style="fill:var(--line)"/><circle cx="30" cy="10" r="2.5" style="fill:var(--line)"/>
           <text x="14" y="40" style="font-family:Inter,system-ui,sans-serif;font-weight:700;font-size:12px;fill:var(--ink)">Lever</text>
           <rect x="14" y="50" width="96" height="7" rx="3.5" style="fill:var(--slate)" opacity=".3"/><rect x="14" y="63" width="70" height="7" rx="3.5" style="fill:var(--slate)" opacity=".3"/>
         </g></g>
-        <g class="src" style="--sx:693px;--sy:-336px;--mx:330px;--my:-140px;animation-delay:165ms"><g transform="translate(436 148)">
+        <g class="src" style="--sx:827px;--sy:-120px;--mx:360px;--my:-120px;--r:7deg;animation-delay:165ms"><g transform="translate(436 148)">
           <rect width="128" height="84" rx="10" style="fill:var(--surface);stroke:var(--line)" stroke-width="2"/>
           <rect x="1" y="1" width="126" height="18" rx="9" style="fill:var(--tint)"/>
           <circle cx="12" cy="10" r="2.5" style="fill:var(--line)"/><circle cx="21" cy="10" r="2.5" style="fill:var(--line)"/><circle cx="30" cy="10" r="2.5" style="fill:var(--line)"/>
           <text x="14" y="40" style="font-family:Inter,system-ui,sans-serif;font-weight:700;font-size:12px;fill:var(--ink)">Ashby</text>
           <rect x="14" y="50" width="96" height="7" rx="3.5" style="fill:var(--slate)" opacity=".3"/><rect x="14" y="63" width="70" height="7" rx="3.5" style="fill:var(--slate)" opacity=".3"/>
         </g></g>
-        <g class="src" style="--sx:861px;--sy:72px;--mx:410px;--my:30px;animation-delay:220ms"><g transform="translate(436 148)">
+        <g class="src" style="--sx:988px;--sy:0px;--mx:430px;--my:0px;--r:-6deg;animation-delay:220ms"><g transform="translate(436 148)">
           <rect width="128" height="84" rx="10" style="fill:var(--surface);stroke:var(--line)" stroke-width="2"/>
           <rect x="1" y="1" width="126" height="18" rx="9" style="fill:var(--tint)"/>
           <circle cx="12" cy="10" r="2.5" style="fill:var(--line)"/><circle cx="21" cy="10" r="2.5" style="fill:var(--line)"/><circle cx="30" cy="10" r="2.5" style="fill:var(--line)"/>
           <text x="14" y="40" style="font-family:Inter,system-ui,sans-serif;font-weight:700;font-size:12px;fill:var(--ink)">Workable</text>
           <rect x="14" y="50" width="96" height="7" rx="3.5" style="fill:var(--slate)" opacity=".3"/><rect x="14" y="63" width="70" height="7" rx="3.5" style="fill:var(--slate)" opacity=".3"/>
         </g></g>
-        <g class="src" style="--sx:672px;--sy:120px;--mx:320px;--my:110px;animation-delay:275ms"><g transform="translate(436 148)">
+        <g class="src" style="--sx:736px;--sy:55px;--mx:320px;--my:55px;--r:5deg;animation-delay:275ms"><g transform="translate(436 148)">
           <rect width="128" height="84" rx="10" style="fill:var(--surface);stroke:var(--line)" stroke-width="2"/>
           <rect x="1" y="1" width="126" height="18" rx="9" style="fill:var(--tint)"/>
           <circle cx="12" cy="10" r="2.5" style="fill:var(--line)"/><circle cx="21" cy="10" r="2.5" style="fill:var(--line)"/><circle cx="30" cy="10" r="2.5" style="fill:var(--line)"/>
           <text x="14" y="40" style="font-family:Inter,system-ui,sans-serif;font-weight:700;font-size:12px;fill:var(--ink)">Teamtailor</text>
           <rect x="14" y="50" width="96" height="7" rx="3.5" style="fill:var(--slate)" opacity=".3"/><rect x="14" y="63" width="70" height="7" rx="3.5" style="fill:var(--slate)" opacity=".3"/>
         </g></g>
-        <g class="src" style="--sx:-273px;--sy:-384px;--mx:-130px;--my:-160px;animation-delay:330ms"><g transform="translate(436 148)">
+        <g class="src" style="--sx:-210px;--sy:-430px;--mx:-150px;--my:-148px;--r:-4deg;animation-delay:330ms"><g transform="translate(436 148)">
           <rect width="128" height="84" rx="10" style="fill:var(--surface);stroke:var(--line)" stroke-width="2"/>
           <rect x="1" y="1" width="126" height="18" rx="9" style="fill:var(--tint)"/>
           <circle cx="12" cy="10" r="2.5" style="fill:var(--line)"/><circle cx="21" cy="10" r="2.5" style="fill:var(--line)"/><circle cx="30" cy="10" r="2.5" style="fill:var(--line)"/>
           <text x="14" y="40" style="font-family:Inter,system-ui,sans-serif;font-weight:700;font-size:12px;fill:var(--ink)">BambooHR</text>
           <rect x="14" y="50" width="96" height="7" rx="3.5" style="fill:var(--slate)" opacity=".3"/><rect x="14" y="63" width="70" height="7" rx="3.5" style="fill:var(--slate)" opacity=".3"/>
         </g></g>
-        <g class="src" style="--sx:315px;--sy:-396px;--mx:150px;--my:-165px;animation-delay:385ms"><g transform="translate(436 148)">
+        <g class="src" style="--sx:224px;--sy:-430px;--mx:160px;--my:-148px;--r:4deg;animation-delay:385ms"><g transform="translate(436 148)">
           <rect width="128" height="84" rx="10" style="fill:var(--surface);stroke:var(--line)" stroke-width="2"/>
           <rect x="1" y="1" width="126" height="18" rx="9" style="fill:var(--tint)"/>
           <circle cx="12" cy="10" r="2.5" style="fill:var(--line)"/><circle cx="21" cy="10" r="2.5" style="fill:var(--line)"/><circle cx="30" cy="10" r="2.5" style="fill:var(--line)"/>
@@ -66,40 +66,40 @@ export const HERO_ART = `
           <circle class="pulse" cx="500" cy="190" r="40" fill="none" style="stroke:var(--brand)" stroke-width="3"/>
         </g>
         <!-- back-left card: a middling match -->
-        <g class="hc hc-l"><g transform="translate(250 92) rotate(-7)">
-          <rect width="300" height="230" rx="20" style="fill:var(--surface);stroke:var(--line)" stroke-width="2"/>
+        <g class="hc hc-l"><g transform="translate(250 96) rotate(-7)">
+          <rect width="300" height="170" rx="20" style="fill:var(--surface);stroke:var(--line)" stroke-width="2"/>
           <circle cx="52" cy="54" r="24" fill="none" style="stroke:var(--line)" stroke-width="7"/>
           <circle cx="52" cy="54" r="24" fill="none" style="stroke:var(--slate)" stroke-width="7" stroke-linecap="round" stroke-dasharray="150.8" stroke-dashoffset="45" transform="rotate(-90 52 54)"/>
           <rect x="94" y="38" width="150" height="12" rx="6" style="fill:var(--ink)" opacity=".75"/><rect x="94" y="60" width="96" height="9" rx="4.5" style="fill:var(--slate)" opacity=".45"/>
-          <rect x="24" y="104" width="252" height="100" rx="12" style="fill:var(--tint)"/>
+          <rect x="94" y="84" width="70" height="18" rx="9" style="fill:#E6EFFC"/><text x="129.0" y="96.5" text-anchor="middle" style="font-family:Inter,system-ui,sans-serif;font-weight:600;font-size:10.5px;fill:#1A66DB">Full-time</text><rect x="170" y="84" width="54" height="18" rx="9" style="fill:#E3F4F6"/><text x="197.0" y="96.5" text-anchor="middle" style="font-family:Inter,system-ui,sans-serif;font-weight:600;font-size:10.5px;fill:#0F6B7A">On-site</text>
+          <rect x="24" y="128" width="252" height="1.5" style="fill:var(--line)"/>
+          <circle cx="52" cy="148" r="14" fill="none" style="stroke:var(--line)" stroke-width="5"/><rect x="80" y="140" width="140" height="9" rx="4.5" style="fill:var(--ink)" opacity=".55"/><rect x="80" y="155" width="90" height="7" rx="3.5" style="fill:var(--slate)" opacity=".4"/>
         </g></g>
         <!-- back-right card: a strong match -->
-        <g class="hc hc-r"><g transform="translate(470 70) rotate(7)">
-          <rect width="300" height="230" rx="20" style="fill:var(--surface);stroke:var(--line)" stroke-width="2"/>
+        <g class="hc hc-r"><g transform="translate(470 80) rotate(7)">
+          <rect width="300" height="170" rx="20" style="fill:var(--surface);stroke:var(--line)" stroke-width="2"/>
           <circle cx="52" cy="54" r="24" fill="none" style="stroke:var(--line)" stroke-width="7"/>
           <circle cx="52" cy="54" r="24" fill="none" style="stroke:var(--brand)" stroke-width="7" stroke-linecap="round" stroke-dasharray="150.8" stroke-dashoffset="20" transform="rotate(-90 52 54)"/>
           <rect x="94" y="38" width="160" height="12" rx="6" style="fill:var(--ink)" opacity=".75"/><rect x="94" y="60" width="104" height="9" rx="4.5" style="fill:var(--slate)" opacity=".45"/>
-          <rect x="24" y="104" width="252" height="100" rx="12" style="fill:var(--tint)"/>
+          <rect x="94" y="84" width="70" height="18" rx="9" style="fill:#E6EFFC"/><text x="129.0" y="96.5" text-anchor="middle" style="font-family:Inter,system-ui,sans-serif;font-weight:600;font-size:10.5px;fill:#1A66DB">Full-time</text><rect x="170" y="84" width="54" height="18" rx="9" style="fill:#E3F4F6"/><text x="197.0" y="96.5" text-anchor="middle" style="font-family:Inter,system-ui,sans-serif;font-weight:600;font-size:10.5px;fill:#0F6B7A">On-site</text>
+          <rect x="24" y="128" width="252" height="1.5" style="fill:var(--line)"/>
+          <circle cx="52" cy="148" r="14" fill="none" style="stroke:var(--line)" stroke-width="5"/><rect x="80" y="140" width="140" height="9" rx="4.5" style="fill:var(--ink)" opacity=".55"/><rect x="80" y="155" width="90" height="7" rx="3.5" style="fill:var(--slate)" opacity=".4"/>
         </g></g>
         <!-- front card: your top match -->
-        <g class="hc hc-f"><g transform="translate(320 40)">
-          <rect width="360" height="300" rx="22" style="fill:var(--surface);stroke:var(--line)" stroke-width="2"/>
-          <circle cx="62" cy="64" r="30" fill="none" style="stroke:var(--line)" stroke-width="8"/>
-          <circle class="hring" cx="62" cy="64" r="30" fill="none" style="stroke:var(--brand)" stroke-width="8" stroke-linecap="round" stroke-dasharray="188.5" stroke-dashoffset="11.3" transform="rotate(-90 62 64)"/>
-          <text x="62" y="71" text-anchor="middle" style="font-family:Inter,system-ui,sans-serif;font-weight:700;font-size:20px;fill:var(--ink)">94</text>
-          <rect x="112" y="44" width="170" height="14" rx="7" style="fill:var(--ink)"/>
-          <rect x="112" y="70" width="112" height="10" rx="5" style="fill:var(--slate)" opacity=".5"/>
-          <rect x="286" y="40" width="54" height="26" rx="8" style="fill:var(--brand)"/>
-          <text x="313" y="58" text-anchor="middle" style="font-family:Inter,system-ui,sans-serif;font-weight:600;font-size:12px;fill:var(--surface)">Apply</text>
-          <rect x="24" y="118" width="312" height="88" rx="12" style="fill:var(--tint)"/>
-          <circle cx="44" cy="140" r="4" style="fill:var(--brand)"/><rect x="56" y="135" width="92" height="9" rx="4.5" style="fill:var(--brand)" opacity=".75"/>
-          <rect x="40" y="158" width="270" height="9" rx="4.5" style="fill:var(--ink)" opacity=".35"/><rect x="40" y="176" width="210" height="9" rx="4.5" style="fill:var(--ink)" opacity=".35"/>
-          <rect x="24" y="220" width="312" height="56" rx="12" style="fill:var(--surface);stroke:var(--line)" stroke-width="2"/>
-          <circle cx="44" cy="240" r="4" style="fill:var(--amber)"/><rect x="56" y="235" width="104" height="9" rx="4.5" style="fill:var(--slate)" opacity=".6"/>
-          <rect x="40" y="254" width="190" height="9" rx="4.5" style="fill:var(--ink)" opacity=".25"/>
+        <g class="hc hc-f"><g transform="translate(320 74)">
+          <rect width="360" height="196" rx="22" style="fill:var(--surface);stroke:var(--line)" stroke-width="2"/>
+          <circle cx="44" cy="44" r="22" fill="none" style="stroke:var(--line)" stroke-width="6"/><circle class="hring" cx="44" cy="44" r="22" fill="none" style="stroke:var(--brand)" stroke-width="6" stroke-linecap="round" stroke-dasharray="138.2" stroke-dashoffset="8.3" transform="rotate(-90 44 44)"/><text x="44" y="49" text-anchor="middle" style="font-family:Inter,system-ui,sans-serif;font-weight:700;font-size:15px;fill:var(--ink)">94</text>
+          <rect x="80" y="24" width="170" height="11" rx="5.5" style="fill:var(--ink)"/><rect x="80" y="43" width="112" height="8" rx="4" style="fill:var(--slate)" opacity=".45"/>
+          <rect x="80" y="60" width="80" height="18" rx="9" style="fill:#E6EFFC"/><text x="120.0" y="72.5" text-anchor="middle" style="font-family:Inter,system-ui,sans-serif;font-weight:600;font-size:10.5px;fill:#1A66DB">Grad program</text><rect x="166" y="60" width="50" height="18" rx="9" style="fill:#E3F4F6"/><text x="191.0" y="72.5" text-anchor="middle" style="font-family:Inter,system-ui,sans-serif;font-weight:600;font-size:10.5px;fill:#0F6B7A">Hybrid</text><rect x="222" y="60" width="36" height="18" rx="9" style="fill:#E7F6EC"/><text x="240.0" y="72.5" text-anchor="middle" style="font-family:Inter,system-ui,sans-serif;font-weight:600;font-size:10.5px;fill:#166534">New</text>
+          <rect x="288" y="28" width="52" height="24" rx="7" style="fill:var(--brand)"/><text x="314" y="44" text-anchor="middle" style="font-family:Inter,system-ui,sans-serif;font-weight:600;font-size:11px;fill:var(--surface)">Apply</text>
+          <rect x="20" y="100" width="320" height="1.5" style="fill:var(--line)"/>
+          <circle cx="44" cy="140" r="22" fill="none" style="stroke:var(--line)" stroke-width="6"/><circle cx="44" cy="140" r="22" fill="none" style="stroke:var(--brand)" stroke-width="6" stroke-linecap="round" stroke-dasharray="138.2" stroke-dashoffset="26.3" transform="rotate(-90 44 140)"/><text x="44" y="145" text-anchor="middle" style="font-family:Inter,system-ui,sans-serif;font-weight:700;font-size:15px;fill:var(--ink)">81</text>
+          <rect x="80" y="120" width="150" height="11" rx="5.5" style="fill:var(--ink)"/><rect x="80" y="139" width="96" height="8" rx="4" style="fill:var(--slate)" opacity=".45"/>
+          <rect x="80" y="156" width="70" height="18" rx="9" style="fill:#E6EFFC"/><text x="115.0" y="168.5" text-anchor="middle" style="font-family:Inter,system-ui,sans-serif;font-weight:600;font-size:10.5px;fill:#1A66DB">Internship</text><rect x="156" y="156" width="54" height="18" rx="9" style="fill:#E3F4F6"/><text x="183.0" y="168.5" text-anchor="middle" style="font-family:Inter,system-ui,sans-serif;font-weight:600;font-size:10.5px;fill:#0F6B7A">Remote</text><rect x="216" y="156" width="36" height="18" rx="9" style="fill:#E7F6EC"/><text x="234.0" y="168.5" text-anchor="middle" style="font-family:Inter,system-ui,sans-serif;font-weight:600;font-size:10.5px;fill:#166534">New</text>
+          <rect x="288" y="124" width="52" height="24" rx="7" style="fill:var(--brand)"/><text x="314" y="140" text-anchor="middle" style="font-family:Inter,system-ui,sans-serif;font-weight:600;font-size:11px;fill:var(--surface)">Apply</text>
         </g></g>
         <!-- the payoff -->
-        <g class="hbadge"><g transform="translate(624 18)">
+        <g class="hbadge"><g transform="translate(624 52)">
           <rect width="148" height="40" rx="20" style="fill:var(--navy)"/>
           <circle cx="22" cy="20" r="11" style="fill:var(--surface)"/>
           <path d="M16.5 20.5l3.6 3.6 7-7.4" fill="none" style="stroke:var(--navy)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
@@ -136,7 +136,7 @@ export const HERO_ART = `
     </div>
     <div class="art art-how" aria-hidden="true">
       <svg viewBox="0 0 1000 380" preserveAspectRatio="xMidYMax meet">
-        <g class="hw-in" style="--dx:395px;--dy:116px;animation-delay:0ms"><g transform="translate(70 52)"><rect width="70" height="44" rx="8" style="fill:var(--surface);stroke:var(--line)" stroke-width="1.5"/><rect x="9" y="11" width="44" height="6" rx="3" style="fill:var(--ink)" opacity=".55"/><rect x="9" y="24" width="30" height="5" rx="2.5" style="fill:var(--slate)" opacity=".3"/></g></g><g class="hw-in" style="--dx:300px;--dy:128px;animation-delay:45ms"><g transform="translate(165 40)"><rect width="70" height="44" rx="8" style="fill:var(--surface);stroke:var(--line)" stroke-width="1.5"/><rect x="9" y="11" width="44" height="6" rx="3" style="fill:var(--ink)" opacity=".55"/><rect x="9" y="24" width="30" height="5" rx="2.5" style="fill:var(--slate)" opacity=".3"/></g></g><g class="hw-in" style="--dx:370px;--dy:50px;animation-delay:90ms"><g transform="translate(95 118)"><rect width="70" height="44" rx="8" style="fill:var(--surface);stroke:var(--line)" stroke-width="1.5"/><rect x="9" y="11" width="44" height="6" rx="3" style="fill:var(--ink)" opacity=".55"/><rect x="9" y="24" width="30" height="5" rx="2.5" style="fill:var(--slate)" opacity=".3"/></g></g><g class="hw-in" style="--dx:275px;--dy:60px;animation-delay:135ms"><g transform="translate(190 108)"><rect width="70" height="44" rx="8" style="fill:var(--surface);stroke:var(--line)" stroke-width="1.5"/><rect x="9" y="11" width="44" height="6" rx="3" style="fill:var(--ink)" opacity=".55"/><rect x="9" y="24" width="30" height="5" rx="2.5" style="fill:var(--slate)" opacity=".3"/></g></g><g class="hw-in" style="--dx:405px;--dy:-16px;animation-delay:180ms"><g transform="translate(60 184)"><rect width="70" height="44" rx="8" style="fill:var(--surface);stroke:var(--line)" stroke-width="1.5"/><rect x="9" y="11" width="44" height="6" rx="3" style="fill:var(--ink)" opacity=".55"/><rect x="9" y="24" width="30" height="5" rx="2.5" style="fill:var(--slate)" opacity=".3"/></g></g><g class="hw-in" style="--dx:305px;--dy:-8px;animation-delay:225ms"><g transform="translate(160 176)"><rect width="70" height="44" rx="8" style="fill:var(--surface);stroke:var(--line)" stroke-width="1.5"/><rect x="9" y="11" width="44" height="6" rx="3" style="fill:var(--ink)" opacity=".55"/><rect x="9" y="24" width="30" height="5" rx="2.5" style="fill:var(--slate)" opacity=".3"/></g></g><g class="hw-in" style="--dx:365px;--dy:-82px;animation-delay:270ms"><g transform="translate(100 250)"><rect width="70" height="44" rx="8" style="fill:var(--surface);stroke:var(--line)" stroke-width="1.5"/><rect x="9" y="11" width="44" height="6" rx="3" style="fill:var(--ink)" opacity=".55"/><rect x="9" y="24" width="30" height="5" rx="2.5" style="fill:var(--slate)" opacity=".3"/></g></g><g class="hw-in" style="--dx:270px;--dy:-76px;animation-delay:315ms"><g transform="translate(195 244)"><rect width="70" height="44" rx="8" style="fill:var(--surface);stroke:var(--line)" stroke-width="1.5"/><rect x="9" y="11" width="44" height="6" rx="3" style="fill:var(--ink)" opacity=".55"/><rect x="9" y="24" width="30" height="5" rx="2.5" style="fill:var(--slate)" opacity=".3"/></g></g><g class="hw-in" style="--dx:395px;--dy:-144px;animation-delay:360ms"><g transform="translate(70 312)"><rect width="70" height="44" rx="8" style="fill:var(--surface);stroke:var(--line)" stroke-width="1.5"/><rect x="9" y="11" width="44" height="6" rx="3" style="fill:var(--ink)" opacity=".55"/><rect x="9" y="24" width="30" height="5" rx="2.5" style="fill:var(--slate)" opacity=".3"/></g></g><g class="hw-in" style="--dx:295px;--dy:-138px;animation-delay:405ms"><g transform="translate(170 306)"><rect width="70" height="44" rx="8" style="fill:var(--surface);stroke:var(--line)" stroke-width="1.5"/><rect x="9" y="11" width="44" height="6" rx="3" style="fill:var(--ink)" opacity=".55"/><rect x="9" y="24" width="30" height="5" rx="2.5" style="fill:var(--slate)" opacity=".3"/></g></g>
+        <g class="hw-in" style="--dx:401px;--dy:138px;animation-delay:0ms"><g transform="translate(64 30)"><rect width="70" height="44" rx="8" style="fill:var(--surface);stroke:var(--line)" stroke-width="1.5"/><rect x="9" y="11" width="44" height="6" rx="3" style="fill:var(--ink)" opacity=".55"/><rect x="9" y="24" width="30" height="5" rx="2.5" style="fill:var(--slate)" opacity=".3"/></g></g><g class="hw-in" style="--dx:301px;--dy:138px;animation-delay:45ms"><g transform="translate(164 30)"><rect width="70" height="44" rx="8" style="fill:var(--surface);stroke:var(--line)" stroke-width="1.5"/><rect x="9" y="11" width="44" height="6" rx="3" style="fill:var(--ink)" opacity=".55"/><rect x="9" y="24" width="30" height="5" rx="2.5" style="fill:var(--slate)" opacity=".3"/></g></g><g class="hw-in" style="--dx:373px;--dy:86px;animation-delay:90ms"><g transform="translate(92 82)"><rect width="70" height="44" rx="8" style="fill:var(--surface);stroke:var(--line)" stroke-width="1.5"/><rect x="9" y="11" width="44" height="6" rx="3" style="fill:var(--ink)" opacity=".55"/><rect x="9" y="24" width="30" height="5" rx="2.5" style="fill:var(--slate)" opacity=".3"/></g></g><g class="hw-in" style="--dx:273px;--dy:86px;animation-delay:135ms"><g transform="translate(192 82)"><rect width="70" height="44" rx="8" style="fill:var(--surface);stroke:var(--line)" stroke-width="1.5"/><rect x="9" y="11" width="44" height="6" rx="3" style="fill:var(--ink)" opacity=".55"/><rect x="9" y="24" width="30" height="5" rx="2.5" style="fill:var(--slate)" opacity=".3"/></g></g><g class="hw-in" style="--dx:401px;--dy:34px;animation-delay:180ms"><g transform="translate(64 134)"><rect width="70" height="44" rx="8" style="fill:var(--surface);stroke:var(--line)" stroke-width="1.5"/><rect x="9" y="11" width="44" height="6" rx="3" style="fill:var(--ink)" opacity=".55"/><rect x="9" y="24" width="30" height="5" rx="2.5" style="fill:var(--slate)" opacity=".3"/></g></g><g class="hw-in" style="--dx:301px;--dy:34px;animation-delay:225ms"><g transform="translate(164 134)"><rect width="70" height="44" rx="8" style="fill:var(--surface);stroke:var(--line)" stroke-width="1.5"/><rect x="9" y="11" width="44" height="6" rx="3" style="fill:var(--ink)" opacity=".55"/><rect x="9" y="24" width="30" height="5" rx="2.5" style="fill:var(--slate)" opacity=".3"/></g></g><g class="hw-in" style="--dx:373px;--dy:-18px;animation-delay:270ms"><g transform="translate(92 186)"><rect width="70" height="44" rx="8" style="fill:var(--surface);stroke:var(--line)" stroke-width="1.5"/><rect x="9" y="11" width="44" height="6" rx="3" style="fill:var(--ink)" opacity=".55"/><rect x="9" y="24" width="30" height="5" rx="2.5" style="fill:var(--slate)" opacity=".3"/></g></g><g class="hw-in" style="--dx:273px;--dy:-18px;animation-delay:315ms"><g transform="translate(192 186)"><rect width="70" height="44" rx="8" style="fill:var(--surface);stroke:var(--line)" stroke-width="1.5"/><rect x="9" y="11" width="44" height="6" rx="3" style="fill:var(--ink)" opacity=".55"/><rect x="9" y="24" width="30" height="5" rx="2.5" style="fill:var(--slate)" opacity=".3"/></g></g><g class="hw-in" style="--dx:401px;--dy:-70px;animation-delay:360ms"><g transform="translate(64 238)"><rect width="70" height="44" rx="8" style="fill:var(--surface);stroke:var(--line)" stroke-width="1.5"/><rect x="9" y="11" width="44" height="6" rx="3" style="fill:var(--ink)" opacity=".55"/><rect x="9" y="24" width="30" height="5" rx="2.5" style="fill:var(--slate)" opacity=".3"/></g></g><g class="hw-in" style="--dx:301px;--dy:-70px;animation-delay:405ms"><g transform="translate(164 238)"><rect width="70" height="44" rx="8" style="fill:var(--surface);stroke:var(--line)" stroke-width="1.5"/><rect x="9" y="11" width="44" height="6" rx="3" style="fill:var(--ink)" opacity=".55"/><rect x="9" y="24" width="30" height="5" rx="2.5" style="fill:var(--slate)" opacity=".3"/></g></g>
         <g class="hw-pipe">
           <path d="M282 190H430" fill="none" style="stroke:var(--line)" stroke-width="2" stroke-dasharray="3 7" stroke-linecap="round"/>
           <path d="M570 190H690" fill="none" style="stroke:var(--line)" stroke-width="2" stroke-dasharray="3 7" stroke-linecap="round"/>
@@ -148,7 +148,7 @@ export const HERO_ART = `
           <circle cx="500" cy="190" r="48" style="fill:var(--navy)"/>
           <g class="hw-spark" transform="translate(500 190)"><path d="M0 -20l4.4 13 13 4.4-13 4.4L0 15l-4.4-13.2-13-4.4 13-4.4z" style="fill:var(--surface)"/><path d="M15 9l1.6 4.4 4.4 1.6-4.4 1.6L15 21l-1.6-4.4-4.4-1.6 4.4-1.6z" style="fill:var(--surface)" opacity=".8"/></g>
         </g>
-        <g class="hw-out" style="--ox:0px;--oy:86px;animation-delay:1750ms"><g transform="translate(405 72)">
+        <g class="hw-out" style="--ox:0px;--oy:102px;animation-delay:1750ms"><g transform="translate(405 56)">
       <rect width="190" height="64" rx="14" style="fill:var(--surface);stroke:var(--line)" stroke-width="2"/>
       <circle cx="34" cy="32" r="18" fill="none" style="stroke:var(--line)" stroke-width="5"/>
       <circle class="hw-ring" cx="34" cy="32" r="18" fill="none" style="stroke:var(--brand);--off:6.8;animation-delay:1950ms" stroke-width="5" stroke-linecap="round" stroke-dasharray="113.1" stroke-dashoffset="6.8" transform="rotate(-90 34 32)"/>
@@ -160,7 +160,7 @@ export const HERO_ART = `
         <path d="M12 15.3l2.7 2.7 5.2-5.6" fill="none" style="stroke:var(--navy)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
         <text x="31" y="19.5" style="font-family:Inter,system-ui,sans-serif;font-weight:700;font-size:12.5px;fill:var(--surface)">Interview!</text>
       </g></g>
-    </g></g><g class="hw-out" style="--ox:0px;--oy:-2px;animation-delay:1920ms"><g transform="translate(405 160)">
+    </g></g><g class="hw-out" style="--ox:0px;--oy:22px;animation-delay:1920ms"><g transform="translate(405 136)">
       <rect width="190" height="64" rx="14" style="fill:var(--surface);stroke:var(--line)" stroke-width="2"/>
       <circle cx="34" cy="32" r="18" fill="none" style="stroke:var(--line)" stroke-width="5"/>
       <circle class="hw-ring" cx="34" cy="32" r="18" fill="none" style="stroke:var(--brand);--off:13.6;animation-delay:2120ms" stroke-width="5" stroke-linecap="round" stroke-dasharray="113.1" stroke-dashoffset="13.6" transform="rotate(-90 34 32)"/>
@@ -172,7 +172,7 @@ export const HERO_ART = `
         <path d="M12 15.3l2.7 2.7 5.2-5.6" fill="none" style="stroke:var(--navy)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
         <text x="31" y="19.5" style="font-family:Inter,system-ui,sans-serif;font-weight:700;font-size:12.5px;fill:var(--surface)">Interview!</text>
       </g></g>
-    </g></g><g class="hw-out" style="--ox:0px;--oy:-90px;animation-delay:2090ms"><g transform="translate(405 248)">
+    </g></g><g class="hw-out" style="--ox:0px;--oy:-58px;animation-delay:2090ms"><g transform="translate(405 216)">
       <rect width="190" height="64" rx="14" style="fill:var(--surface);stroke:var(--line)" stroke-width="2"/>
       <circle cx="34" cy="32" r="18" fill="none" style="stroke:var(--line)" stroke-width="5"/>
       <circle class="hw-ring" cx="34" cy="32" r="18" fill="none" style="stroke:var(--slate);--off:31.7;animation-delay:2290ms" stroke-width="5" stroke-linecap="round" stroke-dasharray="113.1" stroke-dashoffset="31.7" transform="rotate(-90 34 32)"/>

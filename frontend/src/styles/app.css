@@ -286,18 +286,13 @@ button {
 .hero {
   position: relative;
   overflow: hidden;
-  padding-top: 12px;
+  padding-top: 24px;
 }
 .art {
   position: relative;
-  max-width: min(656px, 80vh, 80%);
+  max-width: min(820px, 100vh);
   margin: 0 auto;
   padding: 0 clamp(8px, 3vw, 24px);
-}
-/* The page's card overlaps the hero's last 28px, so this art ends 40px up: clear of the card, cards in flight included. */
-.art-main,
-.art-how {
-  padding-bottom: 40px;
 }
 .hero {
   background: linear-gradient(180deg, var(--tint) 0%, var(--surface) 100%);
@@ -372,6 +367,13 @@ button {
   width: 100%;
   height: auto;
   overflow: visible;
+}
+/* keep the artwork about 14px above the page card at every width (the art scales, the card doesn't) */
+.art-main svg {
+  transform: translateY(clamp(-8px, calc((100vw - 530px) * 0.07), 26px));
+}
+.art-how svg {
+  transform: translateY(clamp(-6px, calc((100vw - 530px) * 0.07 + 4px), 31px));
 }
 .flag {
   transform-box: fill-box;
@@ -2012,23 +2014,23 @@ html[data-dir="back"]::view-transition-new(page) {
 @keyframes pull {
   0% {
     opacity: 0;
-    transform: translate(var(--sx), var(--sy)) scale(0.9);
+    transform: translate(var(--sx), var(--sy)) rotate(var(--r)) scale(0.9);
   }
   24% {
     opacity: 1;
-    transform: translate(var(--mx), var(--my)) scale(1);
+    transform: translate(var(--mx), var(--my)) rotate(var(--r)) scale(1);
   }
   52% {
     opacity: 1;
-    transform: translate(var(--mx), var(--my)) scale(1);
+    transform: translate(var(--mx), var(--my)) rotate(var(--r)) scale(1);
   }
   84% {
     opacity: 0.85;
-    transform: translate(0px, 0px) scale(0.28);
+    transform: translate(0px, 0px) rotate(0deg) scale(0.28);
   }
   100% {
     opacity: 0;
-    transform: translate(0px, 0px) scale(0.12);
+    transform: translate(0px, 0px) rotate(0deg) scale(0.12);
   }
 }
 .pulse {
@@ -2109,7 +2111,20 @@ html[data-dir="back"]::view-transition-new(page) {
   opacity: 0;
 }
 .hero.play .hw-pulse {
-  animation: pulse 700ms cubic-bezier(0.2, 0.8, 0.2, 1) 1250ms both;
+  animation: hwpulse 700ms cubic-bezier(0.2, 0.8, 0.2, 1) 1250ms both;
+}
+@keyframes hwpulse {
+  0% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  12% {
+    opacity: 0.6;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.9);
+  }
 }
 .hw-spark {
   transform-box: fill-box;
