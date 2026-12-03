@@ -2,9 +2,9 @@ import { supabase } from "../client.js";
 import { inList, inListBatches } from "./inList.js";
 import { allPages } from "./pages.js";
 
-// What Postgres's \s matches (in an en_US.UTF-8 database): JavaScript's \s less the no-break spaces (U+00A0, U+2007,
-// U+202F) and U+FEFF, so both sides give a title the same key.
-const SPACES = /[\t\n\v\f\r \u1680\u2000-\u2006\u2008-\u200a\u2028\u2029\u205f\u3000]+/g;
+// What Postgres's \s matches in Supabase's database (ICU locale en-US): JavaScript's \s less U+FEFF, plus the
+// separators U+001C to U+001F and U+0085, so both sides give a title the same key.
+const SPACES = /[\t\n\v\f\r\x1c-\x1f \x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+/g;
 
 // A title as custom_titles, job_matches.matched_title and every lookup key it: lower case, trimmed, each run of
 // whitespace one space. normalise_title (migration 0063) does the same in the database:

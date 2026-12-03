@@ -60,7 +60,7 @@ describe("embedding matching SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't 
   });
 
   it("normalises a title as normaliseTitle does", async () => {
-    for (const title of ["  Senior\t\tData   Analyst \n", "ÉCOLE Nurse", "A\u00a0B", "x\u2003y", "\tchef", "Lead  -  Engineer (VIC)"]) {
+    for (const title of ["  Senior\t\tData   Analyst \n", "ÉCOLE Nurse", "A\u00a0B", "x\u2003y", "a\u202fb", "a\u0085b", "\tchef", "Lead  -  Engineer (VIC)"]) {
       const { rows } = await q("select normalise_title($1) as t", [title]);
       assert.equal(rows[0].t, normaliseTitle(title), JSON.stringify(title));
     }
