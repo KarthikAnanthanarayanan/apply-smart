@@ -40,8 +40,8 @@ text { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvet
 <text x="1821.0" y="101" class="t">Weekly discovery</text>
 <text x="1821.0" y="123" class="s">Common Crawl · Sat 10am</text>
 <rect x="1248" y="202" width="190" height="76" rx="9" fill="#EAF1FD" stroke="#8AB0EC" stroke-width="1.5"/>
-<text x="1343.0" y="235" class="t">Map roles</text>
-<text x="1343.0" y="257" class="s">title_synonyms · Gemini</text>
+<text x="1343.0" y="235" class="t">Embed roles</text>
+<text x="1343.0" y="257" class="s">custom_titles · embeddings</text>
 <path d="M1343.0,144 L1343.0,202" class="a"/>
 <rect x="1010" y="202" width="190" height="76" rx="9" fill="#EAF1FD" stroke="#8AB0EC" stroke-width="1.5"/>
 <text x="1105.0" y="235" class="t">Queue scoring</text>
@@ -81,12 +81,12 @@ text { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvet
 <text x="628.0" y="391" class="s">no agencies · entry-level first</text>
 <path d="M771,374.0 L723,374.0" class="a"/>
 <rect x="771" y="469" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
-<text x="866.0" y="502" class="t">Link known titles</text>
-<text x="866.0" y="524" class="s">title_synonyms</text>
+<text x="866.0" y="502" class="t">Copy known titles</text>
+<text x="866.0" y="524" class="s">same title&#x2019;s embedding</text>
 <path d="M866.0,412 L866.0,469" class="a"/>
 <rect x="533" y="469" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
-<text x="628.0" y="502" class="t">Tag new titles</text>
-<text x="628.0" y="524" class="s">after syncs · Gemini → ESCO</text>
+<text x="628.0" y="502" class="t">Embed new titles</text>
+<text x="628.0" y="524" class="s">after syncs · embeddings</text>
 <path d="M771,507.0 L723,507.0" class="a"/>
 <rect x="294" y="469" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
 <text x="389.0" y="502" class="t">Cleanse</text>
