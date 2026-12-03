@@ -110,10 +110,11 @@ test.describe("click-through", () => {
     const api = await mockApi(page, 2);
     await page.goto("/");
     await nav(page).locator("..").getByRole("button", { name: "Add your profile" }).click();
+    await page.getByRole("menuitem", { name: "Make profile" }).click();
     await expect(page).toHaveURL(/#profile$/);
     await expect(page.getByRole("heading", { name: "Your dream job is one upload away" })).toBeVisible();
     await expect(page.locator(".proof strong")).toHaveText("78%");
-    await expect(page.locator(".cta")).toHaveCount(0); // no Add your profile button on its own page
+    await expect(page.locator(".cta")).toHaveCount(1); // only the header's menu, which keeps Log in, on its own page
 
     await page.getByRole("button", { name: "No resume handy? Fill in the basics" }).click();
     await expect(page.getByLabel("Roles")).toBeFocused();
@@ -239,7 +240,7 @@ test.describe("click-through", () => {
     await page.getByRole("button", { name: "Delete my account and start over" }).click();
     await page.getByRole("button", { name: "Delete and start over" }).click();
     await expect(page.getByRole("status")).toContainText("Your account and data were deleted.");
-    await expect(page.getByRole("button", { name: "Your profile" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Your profile", exact: true })).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Your dream job is one upload away" })).toBeVisible();
   });
 

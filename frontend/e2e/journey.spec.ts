@@ -71,6 +71,7 @@ test("a visitor browses, signs in, adds a resume, gets scored matches, clicks Ap
   await page.getByPlaceholder("What’s your dream role?").fill("");
 
   await page.getByRole("button", { name: "Add your profile" }).first().click();
+  await page.getByRole("menuitem", { name: "Make profile" }).click();
   await expect(page.getByRole("heading", { name: "Your dream job is one upload away" })).toBeVisible();
   const pdf = await resumePdf(page);
   await page.locator('input[type="file"]').first().setInputFiles({ name: "jack-obrien.pdf", mimeType: "application/pdf", buffer: pdf });
