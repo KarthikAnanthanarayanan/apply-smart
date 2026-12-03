@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
-import { normaliseTitle } from "../../../database/queries/titleSynonyms.js";
+import { normaliseTitle } from "../../../database/queries/titles.js";
 import { scoringDescription } from "../jobs/ingest/adSections.js";
 
 interface KeyedJob {

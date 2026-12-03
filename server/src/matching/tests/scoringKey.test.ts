@@ -21,6 +21,12 @@ const AD = (place: string, status: string, pay: string) => ({
 });
 
 describe("scoringKey", () => {
+  it("is worked out from the job's own title, ad and company alone, whatever the title's case or spacing", () => {
+    const keyed = AD("Toowoomba", "Permanent", "$40");
+    assert.equal(scoringKey(keyed), scoringKey({ ...keyed, title: "  registered   NURSE " }));
+    assert.equal(scoringKey({ ...keyed, normalised_title: "something else" } as typeof keyed), scoringKey(keyed));
+  });
+
   it("is the same for one ad posted in different places, statuses and pay", () => {
     const keys = new Set([
       scoringKey(AD("Cairns", "Permanent Part Time", "$45.29 - $57.06")),

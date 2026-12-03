@@ -4,7 +4,7 @@ import { bannedWordList } from "../../matching/noteRules.js";
 
 export interface CandidateContext {
   resume: ResumeProfile;
-  wantedRoles: string[];
+  wantedRoles?: string[]; // left out when each job names the role it was found for
   level: string;
 }
 
@@ -68,7 +68,7 @@ function describeCandidate(candidate: CandidateContext, today = new Date()): str
     .join("\n");
 
   return [
-    `- Wants: ${list(candidate.wantedRoles)}`,
+    candidate.wantedRoles ? `- Wants: ${list(candidate.wantedRoles)}` : "",
     `- Level: ${line(candidate.level)}`,
     `- Summary: ${line(resume.summary)}`,
     `- Skills: ${list(resume.skills)}`,
@@ -99,6 +99,8 @@ Write like an experienced friend in the industry who has read their resume close
 <candidate>
 ${describeCandidate(candidate, today)}
 </candidate>
+
+Each job gives the role they want that it was found for ("They want:"). Score it against that role: it's the role these rules mean.
 
 For each numbered job, return its number, a score, at least one match and at least one check. Label every match with meets_requirement (true when it shows they meet a requirement the job's ad states) and every check with resume_shows ("no", "partly", "not stated" or "yes": whether their resume shows the requirement it names).
 
@@ -197,6 +199,7 @@ TRUTH, FAIRNESS AND SAFETY
 interface ScoringJob {
   title: string;
   company: string;
+  wants: string[]; // the role they want that this job was found for
   description: string;
 }
 
@@ -207,6 +210,7 @@ export function buildScoringRequest(jobs: ScoringJob[]): string {
       .map(
         (job, i) =>
           `Job ${i}: ${oneLine(job.title)} at ${oneLine(job.company)}\n` +
+          `They want: ${list(job.wants)}\n` +
           (withoutBlockMarkers(job.description).trim() || "No description."),
       )
       .join("\n\n---\n\n") + `\n\n${scoreEveryJob(jobs.length)}`
