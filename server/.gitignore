@@ -3,13 +3,7 @@
 .env.*
 !.env.example
 
-# Dependencies and build output
 node_modules/
-dist/
 
 # Local run output: persona regrade results and data backups
-server/data/
-
-# Playwright output
-test-results/
-playwright-report/
+data/

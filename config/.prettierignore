@@ -3,7 +3,7 @@ dist/
 test-results/
 playwright-report/
 package-lock.json
-server/data/
+data/
 *.sql
 *.md
 *.html

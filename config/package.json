@@ -1,0 +1,11 @@
+{
+  "name": "apply-smart",
+  "private": true,
+  "scripts": {
+    "format": "prettier --config .prettierrc.json --ignore-path .prettierignore --write ../frontend ../server ../database ../scripts",
+    "format:check": "prettier --config .prettierrc.json --ignore-path .prettierignore --check ../frontend ../server ../database ../scripts"
+  },
+  "devDependencies": {
+    "prettier": "^3.6.2"
+  }
+}
