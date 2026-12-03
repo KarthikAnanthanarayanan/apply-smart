@@ -246,7 +246,7 @@ button {
 }
 .art {
   position: relative;
-  max-width: min(820px, 100vh);
+  max-width: min(656px, 80vh, 80%);
   margin: 0 auto;
   padding: 0 clamp(8px, 3vw, 24px);
 }
