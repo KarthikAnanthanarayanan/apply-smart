@@ -35,6 +35,25 @@ describe("robots.txt", () => {
     assert.equal(robotsAllow(parseRobots("User-agent: *\nAllow: /a\nDisallow: /a\n"), "/a"), true);
   });
 
+  it("keeps a group's rules when another agent shares the group, and ends the group at the next User-agent after rules", () => {
+    const shared = parseRobots("User-agent: *\nUser-agent: SomeBot\nDisallow: /private\n");
+    assert.equal(robotsAllow(shared, "/private/x"), false);
+    const two = parseRobots("User-agent: *\nDisallow: /private\n\nUser-agent: SomeBot\nDisallow: /\n");
+    assert.equal(robotsAllow(two, "/private/x"), false);
+    assert.equal(robotsAllow(two, "/jobs/1"), true, "SomeBot's Disallow: / isn't ours");
+  });
+
+  it("reads a rule with a comment after it, and any spacing around the colon", () => {
+    assert.equal(robotsAllow(parseRobots("User-agent: * # everyone\nDisallow: /private # staff only\n"), "/private/x"), false);
+    assert.equal(robotsAllow(parseRobots("user-agent:*\ndisallow :/private\n"), "/private/x"), false);
+  });
+
+  it("lets the longest match win whatever the order, and Allow win a tie whatever the order", () => {
+    assert.equal(robotsAllow(parseRobots("User-agent: *\nDisallow: /\nAllow: /jobs\n"), "/jobs/1"), true);
+    assert.equal(robotsAllow(parseRobots("User-agent: *\nAllow: /jobs\nDisallow: /jobs/private\n"), "/jobs/private/1"), false);
+    assert.equal(robotsAllow(parseRobots("User-agent: *\nDisallow: /a\nAllow: /a\n"), "/a"), true);
+  });
+
   it("Common Crawl's index robots.txt disallows us", () => {
     assert.equal(robotsAllow(parseRobots("User-agent: *\nDisallow: /\n"), "/CC-MAIN-2026-40-index?url=x"), false);
   });
@@ -161,13 +180,16 @@ describe("hosts never requested", () => {
       "http://[::1]/",
       "http://0.0.0.10/",
       "http://intranet/",
+      "http://printer/",
+      "http://localhost./",
+      "https://printer.local./",
       "https://printer.local/",
       "https://workopia.io/jobs/1",
       "https://www.workopia.io/",
     ])
       assert.equal((await politeGet(url)).ok, false, url);
     assert.equal(sent.length, 0);
-    assert.ok(isPublicHost("careers.acme.com.au"));
+    for (const host of ["careers.acme.com.au", "boards.greenhouse.io", "1password.com", "WWW.ACME.COM."]) assert.ok(isPublicHost(host), host);
   });
 
   it("refuses a redirect to a private address", async () => {
