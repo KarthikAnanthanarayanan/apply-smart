@@ -156,9 +156,13 @@ export async function fetchListJobs(
   // A one-off run (lists:resolve --checkpoint) resumes from the employers it already finished.
   const checkpointPath = process.env.LIST_CHECKPOINT?.trim();
   const withCheckpoint = listId && checkpointPath ? { ...deps, checkpoint: fileCheckpoint(checkpointPath, listId) } : deps;
-  const { outcomes, added, errors } = await resolveRoles(listId ?? "", named, stored, withCheckpoint, numberSettings.listConcurrency()).finally(
-    closeRenderer,
-  );
+  const { outcomes, added, errors } = await resolveRoles(
+    listId ?? "",
+    named,
+    stored,
+    withCheckpoint,
+    numberSettings.listConcurrency(),
+  ).finally(closeRenderer);
   const outcomeOf = new Map(outcomes.map((outcome) => [outcome.role.key, outcome]));
 
   // Each role's own job, before checking it against the employers' boards: its ad, unless the ad says applications

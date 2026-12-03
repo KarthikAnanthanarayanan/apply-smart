@@ -536,7 +536,10 @@ describe("resolveRoles checkpoint", () => {
     };
     const { outcomes } = await resolveRoles("list", [done, role("Globex", "Engineer")], new Map(), { ...d, checkpoint });
     assert.equal(outcomes.length, 2);
-    assert.equal(outcomes.find((o) => o.role === done), prior as never);
+    assert.equal(
+      outcomes.find((o) => o.role === done),
+      prior as never,
+    );
     assert.deepEqual(saved, ["globex"]);
     assert.ok(calls.verified.length === 0);
   });
