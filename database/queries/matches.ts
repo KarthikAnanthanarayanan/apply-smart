@@ -66,6 +66,17 @@ export async function loadMatchCandidates(userId: string, titles: string[], limi
   return data as unknown[];
 }
 
+// Unscored jobs from the standard titles nearest the titles' own, nearest first, up to limit.
+export async function loadRelatedCandidates(userId: string, titles: string[], limit: number): Promise<unknown[]> {
+  const { data, error } = await supabase.rpc("related_candidates", {
+    p_user_id: userId,
+    p_titles: titles,
+    p_limit: limit,
+  });
+  if (error) throw new Error(`Could not load related candidates: ${error.message}`);
+  return data as unknown[];
+}
+
 export interface ScoredMatch {
   job_id: string;
   match_score: number;

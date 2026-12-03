@@ -216,6 +216,8 @@ describe("scoreMatches", () => {
       loadExistingJobIds: async (ids) => new Set(ids),
       loadScoredMatches: async () => [],
       loadStaleMatches: async () => [],
+      countMatches: async () => 1_000,
+      loadRelatedCandidates: async () => [],
       claimRescoreRun: async () => true,
       recordScoringOutcome: async () => {},
       generateStructured: (async () => {
@@ -423,6 +425,64 @@ describe("scoreMatches", () => {
     assert.deepEqual(await scoreMatches("user", deps), { outcome: "scored", errors: [] });
     assert.equal(calls.requests, 1);
     assert.equal(calls.saved.length, 2);
+  });
+
+  describe("at least 100 jobs scored", () => {
+    const related = (id: string): Candidate => ({ ...job(id), title: id, best_rank: 140 });
+
+    it("tops up from related roles, after the user's own jobs, until 100 are scored", async () => {
+      const sent: string[][] = [];
+      const asked: [string[], number][] = [];
+      const { deps, calls } = fakes([{ ...job("own"), title: "own" }], {
+        countMatches: async () => 96,
+        loadRelatedCandidates: async (_user, titles, limit) => {
+          asked.push([titles, limit]);
+          return [related("rel-1"), related("rel-2"), related("rel-3")];
+        },
+        generateStructured: batchAnswers(sent),
+      });
+      assert.deepEqual(await scoreMatches("user", deps), { outcome: "scored", errors: [] });
+      assert.deepEqual(asked, [[["engineer"], 3]]);
+      assert.deepEqual(sent.flat().sort(), ["own", "rel-1", "rel-2", "rel-3"]);
+      assert.equal(calls.saved.length, 4);
+    });
+
+    it("looks no further when the user's own roles reach 100", async () => {
+      let asked = false;
+      const { deps } = fakes([job("a")], {
+        countMatches: async () => 99,
+        loadRelatedCandidates: async () => {
+          asked = true;
+          return [];
+        },
+      });
+      await scoreMatches("user", deps);
+      assert.equal(asked, false);
+    });
+
+    it("scores related jobs when the user's own roles have nothing new left", async () => {
+      const sent: string[][] = [];
+      const { deps } = fakes([], {
+        countMatches: async () => 69,
+        loadRelatedCandidates: async (_user, _titles, limit) => Array.from({ length: limit }, (_, i) => related(`rel-${i}`)),
+        generateStructured: batchAnswers(sent),
+      });
+      assert.deepEqual(await scoreMatches("user", deps), { outcome: "scored", errors: [] });
+      assert.equal(sent.flat().length, 31);
+    });
+
+    it("still scores the user's own jobs when loading related ones fails", async () => {
+      const { deps, calls } = fakes([job("a")], {
+        countMatches: async () => 0,
+        loadRelatedCandidates: async () => {
+          throw new Error("Could not load related candidates: timeout");
+        },
+      });
+      const result = await scoreMatches("user", deps);
+      assert.equal(result.outcome, "scored");
+      assert.match(result.errors.join(), /related candidates/);
+      assert.equal(calls.saved.length, 1);
+    });
   });
 
   describe("stale matches", () => {

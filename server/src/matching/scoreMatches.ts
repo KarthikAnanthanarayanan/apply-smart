@@ -1,7 +1,9 @@
 import { z } from "zod";
 import {
   claimRescoreRun,
+  countMatches,
   loadMatchCandidates,
+  loadRelatedCandidates,
   loadScoredMatches,
   loadStaleMatches,
   saveMatches,
@@ -39,6 +41,8 @@ const SCORING_BATCH_SIZE = Math.ceil(CANDIDATE_LIMIT / SCORING_REQUESTS); // job
 const REWRITE_AD_CHARS = 700; // of each job's ad, sent with its notes to be rewritten
 // On-demand runs a user gets each day that re-score matches made stale by their edits; the nightly run finishes the rest.
 export const MAX_RESCORE_RUNS_PER_DAY = 3;
+// Jobs every user gets scored: when their roles link to fewer, jobs from the nearest related roles make up the rest.
+export const MIN_SCORED_JOBS = 100;
 
 export interface Candidate {
   id: string;
@@ -151,6 +155,8 @@ export const scoringDeps = {
   loadLatestResumeProfile,
   mapRoles: (roles: string[], errors: string[]) => mapRolesToStandardTitles(roles, errors),
   loadMatchCandidates,
+  loadRelatedCandidates,
+  countMatches,
   loadStaleMatches,
   claimRescoreRun,
   recordScoringOutcome,
@@ -285,8 +291,9 @@ async function prepareScoring(
     errors.push(`loading candidates failed: ${errorMessage(err)}`);
     return "nothing to score";
   }
-  // Stale matches go first, so they take places before new jobs.
-  found = [...(await staleCandidates(userId, errors, deps, options)), ...found];
+  const related = await relatedCandidates(userId, titles, found, errors, deps);
+  // Stale matches go first, so they take places before new jobs; jobs from related roles go last.
+  found = [...(await staleCandidates(userId, errors, deps, options)), ...found, ...related];
 
   // match_candidates leaves out jobs already in job_matches, so a user with none left costs no Gemini request.
   if (found.length === 0) {
@@ -308,7 +315,7 @@ async function prepareScoring(
     copied: new Map([...scored].map(([key, match]) => [key, { match, postings: groups.get(key)! }])),
     postings,
     instruction,
-    summary: `${mapping.size}/${titles.length} roles with standard titles, ${groups.size} scoring keys, ${scored.size} copied from their matches`,
+    summary: `${mapping.size}/${titles.length} roles with standard titles, ${related.length} jobs from related roles, ${groups.size} scoring keys, ${scored.size} copied from their matches`,
   };
 }
 
@@ -325,6 +332,27 @@ async function staleCandidates(userId: string, errors: string[], deps: typeof sc
     return [];
   } catch (err) {
     errors.push(`loading stale matches failed: ${errorMessage(err)}`);
+    return [];
+  }
+}
+
+// Jobs from the roles nearest the user's, enough to bring their scored jobs up to MIN_SCORED_JOBS once these
+// candidates are scored: none when their own roles already get them there, or when loading them fails.
+async function relatedCandidates(
+  userId: string,
+  titles: string[],
+  candidates: Candidate[],
+  errors: string[],
+  deps: typeof scoringDeps,
+): Promise<Candidate[]> {
+  try {
+    const short = MIN_SCORED_JOBS - (await deps.countMatches(userId)) - candidates.length;
+    if (short <= 0) return [];
+    const own = new Set(candidates.map((job) => job.id));
+    const related = (await deps.loadRelatedCandidates(userId, titles, short)) as Candidate[];
+    return related.filter((job) => !own.has(job.id));
+  } catch (err) {
+    errors.push(`loading related candidates failed: ${errorMessage(err)}`);
     return [];
   }
 }
