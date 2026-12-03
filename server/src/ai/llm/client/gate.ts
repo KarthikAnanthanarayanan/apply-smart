@@ -8,8 +8,8 @@ import { AsyncLocalStorage } from "node:async_hooks";
 //                              → limit 3, users' line → priority
 //so run executes fn whcih executes withGeminiSlot which reads isOnDemand wbhcih gives it higher prioty
 
-const MAX_IN_FLIGHT = 3; // 3 requests to gemini API concurrently
-const RESERVED_FOR_ON_DEMAND = 1; // of which 1 is always open for on demand
+export const MAX_IN_FLIGHT = 12; // requests to gemini API concurrently
+export const RESERVED_FOR_ON_DEMAND = 2; // of which these are always open for on demand
 
 // A global boolean that is set during the queue stages to state whether it is ondemadn or nah
 const onDemandContext = new AsyncLocalStorage<true>();

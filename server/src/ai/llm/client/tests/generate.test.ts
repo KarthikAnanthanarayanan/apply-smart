@@ -87,28 +87,16 @@ describe("generateContent", () => {
   });
 });
 
-describe("background generation budget", () => {
-  it("stops background generation at its daily budget but still generates on demand", async () => {
-    process.env.GEMINI_GENERATE_BACKGROUND_REQUESTS_PER_DAY = "3";
+describe("background generation", () => {
+  it("has no daily budget of its own: background work generates as often as on demand", async () => {
     let calls = 0;
     globalThis.fetch = (async () => {
       calls++;
       return answer();
     }) as typeof fetch;
-    try {
-      // Earlier tests used some of the budget already, so the fourth request is past it either way.
-      const results = await Promise.allSettled([1, 2, 3, 4].map(() => generateContent({ contents: "hi" })));
-      const last = results.at(-1)!;
-      assert.ok(last.status === "rejected" && last.reason instanceof GeminiDailyQuotaError);
-      assert.ok(calls <= 3);
-      assert.ok(generationPausedUntil()! > Date.now());
-      assert.equal(await runOnDemand(async () => generationPausedUntil()), null);
-      const before = calls;
-      assert.equal((await runOnDemand(() => generateContent({ contents: "hi" }))).text, "[]");
-      assert.equal(calls, before + 1);
-    } finally {
-      delete process.env.GEMINI_GENERATE_BACKGROUND_REQUESTS_PER_DAY;
-    }
+    await Promise.all(Array.from({ length: 20 }, () => generateContent({ contents: "hi" })));
+    assert.equal(calls, 20);
+    assert.equal(generationPausedUntil(), null);
   });
 });
 

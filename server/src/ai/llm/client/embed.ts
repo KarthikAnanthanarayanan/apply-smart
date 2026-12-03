@@ -10,7 +10,6 @@ const MAX_EMBED_TEXTS = 100; // the most contents one embedContent request accep
 function limits(): WorkLimits {
   return {
     perMinute: numberSettings.geminiEmbedTextsPerMinute(),
-    backgroundPerDay: numberSettings.geminiEmbedBackgroundTextsPerDay(),
     fillWindowOnBusy: true,
   };
 }

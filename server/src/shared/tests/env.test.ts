@@ -77,7 +77,12 @@ describe("checkSettings", () => {
 });
 
 describe("numberSettings", () => {
-  const names = ["GEMINI_GENERATE_REQUESTS_PER_MINUTE", "GEMINI_GENERATE_BACKGROUND_REQUESTS_PER_DAY", "ACTIVE_USER_DAYS"] as const;
+  const names = [
+    "GEMINI_GENERATE_REQUESTS_PER_MINUTE",
+    "GEMINI_EMBED_TEXTS_PER_MINUTE",
+    "SCORING_CONCURRENCY",
+    "ACTIVE_USER_DAYS",
+  ] as const;
   const saved = Object.fromEntries(names.map((name) => [name, process.env[name]]));
   afterEach(() => {
     for (const name of names) {
@@ -86,10 +91,13 @@ describe("numberSettings", () => {
     }
   });
 
-  it("defaults generation to the free tier: 10 a minute, and 300 of the 500 a day for background work", () => {
+  it("defaults to the paid tier: 300 generation requests and 1,000 embedded texts a minute, 4 scoring requests at once", () => {
     for (const name of names) delete process.env[name];
-    assert.equal(numberSettings.geminiGenerateRequestsPerMinute(), 10);
-    assert.equal(numberSettings.geminiGenerateBackgroundRequestsPerDay(), 300);
+    assert.equal(numberSettings.geminiGenerateRequestsPerMinute(), 300);
+    assert.equal(numberSettings.geminiEmbedTextsPerMinute(), 1_000);
+    assert.equal(numberSettings.scoringConcurrency(), 4);
+    assert.ok(!("geminiGenerateBackgroundRequestsPerDay" in numberSettings));
+    assert.ok(!("geminiEmbedBackgroundTextsPerDay" in numberSettings));
   });
 
   it("scores users nightly who used the API in the last 14 days, unless ACTIVE_USER_DAYS says otherwise", () => {

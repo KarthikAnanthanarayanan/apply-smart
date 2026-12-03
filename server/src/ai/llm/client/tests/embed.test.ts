@@ -28,31 +28,9 @@ afterEach(() => {
 });
 
 describe("embedBatchSize", () => {
-  it("sends background embeddings in batches within the background share", async () => {
-    assert.equal(embedBatchSize(), 80);
+  it("sends embeddings in Gemini's largest batch, 100, in the background too", async () => {
+    assert.equal(embedBatchSize(), 100);
     assert.equal(await runOnDemand(async () => embedBatchSize()), 100);
-  });
-});
-
-describe("background embedding budget", () => {
-  it("stops background embedding at its daily budget but still embeds on demand", async () => {
-    process.env.GEMINI_EMBED_BACKGROUND_TEXTS_PER_DAY = "3";
-    let calls = 0;
-    globalThis.fetch = (async () => {
-      calls++;
-      return Response.json({
-        embeddings: [{ values: new Array(768).fill(0) }, { values: new Array(768).fill(0) }],
-      });
-    }) as typeof fetch;
-    try {
-      await embedContent(["a", "b"]);
-      await assert.rejects(embedContent(["c", "d"]), GeminiDailyQuotaError);
-      assert.equal(calls, 1);
-      assert.equal((await runOnDemand(() => embedContent(["e", "f"]))).length, 2);
-      assert.equal(calls, 2);
-    } finally {
-      delete process.env.GEMINI_EMBED_BACKGROUND_TEXTS_PER_DAY;
-    }
   });
 });
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { isOnDemand, runOnDemand, withGeminiSlot } from "../gate.js";
+import { isOnDemand, MAX_IN_FLIGHT, RESERVED_FOR_ON_DEMAND, runOnDemand, withGeminiSlot } from "../gate.js";
 
 // A request that stays in flight until finish() is called.
 function pending(log: string[], name: string) {
@@ -20,58 +20,56 @@ const tick = () => new Promise((resolve) => setImmediate(resolve));
 const background = <T>(request: () => Promise<T>) => withGeminiSlot(request);
 const onDemand = <T>(request: () => Promise<T>) => runOnDemand(() => withGeminiSlot(request));
 
-// The limits are MAX_IN_FLIGHT = 3, of which RESERVED_FOR_ON_DEMAND = 1.
+const BACKGROUND = MAX_IN_FLIGHT - RESERVED_FOR_ON_DEMAND;
+const names = (prefix: string, count: number) => Array.from({ length: count }, (_, i) => `${prefix}${i}`);
+
 describe("withGeminiSlot", () => {
-  it("keeps a slot free for on-demand requests", async () => {
+  it("keeps slots free for on-demand requests", async () => {
     const log: string[] = [];
-    const bg1 = pending(log, "bg1");
-    const bg2 = pending(log, "bg2");
-    const bg3 = pending(log, "bg3");
+    const bgs = names("bg", BACKGROUND + 1).map((name) => pending(log, name));
     const user = pending(log, "user");
 
-    const runs = [background(bg1.request), background(bg2.request), background(bg3.request), onDemand(user.request)];
+    const runs = [...bgs.map((bg) => background(bg.request)), onDemand(user.request)];
     await tick();
-    assert.deepEqual(log, ["start bg1", "start bg2", "start user"]);
+    assert.deepEqual(log, [...names("start bg", BACKGROUND), "start user"]);
 
     user.finish();
-    bg1.finish();
+    bgs[0]!.finish();
     await tick();
-    assert.deepEqual(log, ["start bg1", "start bg2", "start user", "start bg3"]);
-    bg2.finish();
-    bg3.finish();
+    assert.deepEqual(log, [...names("start bg", BACKGROUND), "start user", `start bg${BACKGROUND}`]);
+    for (const bg of bgs) bg.finish();
     await Promise.all(runs);
   });
 
   it("serves a waiting on-demand request before an earlier waiting background one", async () => {
     const log: string[] = [];
-    const bg1 = pending(log, "bg1");
-    const bg2 = pending(log, "bg2");
-    const user1 = pending(log, "user1");
-    const bg3 = pending(log, "bg3");
-    const user2 = pending(log, "user2");
+    const bgs = names("bg", BACKGROUND).map((name) => pending(log, name));
+    const users = names("user", RESERVED_FOR_ON_DEMAND).map((name) => pending(log, name));
+    const waitingBg = pending(log, "waiting bg");
+    const lastUser = pending(log, "last user");
 
     const runs = [
-      background(bg1.request),
-      background(bg2.request),
-      onDemand(user1.request),
-      background(bg3.request),
-      onDemand(user2.request),
+      ...bgs.map((bg) => background(bg.request)),
+      ...users.map((user) => onDemand(user.request)),
+      background(waitingBg.request),
+      onDemand(lastUser.request),
     ];
     await tick();
-    bg1.finish();
+    const started = [...names("start bg", BACKGROUND), ...names("start user", RESERVED_FOR_ON_DEMAND)];
+    assert.deepEqual(log, started);
+    bgs[0]!.finish();
     await tick();
-    assert.deepEqual(log, ["start bg1", "start bg2", "start user1", "start user2"]);
-    user1.finish();
-    user2.finish();
+    assert.deepEqual(log, [...started, "start last user"]);
+    for (const user of [...users, lastUser]) user.finish();
     await tick();
-    bg2.finish();
-    bg3.finish();
+    for (const bg of bgs) bg.finish();
+    waitingBg.finish();
     await Promise.all(runs);
-    assert.deepEqual(log, ["start bg1", "start bg2", "start user1", "start user2", "start bg3"]);
+    assert.deepEqual(log, [...started, "start last user", "start waiting bg"]);
   });
 
   it("frees the slot when a request fails", async () => {
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < MAX_IN_FLIGHT; i++) {
       await assert.rejects(
         background(() => Promise.reject(new Error("boom"))),
         /boom/,

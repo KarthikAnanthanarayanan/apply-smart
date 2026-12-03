@@ -27,11 +27,8 @@ export function requireEnv<const Names extends readonly string[]>(...names: Name
 // requests it sends when users confirm a profile come on top of the worker's.
 export const numberSettings = {
   geminiRequestTimeoutMs: () => readPositiveInt("GEMINI_REQUEST_TIMEOUT_MS") ?? 120_000,
-  geminiGenerateRequestsPerMinute: () => readPositiveInt("GEMINI_GENERATE_REQUESTS_PER_MINUTE") ?? 10,
-  // 300 of the 500 a day, leaving 200 for users: uploads, confirms and first scoring runs.
-  geminiGenerateBackgroundRequestsPerDay: () => readPositiveInt("GEMINI_GENERATE_BACKGROUND_REQUESTS_PER_DAY") ?? 300,
-  geminiEmbedTextsPerMinute: () => readPositiveInt("GEMINI_EMBED_TEXTS_PER_MINUTE") ?? 100,
-  geminiEmbedBackgroundTextsPerDay: () => readPositiveInt("GEMINI_EMBED_BACKGROUND_TEXTS_PER_DAY") ?? 800,
+  geminiGenerateRequestsPerMinute: () => readPositiveInt("GEMINI_GENERATE_REQUESTS_PER_MINUTE") ?? 300,
+  geminiEmbedTextsPerMinute: () => readPositiveInt("GEMINI_EMBED_TEXTS_PER_MINUTE") ?? 1_000,
   // Gemini scoring requests one user's run sends at once.
   scoringConcurrency: () => readPositiveInt("SCORING_CONCURRENCY") ?? 4,
   ingestLimit: () => readPositiveInt("INGEST_LIMIT"),

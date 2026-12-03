@@ -7,46 +7,16 @@ const quotaResetsAt: Record<GeminiWork, number> = {
   generation: 0,
   embedding: 0,
 };
-// What background work has used of its daily budget, and when that count starts again
-const backgroundUsed: Record<GeminiWork, { resetsAt: number; count: number }> = {
-  generation: { resetsAt: 0, count: 0 },
-  embedding: { resetsAt: 0, count: 0 },
-};
 
 // Throws GeminiDailyQuotaError while Google's daily quota for this work is used up.
 export function checkDailyQuota(work: GeminiWork): void {
   if (quotaResetsAt[work] > Date.now()) throw new GeminiDailyQuotaError(work, quotaResetsAt[work]);
 }
 
-// Counts count against background work's daily budget, or throws GeminiDailyQuotaError once it's used (logged once).
-export function checkBackgroundBudget(work: GeminiWork, count: number, budget: number): void {
-  const used = backgroundUsed[work];
-  const now = Date.now();
-  if (used.resetsAt <= now) {
-    used.resetsAt = nextQuotaReset(now);
-    used.count = 0;
-  }
-  if (used.count + count <= budget) {
-    used.count += count;
-    return;
-  }
-  if (used.count < budget) {
-    console.warn(
-      `Background ${work} has used its budget of ${budget} for the day: skipping it until ${new Date(used.resetsAt).toISOString()}`,
-    );
-    used.count = budget;
-  }
-  throw new GeminiDailyQuotaError(work, used.resetsAt);
-}
-
 // When this work would be refused without calling Gemini, until the time it's allowed again: Google's daily quota is
-// used up, or (given background work's budget) that budget is. Null while a request may go.
-export function dailyLimitResetsAt(work: GeminiWork, backgroundBudget: number | null): number | null {
-  const now = Date.now();
-  if (quotaResetsAt[work] > now) return quotaResetsAt[work];
-  const used = backgroundUsed[work];
-  if (backgroundBudget !== null && used.resetsAt > now && used.count >= backgroundBudget) return used.resetsAt;
-  return null;
+// used up. Null while a request may go.
+export function dailyLimitResetsAt(work: GeminiWork): number | null {
+  return quotaResetsAt[work] > Date.now() ? quotaResetsAt[work] : null;
 }
 
 // Records a daily 429: this work is skipped until the quota resets (logged once).

@@ -2,7 +2,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import type { GoogleGenAI } from "@google/genai";
 import { retryAfterHeaderMs } from "../../../shared/retryAfter.js";
 import { geminiClient } from "./client.js";
-import { checkBackgroundBudget, checkDailyQuota, useUpDailyQuota } from "./dailyQuota.js";
+import { checkDailyQuota, useUpDailyQuota } from "./dailyQuota.js";
 import { GeminiBusyError, type GeminiWork } from "./errors.js";
 import { isOnDemand, withGeminiSlot } from "./gate.js";
 import { fillWindow, usableLimit, waitForRoom } from "./pacing.js";
@@ -13,7 +13,6 @@ const MAX_DELAY_MS = 5 * 60_000;
 
 export interface WorkLimits {
   perMinute: number; // Google's per-minute limit; background work leaves a share of it for users
-  backgroundPerDay: number; // what background work may use a day, leaving the rest of Google's daily limit for users
   fillWindowOnBusy?: boolean; // a rejected request counts against the per-minute limit too, so leave the window to clear
 }
 
@@ -26,7 +25,6 @@ export async function withRetries<T>(
 ): Promise<T> {
   const ai = geminiClient();
   const onDemand = isOnDemand();
-  if (!onDemand) checkBackgroundBudget(work, count, limits.backgroundPerDay);
   for (let attempt = 1; ; attempt++) {
     checkDailyQuota(work);
     try {
