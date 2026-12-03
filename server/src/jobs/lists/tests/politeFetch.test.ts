@@ -189,7 +189,8 @@ describe("hosts never requested", () => {
     ])
       assert.equal((await politeGet(url)).ok, false, url);
     assert.equal(sent.length, 0);
-    for (const host of ["careers.acme.com.au", "boards.greenhouse.io", "1password.com", "WWW.ACME.COM."]) assert.ok(isPublicHost(host), host);
+    for (const host of ["careers.acme.com.au", "boards.greenhouse.io", "1password.com", "WWW.ACME.COM."])
+      assert.ok(isPublicHost(host), host);
   });
 
   it("refuses a redirect to a private address", async () => {
