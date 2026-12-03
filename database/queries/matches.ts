@@ -77,6 +77,26 @@ export async function loadRelatedCandidates(userId: string, titles: string[], li
   return data as unknown[];
 }
 
+// The open jobs nearest one of the user's titles that they have no match for, at least floor similar, nearest first.
+export async function loadTitleCandidates(userId: string, title: string, floor: number, limit: number): Promise<unknown[]> {
+  const { data, error } = await supabase.rpc("title_candidates", { p_user_id: userId, p_title: title, p_floor: floor, p_limit: limit });
+  if (error) throw new Error(`Could not load title candidates: ${error.message}`);
+  return data as unknown[];
+}
+
+// Deletes the user's matches a removed title found, keeping applied ones and moving any a remaining title reaches at
+// least cutoff similar to that title, in one statement. How many went.
+export async function removeTitleMatches(userId: string, removed: string[], remaining: string[], cutoff: number): Promise<number> {
+  const { data, error } = await supabase.rpc("remove_title_matches", {
+    p_user_id: userId,
+    p_removed: removed,
+    p_remaining: remaining,
+    p_cutoff: cutoff,
+  });
+  if (error) throw new Error(`Could not remove the removed titles' matches: ${error.message}`);
+  return data as number;
+}
+
 export interface ScoredMatch {
   job_id: string;
   match_score: number;

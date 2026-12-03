@@ -167,16 +167,17 @@ describe("confirmProfile", () => {
   const ACCOUNTANT = { wanted_roles: ["Accountant"], city: null, state: "NSW", level: "mid" as const, ...PARSED };
   const SAVED = { ...ACCOUNTANT, state: "New South Wales" };
 
-  // A profile and its matches in memory. Each match has its job's normalised title and whether it was applied to;
-  // "auditor" and "accountant" share a standard title, so a job titled either is linked to both roles.
+  // A profile and its matches in memory. Each match has the user's title that found it and whether it was applied to;
+  // reaches says which of the user's titles are at least the cut-off similar to a job's title: the "auditor" job's
+  // title is close enough to "accountant" too.
   // failRemoveAfterSave: the first removal once the new profile is saved fails, as a request to Supabase can.
   function fakeStore(saved: object | null = { ...SAVED, profile_hash: "h", last_scoring_ok: true }, failRemoveAfterSave = false) {
-    const synonyms: Record<string, string[]> = { accountant: ["accountant", "auditor"], auditor: ["accountant", "auditor"] };
-    const linked = (roles: string[]) => new Set(roles.flatMap((role) => synonyms[role] ?? [role]));
+    const reaches: Record<string, string[]> = { auditor: ["auditor", "accountant"] };
     const db = {
       profile: saved as Record<string, unknown> | null,
       matches: [] as { job: string; title: string; applied: boolean }[],
-      removals: [] as { removed: string[]; remaining: string[] }[],
+      removals: [] as { removed: string[]; remaining: string[]; cutoff: number }[],
+      embedded: [] as string[][],
     };
     let fail = failRemoveAfterSave;
     let savedOnce = false;
@@ -187,17 +188,22 @@ describe("confirmProfile", () => {
         db.profile = { ...db.profile, ...profile };
         savedOnce = true;
       },
-      removeRoleMatches: async (_userId, removed, remaining) => {
+      removeTitleMatches: async (_userId, removed, remaining, cutoff) => {
         if (fail && savedOnce) {
           fail = false;
-          throw new Error("Could not remove the removed roles' matches: 503");
+          throw new Error("Could not remove the removed titles' matches: 503");
         }
-        db.removals.push({ removed, remaining });
-        const gone = linked(removed);
-        const kept = linked(remaining);
-        db.matches = db.matches.filter((m) => m.applied || !gone.has(m.title) || kept.has(m.title));
+        db.removals.push({ removed, remaining, cutoff });
+        db.matches = db.matches.flatMap((m) => {
+          if (m.applied || !removed.includes(m.title)) return [m];
+          const keptBy = remaining.find((title) => reaches[m.job]?.includes(title));
+          return keptBy ? [{ ...m, title: keptBy }] : [];
+        });
       },
-      mapRoles: async (roles) => new Map(roles.map((role) => [normaliseTitle(role), ["s-1"]])),
+      embedTitles: async (titles) => {
+        db.embedded.push(titles);
+        return new Set(titles.filter((title) => title !== "astronaut"));
+      },
     };
     const queued: { userId: string; delay?: number }[] = [];
     const queue = async (userId: string, delay?: number) => void queued.push(delay === undefined ? { userId } : { userId, delay });
@@ -252,17 +258,18 @@ describe("confirmProfile", () => {
     }
   });
 
-  it("keeps every match and queues a run for an added role, which grades only jobs without a match", async () => {
+  it("keeps every match, embeds an added role and queues a run for it, which grades only jobs without a match", async () => {
     const { db, store, queued, queue } = fakeStore();
     db.matches = [{ job: "j1", title: "accountant", applied: false }];
     await confirmProfile(queue, "u1", { ...ACCOUNTANT, wanted_roles: ["Accountant", "Bookkeeper"] }, store);
+    assert.deepEqual(db.embedded, [["accountant", "bookkeeper"]]);
     assert.deepEqual(queued, [{ userId: "u1" }]);
     assert.deepEqual(db.removals, []);
     assert.deepEqual(db.matches, [{ job: "j1", title: "accountant", applied: false }]);
     assert.equal(db.profile!.profile_hash, "h");
   });
 
-  it("deletes only a removed role's matches, keeping applied ones and those another role still links, without queueing", async () => {
+  it("deletes only a removed role's matches, keeping applied ones and moving those a remaining role reaches, without queueing", async () => {
     const { db, store, queued, queue } = fakeStore({
       ...SAVED,
       wanted_roles: ["Accountant", "Nurse", "Auditor"],
@@ -277,10 +284,14 @@ describe("confirmProfile", () => {
     ];
     await confirmProfile(queue, "u1", { ...ACCOUNTANT, wanted_roles: ["Accountant"] }, store);
     assert.deepEqual(queued, []);
-    assert.deepEqual(db.removals[0], { removed: ["nurse", "auditor"], remaining: ["accountant"] });
+    assert.deepEqual(db.removals[0], { removed: ["nurse", "auditor"], remaining: ["accountant"], cutoff: 0.75 });
     assert.deepEqual(
-      db.matches.map((m) => m.job),
-      ["nurse-applied", "auditor", "accountant"],
+      db.matches.map((m) => [m.job, m.title]),
+      [
+        ["nurse-applied", "nurse"],
+        ["auditor", "accountant"],
+        ["accountant", "accountant"],
+      ],
     );
   });
 
@@ -293,8 +304,8 @@ describe("confirmProfile", () => {
     });
     db.matches = [{ job: "nurse", title: "nurse", applied: false }];
     const order: string[] = [];
-    const remove = store.removeRoleMatches;
-    store.removeRoleMatches = async (...args) => {
+    const remove = store.removeTitleMatches;
+    store.removeTitleMatches = async (...args) => {
       order.push("remove");
       return remove(...args);
     };
@@ -370,11 +381,10 @@ describe("confirmProfile", () => {
     assert.deepEqual(queued, [{ userId: "u1", delay: RESCORE_DEBOUNCE_SECONDS }]);
   });
 
-  it("queues scoring even when no role has a standard title, since jobs with the same title still match", async () => {
+  it("names a role that couldn't be embedded and still queues scoring, whose run tries embedding it again", async () => {
     const { store, queued, queue } = fakeStore(null);
-    store.mapRoles = async () => new Map();
-    const result = await confirmProfile(queue, "u1", ACCOUNTANT, store);
-    assert.equal(result.ok, true);
+    const result = await confirmProfile(queue, "u1", { ...ACCOUNTANT, wanted_roles: ["Accountant", " Astronaut"] }, store);
+    assert.deepEqual(result, { ok: true, unmappedRoles: ["Astronaut"], errors: [] });
     assert.deepEqual(queued, [{ userId: "u1" }]);
   });
 });

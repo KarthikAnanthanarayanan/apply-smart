@@ -1,16 +1,13 @@
 import { z } from "zod";
 import {
   claimRescoreRun,
-  countMatches,
-  loadMatchCandidates,
-  loadRelatedCandidates,
   loadScoredMatches,
   loadStaleMatches,
+  loadTitleCandidates,
   saveMatches,
   type ScoredMatch,
 } from "../../../database/queries/matches.js";
 import { loadExistingJobIds } from "../../../database/queries/jobs.js";
-import { normaliseTitle } from "../../../database/queries/titleSynonyms.js";
 import { loadProfileForScoring as loadProfileRow, recordScoringOutcome } from "../../../database/queries/profiles.js";
 import {
   buildNoteRewriteInstruction,
@@ -22,7 +19,9 @@ import {
 } from "../ai/prompts/jobScoring.js";
 import { scoringKey } from "./scoringKey.js";
 import { checkProblem, closestAcceptable, MET_REQUIREMENT, missesRequiredExperience, noteProblem, withoutLabel } from "./noteRules.js";
-import { mapRolesToStandardTitles, matchedFieldsChanged, rolesChanged } from "../resumes/confirmProfile.js";
+import { matchedFieldsChanged, roleTitles, rolesChanged } from "../resumes/confirmProfile.js";
+import { describeSelection, MATCH_FLOOR, selectCandidates } from "./selectCandidates.js";
+import { embedTitles } from "../ai/embeddings/embeddings.js";
 import { loadLatestResumeProfile } from "../resumes/resumes.js";
 import { GeminiDailyQuotaError } from "../ai/llm/client/errors.js";
 import { generateStructured } from "../ai/llm/structured.js";
@@ -33,16 +32,13 @@ import { errorMessage } from "../shared/errors.js";
 import { retrySave, saveFailed } from "../shared/retrySave.js";
 import { SCHEDULE_TIME_ZONE } from "../worker/queues.js";
 
-const CANDIDATE_LIMIT = 250; // scoring keys per run: postings that share one are scored once and take one place
-const CANDIDATE_FETCH_LIMIT = 1_000; // postings loaded to fill those places
+const CANDIDATE_LIMIT = 250; // jobs per run, stale ones included: postings that share a scoring key are scored once
 // Four scoring requests and at most one rewrite request: a run never costs more than five.
 const SCORING_REQUESTS = 4;
 const SCORING_BATCH_SIZE = Math.ceil(CANDIDATE_LIMIT / SCORING_REQUESTS); // jobs per Gemini request
 const REWRITE_AD_CHARS = 700; // of each job's ad, sent with its notes to be rewritten
 // On-demand runs a user gets each day that re-score matches made stale by their edits; the nightly run finishes the rest.
 export const MAX_RESCORE_RUNS_PER_DAY = 3;
-// Jobs every user gets scored: when their roles link to fewer, jobs from the nearest related roles make up the rest.
-export const MIN_SCORED_JOBS = 100;
 
 export interface Candidate {
   id: string;
@@ -52,7 +48,8 @@ export interface Candidate {
   state: string | null;
   remote: boolean;
   raw_data: unknown;
-  best_rank: number; // closest synonym rank linking the job to one of the user's roles
+  similarity?: number; // of its title to the user's title that found it
+  matched_title?: string | null; // the user's normalised title that found it: null for a match from before it was kept
   scoring_key?: string; // worked out from the job when not given
   previous_score?: number; // a stale match's score, re-scored in place
 }
@@ -113,6 +110,7 @@ interface MatchRow {
   gemini_checks: string[];
   scored_at: string;
   profile_hash: string | null;
+  matched_title: string | null;
 }
 
 // User's profile (zod is for anything we didn't create and any data that needs validation). The education, experience
@@ -153,10 +151,8 @@ type Profile = z.infer<typeof ProfileSchema>;
 export const scoringDeps = {
   loadProfile: loadProfileRow,
   loadLatestResumeProfile,
-  mapRoles: (roles: string[], errors: string[]) => mapRolesToStandardTitles(roles, errors),
-  loadMatchCandidates,
-  loadRelatedCandidates,
-  countMatches,
+  embedTitles: (titles: string[]) => embedTitles(titles),
+  loadTitleCandidates,
   loadStaleMatches,
   claimRescoreRun,
   recordScoringOutcome,
@@ -226,7 +222,7 @@ async function runScoring(userId: string, deps: typeof scoringDeps, options: Sco
       const answer = await deps.generateStructured(
         z.array(z.unknown()),
         instruction,
-        buildScoringRequest(batch.map(toScoringJob)),
+        buildScoringRequest(batch.map((job) => toScoringJob(job, profile.wanted_roles))),
         z.array(ScoreSchema),
       );
       const result = await saveScores(userId, profile, batch, answer, label, held, prepared, deps);
@@ -281,27 +277,36 @@ async function prepareScoring(
     return "nothing to score";
   }
 
-  // Confirming so this is normally a lookup only (gemini would have ran when saving profile)
-  const mapping = await deps.mapRoles(profile.wanted_roles, errors);
-  const titles = [...new Set([...mapping.keys(), ...profile.wanted_roles.map(normaliseTitle).filter(Boolean)])];
-  let found: Candidate[];
+  // Each title is embedded when the profile is saved, so this is normally a lookup only.
+  const titles = roleTitles(profile.wanted_roles);
   try {
-    found = (await deps.loadMatchCandidates(userId, titles, CANDIDATE_FETCH_LIMIT)) as Candidate[];
+    const embedded = await deps.embedTitles(titles);
+    errors.push(...embedded.errors.map((error) => `embedding their titles failed: ${error}`));
   } catch (err) {
-    errors.push(`loading candidates failed: ${errorMessage(err)}`);
-    return "nothing to score";
+    errors.push(`embedding their titles failed: ${errorMessage(err)}`);
   }
-  const related = await relatedCandidates(userId, titles, found, errors, deps);
-  // Stale matches go first, so they take places before new jobs; jobs from related roles go last.
-  found = [...(await staleCandidates(userId, errors, deps, options)), ...found, ...related];
+  // Stale matches go first, so they take places before new jobs.
+  const stale = await staleCandidates(userId, errors, deps, options);
+  const budget = CANDIDATE_LIMIT - stale.length;
+  const byTitle = new Map<string, (Candidate & { similarity: number })[]>();
+  for (const title of budget > 0 ? titles : []) {
+    try {
+      byTitle.set(title, (await deps.loadTitleCandidates(userId, title, MATCH_FLOOR, budget)) as (Candidate & { similarity: number })[]);
+    } catch (err) {
+      errors.push(`loading candidates for "${title}" failed: ${errorMessage(err)}`);
+    }
+  }
+  const selection = selectCandidates(byTitle, budget);
+  const found: Candidate[] = [...stale, ...selection.jobs];
 
-  // match_candidates leaves out jobs already in job_matches, so a user with none left costs no Gemini request.
+  // title_candidates leaves out jobs already in job_matches, so a user with none left costs no Gemini request.
   if (found.length === 0) {
-    console.log(`user ${userId}: no new candidate jobs`);
+    console.log(`user ${userId}: no new candidate jobs (${describeSelection(selection)})`);
     return "nothing new";
   }
 
-  const candidate = { resume, wantedRoles: profile.wanted_roles, level: profile.level };
+  // Each job is scored against the title that found it, given with the job, not against every title they want.
+  const candidate = { resume, level: profile.level };
   const groups = groupByScoringKey(found, CANDIDATE_LIMIT);
   const scored = await scoredKeys(userId, groups, profile.profile_hash, errors, deps);
   const toScore = [...groups].filter(([key]) => !scored.has(key)).sort(byPreviousScoreThenKey);
@@ -315,7 +320,7 @@ async function prepareScoring(
     copied: new Map([...scored].map(([key, match]) => [key, { match, postings: groups.get(key)! }])),
     postings,
     instruction,
-    summary: `${mapping.size}/${titles.length} roles with standard titles, ${related.length} jobs from related roles, ${groups.size} scoring keys, ${scored.size} copied from their matches`,
+    summary: `${stale.length} stale, ${describeSelection(selection)}, ${groups.size} scoring keys, ${scored.size} copied from their matches`,
   };
 }
 
@@ -332,27 +337,6 @@ async function staleCandidates(userId: string, errors: string[], deps: typeof sc
     return [];
   } catch (err) {
     errors.push(`loading stale matches failed: ${errorMessage(err)}`);
-    return [];
-  }
-}
-
-// Jobs from the roles nearest the user's, enough to bring their scored jobs up to MIN_SCORED_JOBS once these
-// candidates are scored: none when their own roles already get them there, or when loading them fails.
-async function relatedCandidates(
-  userId: string,
-  titles: string[],
-  candidates: Candidate[],
-  errors: string[],
-  deps: typeof scoringDeps,
-): Promise<Candidate[]> {
-  try {
-    const short = MIN_SCORED_JOBS - (await deps.countMatches(userId)) - candidates.length;
-    if (short <= 0) return [];
-    const own = new Set(candidates.map((job) => job.id));
-    const related = (await deps.loadRelatedCandidates(userId, titles, short)) as Candidate[];
-    return related.filter((job) => !own.has(job.id));
-  } catch (err) {
-    errors.push(`loading related candidates failed: ${errorMessage(err)}`);
     return [];
   }
 }
@@ -427,6 +411,7 @@ async function saveCopiedRows(userId: string, prepared: PreparedScoring, deps: t
       gemini_checks: match.gemini_checks,
       scored_at: scoredAt,
       profile_hash: prepared.profile.profile_hash,
+      matched_title: job.matched_title ?? null,
     })),
   );
   if (rows.length === 0) return 0;
@@ -436,7 +421,13 @@ async function saveCopiedRows(userId: string, prepared: PreparedScoring, deps: t
 
 // A row for every posting that shares the scored job's scoring key.
 function forEveryPosting(rows: MatchRow[], prepared: PreparedScoring): MatchRow[] {
-  return rows.flatMap((row) => (prepared.postingsByJob.get(row.job_id) ?? [{ id: row.job_id }]).map((job) => ({ ...row, job_id: job.id })));
+  return rows.flatMap((row) =>
+    (prepared.postingsByJob.get(row.job_id) ?? [{ id: row.job_id }]).map((job: Pick<Candidate, "id" | "matched_title">) => ({
+      ...row,
+      job_id: job.id,
+      matched_title: job.matched_title ?? row.matched_title,
+    })),
+  );
 }
 
 // Saves one batch's scores. The number saved, or why nothing was.
@@ -511,10 +502,12 @@ async function profileChanged(userId: string, scoredFor: Profile, deps: typeof s
   return !current || matchedFieldsChanged(scoredFor, current) || rolesChanged(scoredFor, current);
 }
 
-function toScoringJob(job: Candidate) {
+// A match kept from before matched_title was stored is scored against every title they want, as it was then.
+function toScoringJob(job: Candidate, wantedRoles: string[]) {
   return {
     title: job.title,
     company: job.company_name,
+    wants: job.matched_title ? [job.matched_title] : wantedRoles,
     description: scoringDescription(job.raw_data),
   };
 }
@@ -533,7 +526,7 @@ export function validScores(answer: unknown[]): {
 
 export function toMatchRows(
   userId: string,
-  batch: Pick<Candidate, "id">[],
+  batch: Pick<Candidate, "id" | "matched_title">[],
   scores: Score[],
   scoredAt: string,
   meetsStudyYear = false,
@@ -551,6 +544,7 @@ export function toMatchRows(
       gemini_checks: score.checks.map((check) => check.note.trim()).filter(Boolean),
       scored_at: scoredAt,
       profile_hash: profileHash,
+      matched_title: job.matched_title ?? null,
     });
   }
   return [...rows.values()];

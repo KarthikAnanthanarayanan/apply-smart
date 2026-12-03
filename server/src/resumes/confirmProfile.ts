@@ -1,12 +1,15 @@
 import { createHash } from "node:crypto";
-import { removeRoleMatches } from "../../../database/queries/matches.js";
+import { removeTitleMatches } from "../../../database/queries/matches.js";
 import { loadProfileForScoring, saveProfile } from "../../../database/queries/profiles.js";
 import { linkingDeps, linkNewTitles, UNMATCHED_RETRY_DAYS } from "../titles/standardiseTitles.js";
 import { daysBefore } from "../shared/time.js";
 import { loadUnmatchedTitles } from "../../../database/queries/titles.js";
 import { ConfirmedProfileSchema, type ConfirmedProfile, type ResumeProfile } from "./profile.js";
-import { lookupStandardTitleIds, normaliseTitle } from "../../../database/queries/titleSynonyms.js";
-import { validationMessage } from "../shared/errors.js";
+import { lookupStandardTitleIds } from "../../../database/queries/titleSynonyms.js";
+import { loadEmbeddedTitles, normaliseTitle } from "../../../database/queries/titles.js";
+import { embedTitles } from "../ai/embeddings/embeddings.js";
+import { MATCH_CUTOFF } from "../matching/selectCandidates.js";
+import { errorMessage, validationMessage } from "../shared/errors.js";
 import { loadLatestResumeProfile } from "./resumes.js";
 
 export type ConfirmResult = { ok: true; unmappedRoles: string[]; errors: string[] } | { ok: false; reason: string };
@@ -53,23 +56,21 @@ export async function confirmProfile(
   const remaining = roleTitles(confirmed.wanted_roles);
   const detailsChanged = !firstConfirm && matchedFieldsChanged(previous, confirmed);
 
+  // Every title is embedded first: a removed title's matches move to a remaining title that reaches them, and an added
+  // title's run finds its jobs. A title already embedded, for this user or any other, costs nothing.
+  const errors: string[] = [];
+  const embedded = await store.embedTitles(remaining, errors);
+
   // When the roles, level or details change, the matches the user hasn't acted on are for the old ones, so they go.
   // They're cleared before the profile is saved as well as after: if saving or the clearing after it failed, a
   // retried confirm would find the profile already saved, see no change and leave them. The clearing after removes
   // any a scoring run for the old profile saved meanwhile.
-  if (removed.length > 0) await store.removeRoleMatches(userId, removed, remaining);
+  if (removed.length > 0) await store.removeTitleMatches(userId, removed, remaining, MATCH_CUTOFF);
   // Matches scored with other details are stale from here: they stay listed until they're re-scored.
   const hash = firstConfirm || detailsChanged ? { profile_hash: profileHash(confirmed) } : {};
   await store.saveProfile(userId, { ...confirmed, ...hash });
-  if (removed.length > 0) await store.removeRoleMatches(userId, removed, remaining);
-
-  const errors: string[] = [];
-  const mapping = await store.mapRoles(
-    // customTitle: [standardTitleId1, standardTitleId2...] AND is saved to synoyms mapped to userId for queue to look up jobs
-    confirmed.wanted_roles,
-    errors,
-  );
-  const unmappedRoles = confirmed.wanted_roles.filter((role) => !mapping.has(normaliseTitle(role)));
+  if (removed.length > 0) await store.removeTitleMatches(userId, removed, remaining, MATCH_CUTOFF);
+  const unmappedRoles = confirmed.wanted_roles.filter((role) => !embedded.has(normaliseTitle(role)));
 
   // match_candidates skips jobs the user already has a match for, so a run after an added role grades only new jobs.
   // Changed details wait until the user stops editing; a run that last failed is tried again on any save.
@@ -79,7 +80,7 @@ export async function confirmProfile(
 }
 
 // The user's roles as match_candidates looks them up: normalised, without blanks or repeats.
-function roleTitles(roles: string[] | null | undefined): string[] {
+export function roleTitles(roles: string[] | null | undefined): string[] {
   return [...new Set((roles ?? []).map(normaliseTitle).filter(Boolean))];
 }
 
@@ -120,17 +121,30 @@ export interface ProfileStore {
   loadMatchedFields: (userId: string) => Promise<unknown>;
   loadParsedResume: (userId: string) => Promise<Pick<ResumeProfile, "education" | "experience" | "projects"> | null>;
   saveProfile: (userId: string, profile: ConfirmedProfile & { profile_hash?: string }) => Promise<void>;
-  removeRoleMatches: (userId: string, removed: string[], remaining: string[]) => Promise<unknown>;
-  mapRoles: (roles: string[], errors: string[]) => Promise<Map<string, string[]>>;
+  removeTitleMatches: (userId: string, removed: string[], remaining: string[], cutoff: number) => Promise<unknown>;
+  embedTitles: (titles: string[], errors: string[]) => Promise<Set<string>>; // the titles embedded once it's done
 }
 
 const profileStore: ProfileStore = {
   loadMatchedFields: loadProfileForScoring,
   loadParsedResume: loadLatestResumeProfile,
   saveProfile,
-  removeRoleMatches,
-  mapRoles: (roles, errors) => mapRolesToStandardTitles(roles, errors),
+  removeTitleMatches,
+  embedTitles: embedAndCheck,
 };
+
+// Embeds the titles the cache doesn't have yet. Which of them have an embedding once it's done: a title that couldn't
+// be embedded now is tried again by its next scoring run.
+async function embedAndCheck(titles: string[], errors: string[]): Promise<Set<string>> {
+  try {
+    const result = await embedTitles(titles);
+    errors.push(...result.errors);
+    return await loadEmbeddedTitles(titles);
+  } catch (err) {
+    errors.push(`embedding titles failed: ${errorMessage(err)}`);
+    return new Set();
+  }
+}
 
 // See if previous roles were edited, only then do you delete them as they become redundant!
 // Edited education, experience or projects rescore too. A profile stored before it had details (null) only changes

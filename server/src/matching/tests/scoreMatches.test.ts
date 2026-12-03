@@ -26,7 +26,7 @@ describe("toMatchRows", () => {
   it("maps each job number to its job in the batch", () => {
     const rows = toMatchRows(
       "user",
-      [{ id: "a" }, { id: "b" }],
+      [{ id: "a", matched_title: "engineer" }, { id: "b" }],
       [
         { job: 1, score: 80, matches: M(" TypeScript "), checks: C() },
         { job: 0, score: 20, matches: M(), checks: C("Needs 10 years", "") },
@@ -42,6 +42,7 @@ describe("toMatchRows", () => {
         gemini_checks: [],
         scored_at: AT,
         profile_hash: null,
+        matched_title: null,
       },
       {
         user_id: "user",
@@ -51,6 +52,7 @@ describe("toMatchRows", () => {
         gemini_checks: ["Needs 10 years"],
         scored_at: AT,
         profile_hash: null,
+        matched_title: "engineer",
       },
     ]);
   });
@@ -192,22 +194,25 @@ describe("scoreMatches", () => {
     state: "Victoria",
     remote: false,
     raw_data: {},
-    best_rank: 1,
+    similarity: 0.9,
     scoring_key: `key-${id}`,
   });
 
   // Fake database and Gemini calls; requests counts what would have gone to Gemini.
   function fakes(candidates: Candidate[], overrides: Partial<typeof scoringDeps> = {}) {
-    const calls = { requests: 0, candidateLoads: 0, saved: [] as object[], titles: [] as string[], limit: 0 };
+    const calls = { requests: 0, candidateLoads: 0, saved: [] as object[], titles: [] as string[], limit: 0, embedded: [] as string[][] };
     const deps: typeof scoringDeps = {
       loadProfile: async () => PROFILE,
       loadLatestResumeProfile: async () => RESUME,
-      mapRoles: async (roles) => new Map(roles.map((role) => [role.toLowerCase(), ["standard-id"]])),
-      loadMatchCandidates: async (_userId, titles, limit) => {
+      embedTitles: async (titles) => {
+        calls.embedded.push(titles);
+        return { embedded: 0, errors: [], quotaReached: false };
+      },
+      loadTitleCandidates: async (_userId, title, floor, limit) => {
         calls.candidateLoads++;
-        calls.titles = titles;
+        calls.titles.push(title);
         calls.limit = limit;
-        return candidates.slice(0, limit);
+        return candidates.filter((job) => (job.similarity ?? 0.9) >= floor).slice(0, limit);
       },
       saveMatches: async (rows) => {
         calls.saved.push(...rows);
@@ -216,8 +221,6 @@ describe("scoreMatches", () => {
       loadExistingJobIds: async (ids) => new Set(ids),
       loadScoredMatches: async () => [],
       loadStaleMatches: async () => [],
-      countMatches: async () => 1_000,
-      loadRelatedCandidates: async () => [],
       claimRescoreRun: async () => true,
       recordScoringOutcome: async () => {},
       generateStructured: (async () => {
@@ -230,7 +233,7 @@ describe("scoreMatches", () => {
     return { deps, calls };
   }
 
-  it("sends no Gemini request when match_candidates returns nothing", async () => {
+  it("sends no Gemini request when no title finds a job", async () => {
     const { deps, calls } = fakes([]);
     assert.deepEqual(await scoreMatches("user", deps), { outcome: "nothing new", errors: [] });
     assert.equal(calls.requests, 0);
@@ -238,22 +241,51 @@ describe("scoreMatches", () => {
     assert.deepEqual(calls.saved, []);
   });
 
-  it("loads up to 1,000 candidates at once, for every role, mapped to a standard title or not", async () => {
+  it("embeds any title not embedded yet, then loads each normalised title's nearest jobs, up to the run's places", async () => {
     const { deps, calls } = fakes([job("a")], {
-      loadProfile: async () => ({ ...PROFILE, wanted_roles: ["Engineer", " Graduate Nurse "] }),
-      mapRoles: async () => new Map([["engineer", ["standard-id"]]]),
+      loadProfile: async () => ({ ...PROFILE, wanted_roles: ["Engineer", " Graduate  Nurse ", "engineer"] }),
     });
     assert.equal((await scoreMatches("user", deps)).outcome, "scored");
-    assert.equal(calls.candidateLoads, 1);
-    assert.equal(calls.limit, 1_000);
+    assert.deepEqual(calls.embedded, [["engineer", "graduate nurse"]]);
     assert.deepEqual(calls.titles, ["engineer", "graduate nurse"]);
+    assert.equal(calls.limit, 250);
   });
 
-  it("still looks for jobs when no role has a standard title", async () => {
-    const { deps, calls } = fakes([job("a")], { mapRoles: async () => new Map() });
+  it("stores the title that found each job, and gives Gemini that title as the role they want", async () => {
+    const requests: string[] = [];
+    const { deps, calls } = fakes([], {
+      loadProfile: async () => ({ ...PROFILE, wanted_roles: ["Engineer", "Nurse"] }),
+      loadTitleCandidates: async (_userId, title) =>
+        title === "engineer"
+          ? [
+              { ...job("e"), similarity: 0.9 },
+              { ...job("both"), similarity: 0.8 },
+            ]
+          : [{ ...job("both"), similarity: 0.95 }],
+      generateStructured: (async (_schema: unknown, _instruction: string, request: string) => {
+        requests.push(request);
+        return [0, 1].map((i) => ({ job: i, score: 50, matches: M(MATCH), checks: C(CHECK) }));
+      }) as unknown as (typeof scoringDeps)["generateStructured"],
+    });
     assert.equal((await scoreMatches("user", deps)).outcome, "scored");
-    assert.deepEqual(calls.titles, ["engineer"]);
-    assert.equal(calls.requests, 1);
+    const titles = new Map((calls.saved as { job_id: string; matched_title: string }[]).map((row) => [row.job_id, row.matched_title]));
+    assert.deepEqual(Object.fromEntries(titles), { both: "nurse", e: "engineer" });
+    assert.match(requests[0]!, /Job 0: Engineer at Acme\nThey want: nurse\n/);
+    assert.match(requests[0]!, /Job 1: Engineer at Acme\nThey want: engineer\n/);
+  });
+
+  it("scores the titles it can when one title's jobs fail to load", async () => {
+    const { deps, calls } = fakes([job("n")], {
+      loadProfile: async () => ({ ...PROFILE, wanted_roles: ["Engineer", "Nurse"] }),
+      loadTitleCandidates: async (_userId, title) => {
+        if (title === "engineer") throw new Error("Could not load title candidates: timeout");
+        return [job("n")];
+      },
+    });
+    const result = await scoreMatches("user", deps);
+    assert.equal(result.outcome, "scored");
+    assert.match(result.errors.join(), /"engineer" failed/);
+    assert.equal(calls.saved.length, 1);
   });
 
   // Answers each request for exactly the jobs it was sent, and records which.
@@ -264,8 +296,14 @@ describe("scoreMatches", () => {
       sent.push(titles.map((m) => m[2]!));
       return titles.map((m) => ({ job: Number(m[1]), score: 50, matches: M(MATCH), checks: C(CHECK) }));
     }) as unknown as (typeof scoringDeps)["generateStructured"];
+  // Nearest first: j0 is the most similar.
   const many = (count: number) =>
-    Array.from({ length: count }, (_, i) => ({ ...job(`j${i}`), title: `t${i}`, scoring_key: `key-${String(i).padStart(4, "0")}` }));
+    Array.from({ length: count }, (_, i) => ({
+      ...job(`j${i}`),
+      title: `t${i}`,
+      similarity: 0.99 - i / 10_000,
+      scoring_key: `key-${String(i).padStart(4, "0")}`,
+    }));
 
   it("scores 250 candidates in 4 requests of up to 63, in scoring key order, saving each batch", async () => {
     const sent: string[][] = [];
@@ -307,13 +345,13 @@ describe("scoreMatches", () => {
       assert.deepEqual((calls.saved as { job_id: string }[]).map((row) => row.job_id).sort(), ["c1", "n1", "n2", "n3"]);
     });
 
-    it("counts a scoring key's postings as one of the 250 places, keeping all of them", async () => {
+    it("takes at most 250 jobs a run, sending a scoring key's postings to Gemini once", async () => {
       const sent: string[][] = [];
-      const shared = copies("key-0000", ["a", "b", "c", "d", "e"]);
+      const shared = copies("key-0000", ["a", "b", "c", "d", "e"]).map((posting) => ({ ...posting, similarity: 0.999 }));
       const { deps, calls } = fakes([...shared, ...many(300).slice(1)], { generateStructured: batchAnswers(sent) });
       await scoreMatches("user", deps);
-      assert.equal(sent.flat().length, 250);
-      assert.equal(calls.saved.length, 254);
+      assert.equal(calls.saved.length, 250);
+      assert.equal(sent.flat().length, 246);
     });
 
     // One nurse ad posted in two cities, and another ad, with scoring keys worked out from them.
@@ -427,64 +465,6 @@ describe("scoreMatches", () => {
     assert.equal(calls.saved.length, 2);
   });
 
-  describe("at least 100 jobs scored", () => {
-    const related = (id: string): Candidate => ({ ...job(id), title: id, best_rank: 140 });
-
-    it("tops up from related roles, after the user's own jobs, until 100 are scored", async () => {
-      const sent: string[][] = [];
-      const asked: [string[], number][] = [];
-      const { deps, calls } = fakes([{ ...job("own"), title: "own" }], {
-        countMatches: async () => 96,
-        loadRelatedCandidates: async (_user, titles, limit) => {
-          asked.push([titles, limit]);
-          return [related("rel-1"), related("rel-2"), related("rel-3")];
-        },
-        generateStructured: batchAnswers(sent),
-      });
-      assert.deepEqual(await scoreMatches("user", deps), { outcome: "scored", errors: [] });
-      assert.deepEqual(asked, [[["engineer"], 3]]);
-      assert.deepEqual(sent.flat().sort(), ["own", "rel-1", "rel-2", "rel-3"]);
-      assert.equal(calls.saved.length, 4);
-    });
-
-    it("looks no further when the user's own roles reach 100", async () => {
-      let asked = false;
-      const { deps } = fakes([job("a")], {
-        countMatches: async () => 99,
-        loadRelatedCandidates: async () => {
-          asked = true;
-          return [];
-        },
-      });
-      await scoreMatches("user", deps);
-      assert.equal(asked, false);
-    });
-
-    it("scores related jobs when the user's own roles have nothing new left", async () => {
-      const sent: string[][] = [];
-      const { deps } = fakes([], {
-        countMatches: async () => 69,
-        loadRelatedCandidates: async (_user, _titles, limit) => Array.from({ length: limit }, (_, i) => related(`rel-${i}`)),
-        generateStructured: batchAnswers(sent),
-      });
-      assert.deepEqual(await scoreMatches("user", deps), { outcome: "scored", errors: [] });
-      assert.equal(sent.flat().length, 31);
-    });
-
-    it("still scores the user's own jobs when loading related ones fails", async () => {
-      const { deps, calls } = fakes([job("a")], {
-        countMatches: async () => 0,
-        loadRelatedCandidates: async () => {
-          throw new Error("Could not load related candidates: timeout");
-        },
-      });
-      const result = await scoreMatches("user", deps);
-      assert.equal(result.outcome, "scored");
-      assert.match(result.errors.join(), /related candidates/);
-      assert.equal(calls.saved.length, 1);
-    });
-  });
-
   describe("stale matches", () => {
     // Matches scored before the user edited their experience: the profile's hash is now "after".
     const EDITED = { ...PROFILE, profile_hash: "after" };
@@ -511,13 +491,27 @@ describe("scoreMatches", () => {
 
     it("re-scores stale matches before new jobs, sharing the run's places", async () => {
       const sent: string[][] = [];
-      const { deps } = fakes([{ ...job("new"), title: "new" }], {
+      const { deps, calls } = fakes([{ ...job("new"), title: "new" }], {
         loadProfile: async () => EDITED,
         loadStaleMatches: async () => [stale("old", 70)],
         generateStructured: batchAnswers(sent),
       });
       await scoreMatches("user", deps);
       assert.deepEqual(sent, [["old", "new"]]);
+      assert.equal(calls.limit, 249);
+    });
+
+    it("keeps the title that found a stale match when it's re-scored", async () => {
+      const { deps, calls } = fakes([], {
+        loadProfile: async () => EDITED,
+        loadStaleMatches: async () => [{ ...stale("old", 70), matched_title: "engineer" }],
+        generateStructured: batchAnswers([]),
+      });
+      await scoreMatches("user", deps);
+      assert.deepEqual(
+        (calls.saved as { job_id: string; matched_title: string }[]).map((row) => [row.job_id, row.matched_title]),
+        [["old", "engineer"]],
+      );
     });
 
     it("never copies a stale match's score to a posting with the same scoring key", async () => {

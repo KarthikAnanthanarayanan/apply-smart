@@ -10,6 +10,7 @@ import { readProfile } from "../server/src/resumes/parseResume.js";
 import { confirmProfile } from "../server/src/resumes/confirmProfile.js";
 import { groupByScoringKey, scoreMatches, scoringDeps, type Candidate } from "../server/src/matching/scoreMatches.js";
 import { scoringKey } from "../server/src/matching/scoringKey.js";
+import { selectCandidates } from "../server/src/matching/selectCandidates.js";
 import { checkProblem, isCompleteSentence, MET_REQUIREMENT } from "../server/src/matching/noteRules.js";
 import { scoringDescription } from "../server/src/jobs/ingest/adSections.js";
 import { jobDescription } from "../server/src/jobs/ingest/jobDescription.js";
@@ -131,17 +132,23 @@ async function regrade(persona: Persona, created: string[]) {
   // The first pass's candidates fix the pool; later passes only fill in its keys that weren't scored.
   const pool = new Map<string, Candidate[]>();
   const poolIds = new Set<string>();
+  const firstPass = new Map<string, (Candidate & { similarity: number })[]>();
   const deps = {
     ...scoringDeps,
-    loadMatchCandidates: async (...params: Parameters<typeof scoringDeps.loadMatchCandidates>) => {
-      const found = (await scoringDeps.loadMatchCandidates(...params)) as Candidate[];
+    loadTitleCandidates: async (...params: Parameters<typeof scoringDeps.loadTitleCandidates>) => {
+      const found = (await scoringDeps.loadTitleCandidates(...params)) as (Candidate & { similarity: number })[];
       if (pool.size > 0) return found.filter((job) => poolIds.has(job.id));
-      for (const [key, group] of groupByScoringKey(found, CANDIDATE_LIMIT)) {
-        pool.set(key, group);
-        for (const job of group) poolIds.add(job.id);
-      }
+      firstPass.set(params[1], found);
       return found;
     },
+  };
+  // The jobs the first pass picked from what its titles found, as scoreMatches picks them.
+  const fixPool = () => {
+    if (pool.size > 0) return;
+    for (const [key, group] of groupByScoringKey(selectCandidates(firstPass, CANDIDATE_LIMIT).jobs, CANDIDATE_LIMIT)) {
+      pool.set(key, group);
+      for (const job of group) poolIds.add(job.id);
+    }
   };
   const keyOf = new Map<string, string>();
   const scoredKeys = async () => {
@@ -153,6 +160,7 @@ async function regrade(persona: Persona, created: string[]) {
   for (let pass = 1; pass <= MAX_PASSES; pass++) {
     phase = `${persona.key}:score:${pass}`;
     const result = await scoreMatches(userId, deps);
+    fixPool();
     for (const [key, group] of pool) for (const job of group) keyOf.set(job.id, key);
     const scored = (await scoredKeys()).size;
     passes.push({ ...result, requests: used(phase), scoredKeys: scored });

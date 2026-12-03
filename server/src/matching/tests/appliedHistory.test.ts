@@ -24,8 +24,9 @@ describe("applied history", { skip: !DATABASE_URL && "DATABASE_URL isn't set" },
       await client.query("insert into profiles (id) values ($1)", [id]);
     }
     await client.query(
-      `insert into job_matches (user_id, job_id, match_score, applied_at) values
-       ($1, $2, 90, now()), ($1, $3, 80, null), ($1, $4, 70, null), ($5, $3, 60, null)`,
+      `insert into job_matches (user_id, job_id, match_score, applied_at, matched_title) values
+       ($1, $2, 90, now(), 'removed role'), ($1, $3, 80, null, 'removed role'), ($1, $4, 70, null, 'removed role'),
+       ($5, $3, 60, null, 'removed role')`,
       [user, jobs[0], jobs[1], jobs[2], other],
     );
   });
@@ -36,12 +37,13 @@ describe("applied history", { skip: !DATABASE_URL && "DATABASE_URL isn't set" },
   });
 
   it("removes only the removed role's matches the user hasn't applied to, and nobody else's", async () => {
-    const { removeRoleMatches, countMatchViews } = await import("../../../../database/queries/matches.js");
-    const titles = (
-      await client.query<{ normalised_title: string }>("select normalised_title from jobs where id = any($1)", [jobs])
-    ).rows.map((r) => r.normalised_title);
-    assert.deepEqual(await countMatchViews(user), { yours: 2, more: 0, applied: 1 });
-    await removeRoleMatches(user, [...new Set(titles)], []);
+    const { removeTitleMatches, countMatchViews } = await import("../../../../database/queries/matches.js");
+    const views = async (id: string) => {
+      const { yours, applied } = await countMatchViews(id);
+      return { yours, applied };
+    };
+    assert.deepEqual(await views(user), { yours: 2, applied: 1 });
+    assert.equal(await removeTitleMatches(user, ["removed role"], [], 0.75), 2);
     const left = await client.query<{ job_id: string; applied_at: Date | null }>(
       "select job_id, applied_at from job_matches where user_id = $1",
       [user],
@@ -51,8 +53,8 @@ describe("applied history", { skip: !DATABASE_URL && "DATABASE_URL isn't set" },
       [jobs[0]],
     );
     assert.notEqual(left.rows[0]!.applied_at, null);
-    assert.deepEqual(await countMatchViews(user), { yours: 0, more: 0, applied: 1 });
-    assert.deepEqual(await countMatchViews(other), { yours: 1, more: 0, applied: 0 });
+    assert.deepEqual(await views(user), { yours: 0, applied: 1 });
+    assert.deepEqual(await views(other), { yours: 1, applied: 0 });
   });
 
   it("marks and unmarks only the user's own match", async () => {
