@@ -203,3 +203,64 @@ describe("hosts never requested", () => {
     assert.ok(!sent.some((s) => s.url.includes("169.254")));
   });
 });
+
+describe("from the security review", () => {
+  it("never follows a robots.txt redirect to a private address or the list's site, and then disallows everything", async () => {
+    for (const target of ["http://169.254.169.254/latest/meta-data/", "https://workopia.io/robots.txt", "file:///etc/passwd"]) {
+      clearRobotsCache();
+      const sent = serve((url) =>
+        url === "https://acme.com.au/robots.txt" ? new Response(null, { status: 302, headers: { location: target } }) : new Response("ok"),
+      );
+      const result = await politeGet("https://acme.com.au/careers");
+      assert.deepEqual(
+        sent.map((s) => s.url),
+        ["https://acme.com.au/robots.txt"],
+        target,
+      );
+      assert.equal(result.ok, false, target);
+    }
+  });
+
+  it("matches a robots rule full of wildcards in linear time", () => {
+    const rules = parseRobots(`User-agent: *\nDisallow: /*a*a*a*a*a*a*a*a*a*a*a*a*X\n`);
+    const started = Date.now();
+    assert.equal(robotsAllow(rules, `/${"a".repeat(5000)}`), true);
+    assert.ok(Date.now() - started < 200, `${Date.now() - started}ms`);
+    assert.equal(robotsAllow(rules, `/${"a".repeat(20)}X`), false);
+    assert.equal(robotsAllow(parseRobots("User-agent: *\nDisallow: /a*b$\n"), "/axxb"), false);
+    assert.equal(robotsAllow(parseRobots("User-agent: *\nDisallow: /a*b$\n"), "/axxbc"), true);
+    assert.equal(robotsAllow(parseRobots("User-agent: *\nDisallow: /*.pdf$\n"), "/x.pdf.pdf"), false);
+  });
+
+  it("compares percent-encoded paths decoded, as RFC 9309 says", () => {
+    const rules = parseRobots("User-agent: *\nDisallow: /admin\nDisallow: /caf%C3%A9\n");
+    assert.equal(robotsAllow(rules, "/%61dmin/x"), false);
+    assert.equal(robotsAllow(rules, "/café/menu"), false);
+    assert.equal(robotsAllow(rules, "/caf%c3%a9/menu"), false);
+  });
+
+  it("stops reading a body past the size limit, even when no length is declared", async () => {
+    let pulled = 0;
+    serve((url) =>
+      url.endsWith("/robots.txt")
+        ? new Response("")
+        : new Response(
+            new ReadableStream({
+              pull(controller) {
+                pulled += 1_000_000;
+                controller.enqueue(new Uint8Array(1_000_000).fill(97));
+                if (pulled > 50_000_000) controller.close();
+              },
+            }),
+          ),
+    );
+    const result = await politeGet("https://acme.com.au/huge");
+    assert.equal(result.ok, false);
+    assert.ok(pulled <= 7_000_000, `read ${pulled} bytes`);
+  });
+
+  it("refuses names with several trailing dots and cluster or reverse-DNS names", () => {
+    for (const host of ["workopia.io..", "printer.local..", "kubernetes.default.svc", "router.home.arpa", "1.0.0.127.in-addr.arpa"])
+      assert.ok(!isPublicHost(host), host);
+  });
+});

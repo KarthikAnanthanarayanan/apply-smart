@@ -16,9 +16,9 @@ export function isPublicHost(host: string): boolean {
   const h = host
     .toLowerCase()
     .replace(/^\[|\]$/g, "")
-    .replace(/\.$/, "");
+    .replace(/\.+$/, "");
   if (!h.includes(".") || /^[\d.]+$/.test(h) || h.includes(":")) return false; // a bare name, an IPv4 or IPv6 literal
-  if (/(^|\.)(localhost|local|internal|intranet|lan|home|corp|localdomain|invalid|test|example)$/.test(h)) return false;
+  if (/(^|\.)(localhost|local|internal|intranet|lan|home|corp|localdomain|invalid|test|example|svc|arpa)$/.test(h)) return false;
   return !NEVER_HOSTS.test(h);
 }
 const TIMEOUT_MS = 20_000;
@@ -83,22 +83,45 @@ export function parseRobots(text: string): Rule[] {
 }
 
 // RFC 9309: the longest matching rule wins, Allow on a tie; "*" matches any run of characters and "$" ends the path.
+// Paths and rules are compared with their percent-encoding decoded, so "/%61dmin" is "/admin".
 export function robotsAllow(rules: Robots, pathAndQuery: string): boolean {
   if (rules === "all") return true;
   if (rules === "none") return false;
+  const path = decodePath(pathAndQuery);
   let best: Rule | null = null;
   for (const rule of rules) {
-    const regex = new RegExp(
-      `^${rule.pattern
-        .split("*")
-        .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, "\\$&"))
-        .join(".*")
-        .replace(/\\\$$/, "$")}`,
-    );
-    if (!regex.test(pathAndQuery)) continue;
+    if (!wildcardMatch(decodePath(rule.pattern), path)) continue;
     if (!best || rule.pattern.length > best.pattern.length || (rule.pattern.length === best.pattern.length && rule.allow)) best = rule;
   }
   return best ? best.allow : true;
+}
+
+function decodePath(text: string): string {
+  return text.replace(/(?:%[0-9a-f]{2})+/gi, (encoded) => {
+    try {
+      return decodeURIComponent(encoded);
+    } catch {
+      return encoded.toUpperCase();
+    }
+  });
+}
+
+// Whether a robots.txt pattern matches the start of a path (the whole path when it ends in "$"), in linear time: a
+// regex with one ".*" per "*" backtracks exponentially on a rule like "/*a*a*a*a*X", and the rules are a site's to write.
+function wildcardMatch(pattern: string, path: string): boolean {
+  const anchored = pattern.endsWith("$");
+  const parts = (anchored ? pattern.slice(0, -1) : pattern).split("*");
+  if (!path.startsWith(parts[0]!)) return false;
+  let at = parts[0]!.length;
+  if (parts.length === 1) return !anchored || at === path.length;
+  for (const part of parts.slice(1, -1)) {
+    const found = path.indexOf(part, at);
+    if (found === -1) return false;
+    at = found + part.length;
+  }
+  const last = parts.at(-1)!;
+  if (!anchored) return path.indexOf(last, at) !== -1;
+  return path.length - last.length >= at && path.endsWith(last);
 }
 
 // An origin's robots.txt, fetched once per ROBOTS_TTL_MS.
@@ -107,10 +130,15 @@ export async function robotsFile(origin: string): Promise<RobotsFile> {
   if (cached && Date.now() - (await cached).at < ROBOTS_TTL_MS) return cached;
   const file = (async (): Promise<RobotsFile> => {
     // RFC 9309: up to five redirects are followed for robots.txt itself, one host's slot at a time.
-    let res = await limited(new URL(origin).host, () => send(`${origin}/robots.txt`, { timeoutMs: 10_000 }));
+    // Each hop must be a web link to a public site that isn't the list's, as in politeGet; one that isn't is no answer.
+    let res = await limited(hostKey(new URL(origin)), () => send(`${origin}/robots.txt`, { timeoutMs: 10_000 }));
     for (let hops = 0; "redirect" in res && hops < MAX_REDIRECTS; hops++) {
       const next = res.redirect;
-      res = await limited(next.host, () => send(next.href, { timeoutMs: 10_000 }));
+      if (!isWebLinkToPublicSite(next)) {
+        res = { ok: false, reason: `robots.txt redirects to ${next.href}`, transient: false };
+        break;
+      }
+      res = await limited(hostKey(next), () => send(next.href, { timeoutMs: 10_000 }));
     }
     if ("redirect" in res) res = { ok: false, status: res.status, reason: "too many redirects", transient: true };
     const at = Date.now();
@@ -130,6 +158,15 @@ export async function allowedByRobots(url: string): Promise<boolean> {
 }
 
 // ---- per-host limit ----
+
+// One host however it's written: "Acme.com." and "acme.com:443" share acme.com's slots.
+function hostKey(url: URL): string {
+  return url.hostname.toLowerCase().replace(/\.+$/, "");
+}
+
+function isWebLinkToPublicSite(url: URL): boolean {
+  return (url.protocol === "https:" || url.protocol === "http:") && isPublicHost(url.hostname);
+}
 
 const active = new Map<string, number>();
 const waiting = new Map<string, (() => void)[]>();
@@ -162,7 +199,7 @@ export async function politeGet(url: string, options: PoliteOptions = {}): Promi
   }
   for (let hops = 0; ; hops++) {
     if (current.protocol !== "https:" && current.protocol !== "http:") return { ok: false, reason: "not a web link", transient: false };
-    if (!isPublicHost(current.hostname)) return { ok: false, reason: `not a public site: ${current.hostname}`, transient: false };
+    if (!isWebLinkToPublicSite(current)) return { ok: false, reason: `not a public site: ${current.hostname}`, transient: false };
     if (!(await allowedByRobots(current.href))) {
       const what = hops === 0 ? current.host + current.pathname : `the redirect to ${current.href}`;
       return { ok: false, reason: `robots.txt disallows ${what}`, transient: false };
@@ -178,7 +215,7 @@ export async function politeGet(url: string, options: PoliteOptions = {}): Promi
 async function getOnce(url: URL, options: PoliteOptions): Promise<PoliteResult | { redirect: URL; status: number }> {
   const retries = options.retries ?? RETRIES;
   for (let attempt = 0; ; attempt++) {
-    const res = await limited(url.host, () => send(url.href, options));
+    const res = await limited(hostKey(url), () => send(url.href, options));
     if ("redirect" in res || res.ok || !res.transient || res.status === undefined || attempt >= retries) return res;
     await sleep(Math.min(Math.max(FIRST_RETRY_MS * 2 ** attempt, res.retryAfterMs ?? 0), MAX_RETRY_WAIT_MS));
   }
@@ -229,10 +266,29 @@ async function send(
     return { ok: false, status: res.status, reason: `response too large (${declared} bytes)`, transient: false };
   }
   try {
-    const text = await res.text();
-    if (text.length > MAX_BODY_BYTES) return { ok: false, status: res.status, reason: "response too large", transient: false };
+    // Read as it arrives and stop at the limit: a body without a declared length could otherwise be any size.
+    const text = await readUpTo(res, MAX_BODY_BYTES);
+    if (text === null) return { ok: false, status: res.status, reason: "response too large", transient: false };
     return { ok: true, status: res.status, url, text: text.replaceAll("\0", ""), contentType: res.headers.get("content-type") ?? "" };
   } catch (err) {
     return { ok: false, reason: `reading the response failed: ${errorMessage(err)}`, transient: true };
   }
+}
+
+async function readUpTo(res: Response, maxBytes: number): Promise<string | null> {
+  if (!res.body) return "";
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > maxBytes) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  return new TextDecoder().decode(Buffer.concat(chunks));
 }
