@@ -72,6 +72,7 @@ export interface ScoredMatch {
   gemini_reasons: string[];
   gemini_checks: string[];
   scored_at: string;
+  profile_hash: string | null;
   title: string;
   company_name: string;
   city: string | null;
@@ -92,7 +93,7 @@ export async function loadScoredMatches(userId: string, companyNames: string[]):
       const { data, error } = await supabase
         .from("job_matches")
         .select(
-          "job_id, match_score, gemini_reasons, gemini_checks, scored_at, jobs!inner(title, city, state, raw_data, companies!inner(name))",
+          "job_id, match_score, gemini_reasons, gemini_checks, scored_at, profile_hash, jobs!inner(title, city, state, raw_data, companies!inner(name))",
         )
         .eq("user_id", userId)
         .filter("jobs.companies.name", "in", inList(names))
@@ -120,10 +121,25 @@ export async function saveMatches(rows: object[]): Promise<string | null> {
   return error ? error.message : null;
 }
 
-// The user's matches they haven't applied to: applied ones stay in their Applied list.
-export async function clearMatches(userId: string): Promise<void> {
-  const { error } = await supabase.from("job_matches").delete().eq("user_id", userId).is("applied_at", null);
-  if (error) throw new Error(`Could not clear old matches: ${error.message}`);
+// Deletes the user's matches for jobs only the removed roles link to, keeping applied ones. How many went.
+export async function removeRoleMatches(userId: string, removed: string[], remaining: string[]): Promise<number> {
+  const { data, error } = await supabase.rpc("remove_role_matches", { p_user_id: userId, p_removed: removed, p_remaining: remaining });
+  if (error) throw new Error(`Could not remove the removed roles' matches: ${error.message}`);
+  return data as number;
+}
+
+// The user's matches scored with details they've since changed, not applied to, highest previous score first.
+export async function loadStaleMatches(userId: string, limit: number): Promise<unknown[]> {
+  const { data, error } = await supabase.rpc("stale_matches", { p_user_id: userId, p_limit: limit });
+  if (error) throw new Error(`Could not load stale matches: ${error.message}`);
+  return data as unknown[];
+}
+
+// Counts a run re-scoring the user's stale matches on the day, unless they've had max. Whether it was counted.
+export async function claimRescoreRun(userId: string, day: string, max: number): Promise<boolean> {
+  const { data, error } = await supabase.rpc("claim_rescore_run", { p_user_id: userId, p_day: day, p_max: max });
+  if (error) throw new Error(`Could not count the re-scoring run: ${error.message}`);
+  return data === true;
 }
 
 export async function countMatches(userId: string): Promise<number> {

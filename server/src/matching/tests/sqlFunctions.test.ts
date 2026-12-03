@@ -333,4 +333,106 @@ describe("matching SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn't 
       await client.query("rollback to savepoint untagged");
     }
   });
+
+  it("deletes only a removed role's matches, keeping applied ones and those a remaining role links, and offers them again once it's back", async () => {
+    await client.query("savepoint removal");
+    try {
+      // "auditor" shares the standard title of the test title; "nurse" has its own.
+      const auditor = `test auditor ${alice}`;
+      const nurse = `test nurse ${alice}`;
+      const standard = (await client.query("select standard_title_id as id from title_synonyms where title = $1", [title])).rows[0].id;
+      await client.query("insert into title_synonyms (title, standard_title_id, rank) values ($1, $2, 1)", [auditor, standard]);
+      const nurseStandard = (await client.query("insert into standard_titles (name) values ($1) returning id", [nurse])).rows[0].id;
+      await client.query("insert into title_synonyms (title, standard_title_id, rank) values ($1, $2, 1)", [nurse, nurseStandard]);
+      const nurseJobs: string[] = [];
+      for (let i = 0; i < 2; i++) {
+        const { rows } = await client.query(
+          `insert into jobs (company_id, company_name, board_job_id, duplicate_key, title, raw_data)
+           values ($1, 'Acme', $2, $2, $3, '{}') returning id`,
+          [company, randomUUID(), nurse],
+        );
+        nurseJobs.push(rows[0].id);
+      }
+      await client.query(
+        "insert into job_matches (user_id, job_id, match_score, applied_at) values ($1, $2, 80, null), ($1, $3, 81, now())",
+        [alice, nurseJobs[0], nurseJobs[1]],
+      );
+      const matched = async (userId: string) =>
+        (
+          await client.query<{ job_id: string }>("select job_id from job_matches where user_id = $1 order by match_score", [userId])
+        ).rows.map((r) => r.job_id);
+      const before = await matched(alice);
+
+      // Removing "auditor" keeps the test title's jobs, which "test title" still links.
+      const { rows: kept } = await client.query("select remove_role_matches($1, $2, $3) as removed", [alice, [auditor], [title, nurse]]);
+      assert.equal(kept[0].removed, 0);
+      assert.deepEqual(await matched(alice), before);
+
+      // Removing "nurse" deletes its unapplied match only, and nobody else's.
+      const { rows: gone } = await client.query("select remove_role_matches($1, $2, $3) as removed", [alice, [nurse], [title]]);
+      assert.equal(gone[0].removed, 1);
+      assert.deepEqual(
+        await matched(alice),
+        before.filter((id) => id !== nurseJobs[0]),
+      );
+      assert.deepEqual(await matched(bob), [jobs.elsewhere]);
+
+      // Adding "nurse" back offers its deleted job for scoring again, and not the applied one.
+      const { rows } = await client.query<{ id: string }>("select id from match_candidates($1, $2, 10)", [alice, [nurse]]);
+      assert.deepEqual(
+        rows.map((r) => r.id),
+        [nurseJobs[0]],
+      );
+    } finally {
+      await client.query("rollback to savepoint removal");
+    }
+  });
+
+  it("lists matches scored with other details as stale, best previous score first, leaving applied ones out", async () => {
+    await client.query("savepoint stale");
+    try {
+      const stale = async () =>
+        (await client.query<{ id: string; previous_score: number }>("select id, previous_score from stale_matches($1, 10)", [alice])).rows;
+      assert.deepEqual(await stale(), [], "matches and profiles from before hashes count as current");
+
+      await client.query("update profiles set profile_hash = 'after' where id = $1", [alice]);
+      await client.query("update job_matches set profile_hash = 'after' where user_id = $1 and job_id = $2", [alice, jobs.unknown]);
+      await client.query("update job_matches set applied_at = now() where user_id = $1 and job_id = $2", [alice, jobs.remote]);
+      assert.deepEqual(
+        (await stale()).map((r) => [r.id, r.previous_score]),
+        [[jobs.inState, 90]],
+      );
+
+      // Re-scoring in place keeps applied_at and takes the row off the stale list.
+      await client.query(
+        `insert into job_matches (user_id, job_id, match_score, profile_hash) values ($1, $2, 64, 'after')
+         on conflict (user_id, job_id) do update set match_score = excluded.match_score, profile_hash = excluded.profile_hash`,
+        [alice, jobs.inState],
+      );
+      assert.deepEqual(await stale(), []);
+      const { rows } = await client.query("select applied_at is not null as applied from job_matches where user_id = $1 and job_id = $2", [
+        alice,
+        jobs.remote,
+      ]);
+      assert.deepEqual(rows, [{ applied: true }]);
+    } finally {
+      await client.query("rollback to savepoint stale");
+    }
+  });
+
+  it("counts at most 3 re-scoring runs a user a day", async () => {
+    await client.query("savepoint rescores");
+    try {
+      const claim = async (day: string) =>
+        (await client.query<{ ok: boolean }>("select claim_rescore_run($1, $2, 3) as ok", [alice, day])).rows[0]!.ok;
+      assert.deepEqual(
+        [await claim("2026-12-03"), await claim("2026-12-03"), await claim("2026-12-03"), await claim("2026-12-03")],
+        [true, true, true, false],
+      );
+      assert.equal(await claim("2026-12-04"), true);
+      assert.equal((await client.query<{ ok: boolean }>("select claim_rescore_run($1, '2026-12-04', 3) as ok", [bob])).rows[0]!.ok, true);
+    } finally {
+      await client.query("rollback to savepoint rescores");
+    }
+  });
 });

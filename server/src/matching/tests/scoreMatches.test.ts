@@ -34,8 +34,24 @@ describe("toMatchRows", () => {
       AT,
     );
     assert.deepEqual(rows, [
-      { user_id: "user", job_id: "b", match_score: 80, gemini_reasons: ["TypeScript"], gemini_checks: [], scored_at: AT },
-      { user_id: "user", job_id: "a", match_score: 20, gemini_reasons: [], gemini_checks: ["Needs 10 years"], scored_at: AT },
+      {
+        user_id: "user",
+        job_id: "b",
+        match_score: 80,
+        gemini_reasons: ["TypeScript"],
+        gemini_checks: [],
+        scored_at: AT,
+        profile_hash: null,
+      },
+      {
+        user_id: "user",
+        job_id: "a",
+        match_score: 20,
+        gemini_reasons: [],
+        gemini_checks: ["Needs 10 years"],
+        scored_at: AT,
+        profile_hash: null,
+      },
     ]);
   });
 
@@ -199,6 +215,9 @@ describe("scoreMatches", () => {
       },
       loadExistingJobIds: async (ids) => new Set(ids),
       loadScoredMatches: async () => [],
+      loadStaleMatches: async () => [],
+      claimRescoreRun: async () => true,
+      recordScoringOutcome: async () => {},
       generateStructured: (async () => {
         calls.requests++;
         return candidates.map((_, i) => ({ job: i, score: 50, matches: M(MATCH), checks: C(CHECK) }));
@@ -320,6 +339,7 @@ describe("scoreMatches", () => {
       match_score: score,
       gemini_reasons: [`Copied match ${score}`],
       gemini_checks: [`Copied check ${score}`],
+      profile_hash: null,
       scored_at: scoredAt,
       title: "Nurse",
       company_name: "Health Co",
@@ -403,6 +423,116 @@ describe("scoreMatches", () => {
     assert.deepEqual(await scoreMatches("user", deps), { outcome: "scored", errors: [] });
     assert.equal(calls.requests, 1);
     assert.equal(calls.saved.length, 2);
+  });
+
+  describe("stale matches", () => {
+    // Matches scored before the user edited their experience: the profile's hash is now "after".
+    const EDITED = { ...PROFILE, profile_hash: "after" };
+    const stale = (id: string, previousScore: number): Candidate => ({ ...job(id), title: id, previous_score: previousScore });
+    type Saved = { job_id: string; profile_hash: string | null };
+
+    it("re-scores stale matches in place with the new details' hash, highest previous score first", async () => {
+      const sent: string[][] = [];
+      const { deps, calls } = fakes([], {
+        loadProfile: async () => EDITED,
+        loadStaleMatches: async () => [stale("low", 40), stale("high", 90)],
+        generateStructured: batchAnswers(sent),
+      });
+      assert.deepEqual(await scoreMatches("user", deps), { outcome: "scored", errors: [] });
+      assert.deepEqual(sent, [["high", "low"]]);
+      assert.deepEqual(
+        (calls.saved as Saved[]).map((row) => [row.job_id, row.profile_hash]),
+        [
+          ["high", "after"],
+          ["low", "after"],
+        ],
+      );
+    });
+
+    it("re-scores stale matches before new jobs, sharing the run's places", async () => {
+      const sent: string[][] = [];
+      const { deps } = fakes([{ ...job("new"), title: "new" }], {
+        loadProfile: async () => EDITED,
+        loadStaleMatches: async () => [stale("old", 70)],
+        generateStructured: batchAnswers(sent),
+      });
+      await scoreMatches("user", deps);
+      assert.deepEqual(sent, [["old", "new"]]);
+    });
+
+    it("never copies a stale match's score to a posting with the same scoring key", async () => {
+      const sent: string[][] = [];
+      const { deps } = fakes([{ ...job("new"), title: "new", scoring_key: "shared" }], {
+        loadProfile: async () => EDITED,
+        loadScoredMatches: async () => [
+          {
+            job_id: "old",
+            match_score: 88,
+            gemini_reasons: ["Old"],
+            gemini_checks: ["Old"],
+            scored_at: AT,
+            profile_hash: "before",
+            title: "Engineer",
+            company_name: "Acme",
+            city: "Melbourne",
+            state: "Victoria",
+            raw_data: {},
+          },
+        ],
+        generateStructured: batchAnswers(sent),
+      });
+      await scoreMatches("user", deps);
+      assert.deepEqual(sent, [["new"]]);
+    });
+
+    it("leaves stale matches to the nightly run once an on-demand run has re-scored 3 times today", async () => {
+      const claims: [string, number][] = [];
+      const { deps, calls } = fakes([], {
+        loadProfile: async () => EDITED,
+        loadStaleMatches: async () => [stale("old", 70)],
+        claimRescoreRun: async (_user, day, max) => {
+          claims.push([day, max]);
+          return false;
+        },
+      });
+      const now = new Date("2026-12-03T14:00:00Z"); // 4 December in Sydney
+      assert.deepEqual(await scoreMatches("user", deps, { onDemand: true, now }), { outcome: "nothing new", errors: [] });
+      assert.deepEqual(claims, [["2026-12-04", 3]]);
+      assert.equal(calls.requests, 0);
+    });
+
+    it("doesn't count or cap the nightly run", async () => {
+      let claimed = false;
+      const { deps, calls } = fakes([], {
+        loadProfile: async () => EDITED,
+        loadStaleMatches: async () => [stale("old", 70)],
+        claimRescoreRun: async () => (claimed = true),
+      });
+      await scoreMatches("user", deps);
+      assert.equal(claimed, false);
+      assert.equal(calls.requests, 1);
+    });
+  });
+
+  it("records whether the run finished without errors, but not for a run a changed profile stopped", async () => {
+    const outcomes: boolean[] = [];
+    const recordScoringOutcome = async (_user: string, ok: boolean) => void outcomes.push(ok);
+    await scoreMatches("user", fakes([job("a")], { recordScoringOutcome }).deps);
+    await scoreMatches("user", fakes([], { recordScoringOutcome }).deps);
+    const failing = fakes([job("a")], {
+      recordScoringOutcome,
+      generateStructured: async () => {
+        throw new Error("503");
+      },
+    });
+    await scoreMatches("user", failing.deps);
+    let loads = 0;
+    const changing = fakes([job("a")], {
+      recordScoringOutcome,
+      loadProfile: async () => (loads++ === 0 ? PROFILE : { ...PROFILE, level: "senior" }),
+    });
+    assert.equal((await scoreMatches("user", changing.deps)).outcome, "profile changed");
+    assert.deepEqual(outcomes, [true, true, false]);
   });
 
   it("stops without an error, leaving the rest for the next run, when the day's quota runs out mid-run", async () => {

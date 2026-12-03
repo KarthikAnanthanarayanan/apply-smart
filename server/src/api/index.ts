@@ -4,7 +4,7 @@ import { listMatches } from "../matching/listMatches.js";
 import { confirmProfile } from "../resumes/confirmProfile.js";
 import { loadResumeStatus } from "../resumes/resumes.js";
 import { uploadResume } from "../resumes/uploadResume.js";
-import { deleteQueuedUserJobs, isScoring, queueMatchScoring, queueResumeParse, startBoss } from "../worker/queues.js";
+import { deleteQueuedUserJobs, isScoring, queueMatchScoring, queueResumeParse, SCORE_MATCHES, startBoss } from "../worker/queues.js";
 import { API_PREFIX, createApp, readApiPort, readCorsOrigins, readProxyHops } from "./app.js";
 import { userIdFromToken } from "./middleware/auth.js";
 import { activityRecorder } from "./middleware/activity.js";
@@ -36,7 +36,7 @@ const app = createApp(
     recordActivity: activityRecorder(touchLastActive),
     loadResumeStatus,
     uploadResume: (userId, bytes) => uploadResume((data) => queueResumeParse(boss, data), userId, bytes),
-    confirmProfile: (userId, body) => confirmProfile((id) => queueMatchScoring(boss, id), userId, body),
+    confirmProfile: (userId, body) => confirmProfile((id, delay) => queueMatchScoring(boss, id, SCORE_MATCHES, delay), userId, body),
     listMatches: (userId, query, filterQuery) => listMatches(userId, query, undefined, filterQuery),
     setApplied: (userId, jobId, applied) => setApplied(userId, jobId, applied ? new Date().toISOString() : null),
     loadProfile: async (userId) => {

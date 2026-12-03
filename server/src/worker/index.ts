@@ -162,7 +162,7 @@ const scoreMatchesJob = async ([job]: JobWithMetadata<{
 }>[]) => {
   const onDemand = job!.priority >= ON_DEMAND_PRIORITY;
   const run = async () => {
-    const { errors } = await scoreMatches(job!.data.userId);
+    const { errors } = await scoreMatches(job!.data.userId, undefined, { onDemand });
     if (errors.length > 0) throw new Error(errors.join("\n"));
   };
   await logFailure(

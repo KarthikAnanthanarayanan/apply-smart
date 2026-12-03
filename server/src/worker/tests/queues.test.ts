@@ -139,6 +139,26 @@ describe("queueMatchScoring", { skip: !process.env.DATABASE_URL && "DATABASE_URL
     assert.deepEqual(rows, [{ priority: 10 }]);
   });
 
+  it("starts a re-scoring run 60 seconds after the user's last save, putting a waiting one back each time", async () => {
+    const startsIn = async (userId: string) => {
+      const { rows } = await boss
+        .getDb()
+        .executeSql(
+          "select extract(epoch from start_after - now())::int as seconds from pgboss.job where name = $1 and data->>'userId' = $2",
+          [queue, userId],
+        );
+      return (rows as { seconds: number }[]).map((row) => row.seconds);
+    };
+    await queueMatchScoring(boss, "u4", queue, 60);
+    await boss
+      .getDb()
+      .executeSql("update pgboss.job set start_after = now() + interval '5 seconds' where name = $1 and data->>'userId' = 'u4'", [queue]);
+    await queueMatchScoring(boss, "u4", queue, 60);
+    const seconds = await startsIn("u4");
+    assert.equal(seconds.length, 1);
+    assert.ok(seconds[0]! >= 58 && seconds[0]! <= 60, `starts in ${seconds[0]}s`);
+  });
+
   it("says a user is being scored while their job is queued or running, and not once it's done", async () => {
     const id = await boss.send(queue, { userId: "u2" }, { singletonKey: "user:u2" });
     assert.equal(await isScoring(boss, "u2", queue), true);

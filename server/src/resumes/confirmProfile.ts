@@ -1,5 +1,6 @@
-import { clearMatches } from "../../../database/queries/matches.js";
-import { loadProfile, saveProfile } from "../../../database/queries/profiles.js";
+import { createHash } from "node:crypto";
+import { removeRoleMatches } from "../../../database/queries/matches.js";
+import { loadProfileForScoring, saveProfile } from "../../../database/queries/profiles.js";
 import { linkingDeps, linkNewTitles, UNMATCHED_RETRY_DAYS } from "../titles/standardiseTitles.js";
 import { daysBefore } from "../shared/time.js";
 import { loadUnmatchedTitles } from "../../../database/queries/titles.js";
@@ -18,9 +19,15 @@ type MatchedFields = Pick<ConfirmedProfile, "wanted_roles" | "level"> & {
   projects?: unknown[] | null;
 };
 
+// The saved profile a confirm compares with: null for a user who has never saved one.
+type SavedProfile = MatchedFields & { profile_hash?: string | null; last_scoring_ok?: boolean | null };
+
+// Seconds a re-scoring run for changed details waits after the user's last save.
+export const RESCORE_DEBOUNCE_SECONDS = 60;
+
 // Saves what the user confirmed and link their customTitles to standardTitles and queues 1 message in SCORE_MATCHES per userId
 export async function confirmProfile(
-  queueScoring: (userId: string) => Promise<void>,
+  queueScoring: (userId: string, delaySeconds?: number) => Promise<void>,
   userId: string,
   input: unknown,
   store: ProfileStore = profileStore,
@@ -40,16 +47,21 @@ export async function confirmProfile(
     confirmed.projects ??= resume?.projects ?? [];
   }
 
-  const previous = await store.loadMatchedFields(userId);
+  const previous = (await store.loadMatchedFields(userId)) as SavedProfile | null;
+  const firstConfirm = !previous || !previous.level || (previous.wanted_roles ?? []).length === 0;
+  const { added, removed } = firstConfirm ? { added: [], removed: [] } : roleChanges(previous.wanted_roles, confirmed.wanted_roles);
+  const remaining = roleTitles(confirmed.wanted_roles);
+  const detailsChanged = !firstConfirm && matchedFieldsChanged(previous, confirmed);
 
   // When the roles, level or details change, the matches the user hasn't acted on are for the old ones, so they go.
   // They're cleared before the profile is saved as well as after: if saving or the clearing after it failed, a
   // retried confirm would find the profile already saved, see no change and leave them. The clearing after removes
   // any a scoring run for the old profile saved meanwhile.
-  const changed = previous !== null && matchedFieldsChanged(previous as MatchedFields, confirmed);
-  if (changed) await store.clearMatches(userId);
-  await store.saveProfile(userId, confirmed);
-  if (changed) await store.clearMatches(userId);
+  if (removed.length > 0) await store.removeRoleMatches(userId, removed, remaining);
+  // Matches scored with other details are stale from here: they stay listed until they're re-scored.
+  const hash = firstConfirm || detailsChanged ? { profile_hash: profileHash(confirmed) } : {};
+  await store.saveProfile(userId, { ...confirmed, ...hash });
+  if (removed.length > 0) await store.removeRoleMatches(userId, removed, remaining);
 
   const errors: string[] = [];
   const mapping = await store.mapRoles(
@@ -59,24 +71,64 @@ export async function confirmProfile(
   );
   const unmappedRoles = confirmed.wanted_roles.filter((role) => !mapping.has(normaliseTitle(role)));
 
-  await queueScoring(userId);
+  // match_candidates skips jobs the user already has a match for, so a run after an added role grades only new jobs.
+  // Changed details wait until the user stops editing; a run that last failed is tried again on any save.
+  if (firstConfirm || added.length > 0 || previous.last_scoring_ok !== true) await queueScoring(userId);
+  else if (detailsChanged) await queueScoring(userId, RESCORE_DEBOUNCE_SECONDS);
   return { ok: true, unmappedRoles, errors };
+}
+
+// The user's roles as match_candidates looks them up: normalised, without blanks or repeats.
+function roleTitles(roles: string[] | null | undefined): string[] {
+  return [...new Set((roles ?? []).map(normaliseTitle).filter(Boolean))];
+}
+
+// The roles a save adds and removes, normalised.
+export function roleChanges(previous: string[] | null | undefined, next: string[]): { added: string[]; removed: string[] } {
+  const before = roleTitles(previous);
+  const after = roleTitles(next);
+  return { added: after.filter((role) => !before.includes(role)), removed: before.filter((role) => !after.includes(role)) };
+}
+
+export function rolesChanged(previous: MatchedFields, next: MatchedFields): boolean {
+  const { added, removed } = roleChanges(previous.wanted_roles, next.wanted_roles);
+  return added.length > 0 || removed.length > 0;
+}
+
+// Every text in the value trimmed, with runs of whitespace as one space, so an edit that only moves spaces is none.
+function normalisedContent(value: unknown): unknown {
+  if (typeof value === "string") return value.replace(/\s+/g, " ").trim();
+  if (Array.isArray(value)) return value.map(normalisedContent);
+  if (value && typeof value === "object")
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, normalisedContent(item)]));
+  return value;
+}
+
+function detailsContent(profile: MatchedFields): string {
+  return JSON.stringify(normalisedContent([profile.education, profile.experience, profile.projects]));
+}
+
+// The hash of what a match is scored with besides the roles: the level and the details.
+export function profileHash(profile: MatchedFields): string {
+  return createHash("sha256")
+    .update(JSON.stringify([profile.level, detailsContent(profile)]))
+    .digest("hex");
 }
 
 // Database calls, and the role mapping, passed in so tests can run without them.
 export interface ProfileStore {
   loadMatchedFields: (userId: string) => Promise<unknown>;
   loadParsedResume: (userId: string) => Promise<Pick<ResumeProfile, "education" | "experience" | "projects"> | null>;
-  saveProfile: (userId: string, profile: ConfirmedProfile) => Promise<void>;
-  clearMatches: (userId: string) => Promise<void>;
+  saveProfile: (userId: string, profile: ConfirmedProfile & { profile_hash?: string }) => Promise<void>;
+  removeRoleMatches: (userId: string, removed: string[], remaining: string[]) => Promise<unknown>;
   mapRoles: (roles: string[], errors: string[]) => Promise<Map<string, string[]>>;
 }
 
 const profileStore: ProfileStore = {
-  loadMatchedFields: loadProfile,
+  loadMatchedFields: loadProfileForScoring,
   loadParsedResume: loadLatestResumeProfile,
   saveProfile,
-  clearMatches,
+  removeRoleMatches,
   mapRoles: (roles, errors) => mapRolesToStandardTitles(roles, errors),
 };
 
@@ -84,14 +136,8 @@ const profileStore: ProfileStore = {
 // Edited education, experience or projects rescore too. A profile stored before it had details (null) only changes
 // when the roles or level do.
 export function matchedFieldsChanged(previous: MatchedFields, next: MatchedFields): boolean {
-  const roles = (r: string[] | null) => [...new Set((r ?? []).map(normaliseTitle))].sort().join("\n");
-  const details = (profile: MatchedFields) => JSON.stringify([profile.education, profile.experience, profile.projects]);
   const hadDetails = previous.education != null && previous.experience != null && previous.projects != null;
-  return (
-    roles(previous.wanted_roles) !== roles(next.wanted_roles) ||
-    previous.level !== next.level ||
-    (hadDetails && details(previous) !== details(next))
-  );
+  return previous.level !== next.level || (hadDetails && detailsContent(previous) !== detailsContent(next));
 }
 
 // role -> standard title ids WITH lookup then gemini attribution

@@ -35,10 +35,13 @@ describe("applied history", { skip: !DATABASE_URL && "DATABASE_URL isn't set" },
     await client.end();
   });
 
-  it("clears only the matches the user hasn't applied to when their profile changes, and nobody else's", async () => {
-    const { clearMatches, countMatchViews } = await import("../../../../database/queries/matches.js");
+  it("removes only the removed role's matches the user hasn't applied to, and nobody else's", async () => {
+    const { removeRoleMatches, countMatchViews } = await import("../../../../database/queries/matches.js");
+    const titles = (
+      await client.query<{ normalised_title: string }>("select normalised_title from jobs where id = any($1)", [jobs])
+    ).rows.map((r) => r.normalised_title);
     assert.deepEqual(await countMatchViews(user), { yours: 2, more: 0, applied: 1 });
-    await clearMatches(user);
+    await removeRoleMatches(user, [...new Set(titles)], []);
     const left = await client.query<{ job_id: string; applied_at: Date | null }>(
       "select job_id, applied_at from job_matches where user_id = $1",
       [user],

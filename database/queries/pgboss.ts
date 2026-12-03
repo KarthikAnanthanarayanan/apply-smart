@@ -27,6 +27,15 @@ export async function raiseQueuedPriority(db: BossDb, queue: string, singletonKe
   );
 }
 
+// Puts the queue's waiting job with this key back to start the given seconds from now.
+export async function deferQueued(db: BossDb, queue: string, singletonKey: string, seconds: number): Promise<void> {
+  await db.executeSql(
+    `update pgboss.job set start_after = now() + make_interval(secs => $3)
+     where name = $1 and singleton_key = $2 and state in ('created', 'retry')`,
+    [queue, singletonKey, seconds],
+  );
+}
+
 export async function countUnfinishedUserJobs(db: BossDb, queues: string[], userId: string): Promise<number> {
   const { rows } = await db.executeSql(
     `select count(*)::int as count from pgboss.job
