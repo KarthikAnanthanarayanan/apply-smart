@@ -3,8 +3,9 @@ import { retryAfterHeaderMs } from "../../shared/retryAfter.js";
 import { errorMessage } from "../../shared/errors.js";
 
 // Every request the list resolver sends to a site that isn't ours: the list's repo, employers' sites and job boards.
-// It never goes to an address on a private network or to the list's own site, and it obeys each host's robots.txt (RFC 9309), sends at most MAX_PER_HOST requests to a host at once, times out,
-// and backs off and retries a 429 or 5xx. It sends the HTTP client's own User-Agent and claims to be nothing else.
+// It never goes to an address on a private network or to the list's own site, and it obeys each host's robots.txt
+// (RFC 9309, and the Crawl-delay its "*" group asks for), sends at most MAX_PER_HOST requests to a host at once, times
+// out, and backs off and retries a 429 or 5xx. It sends the HTTP client's own User-Agent and claims to be nothing else.
 
 export const MAX_PER_HOST = 2;
 
@@ -32,10 +33,14 @@ export type PoliteResult =
   | { ok: true; status: number; url: string; text: string; contentType: string }
   | { ok: false; status?: number; reason: string; transient: boolean };
 
-interface PoliteOptions {
+export interface PoliteOptions {
   timeoutMs?: number;
   retries?: number;
   accept?: string;
+  // A POST sends this JSON body (a careers site's own search API). Its redirects aren't followed.
+  json?: unknown;
+  headers?: Record<string, string>; // what a site's own API asks for ("website-path"); never a User-Agent
+  maxBytes?: number; // a sitemap may be bigger than a page
 }
 
 // ---- robots.txt ----
@@ -48,6 +53,7 @@ interface Rule {
 type Robots = Rule[] | "all" | "none";
 interface RobotsFile {
   rules: Robots;
+  crawlDelayMs: number; // the gap the "*" group asks for between requests, 0 when none
   status: number | null; // the robots.txt request's status, null when it got no answer
   text: string;
   at: number;
@@ -80,6 +86,28 @@ export function parseRobots(text: string): Rule[] {
     }
   }
   return rules;
+}
+
+// The "*" group's Crawl-delay, in ms (0 when it gives none). Not part of RFC 9309, but a site that asks is obeyed.
+export function parseCrawlDelay(text: string): number {
+  let agents: string[] = [];
+  let inRules = false;
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.replace(/#.*$/, "").trim();
+    const m = line.match(/^([A-Za-z-]+)\s*:\s*(.*)$/);
+    if (!m) continue;
+    const field = m[1]!.toLowerCase();
+    if (field === "user-agent") {
+      if (inRules) agents = [];
+      inRules = false;
+      agents.push(m[2]!.trim().toLowerCase());
+    } else {
+      inRules = true;
+      const seconds = Number(m[2]!.trim());
+      if (field === "crawl-delay" && agents.includes("*") && Number.isFinite(seconds) && seconds > 0) return Math.ceil(seconds * 1000);
+    }
+  }
+  return 0;
 }
 
 // RFC 9309: the longest matching rule wins, Allow on a tie; "*" matches any run of characters and "$" ends the path.
@@ -145,11 +173,17 @@ export async function robotsFile(origin: string): Promise<RobotsFile> {
     }
     if ("redirect" in res) res = { ok: false, status: res.status, reason: "too many redirects", transient: true };
     const at = Date.now();
-    if (res.ok) return { rules: parseRobots(res.text), status: res.status, text: res.text, at };
+    if (res.ok) return { rules: parseRobots(res.text), crawlDelayMs: parseCrawlDelay(res.text), status: res.status, text: res.text, at };
     // RFC 9309: a 4xx means there are no rules; a 5xx or no answer means assume everything is disallowed. A 429 asks us
     // to slow down rather than saying there are no rules, so it disallows everything too.
     const status = res.status ?? null;
-    return { rules: status !== null && status >= 400 && status < 500 && status !== 429 ? "all" : "none", status, text: "", at };
+    return {
+      rules: status !== null && status >= 400 && status < 500 && status !== 429 ? "all" : "none",
+      crawlDelayMs: 0,
+      status,
+      text: "",
+      at,
+    };
   })();
   robotsCache.set(origin, file);
   return file;
@@ -173,13 +207,26 @@ function isWebLinkToPublicSite(url: URL): boolean {
 
 const active = new Map<string, number>();
 const waiting = new Map<string, (() => void)[]>();
+const nextSendAt = new Map<string, number>(); // for a host whose robots.txt asks for a crawl delay
 
-async function limited<T>(host: string, fn: () => Promise<T>): Promise<T> {
+// A site asking for a longer gap than this between requests is too slow to read: its pages are left alone.
+export const MAX_CRAWL_DELAY_MS = 30_000;
+
+async function limited<T>(host: string, fn: () => Promise<T>, crawlDelayMs = 0): Promise<T> {
   while ((active.get(host) ?? 0) >= MAX_PER_HOST) {
     await new Promise<void>((resolve) => waiting.set(host, [...(waiting.get(host) ?? []), resolve]));
   }
   active.set(host, (active.get(host) ?? 0) + 1);
   try {
+    // Each request takes the next free time and moves it on, so requests sharing the host are spaced by the delay.
+    for (let at = nextSendAt.get(host) ?? 0; crawlDelayMs > 0; at = nextSendAt.get(host) ?? 0) {
+      const now = Date.now();
+      if (now >= at) {
+        nextSendAt.set(host, now + crawlDelayMs);
+        break;
+      }
+      await sleep(at - now);
+    }
     return await fn();
   } finally {
     active.set(host, active.get(host)! - 1);
@@ -188,9 +235,25 @@ async function limited<T>(host: string, fn: () => Promise<T>): Promise<T> {
   }
 }
 
+// fn run in one of the host's MAX_PER_HOST slots, spaced by its robots.txt's Crawl-delay: for requests sent some other
+// way (a headless browser's), counted with politeGet's. Refused (null) when robots.txt disallows the URL or the URL
+// isn't a web link to a public site.
+export async function inHostSlot<T>(url: string, fn: () => Promise<T>): Promise<T | null> {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return null;
+  }
+  if (!isWebLinkToPublicSite(parsed)) return null;
+  const robots = await robotsFile(parsed.origin);
+  if (!robotsAllow(robots.rules, parsed.pathname + parsed.search) || robots.crawlDelayMs > MAX_CRAWL_DELAY_MS) return null;
+  return limited(hostKey(parsed), fn, robots.crawlDelayMs);
+}
+
 // ---- requests ----
 
-// A GET that robots.txt allows, retried on 429 and 5xx. Redirects are followed, each hop checked against its own
+// A GET (or, given json, a POST) that robots.txt allows, retried on 429 and 5xx. Redirects are followed, each hop checked against its own
 // host's robots.txt. Each request holds its host's slot only while it's sent: a redirect to another host waits for that
 // host's slot with nothing held, so two hosts redirecting to each other can't wait on each other forever.
 export async function politeGet(url: string, options: PoliteOptions = {}): Promise<PoliteResult> {
@@ -203,22 +266,26 @@ export async function politeGet(url: string, options: PoliteOptions = {}): Promi
   for (let hops = 0; ; hops++) {
     if (current.protocol !== "https:" && current.protocol !== "http:") return { ok: false, reason: "not a web link", transient: false };
     if (!isWebLinkToPublicSite(current)) return { ok: false, reason: `not a public site: ${current.hostname}`, transient: false };
-    if (!(await allowedByRobots(current.href))) {
+    const robots = await robotsFile(current.origin);
+    if (!robotsAllow(robots.rules, current.pathname + current.search)) {
       const what = hops === 0 ? current.host + current.pathname : `the redirect to ${current.href}`;
       return { ok: false, reason: `robots.txt disallows ${what}`, transient: false };
     }
-    const res = await getOnce(current, options);
+    if (robots.crawlDelayMs > MAX_CRAWL_DELAY_MS)
+      return { ok: false, reason: `robots.txt asks ${robots.crawlDelayMs / 1000}s between requests to ${current.host}`, transient: false };
+    const res = await getOnce(current, options, robots.crawlDelayMs);
     if (!("redirect" in res)) return res;
+    if (options.json !== undefined) return { ok: false, status: res.status, reason: "a POST was redirected", transient: false };
     if (hops >= MAX_REDIRECTS) return { ok: false, status: res.status, reason: "too many redirects", transient: false };
     current = res.redirect;
   }
 }
 
 // One URL, retried on 429 and 5xx, without following a redirect.
-async function getOnce(url: URL, options: PoliteOptions): Promise<PoliteResult | { redirect: URL; status: number }> {
+async function getOnce(url: URL, options: PoliteOptions, crawlDelayMs: number): Promise<PoliteResult | { redirect: URL; status: number }> {
   const retries = options.retries ?? RETRIES;
   for (let attempt = 0; ; attempt++) {
-    const res = await limited(hostKey(url), () => send(url.href, options));
+    const res = await limited(hostKey(url), () => send(url.href, options), crawlDelayMs);
     if ("redirect" in res || res.ok || !res.transient || res.status === undefined || attempt >= retries) return res;
     await sleep(Math.min(Math.max(FIRST_RETRY_MS * 2 ** attempt, res.retryAfterMs ?? 0), MAX_RETRY_WAIT_MS));
   }
@@ -231,10 +298,17 @@ async function send(
   const timeoutMs = options.timeoutMs ?? TIMEOUT_MS;
   let res: Response;
   try {
+    const headers: Record<string, string> = Object.fromEntries(
+      Object.entries(options.headers ?? {}).filter(([name]) => name.toLowerCase() !== "user-agent"),
+    );
+    if (options.accept) headers.Accept = options.accept;
+    if (options.json !== undefined) headers["Content-Type"] = "application/json";
     res = await fetch(url, {
+      method: options.json === undefined ? "GET" : "POST",
+      body: options.json === undefined ? undefined : JSON.stringify(options.json),
       redirect: "manual",
       signal: AbortSignal.timeout(timeoutMs),
-      headers: options.accept ? { Accept: options.accept } : {},
+      headers,
     });
   } catch (err) {
     const timedOut = err instanceof Error && err.name === "TimeoutError";
@@ -264,13 +338,14 @@ async function send(
     };
   }
   const declared = Number(res.headers.get("content-length") ?? 0);
-  if (declared > MAX_BODY_BYTES) {
+  const maxBytes = options.maxBytes ?? MAX_BODY_BYTES;
+  if (declared > maxBytes) {
     await res.body?.cancel();
     return { ok: false, status: res.status, reason: `response too large (${declared} bytes)`, transient: false };
   }
   try {
     // Read as it arrives and stop at the limit: a body without a declared length could otherwise be any size.
-    const text = await readUpTo(res, MAX_BODY_BYTES);
+    const text = await readUpTo(res, maxBytes);
     if (text === null) return { ok: false, status: res.status, reason: "response too large", transient: false };
     return { ok: true, status: res.status, url, text: text.replaceAll("\0", ""), contentType: res.headers.get("content-type") ?? "" };
   } catch (err) {

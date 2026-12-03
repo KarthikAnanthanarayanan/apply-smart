@@ -46,6 +46,11 @@ export function placeJob(
   return place ? { city: place.city, state: place.state, country: "Australia" } : { city: null, state: null, country: null };
 }
 
+// Whether a place is clearly outside Australia ("Prato, Italy", "Kuala Lumpur, Malaysia").
+export function saysElsewhere(text: string | null): boolean {
+  return parseLocation(text) === ELSEWHERE;
+}
+
 export function explicitlyAustralian(text: string | null): boolean {
   const parsed = parseLocation(text);
   return typeof parsed === "object" && parsed !== null && parsed.named;

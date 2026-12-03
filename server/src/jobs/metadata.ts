@@ -92,11 +92,11 @@ function boardFields(board: JobBoard, raw: Record<string, unknown>, context: Met
     }
     case "github_list":
       // The employer's ad a list's role was matched to (lists/resolveRoles.ts adJob): its JSON-LD employment type,
-      // posting date and location.
+      // posting date and location. A role kept as the list gives it (listedJob) has only its posted date and place.
       return {
         workMode: null,
         employment: employmentFromText(raw.employment_type),
-        posted: dateText(raw.date_posted),
+        posted: dateText(raw.date_posted ?? raw.posted_date),
         locationText: text(raw.location),
       };
     case "jobadder": {
@@ -128,6 +128,25 @@ function boardFields(board: JobBoard, raw: Record<string, unknown>, context: Met
         locationText: [...strings(raw.office), text(raw.office)].filter(Boolean).join("; ") || null,
       };
     }
+    case "tiktok":
+      // recruit_type: "Intern", "Graduate", "Regular"; job_subject: "PhD Intern - 2027 Start". No posting date.
+      return {
+        workMode: null,
+        employment: employmentFromText(raw.recruit_type) ?? employmentFromText(raw.job_subject),
+        posted: null,
+        locationText: text(raw.location),
+      };
+    case "oracle":
+      // JobSchedule ("Full time") comes with the ad, not the listing; WorkplaceType is "Hybrid", "On-site" or blank.
+      return {
+        workMode: workModeFromText(raw.workplace_type),
+        employment: employmentFromText(raw.job_schedule),
+        posted: dateText(raw.posted_date),
+        locationText: text(raw.location),
+      };
+    case "pageup":
+      // The listing gives a job's place, level or salary and closing time: no job type or posting date.
+      return { workMode: null, employment: null, posted: null, locationText: text(raw.location) };
     case "pinpoint":
       return {
         workMode: workModeFromText(raw.workplace_type),

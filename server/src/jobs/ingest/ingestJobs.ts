@@ -22,9 +22,9 @@ import { errorMessage } from "../../shared/errors.js";
 import { normaliseTitle } from "../../../../database/queries/titles.js";
 import { embedJobTitles } from "../../ai/embeddings/embeddings.js";
 import { renamedTo } from "../companyNames.js";
-import { isNotAnOpeningTitle, saysApplicationsClosed } from "./notAnOpening.js";
-import { skipEmployerPostings } from "./listDuplicates.js";
-import { defaultDeps, fetchListJobs, summarise } from "../lists/listJobs.js";
+import { saysApplicationsClosed } from "./notAnOpening.js";
+import { defaultDeps, fetchListJobs, summarise, summariseCovers, type ListRun } from "../lists/listJobs.js";
+import { recordCoverage } from "../lists/coverage.js";
 import { numberSettings } from "../../shared/env.js";
 
 const REQUEST_INTERVAL_MS = 1_000; // 1s gap b/w requests so we don't get rate-limited.
@@ -39,7 +39,7 @@ export interface Company {
 
 interface JobRow {
   company_id: string;
-  company_name?: string; // copied from companies so jobs.search can include it, or the employer a list names
+  company_name?: string | null; // copied from companies so jobs.search can include it, or the employer a list names
   board_job_id: string;
   duplicate_key: string;
   title: string;
@@ -135,18 +135,9 @@ async function ingestOneCompany(company: Company, lastAttempt: boolean): Promise
 
   // Filter old jobs
   let rows = filterJobs(company.id, fetched.jobs, Date.parse(ingestedAt), storedDates, storedDescriptions, storedPostedAt);
-  // A list's job keeps the employer it names; every other board's jobs are the company's own.
-  for (const row of rows) row.company_name ??= name;
-
-  if (company.job_board === "github_list") {
-    try {
-      const { kept, skipped } = await skipEmployerPostings(rows);
-      if (skipped.length > 0) console.log(`${label}: skipped ${skipped.length} roles the employers' own boards list`);
-      rows = kept;
-    } catch (err) {
-      errors.push(`${label}: ${errorMessage(err)}`);
-    }
-  }
+  // A list's job keeps the employer it names (none, for a role the list names none for); every other board's jobs are
+  // the company's own.
+  for (const row of rows) if (row.company_name === undefined) row.company_name = name;
 
   if (THIRD_PARTY_BOARDS.has(company.job_board)) {
     try {
@@ -182,7 +173,25 @@ async function ingestOneCompany(company: Company, lastAttempt: boolean): Promise
   const deleteError = await deleteClosedJobs(company, liveIds);
   if (deleteError) errors.push(`${label}: deleting closed jobs failed: ${deleteError}`);
 
+  const run = listRuns.get(company.id);
+  if (run) {
+    // Every role the list names must be covered by a job: a role that isn't fails the run, by name.
+    const coverage = await recordCoverage(company, run.covers);
+    console.log(`${label}: ${coverage.summary}`);
+    if (!coverage.ok) errors.push(`${label}: ${coverage.summary}`);
+  }
+
   return errors;
+}
+
+// The last run of each list ingested, from its fetch: its covers are recorded once its jobs are saved.
+const listRuns = new Map<string, ListRun>();
+
+// A list's last run in this process (for lists:resolve's report), once.
+export function takeListRun(listId: string): ListRun | undefined {
+  const run = listRuns.get(listId);
+  listRuns.delete(listId);
+  return run;
 }
 
 // HELPERS
@@ -197,7 +206,11 @@ async function fetchList(company: Company): Promise<FetchJobsResult> {
     defaultDeps((employer) => ingestCompany(employer)),
   );
   for (const error of run.errors) console.warn(`${label}: ${error}`);
-  if (run.outcomes.length > 0) console.log(`${label}: ${run.outcomes.length} roles: ${summarise(run.outcomes)}`);
+  if (run.outcomes.length > 0) console.log(`${label}: ${run.outcomes.length} roles searched for: ${summarise(run.outcomes)}`);
+  if (run.result.ok) {
+    console.log(`${label}: ${run.covers.length} roles covered by: ${summariseCovers(run.covers)}`);
+    listRuns.set(company.id, run);
+  }
   if (run.added.length > 0) console.log(`${label}: added ${run.added.map((c) => `${c.job_board}/${c.company_board_id}`).join(", ")}`);
   return run.result;
 }
@@ -303,7 +316,6 @@ export function filterJobs(
   const rows: JobRow[] = [];
   for (const job of jobs) {
     if (job.country === null) continue;
-    if (isNotAnOpeningTitle(job.title)) continue; // an expression of interest or talent pool, not one open job
     // Every job still listed is kept, however old. One the board gives no date for (BambooHR lists none) is dated
     // when first stored, so its date stays the same while it's listed.
     const lastUpdated = job.updatedAt ?? storedDates.get(job.boardJobId) ?? new Date(now).toISOString();
@@ -318,7 +330,7 @@ export function filterJobs(
 function toJobRow(companyId: string, job: AtsJob, lastUpdated: string, storedDescription?: string, storedPostedAt?: string): JobRow {
   return {
     company_id: companyId,
-    ...(job.companyName ? { company_name: job.companyName } : {}),
+    ...(job.companyName !== undefined ? { company_name: job.companyName } : {}),
     board_job_id: job.boardJobId,
     duplicate_key: duplicateKey(job.title, companyId, job.city, job.state, job.sharedId, job.locationText),
     title: job.title,

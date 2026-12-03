@@ -4,13 +4,36 @@ import type { KnownCompany, KnownJob } from "../../../../../database/queries/lis
 import type { ListRole } from "../../boards/githubList.js";
 import type { AtsJob, FetchJobsResult, JobBoard } from "../../boards/shared/http.js";
 import type { EmployerSite } from "../employerSites.js";
-import { adJob, bestJob, resolveRoles, storedAd, urlWords, type ResolveDeps, type StoredAd } from "../resolveRoles.js";
+import {
+  adJob,
+  bestJob,
+  listedJob,
+  resolveRoles,
+  slugWords,
+  storedAd,
+  urlWords,
+  type ResolveDeps,
+  type StoredAd,
+} from "../resolveRoles.js";
 import type { Verification, VerifiedAd } from "../verifyAd.js";
 
 const NOW = Date.parse("2026-12-03T10:00:00Z");
 
 function role(company: string, title: string, city: string | null = "Sydney", state: string | null = "New South Wales"): ListRole {
-  return { key: `${company}|${title}|${city}`.toLowerCase(), company, title, location: city, city, state, placeKnown: true };
+  return {
+    key: `${company}|${title}|${city}`.toLowerCase(),
+    ids: [],
+    company,
+    title,
+    location: city,
+    city,
+    state,
+    placeKnown: true,
+    link: null,
+    skills: [],
+    salary: null,
+    postedAt: null,
+  };
 }
 
 function ad(url: string, title: string, fields: Partial<VerifiedAd> = {}): VerifiedAd {
@@ -278,6 +301,95 @@ describe("resolveRoles", () => {
     assert.equal(outcomes[0]!.method, "sitemap");
   });
 
+  it("d: reads a careers host's sitemap, and a job site's only under the employer's own paths", async () => {
+    const own = "https://careers.acme.com.au/job/Sydney-Data-Analyst-Intern/1/";
+    const ours = "https://careers.pageuppeople.com/513/cw/en/job/7/finance-intern";
+    const theirs = "https://careers.pageuppeople.com/999/cw/en/job/8/marketing-intern";
+    const { d, calls } = deps({
+      sites: {
+        Acme: site("https://www.acme.com.au", {
+          careerPages: ["https://careers.acme.com.au/"],
+          links: [{ url: "https://careers.pageuppeople.com/513/cw/en/listing/", text: "Jobs" }],
+        }),
+      },
+      sitemaps: { "https://careers.acme.com.au": [own], "https://careers.pageuppeople.com": [ours, theirs] },
+      ads: {
+        [own]: { ok: true, ad: ad(own, "Data Analyst Intern") },
+        [ours]: { ok: true, ad: ad(ours, "Finance Intern") },
+        [theirs]: { ok: true, ad: ad(theirs, "Marketing Intern") },
+      },
+    });
+    const roles = [role("Acme", "Data Analyst Intern"), role("Acme", "Finance Intern"), role("Acme", "Marketing Intern")];
+    const { outcomes } = await resolveRoles("list", roles, new Map(), d);
+    assert.deepEqual(
+      outcomes.map((o) => [o.role.title, o.method]),
+      [
+        ["Data Analyst Intern", "sitemap"],
+        ["Finance Intern", "sitemap"],
+        ["Marketing Intern", null],
+      ],
+    );
+    assert.ok(!calls.verified.includes(theirs), "another client's ad on the job site is never checked");
+  });
+
+  it("d: checks the same title in the role's place before the employer's ads abroad", async () => {
+    const abroad = ["santiago-chile", "london-united-kingdom", "tokyo-japan", "paris-france"].map(
+      (place) => `https://careers.example-hotels.com/jobs/executive-office-intern-${place}`,
+    );
+    const here = "https://careers.example-hotels.com/jobs/executive-office-intern-melbourne-victoria-australia";
+    const { d, calls } = deps({
+      sites: { "Example Hotels": site("https://www.example-hotels.com", { careerPages: ["https://careers.example-hotels.com/"] }) },
+      sitemaps: { "https://careers.example-hotels.com": [...abroad, here] },
+      ads: { [here]: { ok: true, ad: ad(here, "Executive Office Intern") } },
+    });
+    const { outcomes } = await resolveRoles("list", [role("Example Hotels", "Executive Office Intern")], new Map(), d);
+    assert.equal(outcomes[0]!.method, "sitemap");
+    assert.deepEqual(calls.verified, [here]);
+  });
+
+  it("gives each ad to one role, the role whose title says more claiming its ad first", async () => {
+    const murarrie = "https://careers.goodstart.org.au/job/MURARRIE%2C-BRISBANE-Administration-Assistant-QLD-4172/1/";
+    const ashgrove = "https://careers.goodstart.org.au/job/ASHGROVE%2C-BRISBANE-Administration-Assistant-QLD-4060/2/";
+    const { d } = deps({
+      sites: { Goodstart: site("https://www.goodstart.org.au", { careerPages: ["https://careers.goodstart.org.au/"] }) },
+      sitemaps: { "https://careers.goodstart.org.au": [murarrie, ashgrove] },
+      ads: {
+        [murarrie]: { ok: true, ad: ad(murarrie, "Administration Assistant") },
+        [ashgrove]: { ok: true, ad: ad(ashgrove, "Administration Assistant") },
+      },
+    });
+    const plain = role("Goodstart", "Administration Assistant", "Brisbane", "Queensland");
+    const wrapped = role("Goodstart", "Murarrie, Brisbane Administration Assistant Qld 4172", "Brisbane", "Queensland");
+    const { outcomes } = await resolveRoles("list", [plain, wrapped], new Map(), d);
+    const urlOf = (r: ListRole) => outcomes.find((o) => o.role === r)!.applyUrl;
+    assert.equal(urlOf(wrapped), murarrie);
+    assert.equal(urlOf(plain), ashgrove);
+  });
+
+  it("leaves a role on its listing when the only ad that fits is another role's", async () => {
+    const murarrie = "https://careers.goodstart.org.au/job/MURARRIE%2C-BRISBANE-Administration-Assistant-QLD-4172/1/";
+    const { d } = deps({
+      sites: { Goodstart: site("https://www.goodstart.org.au", { careerPages: ["https://careers.goodstart.org.au/"] }) },
+      sitemaps: { "https://careers.goodstart.org.au": [murarrie] },
+      ads: { [murarrie]: { ok: true, ad: ad(murarrie, "Administration Assistant") } },
+    });
+    const plain = role("Goodstart", "Administration Assistant", "Brisbane", "Queensland");
+    const wrapped = role("Goodstart", "Murarrie, Brisbane Administration Assistant Qld 4172", "Brisbane", "Queensland");
+    const { outcomes } = await resolveRoles("list", [plain, wrapped], new Map(), d);
+    assert.equal(outcomes.find((o) => o.role === wrapped)!.applyUrl, murarrie);
+    assert.equal(outcomes.find((o) => o.role === plain)!.status, "skipped");
+  });
+
+  it("d: searches a state body's job portal, even with no site of its own found", async () => {
+    const url = "https://search.jobs.wa.gov.au/jobs/graduate-officer-perth";
+    const { d } = deps({
+      sitemaps: { "https://search.jobs.wa.gov.au": ["https://search.jobs.wa.gov.au/about", url] },
+      ads: { [url]: { ok: true, ad: ad(url, "Graduate Officer") } },
+    });
+    const { outcomes } = await resolveRoles("list", [role("WA Government Jobs", "Graduate Officer")], new Map(), d);
+    assert.equal(outcomes[0]!.method, "sitemap");
+  });
+
   it("skips a role nothing finds, saying why, and keeps the closest rejection", async () => {
     const url = "https://www.acme.com.au/careers/marketing-intern";
     const { d } = deps({
@@ -381,10 +493,15 @@ describe("adJob and storedAd", () => {
     assert.equal(job.companyName, "Acme");
   });
 
-  it("gives the same duplicate key to the same employer and title", () => {
-    const a = adJob(role("Acme", "Marketing Intern"), ad("https://acme.com.au/1", "Marketing Intern"), "sitemap");
-    const b = adJob(role("ACME PTY LTD", "marketing intern"), ad("https://acme.com.au/2", "Marketing Intern"), "careers_site");
-    assert.equal(a.sharedId, b.sharedId);
+  it("is the same job as the role as listed, so the ad replaces it in place when found", () => {
+    const listed = role("Acme", "Marketing Intern");
+    const found = adJob(listed, ad("https://acme.com.au/1", "Marketing Intern"), "sitemap");
+    assert.equal(found.boardJobId, listedJob(listed).boardJobId);
+    assert.equal(found.sharedId, listedJob(listed).sharedId);
+    assert.notEqual(
+      found.sharedId,
+      adJob(role("Acme", "Finance Intern"), ad("https://acme.com.au/2", "Finance Intern"), "sitemap").sharedId,
+    );
   });
 
   it("reads back nothing from a job that wasn't made from an ad", () => {
@@ -397,5 +514,38 @@ describe("urlWords", () => {
   it("turns a URL's path into words", () => {
     assert.equal(urlWords("https://x.com/job/Sydney/Graduate-Analyst_R123"), "job sydney graduate analyst r123");
     assert.equal(urlWords("not a url"), "");
+  });
+
+  it("slugWords: the path segment that names the job", () => {
+    assert.equal(slugWords("https://careers.pageuppeople.com/513/cw/en/job/7/finance-intern"), "finance intern");
+    assert.equal(slugWords("https://jobs.acme.com/job/Sydney-Data-Analyst-Intern/1371/"), "sydney data analyst intern");
+    assert.equal(slugWords("https://iworkfor.nsw.gov.au/job/intern-aboriginal-outcomes-611278"), "intern aboriginal outcomes");
+    assert.equal(slugWords("https://x.com/careers/123"), "careers 123");
+  });
+});
+
+describe("resolveRoles checkpoint", () => {
+  it("resumes an employer a stopped run finished, and records each one it resolves", async () => {
+    const saved: string[] = [];
+    const done = role("Acme", "Data Analyst Intern");
+    const { d, calls } = deps({ sites: {} });
+    const prior = { role: done, status: "skipped", method: null, reason: "x", score: null, jobId: null, applyUrl: null, ad: null };
+    const checkpoint = {
+      done: (employer: string) => (employer === "acme" ? [prior as never] : null),
+      save: (employer: string) => void saved.push(employer),
+    };
+    const { outcomes } = await resolveRoles("list", [done, role("Globex", "Engineer")], new Map(), { ...d, checkpoint });
+    assert.equal(outcomes.length, 2);
+    assert.equal(outcomes.find((o) => o.role === done), prior as never);
+    assert.deepEqual(saved, ["globex"]);
+    assert.ok(calls.verified.length === 0);
+  });
+
+  it("starts the employers with the most roles first", async () => {
+    const order: string[] = [];
+    const { d } = deps({});
+    const findSite = async (employer: string) => (order.push(employer), null);
+    await resolveRoles("list", [role("Small", "A"), role("Big", "A"), role("Big", "B")], new Map(), { ...d, findSite }, 1);
+    assert.deepEqual(order, ["Big", "Small"]);
   });
 });

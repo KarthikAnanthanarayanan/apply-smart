@@ -529,6 +529,31 @@ export function boardIdsIn(jobBoard: JobBoard, urls: string[]): string[] {
   return [...ids];
 }
 
+// Careers sites we read from their own API, one employer each: a link to one is that employer's board. Discovery
+// doesn't search for them.
+const CAREERS_SITES: typeof SOURCES = [
+  { query: "lifeattiktok.com/*", jobBoard: "tiktok", extract: () => "tiktok" },
+  { query: "www.lifeattiktok.com/*", jobBoard: "tiktok", extract: () => "tiktok" },
+  { query: "careers.tiktok.com/*", jobBoard: "tiktok", extract: () => "tiktok" },
+  { query: "careers.pageuppeople.com/*", jobBoard: "pageup", extract: pageUpBoard }, // /{client}/{site}/en/listing/
+  { query: "*.oraclecloud.com", jobBoard: "oracle", extract: oracleBoard }, // {pod}.oraclecloud.com/hcmUI/CandidateExperience/en/sites/{site}
+];
+
+// ebuu.fa.ap1.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX/job/72523 -> "ebuu.fa.ap1/CX".
+function oracleBoard(url: URL): string | null {
+  const pod = url.hostname.toLowerCase().replace(/\.oraclecloud\.com$/, "");
+  const site = url.pathname.match(/^\/hcmUI\/CandidateExperience\/[a-z-]+\/sites\/([A-Za-z0-9_]+)(\/|$)/i)?.[1];
+  return site && /^[a-z0-9-]+(\.[a-z0-9-]+){1,3}$/.test(pod) ? `${pod}/${site}` : null;
+}
+
+// careers.pageuppeople.com/513/cw/en/job/699913/programs-manager -> "513/cw". Its test sites ("/513/uat/") aren't boards.
+function pageUpBoard(url: URL): string | null {
+  const [client, site] = url.pathname.split("/").filter(Boolean);
+  if (!client || !site || !/^\d+$/.test(client) || !/^[a-z0-9]+$/i.test(site)) return null;
+  if (/^(uat|cwuat|ciuat|ci|uatinternal|testint|staging)$/i.test(site)) return null;
+  return `${client}/${site.toLowerCase()}`;
+}
+
 // The board a link is on, read as discovery reads it, or null when it isn't one of our boards' public pages.
 export function boardOf(url: string): { jobBoard: JobBoard; boardId: string } | null {
   let parsed: URL;
@@ -537,7 +562,7 @@ export function boardOf(url: string): { jobBoard: JobBoard; boardId: string } | 
   } catch {
     return null;
   }
-  for (const source of SOURCES) {
+  for (const source of [...SOURCES, ...CAREERS_SITES]) {
     if (!matchesQuery(parsed, source.query)) continue;
     const id = source.extract(parsed);
     if (id && !isPrivateBoard(source.jobBoard, id)) return { jobBoard: source.jobBoard, boardId: id };

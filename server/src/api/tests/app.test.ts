@@ -318,7 +318,10 @@ describe("GET /api/v1/matches", () => {
     return match.applied_at;
   };
   const matchesApp = () =>
-    app({ listMatches: (userId, query, filterQuery) => listMatches(userId, query, load, filterQuery, counts), setApplied });
+    app({
+      listMatches: (userId, query, filterQuery) => listMatches(userId, query, load, filterQuery, counts, async () => new Set()),
+      setApplied,
+    });
   type Page = {
     matches: { title: string; appliedAt: string | null }[];
     nextCursor: string | null;
@@ -457,6 +460,7 @@ describe("GET /api/v1/matches", () => {
       "isFresh",
       "jobId",
       "lastUpdated",
+      "listing",
       "location",
       "matchScore",
       "postedAt",
@@ -473,7 +477,15 @@ describe("GET /api/v1/matches", () => {
     const unplaced = { ...row("carol", "2", 80), city: null, state: null };
     const blank = { ...row("carol", "3", 70), city: " ", state: "" };
     const res = await app({
-      listMatches: (userId, query) => listMatches(userId, query, async () => [placed, unplaced, blank], {}, counts),
+      listMatches: (userId, query) =>
+        listMatches(
+          userId,
+          query,
+          async () => [placed, unplaced, blank],
+          {},
+          counts,
+          async () => new Set(),
+        ),
     }).request("/api/v1/matches", { headers: auth("alice-token") });
     const page = (await res.json()) as { matches: { location: string | null; city: string | null; state: string | null }[] };
     assert.deepEqual(

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { countFeed, loadFeedRows, type FeedRow, type JobFilterArgs } from "../../../../database/queries/feed.js";
+import { countFeed, loadFeedRows, loadListedJobIds, type FeedRow, type JobFilterArgs } from "../../../../database/queries/feed.js";
 import { validationMessage } from "../../shared/errors.js";
 import { jobLocation } from "../location/jobLocation.js";
 import { readJobFilters } from "./filters.js";
@@ -36,6 +36,7 @@ interface FeedJob {
   employmentType: string | null;
   postedAt: string | null;
   isFresh: boolean; // one of the 20 open jobs posted most recently
+  listing: boolean; // Apply opens the role's listing on a job site, not the employer's own page
 }
 
 // total: null for a user's ungraded jobs, which aren't counted.
@@ -44,10 +45,11 @@ export type FeedPage = { ok: true; jobs: FeedJob[]; nextCursor: string | null; t
 export interface FeedDeps {
   load: (filters: JobFilterArgs, limit: number, after: Cursor | null, excludeUser?: string | null) => Promise<FeedRow[]>;
   count: (filters: JobFilterArgs) => Promise<number>;
+  listed: (jobIds: string[]) => Promise<Set<string>>;
   now: () => number;
 }
 
-const feedDeps: FeedDeps = { load: loadFeedRows, count: countFeed, now: Date.now };
+const feedDeps: FeedDeps = { load: loadFeedRows, count: countFeed, listed: loadListedJobIds, now: Date.now };
 
 const counts = new Map<string, { at: number; total: number }>();
 
@@ -75,9 +77,10 @@ export async function listFeed(
   ]);
   const page = rows.slice(0, limit);
   const last = page.at(-1);
+  const listed = await deps.listed(page.map((row) => row.job_id));
   return {
     ok: true,
-    jobs: page.map(toJob),
+    jobs: page.map((row) => toJob(row, listed.has(row.job_id))),
     nextCursor: rows.length > limit && last ? encodeCursor([last.posted_at, last.last_updated, last.job_id]) : null,
     total,
   };
@@ -96,7 +99,7 @@ async function cachedCount(key: string, filters: JobFilterArgs, deps: FeedDeps):
   return total;
 }
 
-function toJob(row: FeedRow): FeedJob {
+function toJob(row: FeedRow, listing: boolean): FeedJob {
   return {
     jobId: row.job_id,
     title: row.title,
@@ -110,6 +113,7 @@ function toJob(row: FeedRow): FeedJob {
     employmentType: row.employment_type,
     postedAt: row.posted_at,
     isFresh: row.is_fresh,
+    listing,
   };
 }
 

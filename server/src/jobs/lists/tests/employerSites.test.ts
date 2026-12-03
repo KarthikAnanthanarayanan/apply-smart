@@ -3,13 +3,17 @@ import { describe, it } from "node:test";
 import {
   findEmployerSite,
   stateDomain,
+  governmentPortal,
+  isSisterCareersHost,
   guessDomains,
+  sitemapSources,
   linksIn,
   namesEmployer,
   probeBoards,
   probeWorkday,
   searchForms,
   sitemapUrls,
+  feedLinks,
   type Get,
 } from "../employerSites.js";
 
@@ -102,6 +106,27 @@ describe("sitemapUrls", () => {
     const get = web({ "https://acme.com/sitemap.xml": `<urlset><url><loc>https://acme.com/x</loc></url></urlset>` });
     assert.deepEqual(await sitemapUrls("https://acme.com", get), ["https://acme.com/x"]);
   });
+
+  it("reads each item's link from a sitemap that is an RSS or Atom feed of ads", async () => {
+    const rss = `<?xml version="1.0"?><rss version="2.0"><channel><title>Jobs at Goodstart</title><link>https://careers.goodstart.org.au/</link>
+      <item><title>Trainee Educator (TATTON, NSW, AU)</title><description><![CDATA[&lt;p&gt;Join us&lt;/p&gt;]]></description>
+      <link>https://careers.goodstart.org.au/job/Tatton-Trainee-Educator-NSW-2650/1234/</link></item>
+      <item><title>No link</title></item>
+      <item><link><![CDATA[https://careers.goodstart.org.au/job/Eaton-Administration-Assistant/5678/]]></link></item></channel></rss>`;
+    assert.deepEqual(await sitemapUrls("https://careers.goodstart.org.au", web({ "https://careers.goodstart.org.au/sitemap.xml": rss })), [
+      "https://careers.goodstart.org.au/job/Tatton-Trainee-Educator-NSW-2650/1234/",
+      "https://careers.goodstart.org.au/job/Eaton-Administration-Assistant/5678/",
+    ]);
+    assert.deepEqual(feedLinks(`<feed><entry><title>x</title><link rel="alternate" href="https://acme.com/job/1"/></entry></feed>`), [
+      "https://acme.com/job/1",
+    ]);
+  });
+
+  it("reads a feed of many items without links in linear time", () => {
+    const start = Date.now();
+    assert.deepEqual(feedLinks(`<rss>${"<item>".repeat(200_000)}</rss>`), []);
+    assert.ok(Date.now() - start < 2000);
+  });
 });
 
 describe("probeWorkday and probeBoards", () => {
@@ -118,6 +143,11 @@ describe("probeWorkday and probeBoards", () => {
     });
     assert.deepEqual(ids, ["acme.wd5/Acme_Careers", "acme.wd5/Graduates"]);
     assert.ok(tried.length <= 8 * 2);
+  });
+
+  it("knows the careers sites we read from their own API by the employer's name", async () => {
+    const found = await probeBoards("TikTok", web({}), async () => ({ status: 404, text: "" }));
+    assert.deepEqual(found[0], { jobBoard: "tiktok", boardId: "tiktok" });
   });
 
   it("probes the board APIs we may read, and never SmartRecruiters'", async () => {
@@ -159,8 +189,119 @@ describe("findEmployerSite, more", () => {
     assert.ok(site.links.some((l) => l.text === "Graduate Nurse"));
   });
 
+  it("counts a careers host it links to on a sister domain as the employer's, even when that page doesn't load", async () => {
+    const get = web({
+      "https://www.anz.com.au/": `<title>Personal Banking | ANZ</title><a href="https://careers.anz.com/">Careers</a>`,
+    });
+    const site = (await findEmployerSite("ANZ Bank", get, ["anz.com.au"]))!;
+    assert.ok(site.hosts.has("careers.anz.com"));
+  });
+
   it("tries the first two words of a long name", () => {
     assert.ok(guessDomains("Mandarin Oriental Hotel Group").includes("mandarinoriental.com"));
+  });
+});
+
+describe("sitemapSources", () => {
+  it("reads the site's, its careers hosts' and the linked job sites' sitemaps, the last only under the employer's paths", () => {
+    const sources = sitemapSources({
+      origin: "https://www.acme.com.au",
+      careerPages: ["https://careers.acme.com.au/jobs", "https://careers.pageuppeople.com/513/cw/en/listing/"],
+      links: [
+        { url: "https://careers.pageuppeople.com/513/cw/en/job/1/grad", text: "Grad" },
+        { url: "https://www.othersite.com/careers", text: "Partner" },
+        { url: "https://shop.acme.com.au/sale", text: "Shop" },
+      ],
+    });
+    assert.deepEqual(sources, [
+      { origin: "https://www.acme.com.au", prefixes: null },
+      { origin: "https://careers.acme.com.au", prefixes: null },
+      { origin: "https://careers.pageuppeople.com", prefixes: ["/513/"] },
+    ]);
+  });
+});
+
+describe("namesEmployer and findEmployerSite, against look-alikes", () => {
+  it("takes a title that is only a name's first word on an Australian site alone", () => {
+    assert.equal(namesEmployer("<title>Austin | Things to do</title>", "Austin Health", "austin.com"), false);
+    assert.equal(namesEmployer("<title>Austin | Austin Health</title>", "Austin Health", "www.austin.org.au"), true);
+    assert.equal(namesEmployer("<title>ALDI Australia | Home</title>", "ALDI STORES LIMITED", "www.aldi.com.au"), true);
+  });
+
+  it("passes over a guessed domain that sends us to another name's site", async () => {
+    const get: Get = async (url) =>
+      url === "https://www.samaritans.com.au/"
+        ? {
+            ok: true,
+            status: 200,
+            url: "https://www.atom.com/name/samaritans",
+            text: "<title>Samaritans.com.au is for sale | Atom</title>",
+            contentType: "text/html",
+          }
+        : { ok: false, status: 404, reason: "HTTP 404", transient: false };
+    assert.equal(await findEmployerSite("Samaritans", get, ["samaritans.com.au"]), null);
+  });
+});
+
+describe("namesEmployer for an acronym brand", () => {
+  it("takes the acronym a name starts with as the employer's name", () => {
+    const home = "<title>Personal Banking, Accounts, Credit Cards, Home Loans | ANZ</title>";
+    assert.equal(namesEmployer(home, "ANZ Bank"), true);
+    assert.equal(namesEmployer(home, "Anzac Bank"), false);
+  });
+});
+
+describe("isSisterCareersHost", () => {
+  it("is the employer's careers site on a sister domain, never another employer's", () => {
+    assert.equal(isSisterCareersHost("careers.anz.com", "https://www.anz.com.au"), true);
+    assert.equal(isSisterCareersHost("jobs.acme.com", "https://acme.com.au"), true);
+    assert.equal(isSisterCareersHost("careers.anzac.com", "https://www.anz.com.au"), false);
+    assert.equal(isSisterCareersHost("shop.anz.com", "https://www.anz.com.au"), false);
+    assert.equal(isSisterCareersHost("careers.anz.evil.example.com", "https://www.anz.com.au"), false);
+    assert.equal(isSisterCareersHost("www.aldicareers.com.au", "https://www.aldi.com.au"), true);
+    assert.equal(isSisterCareersHost("careersaldi.com", "https://www.aldi.com.au"), true);
+    assert.equal(isSisterCareersHost("aldicareers.evil.example.com", "https://www.aldi.com.au"), false);
+    assert.equal(isSisterCareersHost("aldishop.com.au", "https://www.aldi.com.au"), false);
+  });
+});
+
+describe("governmentPortal", () => {
+  it("is the readable job portal of the state whose government the employer is part of", () => {
+    assert.equal(governmentPortal("EPA Victoria", "https://www.epa.vic.gov.au")?.origin, "https://www.careers.vic.gov.au");
+    assert.equal(governmentPortal("WA Government Jobs", null)?.origin, "https://search.jobs.wa.gov.au");
+    assert.equal(governmentPortal("Victorian Department of Health", null)?.origin, "https://www.careers.vic.gov.au");
+  });
+
+  it("is none for a state whose portal can't be read, or an employer that isn't a government body", () => {
+    assert.equal(governmentPortal("NSW Health", "https://www.health.nsw.gov.au"), null, "iworkfor checks for a browser");
+    assert.equal(governmentPortal("Tasmanian State Service", null), null);
+    assert.equal(governmentPortal("Bank of Queensland", "https://www.boq.com.au"), null);
+    assert.equal(governmentPortal("Victoria's Secret", null), null);
+  });
+});
+
+describe("guessDomains: acronyms and initials", () => {
+  it("tries an acronym first word, a long name's initials, and a state body's initials", () => {
+    assert.ok(guessDomains("ANZ Bank").includes("anz.com.au"));
+    assert.ok(guessDomains("Goodstart Early Learning Ltd").includes("goodstart.org.au"));
+    assert.ok(guessDomains("Small Animal Specialist Hospital").includes("sash.com.au"));
+    assert.ok(guessDomains("CSC").includes("csc.gov.au"));
+    assert.equal(stateDomain("NSW Department of Communities and Justice"), "dcj.nsw.gov.au");
+    assert.ok(
+      !guessDomains("Kit").includes("kit.com.au") || guessDomains("Kit")[0] === "kit.com.au",
+      "a short word that's the whole name is the name",
+    );
+  });
+});
+
+describe("guessDomains for harder names", () => {
+  it("tries a name that is a domain first, universities' .edu.au, and acronyms as state bodies", () => {
+    assert.equal(guessDomains("epa.vic.gov.au")[0], "epa.vic.gov.au");
+    assert.ok(guessDomains("The University of Sydney").slice(0, 2).includes("sydney.edu.au"));
+    assert.ok(guessDomains("DEECA").includes("deeca.vic.gov.au"));
+    assert.ok(guessDomains("PsiQuantum").includes("psiquantum.com"));
+    assert.ok(guessDomains("Avina").includes("avina.io"));
+    assert.ok(!guessDomains("Kraft Heinz Australia").some((d) => d.endsWith(".gov.au") && d.split(".").length > 3));
   });
 });
 

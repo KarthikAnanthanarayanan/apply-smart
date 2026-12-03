@@ -10,9 +10,17 @@ export function jobDescription(raw: unknown, maxChars = MAX_DESCRIPTION_CHARS): 
   // Greenhouse's content is HTML escaped once more ("&lt;p&gt;"), so entities are decoded before tags are removed.
   const html = stringOrNull(raw.content) ?? stringOrNull(raw.description) ?? stringOrNull(raw.content_html); // description: also Workday, BambooHR
   const text = plain ?? (html ? htmlToText(decodeEntities(html)) : "");
-  // Lever's closing section (often requirements or benefits) is in additionalPlain.
-  const parts = [text, ...leverLists(raw.lists), stringOrNull(raw.additionalPlain) ?? ""];
+  // Lever's closing section (often requirements or benefits) is in additionalPlain. A GitHub list's role kept as the
+  // list gives it has no description, only its key skills and maybe a salary.
+  const parts = [text, ...leverLists(raw.lists), stringOrNull(raw.additionalPlain) ?? "", ...listedDetails(raw)];
   return truncate(parts.filter(Boolean).join("\n"), maxChars);
+}
+
+function listedDetails(raw: Record<string, unknown>): string[] {
+  if (raw.source !== "list_role") return [];
+  const skills = Array.isArray(raw.key_skills) ? raw.key_skills.filter((s): s is string => typeof s === "string") : [];
+  const salary = stringOrNull(raw.salary);
+  return [skills.length > 0 ? `Key skills: ${skills.join(", ")}` : "", salary ? `Salary: ${salary}` : ""];
 }
 
 // Lever keeps requirements and responsibilities in lists: [{ text: "Requirements", content: "<li>…</li>" }].

@@ -70,3 +70,34 @@ export async function loadListAds(listId: string): Promise<Map<string, Record<st
   );
   return new Map(rows.map((row) => [row.board_job_id, row.raw_data ?? {}]));
 }
+
+// The list's own jobs: board_job_id -> job id.
+export async function loadListJobIds(listId: string): Promise<Map<string, string>> {
+  const rows = await allPages<{ id: string; board_job_id: string }>("jobs", (from, to) =>
+    supabase.from("jobs").select("id, board_job_id").eq("company_id", listId).order("id").range(from, to),
+  );
+  return new Map(rows.map((row) => [row.board_job_id, row.id]));
+}
+
+// Which of these job ids are still saved.
+export async function loadExistingJobIds(jobIds: string[]): Promise<Set<string>> {
+  const found = new Set<string>();
+  for (const batch of inListBatches(jobIds)) {
+    const { data, error } = await supabase.from("jobs").select("id").filter("id", "in", inList(batch));
+    if (error) throw new Error(`Could not check jobs: ${error.message}`);
+    for (const row of data as { id: string }[]) found.add(row.id);
+  }
+  return found;
+}
+
+// The list's companies row, or null when it has none.
+export async function loadListCompany(repo: string): Promise<KnownCompany | null> {
+  const { data, error } = await supabase
+    .from("companies")
+    .select("id, name, job_board, company_board_id")
+    .eq("job_board", "github_list")
+    .eq("company_board_id", repo)
+    .maybeSingle();
+  if (error) throw new Error(`Could not load the list's row: ${error.message}`);
+  return data as KnownCompany | null;
+}

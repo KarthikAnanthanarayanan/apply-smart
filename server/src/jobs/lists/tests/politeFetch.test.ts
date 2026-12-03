@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { clearRobotsCache, isPublicHost, MAX_PER_HOST, parseRobots, politeGet, robotsAllow } from "../politeFetch.js";
+import {
+  clearRobotsCache,
+  inHostSlot,
+  isPublicHost,
+  MAX_PER_HOST,
+  parseCrawlDelay,
+  parseRobots,
+  politeGet,
+  robotsAllow,
+} from "../politeFetch.js";
 
 const realFetch = globalThis.fetch;
 beforeEach(clearRobotsCache);
@@ -259,6 +268,14 @@ describe("from the security review", () => {
     assert.ok(pulled <= 7_000_000, `read ${pulled} bytes`);
   });
 
+  it("reads a sitemap up to the larger limit it asks for, and no further", async () => {
+    const body = (size: number) => new Response(new Uint8Array(size).fill(97), { headers: { "content-length": String(size) } });
+    serve((url) => (url.endsWith("/robots.txt") ? new Response("") : body(url.endsWith("/six") ? 6_000_000 : 60_000_000)));
+    assert.equal((await politeGet("https://acme.com.au/six")).ok, false);
+    assert.equal((await politeGet("https://acme.com.au/six", { maxBytes: 50_000_000 })).ok, true);
+    assert.equal((await politeGet("https://acme.com.au/sixty", { maxBytes: 50_000_000 })).ok, false);
+  });
+
   it("refuses names with several trailing dots and cluster or reverse-DNS names", () => {
     for (const host of ["workopia.io..", "printer.local..", "kubernetes.default.svc", "router.home.arpa", "1.0.0.127.in-addr.arpa"])
       assert.ok(!isPublicHost(host), host);
@@ -272,5 +289,52 @@ describe("from the fix review", () => {
     const literal = parseRobots("User-agent: *\nDisallow: /x\nAllow: /x%2A$\n");
     assert.equal(robotsAllow(literal, "/xyz"), false);
     assert.equal(robotsAllow(literal, "/x%2A"), true);
+  });
+});
+
+describe("Crawl-delay", () => {
+  it("reads the * group's delay only", () => {
+    assert.equal(parseCrawlDelay("User-agent: *\nCrawl-delay: 5\nDisallow: /api/\n"), 5_000);
+    assert.equal(parseCrawlDelay("User-agent: bedrockbot\nCrawl-delay: 60\n\nUser-agent: *\nDisallow: /me/\n"), 0);
+    assert.equal(parseCrawlDelay("User-agent: *\nCrawl-delay: 0.5\n"), 500);
+    assert.equal(parseCrawlDelay("User-agent: *\nCrawl-delay: soon\n"), 0);
+  });
+
+  it("spaces requests to a host by the delay its robots.txt asks for", async () => {
+    const sentAt: number[] = [];
+    serve((url) => {
+      if (url.endsWith("/robots.txt")) return new Response("User-agent: *\nCrawl-delay: 1\n");
+      sentAt.push(Date.now());
+      return new Response("ok");
+    });
+    const results = await Promise.all([politeGet("https://slow.example.org/a"), politeGet("https://slow.example.org/b")]);
+    assert.ok(results.every((r) => r.ok));
+    assert.equal(sentAt.length, 2);
+    assert.ok(Math.abs(sentAt[1]! - sentAt[0]!) >= 950, `sent ${sentAt[1]! - sentAt[0]!}ms apart`);
+  });
+
+  it("leaves a host alone that asks for more than 30s between requests", async () => {
+    const sent = serve((url) => (url.endsWith("/robots.txt") ? new Response("User-agent: *\nCrawl-delay: 120\n") : new Response("ok")));
+    const res = await politeGet("https://glacial.example.org/jobs");
+    assert.equal(res.ok, false);
+    assert.deepEqual(
+      sent.map((s) => new URL(s.url).pathname),
+      ["/robots.txt"],
+    );
+  });
+});
+
+describe("inHostSlot (a headless browser's requests)", () => {
+  it("never runs a request to the list's site, a private address or a path robots.txt disallows", async () => {
+    const sent = serve((url) => new Response(url.endsWith("/robots.txt") ? "User-agent: *\nDisallow: /private\n" : "ok"));
+    let ran = 0;
+    const run = async () => ++ran;
+    assert.equal(await inHostSlot("https://workopia.io/jobs/1", run), null);
+    assert.equal(await inHostSlot("https://www.workopia.io/_next/data.json", run), null);
+    assert.equal(await inHostSlot("http://127.0.0.1/x", run), null);
+    assert.equal(await inHostSlot("https://acme.com.au/private/x", run), null);
+    assert.equal(ran, 0);
+    assert.ok(!sent.some((s) => s.url.includes("workopia")));
+    assert.equal(await inHostSlot("https://acme.com.au/careers", run), 1);
   });
 });

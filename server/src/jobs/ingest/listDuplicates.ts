@@ -1,8 +1,8 @@
 import { loadEmployerPostings, postingKey, type EmployerPostings } from "../../../../database/queries/jobs.js";
 import { normaliseTitle } from "../../../../database/queries/titles.js";
 
-// A GitHub list's role that one of our boards already lists, straight from the employer, is skipped: the employer's
-// own posting is kept. A role is the same when its apply link is the same ad, or when the same employer has the same
+// A GitHub list's role that one of our boards already lists, straight from the employer, is that board's job: the list
+// holds no copy of it. A role is the same when its apply link is the same ad, or when the same employer has the same
 // title in the same place (the parts of the employer's duplicate_key that a list's role has too).
 
 interface ListRow {
@@ -10,7 +10,7 @@ interface ListRow {
   city: string | null;
   state: string | null;
   apply_url: string | null;
-  company_name?: string;
+  company_name?: string | null;
 }
 
 // Query parameters that name the ad itself, so a link that differs only in them is a different ad.
@@ -51,27 +51,34 @@ export function adTail(url: string | null): string | null {
 const employerKey = (company: string, title: string, city: string | null, state: string | null) =>
   `${company.trim().toLowerCase()}|${postingKey(normaliseTitle(title), city, state)}`;
 
-export function withoutEmployerPostings<T extends ListRow>(rows: T[], own: EmployerPostings): { kept: T[]; skipped: T[] } {
-  const ownAds = new Set(own.applyUrls.map(adKey).filter((key): key is string => key !== null));
-  const ownPostings = new Set(own.postings.map((p) => employerKey(p.company_name, p.title, p.city, p.state)));
-  const kept: T[] = [];
-  const skipped: T[] = [];
-  for (const row of rows) {
-    const ad = adKey(row.apply_url);
-    const sameAd = ad !== null && ownAds.has(ad);
-    const samePosting = !!row.company_name && ownPostings.has(employerKey(row.company_name, row.title, row.city, row.state));
-    (sameAd || samePosting ? skipped : kept).push(row);
+// For each row, the id of an employer board's job that is the same posting, or null: the same ad (apply link), or the
+// same employer with the same title in the same place.
+export function employerJobsFor<T extends ListRow>(rows: T[], own: EmployerPostings): (string | null)[] {
+  const ownAds = new Map<string, string>();
+  for (const { id, apply_url } of own.applyUrls) {
+    const key = adKey(apply_url);
+    if (key && !ownAds.has(key)) ownAds.set(key, id);
   }
-  return { kept, skipped };
+  const ownPostings = new Map<string, string>();
+  for (const p of own.postings) {
+    const key = employerKey(p.company_name, p.title, p.city, p.state);
+    if (!ownPostings.has(key)) ownPostings.set(key, p.id);
+  }
+  return rows.map((row) => {
+    const ad = adKey(row.apply_url);
+    const sameAd = ad !== null ? ownAds.get(ad) : undefined;
+    const samePosting = row.company_name ? ownPostings.get(employerKey(row.company_name, row.title, row.city, row.state)) : undefined;
+    return sameAd ?? samePosting ?? null;
+  });
 }
 
-// The list's rows that no other board lists, loading only the postings that could match them.
-export async function skipEmployerPostings<T extends ListRow>(
+// employerJobsFor, loading only the postings that could match the rows.
+export async function findEmployerJobs<T extends ListRow>(
   rows: T[],
   load: typeof loadEmployerPostings = loadEmployerPostings,
-): Promise<{ kept: T[]; skipped: T[] }> {
-  if (rows.length === 0) return { kept: rows, skipped: [] };
+): Promise<(string | null)[]> {
+  if (rows.length === 0) return [];
   const tails = [...new Set(rows.map((row) => adTail(row.apply_url)).filter((tail): tail is string => !!tail))];
   const names = [...new Set(rows.map((row) => row.company_name?.trim()).filter((name): name is string => !!name))];
-  return withoutEmployerPostings(rows, await load(tails, names, "github_list"));
+  return employerJobsFor(rows, await load(tails, names, "github_list"));
 }

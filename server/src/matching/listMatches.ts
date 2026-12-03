@@ -3,7 +3,7 @@ import { countMatchViews, loadMatchRows, type MatchCursor, type MatchRow, type M
 import { validationMessage } from "../shared/errors.js";
 import { jobLocation } from "../jobs/location/jobLocation.js";
 import { readJobFilters } from "../jobs/search/filters.js";
-import type { JobFilterArgs } from "../../../database/queries/feed.js";
+import { loadListedJobIds, type JobFilterArgs } from "../../../database/queries/feed.js";
 
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 100;
@@ -43,6 +43,7 @@ interface Match {
   employmentType: string | null;
   postedAt: string | null;
   isFresh: boolean; // one of the 20 open jobs posted most recently
+  listing: boolean; // Apply opens the role's listing on a job site, not the employer's own page
 }
 
 export interface MatchCounts {
@@ -71,6 +72,7 @@ export async function listMatches(
   load: LoadMatchRows = loadMatchRows,
   filterQuery: Record<string, string[] | undefined> = {},
   countViews: (userId: string) => Promise<MatchCounts> = countMatchViews,
+  loadListed: (jobIds: string[]) => Promise<Set<string>> = loadListedJobIds,
 ): Promise<MatchPage> {
   const parsed = MatchQuerySchema.safeParse(query);
   if (!parsed.success) return { ok: false, reason: validationMessage(parsed.error) };
@@ -88,15 +90,16 @@ export async function listMatches(
   const [rows, counts] = await Promise.all([load({ userId, view, limit: limit + 1, after, filters: filters.args }), countViews(userId)]);
   const page = rows.slice(0, limit);
   const last = page.at(-1);
+  const listed = await loadListed(page.map((row) => row.job_id));
   return {
     ok: true,
-    matches: page.map(toMatch),
+    matches: page.map((row) => toMatch(row, listed.has(row.job_id))),
     nextCursor: rows.length > limit && last ? encodeCursor(view, last) : null,
     counts,
   };
 }
 
-function toMatch(row: MatchRow): Match {
+function toMatch(row: MatchRow, listing: boolean): Match {
   return {
     jobId: row.job_id,
     title: row.title,
@@ -115,6 +118,7 @@ function toMatch(row: MatchRow): Match {
     employmentType: row.employment_type,
     postedAt: row.posted_at,
     isFresh: row.is_fresh,
+    listing,
   };
 }
 

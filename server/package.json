@@ -31,6 +31,7 @@
     "mammoth": "^1.13.0",
     "pdf-parse": "^2.4.5",
     "pg-boss": "^12.40.0",
+    "playwright-core": "1.65.2",
     "zod": "^4.6.7"
   },
   "devDependencies": {

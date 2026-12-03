@@ -27,6 +27,7 @@ function deps(rows: FeedRow[], overrides: Partial<FeedDeps> = {}) {
       return rows.slice(0, limit);
     },
     count: async () => (counts++, 42),
+    listed: async () => new Set(),
     now: () => 0,
     ...overrides,
   };
@@ -54,6 +55,7 @@ describe("listFeed", () => {
       employmentType: "internship",
       postedAt: "2026-11-21T00:00:00+00:00",
       isFresh: true,
+      listing: false,
     });
     assert.equal(page.jobs[1]!.location, "Remote");
     assert.equal(loads[0]![1], 3);
@@ -112,6 +114,18 @@ describe("listFeed", () => {
   }
 });
 
+describe("listFeed's listing flag", () => {
+  it("marks the jobs whose Apply link opens a listing, not the employer's page", async () => {
+    const { d } = deps([row(1), row(2)], { listed: async (ids) => new Set(ids.filter((id) => id === ID(2))) });
+    const page = await listFeed({}, d);
+    assert.ok(page.ok);
+    assert.deepEqual(
+      page.jobs.map((job) => job.listing),
+      [false, true],
+    );
+  });
+});
+
 describe("listFeed for a user's More roles", () => {
   it("leaves out the user's graded jobs and doesn't count", async () => {
     const loads: unknown[] = [];
@@ -127,6 +141,7 @@ describe("listFeed for a user's More roles", () => {
           counted = true;
           return 0;
         },
+        listed: async () => new Set(),
         now: () => 0,
       },
       "user-1",

@@ -12,6 +12,9 @@ import { fetchJobs as fetchPersonioJobs } from "./personio.js";
 import { fetchDescription as fetchSmartRecruitersDescription, fetchJobs as fetchSmartRecruitersJobs } from "./smartrecruiters.js";
 import { fetchDescription as fetchRipplingDescription, fetchJobs as fetchRipplingJobs } from "./rippling.js";
 import { fetchDescription as fetchJobAdderDescription, fetchJobs as fetchJobAdderJobs } from "./jobadder.js";
+import { fetchJobs as fetchTikTokJobs } from "./tiktok.js";
+import { fetchDescription as fetchPageUpDescription, fetchJobs as fetchPageUpJobs } from "./pageup.js";
+import { fetchDescription as fetchOracleDescription, fetchJobs as fetchOracleJobs } from "./oracle.js";
 import type { FetchDescriptionResult, FetchJobsResult, JobBoard } from "./shared/http.js";
 
 export function fetchJobs(jobBoard: JobBoard, companyBoardId: string): Promise<FetchJobsResult> {
@@ -44,6 +47,12 @@ export function fetchJobs(jobBoard: JobBoard, companyBoardId: string): Promise<F
       return fetchRipplingJobs(companyBoardId);
     case "jobadder":
       return fetchJobAdderJobs(companyBoardId);
+    case "tiktok":
+      return fetchTikTokJobs(companyBoardId);
+    case "pageup":
+      return fetchPageUpJobs(companyBoardId);
+    case "oracle":
+      return fetchOracleJobs(companyBoardId);
     case "github_list":
       // A list's roles are matched to employers' ads by ingest (lists/listJobs.ts), not fetched as a board's jobs.
       return Promise.resolve({ ok: false, reason: "a GitHub list is read by fetchListJobs" });
@@ -55,7 +64,7 @@ export function fetchJobs(jobBoard: JobBoard, companyBoardId: string): Promise<F
 }
 
 // Boards whose listing has no descriptions, so each job's is fetched from its own page and kept in raw_data.description.
-const DESCRIPTION_BOARDS = ["workday", "bamboohr", "breezy", "smartrecruiters", "rippling", "jobadder"] as const;
+const DESCRIPTION_BOARDS = ["workday", "bamboohr", "breezy", "smartrecruiters", "rippling", "jobadder", "pageup", "oracle"] as const;
 export type DescriptionBoard = (typeof DESCRIPTION_BOARDS)[number];
 
 export function hasSeparateDescriptions(jobBoard: JobBoard): jobBoard is DescriptionBoard {
@@ -69,6 +78,8 @@ const DESCRIPTION_FETCHERS: Record<DescriptionBoard, (companyBoardId: string, bo
   rippling: fetchRipplingDescription,
   smartrecruiters: fetchSmartRecruitersDescription,
   breezy: fetchBreezyDescription,
+  pageup: (companyBoardId, boardJobId) => fetchPageUpDescription(companyBoardId, boardJobId),
+  oracle: (companyBoardId, boardJobId) => fetchOracleDescription(companyBoardId, boardJobId),
 };
 
 export function fetchDescription(jobBoard: DescriptionBoard, companyBoardId: string, boardJobId: string): Promise<FetchDescriptionResult> {

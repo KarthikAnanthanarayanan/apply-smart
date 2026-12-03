@@ -45,6 +45,17 @@ describe("jobDescription", () => {
     assert.ok(text.length <= 53);
     assert.ok(text.endsWith("word…"));
   });
+  it("gives a GitHub list's role kept as listed its key skills and stated salary, and nothing more", () => {
+    const raw = {
+      source: "list_role",
+      title: "Data Intern",
+      key_skills: ["SQL", "Excel"],
+      salary: "$30/hr",
+      link: "https://lists.example.com/jobs/1",
+    };
+    assert.equal(jobDescription(raw), "Key skills: SQL, Excel\nSalary: $30/hr");
+    assert.equal(jobDescription({ source: "list_role", key_skills: [], salary: null }), "");
+  });
 });
 
 describe("htmlToText", () => {

@@ -1,9 +1,5 @@
 import { jobDescription } from "./jobDescription.js";
 
-// A posting that isn't one open job: an expression of interest, a talent pool or community, or a general application.
-const NOT_AN_OPENING_TITLE =
-  /expressions? of interest|\beoi\b|\btalent (pool|community|network|pipeline|bank)\b|\bregister(ing)? (your )?interest\b|\bgeneral (application|expression)|\bfuture (opportunities|roles|vacancies)\b|\b(casual|sessional) (academic|professional) register\b|\b(open|speculative|unsolicited) applications?\b|\bdon'?t see (what|the role|a role)\b|\bevergreen\b|^\W*internal\s*[:|-]|\binternal referrals?\b/i;
-
 // An ad that says it no longer takes applications. "Evaluated until the position has been filled" and "not accepting
 // applications from third party services" are open jobs, so only these exact forms count.
 const CLOSED_DESCRIPTION = [
@@ -22,10 +18,6 @@ const DAY_MONTH_YEAR = new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+${MONTH},?\\
 const MONTH_DAY_YEAR = new RegExp(`\\b${MONTH}\\s+(\\d{1,2})(?:st|nd|rd|th)?,?\\s+(\\d{4})\\b`, "i");
 const NUMERIC_DATE = /\b(\d{1,2})[/.](\d{1,2})[/.](\d{4})\b/;
 const CLOSED_AFTER_MS = 2 * 24 * 60 * 60_000;
-
-export function isNotAnOpeningTitle(title: string): boolean {
-  return NOT_AN_OPENING_TITLE.test(title);
-}
 
 export function saysApplicationsClosed(raw: unknown, now = Date.now()): boolean {
   const text = jobDescription(raw, MAX_DESCRIPTION_CHARS);

@@ -2,27 +2,46 @@ import { addCompany, loadCompanyJobs, loadKnownCompanies, loadListAds } from "..
 import { fetchJobs } from "../boards/index.js";
 import { readListRoles } from "../boards/githubList.js";
 import { jobMetadata } from "../metadata.js";
-import type { FetchJobsResult, JobBoard } from "../boards/shared/http.js";
+import type { AtsJob, FetchJobsResult, JobBoard } from "../boards/shared/http.js";
 import { companyHost, withHostLock, type Company } from "../ingest/ingestJobs.js";
 import { findEmployerSite, probeBoards, sitemapUrls } from "./employerSites.js";
 import { nameVariants } from "./fuzzy.js";
 import { allowedByRobots, politeGet } from "./politeFetch.js";
-import { adJob, resolveRoles, storedAd, type ResolveDeps, type RoleOutcome, type StoredAd } from "./resolveRoles.js";
+import { closeRenderer } from "./render.js";
+import { adJob, listedJob, resolveRoles, storedAd, type ResolveDeps, type RoleOutcome, type StoredAd } from "./resolveRoles.js";
+import type { ListRole } from "../boards/githubList.js";
+import { adKey, findEmployerJobs } from "../ingest/listDuplicates.js";
+import { saysApplicationsClosed } from "../ingest/notAnOpening.js";
 import { verifyAd } from "./verifyAd.js";
 import { numberSettings } from "../../shared/env.js";
+import { fileCheckpoint } from "./checkpoint.js";
 
-// A GitHub list's roles as the list's own jobs: only the ads found on employers' own sites. A role found on an
-// employer's job board is that board's job, saved with its company; one found nowhere is left out tonight and searched
-// for again tomorrow.
+// A GitHub list's roles, each covered by exactly one job:
+//   a  the employer's ad found on its own site (careers pages, sitemaps), held as the list's job
+//   b  a job on one of the employer's boards we fetch (one found tonight is added as a company and fetched)
+//   c  the role as the list gives it (title, employer, place, posted date, skills, stated salary and its listing's
+//      link), held as the list's job, when no ad of the employer's is found; it's searched for again every night, and
+//      the employer's ad replaces it when found.
 
 // A list that suddenly names far fewer of the roles it was holding has probably changed format: it's treated as a
 // failed fetch, so nothing is closed.
 const MIN_STILL_LISTED = 0.5;
 const MIN_HELD_FOR_CHECK = 10;
 
-interface ListRun {
+export type CoverType = "a" | "b" | "c";
+
+// What covers a role: the employer board's job (b), or the list's job with this board_job_id (a, c).
+export interface RoleCover {
+  role: ListRole;
+  type: CoverType;
+  jobId: string | null; // b
+  boardJobId: string | null; // a, c
+}
+
+export interface ListRun {
   result: FetchJobsResult;
   outcomes: RoleOutcome[];
+  covers: RoleCover[];
   added: { name: string; job_board: string; company_board_id: string }[];
   errors: string[];
 }
@@ -54,6 +73,16 @@ export function listingUrl(jobBoard: JobBoard, boardId: string): string | null {
       return `https://${id}.pinpointhq.com/postings.json`;
     case "bamboohr":
       return `https://${id}.bamboohr.com/careers/list`;
+    case "tiktok":
+      return "https://api.lifeattiktok.com/api/v1/public/supplier/search/job/posts";
+    case "oracle": {
+      const m = boardId.match(/^([a-z0-9-]+(?:\.[a-z0-9-]+){1,3})\/([a-z0-9_]+)$/i);
+      return m ? `https://${m[1]!.toLowerCase()}.oraclecloud.com/hcmRestApi/resources/latest/recruitingCEJobRequisitions` : null;
+    }
+    case "pageup": {
+      const m = boardId.match(/^(\d+)\/([a-z0-9]+)$/i);
+      return m ? `https://careers.pageuppeople.com/${m[1]}/${m[2]}/en/listing/` : null;
+    }
     default:
       return null; // not read for a list
   }
@@ -94,16 +123,17 @@ export function defaultDeps(ingest: (company: Company) => Promise<string[]>): Re
   };
 }
 
-// Reads the list, finds each role's ad, and returns the ads found on employers' sites as the list's jobs. listId is
-// the list's companies row, or null to find ads (and add employers' boards) without holding any job of the list's own.
+// Reads the list, looks for each role's ad, and returns the list's own jobs (a and c) with what covers every role.
+// listId is the list's companies row, or null to look for ads (and add employers' boards) without holding any job.
 export async function fetchListJobs(
   repo: string,
   listId: string | null,
   deps: ResolveDeps,
   loadAds: typeof loadListAds = loadListAds,
+  employerJobs: typeof findEmployerJobs = findEmployerJobs,
 ): Promise<ListRun> {
   const read = await readListRoles(repo);
-  if (!read.ok) return { result: { ok: false, reason: read.reason }, outcomes: [], added: [], errors: [] };
+  if (!read.ok) return { result: { ok: false, reason: read.reason }, outcomes: [], covers: [], added: [], errors: [] };
   if (read.unparsed > 0) console.warn(`github_list ${repo}: ${read.unparsed} rows couldn't be read`);
 
   const stored = new Map<string, StoredAd>();
@@ -117,16 +147,75 @@ export async function fetchListJobs(
   const stillListed = [...stored.keys()].filter((key) => listed.has(key)).length;
   if (stored.size >= MIN_HELD_FOR_CHECK && stillListed < stored.size * MIN_STILL_LISTED) {
     const reason = `the list names only ${stillListed} of the ${stored.size} roles held: treated as a format change, nothing closed`;
-    return { result: { ok: false, reason }, outcomes: [], added: [], errors: [] };
+    return { result: { ok: false, reason }, outcomes: [], covers: [], added: [], errors: [] };
   }
 
-  const { outcomes, added, errors } = await resolveRoles(listId ?? "", read.roles, stored, deps, numberSettings.listConcurrency());
-  const jobs = outcomes.flatMap((outcome) => {
-    if (outcome.status !== "resolved" || !outcome.ad || (outcome.method !== "careers_site" && outcome.method !== "sitemap")) return [];
-    const job = adJob(outcome.role, outcome.ad, outcome.method);
-    return [{ ...job, metadata: jobMetadata("github_list", job.raw, { title: job.title }) }];
+  // A role with no employer named can only be kept as the list gives it.
+  const named = read.roles.filter((role) => role.company !== "");
+  // The headless browser some pages need is closed once every employer has been searched.
+  // A one-off run (lists:resolve --checkpoint) resumes from the employers it already finished.
+  const checkpointPath = process.env.LIST_CHECKPOINT?.trim();
+  const withCheckpoint = listId && checkpointPath ? { ...deps, checkpoint: fileCheckpoint(checkpointPath, listId) } : deps;
+  const { outcomes, added, errors } = await resolveRoles(listId ?? "", named, stored, withCheckpoint, numberSettings.listConcurrency()).finally(
+    closeRenderer,
+  );
+  const outcomeOf = new Map(outcomes.map((outcome) => [outcome.role.key, outcome]));
+
+  // Each role's own job, before checking it against the employers' boards: its ad, unless the ad says applications
+  // have closed (then the list's word that it's open stands, with the list's link), else the role as listed.
+  const own = read.roles.map((role) => {
+    const outcome = outcomeOf.get(role.key);
+    if (outcome?.status === "resolved" && outcome.jobId) return { role, boardJob: outcome.jobId };
+    const ad = outcome?.status === "resolved" && outcome.ad && isSiteMethod(outcome.method) ? outcome.ad : null;
+    if (ad && !saysApplicationsClosed({ description: ad.description }))
+      return { role, job: adJob(role, ad, outcome!.method as "careers_site") };
+    return { role, job: listedJob(role) };
   });
-  return { result: { ok: true, jobs }, outcomes, added, errors };
+  // A job one of the employer's boards already lists (the same ad, or the same title and place) is that board's.
+  const candidates = own.filter((o) => o.job);
+  const boardJobs = await employerJobs(
+    candidates.map(({ job }) => ({
+      title: job!.title,
+      city: job!.city,
+      state: job!.state,
+      apply_url: job!.applyUrl,
+      company_name: job!.companyName ?? null,
+    })),
+  );
+  const boardJobOf = new Map(candidates.map((o, i) => [o.role.key, boardJobs[i] ?? null]));
+
+  const covers: RoleCover[] = [];
+  const jobs: AtsJob[] = [];
+  const heldAd = new Map<string, string>(); // an ad's key -> the role whose job holds it
+  for (const { role, boardJob, job } of own) {
+    const onBoard = boardJob ?? boardJobOf.get(role.key) ?? null;
+    if (onBoard) {
+      covers.push({ role, type: "b", jobId: onBoard, boardJobId: null });
+      continue;
+    }
+    const type: CoverType = job!.raw.source === "employer_ad" ? "a" : "c";
+    // Two roles found at the same ad are one job.
+    const ad = type === "a" ? adKey(job!.applyUrl) : null;
+    const holder = ad ? heldAd.get(ad) : undefined;
+    if (holder) {
+      covers.push({ role, type, jobId: null, boardJobId: holder });
+      continue;
+    }
+    if (ad) heldAd.set(ad, role.key);
+    jobs.push({ ...job!, metadata: jobMetadata("github_list", job!.raw, { title: job!.title }) });
+    covers.push({ role, type, jobId: null, boardJobId: role.key });
+  }
+  return { result: { ok: true, jobs }, outcomes, covers, added, errors };
+}
+
+function isSiteMethod(method: RoleOutcome["method"]): boolean {
+  return method === "careers_site" || method === "sitemap";
+}
+
+// One line: how many roles each kind of job covers.
+export function summariseCovers(covers: RoleCover[]): string {
+  const count = (type: CoverType) => covers.filter((c) => c.type === type).length;
+  return `a (employer's ad) ${count("a")}, b (employer's board) ${count("b")}, c (as listed) ${count("c")}`;
 }
 
 // One line per method and per skip reason, for the logs.

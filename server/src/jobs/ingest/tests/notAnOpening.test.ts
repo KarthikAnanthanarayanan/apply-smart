@@ -1,48 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { isNotAnOpeningTitle, saysApplicationsClosed } from "../notAnOpening.js";
-
-describe("isNotAnOpeningTitle", () => {
-  for (const title of [
-    "Expressions of Interest - Graduate Software Developer 2027",
-    "Expression of Interest (Blue Collar Electricians)",
-    "Etax Accountants Talent Pool",
-    "EOI - Captain - DARWIN",
-    "2028 nbn Gradudate Program EOI",
-    "Join Our Nursing & Clinic Support Talent Community",
-    "JLL's Talent Network",
-    "Join Our Talent Pipeline!",
-    "Register Interest - Talent Pool",
-    "Dream Job - General Application",
-    "Future Opportunities - Australia",
-    "CRA - Future Roles (Australia)",
-    "Casual Academic Register – College of Nursing and Health Sciences",
-    "Casual Professional Register - Information Technology",
-    "Open Application - AU",
-    "Speculative Applications - All Departments (Australia)",
-    "Unsolicited Application",
-    "Don't see what you are looking for?",
-    "EVERGREEN - Diesel Fitters (Rostered)",
-    "SHO or REGISTRARS (Evergreen)",
-    "INTERNAL: Design Specialist",
-    "Internal Referrals - General",
-  ]) {
-    it(`skips "${title}"`, () => assert.equal(isNotAnOpeningTitle(title), true));
-  }
-
-  for (const title of [
-    "Registered Nurse - Casual Pool",
-    "Talent Acquisition Partner",
-    "Geoint Analyst",
-    "Interest Rate Trader",
-    "Electrician",
-    "Internal Auditor",
-    "Internal Sales",
-    "Registrar - Emergency Medicine",
-  ]) {
-    it(`keeps "${title}"`, () => assert.equal(isNotAnOpeningTitle(title), false));
-  }
-});
+import { saysApplicationsClosed } from "../notAnOpening.js";
 
 describe("saysApplicationsClosed", () => {
   const html = (text: string) => ({ content: `&lt;p&gt;${text}&lt;/p&gt;` }); // Greenhouse, escaped once more

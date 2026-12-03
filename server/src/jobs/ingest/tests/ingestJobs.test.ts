@@ -58,7 +58,7 @@ describe("filterJobs", () => {
     );
   });
 
-  it("skips expressions of interest and talent pools", () => {
+  it("keeps expressions of interest and talent pools like any other posting", () => {
     const rows = filterJobs(
       "company",
       [
@@ -70,7 +70,7 @@ describe("filterJobs", () => {
     );
     assert.deepEqual(
       rows.map((row) => row.board_job_id),
-      ["3"],
+      ["1", "2", "3"],
     );
   });
 

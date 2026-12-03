@@ -61,6 +61,9 @@ export const SYNC_JOBS_QUEUES: Record<JobBoard, string> = {
   smartrecruiters: "sync-smartrecruiters-jobs",
   rippling: "sync-rippling-jobs",
   jobadder: "sync-jobadder-jobs",
+  tiktok: "sync-tiktok-jobs",
+  pageup: "sync-pageup-jobs",
+  oracle: "sync-oracle-jobs",
   github_list: "sync-github-list-jobs",
 };
 

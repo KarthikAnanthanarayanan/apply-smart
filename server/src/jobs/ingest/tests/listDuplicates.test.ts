@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { adKey, adTail, skipEmployerPostings, withoutEmployerPostings } from "../listDuplicates.js";
+import { adKey, adTail, employerJobsFor, findEmployerJobs } from "../listDuplicates.js";
 
 const row = (title: string, apply_url: string, company_name = "Acme") => ({
   title,
@@ -24,34 +24,27 @@ describe("adKey", () => {
   });
 });
 
-describe("withoutEmployerPostings", () => {
-  it("skips a list job that's the same ad, or the same employer, title and place, as an employer board's job", () => {
+describe("employerJobsFor", () => {
+  it("finds the employer board's job that is the same ad, or the same employer, title and place", () => {
     const rows = [
       row("Marketing Intern", "https://www.acme.com/careers/1/"),
       row("Finance Intern", "https://acme.com/careers/2"),
       row("Data Intern", "https://acme.com/careers/3"),
     ];
-    const { kept, skipped } = withoutEmployerPostings(rows, {
-      applyUrls: ["https://acme.com/careers/1"],
-      postings: [{ company_name: "ACME ", title: "Finance Intern", city: "Sydney", state: "New South Wales" }],
+    const found = employerJobsFor(rows, {
+      applyUrls: [{ id: "job-1", apply_url: "https://acme.com/careers/1" }],
+      postings: [{ id: "job-2", company_name: "ACME ", title: "Finance Intern", city: "Sydney", state: "New South Wales" }],
     });
-    assert.deepEqual(
-      kept.map((r) => r.title),
-      ["Data Intern"],
-    );
-    assert.deepEqual(
-      skipped.map((r) => r.title),
-      ["Marketing Intern", "Finance Intern"],
-    );
+    assert.deepEqual(found, ["job-1", "job-2", null]);
   });
 
   it("loads only the postings that could match, leaving the list's own board out", async () => {
     let asked: unknown[] = [];
-    const { kept } = await skipEmployerPostings([row("Data Intern", "https://acme.com/careers/3")], async (...args) => {
+    const found = await findEmployerJobs([row("Data Intern", "https://acme.com/careers/3")], async (...args: unknown[]) => {
       asked = args;
       return { applyUrls: [], postings: [] };
     });
     assert.deepEqual(asked, [["3"], ["Acme"], "github_list"]);
-    assert.equal(kept.length, 1);
+    assert.deepEqual(found, [null]);
   });
 });
