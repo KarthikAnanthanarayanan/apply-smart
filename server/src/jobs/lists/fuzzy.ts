@@ -95,7 +95,21 @@ export function titleSimilarity(a: string, b: string): number {
   if (yearsA.length > 0 && yearsB.length > 0 && !yearsA.some((y) => yearsB.includes(y))) return 0;
   const shared = [...wa].filter((w) => wb.has(w)).length;
   const dice = (2 * shared) / (wa.size + wb.size);
-  return Math.max(dice, 0.9 * trigramSimilarity([...wa].sort().join(" "), [...wb].sort().join(" ")));
+  const score = Math.max(dice, 0.9 * trigramSimilarity([...wa].sort().join(" "), [...wb].sort().join(" ")));
+  // A title that only adds words ("Analyst" -> "Integration Analyst") can be the same role. Two that each name
+  // something the other doesn't ("... - Balcatta" and "... - Malaga", "AI Gateway" and "AI Adoption") are two roles
+  // unless they agree closely: DIVERGENT_MATCH scores only reach TITLE_MATCH.
+  return diverge(wa, wb) ? score * (TITLE_MATCH / DIVERGENT_MATCH) : score;
+}
+
+const DIVERGENT_MATCH = 0.85;
+
+// Whether each title has a word the other has nothing like (a spelling variant, "organisation"/"organization", is alike).
+function diverge(wa: Set<string>, wb: Set<string>): boolean {
+  const onlyA = [...wa].filter((w) => !wb.has(w));
+  const onlyB = [...wb].filter((w) => !wa.has(w));
+  const alike = (w: string, others: string[]) => others.some((o) => trigramSimilarity(w, o) >= 0.6);
+  return onlyA.some((w) => !alike(w, onlyB)) && onlyB.some((w) => !alike(w, onlyA));
 }
 
 function trigrams(text: string): Map<string, number> {

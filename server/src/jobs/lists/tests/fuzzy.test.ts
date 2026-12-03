@@ -34,6 +34,22 @@ describe("titleSimilarity", () => {
       assert.ok(titleSimilarity(a!, b!) < TITLE_MATCH, `${a} ~ ${b}: ${titleSimilarity(a!, b!)}`);
   });
 
+  it("lets a title that only adds words match, but not two that each name something else", () => {
+    for (const [a, b] of [
+      ["Youremr Analyst", "Integration Analyst - YourEMR"],
+      ["Logistics Administrator", "Quality Logistics Administrator"],
+      ["Organisation Development Graduate", "Organization Development Graduate"],
+      ["Registered Nurse - Oncology And Medical Unit", "Title: Registered Nurse - Oncology and Medical Unit"],
+    ])
+      assert.ok(titleSimilarity(a!, b!) >= TITLE_MATCH, `${a} ~ ${b}: ${titleSimilarity(a!, b!)}`);
+    for (const [a, b] of [
+      ["Trade Counter Assistant - Balcatta", "Trade Counter Assistant - Malaga"],
+      ["Forward-deployed Engineer, Ai Gateway (apj)", "Forward Deployed Engineer,  AI Adoption Acceleration (APJ)"],
+      ["Graduate Nurse - Sydney", "Graduate Nurse - Melbourne"],
+    ])
+      assert.ok(titleSimilarity(a!, b!) < TITLE_MATCH, `${a} ~ ${b}: ${titleSimilarity(a!, b!)}`);
+  });
+
   it("is 0 when the titles name different years", () => {
     assert.equal(titleSimilarity("2026 Graduate Program", "2027 Graduate Program"), 0);
   });
