@@ -1,143 +1,63 @@
-import type { KeyboardEvent } from "react";
-import { HowItWorksDrawer } from "./HowItWorksDrawer";
-import { Logo } from "./icons/Logo";
-import { SearchIcon } from "./icons/SearchIcon";
+import type { View } from "../lib/router";
+import { LogoIcon, StarIcon } from "./Icons";
 
 interface Props {
-  solid: boolean;
-  docked: boolean;
-  view: "feed" | "profile";
-  isReady: boolean;
+  view: View;
+  hasProfile: boolean; // the Add your profile button becomes the avatar
   initials: string;
-  query: string;
-  onQuery: (value: string) => void;
-  onSearchKey: (event: KeyboardEvent<HTMLInputElement>) => void;
-  goFeed: () => void;
-  goProfile: () => void;
-  goCreate: () => void;
-  engineOpen: boolean;
-  toggleEngine: () => void;
-  jobsRead: string;
-  employers: string;
-  standardTitles: string;
-  scored: string | null;
+  go: (view: View) => void;
 }
 
-export function Header(props: Props) {
-  const { view, engineOpen } = props;
-  const feed = view === "feed";
+export function Header({ view, hasProfile, initials, go }: Props) {
   return (
-    <header
-      className="lp-header"
-      style={{ background: props.solid ? "var(--surface)" : "transparent", borderBottomColor: props.solid ? "var(--line)" : "transparent" }}
-    >
-      <div
-        className="lp-top"
-        style={{
-          maxWidth: "var(--page-max)",
-          margin: "0 auto",
-          padding: "14px var(--gutter)",
-          boxSizing: "border-box",
-          display: "flex",
-          flexWrap: "wrap",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: "12px 16px",
-        }}
-      >
-        <div className="lp-top-l" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "12px 16px" }}>
-          <a
-            href="#top"
-            onClick={(e) => {
-              e.preventDefault();
-              props.goFeed();
-            }}
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 10,
-              color: "var(--ink)",
-              textDecoration: "none",
-              borderRadius: "var(--r-sm)",
-            }}
-          >
-            <Logo />
-            <span
-              className="lp-brand"
-              style={{ fontFamily: "Figtree, Inter, system-ui, sans-serif", fontWeight: 800, fontSize: 18, letterSpacing: "-0.02em" }}
-            >
-              Apply Smart
-            </span>
-          </a>
-        </div>
-        {props.docked && (
-          <div className="lp-dock lp-search" role="search">
-            <SearchIcon />
-            <label htmlFor="lp-qd" className="lp-sr">
-              Search jobs by title or company
-            </label>
-            <input
-              id="lp-qd"
-              type="search"
-              placeholder="Search jobs…"
-              value={props.query}
-              onChange={(e) => props.onQuery(e.target.value)}
-              onKeyDown={props.onSearchKey}
-            />
-          </div>
-        )}
-        <div className="lp-navr" style={{ display: "flex", alignItems: "center", gap: 28 }}>
-          <nav aria-label="Main" className="lp-links" style={{ display: "flex", alignItems: "center", gap: 28 }}>
-            <button
-              type="button"
-              className="lp-link"
-              aria-current={feed ? "page" : "false"}
-              onClick={props.goFeed}
-              style={{ color: feed ? "var(--ink)" : "var(--slate)", borderBottomColor: feed ? "var(--brand)" : "transparent" }}
-            >
+    <header className="hdr">
+      <div className="top">
+        <a
+          href="#jobs"
+          className="brand"
+          aria-label="Apply Smart, go to Jobs"
+          onClick={(e) => {
+            e.preventDefault();
+            go("jobs");
+          }}
+        >
+          <LogoIcon />
+          <span className="brand-name">Apply Smart</span>
+        </a>
+        <div className="navr">
+          <nav className="links" aria-label="Main">
+            <button type="button" className="link" aria-current={view === "jobs" ? "page" : "false"} onClick={() => go("jobs")}>
               Jobs
             </button>
             <button
               type="button"
-              className="lp-link"
-              aria-expanded={engineOpen}
-              aria-controls="lp-engine"
-              onClick={props.toggleEngine}
-              style={{ color: engineOpen ? "var(--ink)" : "var(--slate)" }}
+              className="link"
+              aria-current={view === "how" ? "page" : "false"}
+              aria-label="How it works"
+              onClick={() => go("how")}
             >
-              How it works
+              <StarIcon />
+              <span className="lbl">How it works</span>
             </button>
           </nav>
-          {props.isReady ? (
+          {!hasProfile && view !== "profile" && (
+            <button type="button" className="cta" onClick={() => go("profile")}>
+              Add your profile
+            </button>
+          )}
+          {hasProfile && (
             <button
               type="button"
-              className="lp-avatar"
+              className="avatar"
               aria-label="Your profile"
               aria-current={view === "profile" ? "page" : "false"}
-              onClick={props.goProfile}
+              onClick={() => go("profile")}
             >
-              <span
-                aria-hidden="true"
-                className="lp-avatar-dot"
-                style={{ boxShadow: view === "profile" ? "0 0 0 2px var(--surface), 0 0 0 4px var(--brand)" : "none" }}
-              >
-                {props.initials}
-              </span>
-            </button>
-          ) : (
-            <button type="button" className="lp-cta" onClick={props.goCreate}>
-              Add your resume
+              <span>{initials}</span>
             </button>
           )}
         </div>
       </div>
-      <HowItWorksDrawer
-        open={engineOpen}
-        jobsRead={props.jobsRead}
-        employers={props.employers}
-        standardTitles={props.standardTitles}
-        scored={props.scored}
-      />
     </header>
   );
 }

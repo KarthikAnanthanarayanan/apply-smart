@@ -1,49 +1,39 @@
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
-import { Cross } from "./icons/Cross";
+import { CrossIcon } from "./Icons";
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), [tabindex]:not([tabindex="-1"])';
 
 interface Props {
-  origin: string;
-  closable: boolean;
-  focusKey: string;
-  close: () => void;
+  closing: boolean; // scaling out
+  closable: boolean; // Esc, the scrim and the close button close it; the parsing dialog can't be closed
+  focusKey: string; // focus moves into the dialog again when this changes
+  onClose: () => void;
   children: ReactNode;
 }
 
-function firstFocus(root: HTMLElement): HTMLElement {
-  return (
-    root.querySelector<HTMLElement>("[data-autofocus]") ??
-    root.querySelector<HTMLElement>(".lp-x") ??
-    root.querySelector<HTMLElement>(FOCUSABLE) ??
-    root
-  );
-}
-
-function focusableIn(root: HTMLElement): HTMLElement[] {
-  const all = [...root.querySelectorAll<HTMLElement>(FOCUSABLE)];
-  return all.filter((el) => el.offsetParent !== null || el.classList.contains("lp-file"));
-}
-
-export function Modal({ origin, closable, focusKey, close, children }: Props) {
+// The scrim fades and the panel scales in from .96; it closes faster than it opens. Tab stays inside it.
+export function Modal({ closing, closable, focusKey, onClose, children }: Props) {
   const dialog = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (dialog.current) firstFocus(dialog.current).focus();
+    const root = dialog.current;
+    if (!root) return;
+    const first = root.querySelector<HTMLElement>("[data-autofocus]") ?? root;
+    first.focus({ preventScroll: true });
   }, [focusKey]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === "Escape" && closable) {
       event.stopPropagation();
-      close();
+      onClose();
       return;
     }
     if (event.key !== "Tab" || !dialog.current) return;
-    const items = focusableIn(dialog.current);
+    const items = [...dialog.current.querySelectorAll<HTMLElement>(FOCUSABLE)];
     if (items.length === 0) return;
     const first = items[0]!;
     const last = items[items.length - 1]!;
-    if (event.shiftKey && document.activeElement === first) {
+    if (event.shiftKey && (document.activeElement === first || document.activeElement === dialog.current)) {
       event.preventDefault();
       last.focus();
     } else if (!event.shiftKey && document.activeElement === last) {
@@ -53,30 +43,19 @@ export function Modal({ origin, closable, focusKey, close, children }: Props) {
   };
 
   return (
-    <div style={{ position: "fixed", inset: 0, zIndex: 60, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
-      <button type="button" className="lp-scrim" tabIndex={-1} aria-label="Close" onClick={() => closable && close()} />
-      <div
-        ref={dialog}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="m-h"
-        className="lp-dialog"
-        tabIndex={-1}
-        onKeyDown={onKeyDown}
-        style={{ transformOrigin: origin }}
-      >
+    <div
+      className={`modal${closing ? " closing" : ""}`}
+      onClick={(e) => {
+        if (e.target === e.currentTarget && closable) onClose();
+      }}
+    >
+      <div ref={dialog} className="dialog" role="dialog" aria-modal="true" aria-labelledby="m-h" tabIndex={-1} onKeyDown={onKeyDown}>
         {closable && (
-          <button
-            type="button"
-            className="lp-x lp-x-light"
-            aria-label="Close"
-            onClick={close}
-            style={{ position: "absolute", top: 12, right: 12 }}
-          >
-            <Cross />
+          <button type="button" className="x" aria-label="Close" onClick={onClose}>
+            <CrossIcon />
           </button>
         )}
-        {children}
+        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>{children}</div>
       </div>
     </div>
   );

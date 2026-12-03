@@ -1,6 +1,6 @@
 import type { FormEvent } from "react";
-import { DialogBadge } from "../../components/DialogBadge";
-import { GoogleMark } from "../../components/icons/GoogleMark";
+import { BusyButton } from "../../components/BusyButton";
+import { GoogleIcon } from "../../components/Icons";
 
 export interface SignInState {
   kind: "signin";
@@ -23,8 +23,7 @@ interface Props {
   google: () => void;
 }
 
-const primary = { minHeight: 48, padding: "0 22px", fontSize: 15, border: 0, background: "var(--brand)" } as const;
-
+// The prototype has no sign-in: this asks for an account the first time a profile is saved, in the prototype's style.
 export function SignInDialog(props: Props) {
   const { state } = props;
   const askingEmail = state.stage === "email";
@@ -38,35 +37,34 @@ export function SignInDialog(props: Props) {
 
   return (
     <>
-      <DialogBadge />
-      <h2 id="m-h" className="lp-mtitle">
+      <h2 id="m-h" style={{ margin: 0, font: "700 22px var(--display)" }}>
         {askingEmail ? "Sign in to save your profile" : "Check your email"}
       </h2>
-      <p style={{ margin: 0, maxWidth: 380, fontSize: 15, lineHeight: 1.5, color: "var(--slate)" }}>
+      <p style={{ margin: 0, lineHeight: 1.55, color: "var(--slate)" }}>
         {askingEmail
           ? "Your resume, profile and matches are kept under your account."
           : `Enter the 6-digit code we sent to ${state.email}.`}
       </p>
-      <form onSubmit={submit} style={{ alignSelf: "stretch", display: "flex", flexDirection: "column", gap: 10, marginTop: 6 }}>
+      <form onSubmit={submit} className="signin">
         {askingEmail ? (
           <>
             {props.googleEnabled && (
               <>
-                <button type="button" className="lp-ghost" onClick={props.google} style={{ gap: 10 }} disabled={state.busy}>
-                  <GoogleMark />
+                <button type="button" className="ghost" onClick={props.google} disabled={state.busy}>
+                  <GoogleIcon />
                   Continue with Google
                 </button>
-                <span aria-hidden="true" style={{ fontSize: 13, color: "var(--slate)" }}>
+                <span aria-hidden="true" className="or-word">
                   or
                 </span>
               </>
             )}
-            <label htmlFor="m-email" className="lp-sr">
+            <label htmlFor="m-email" className="sr">
               Email address
             </label>
             <input
               id="m-email"
-              className="lp-input"
+              className="input"
               type="email"
               autoComplete="email"
               placeholder="you@example.com"
@@ -75,18 +73,18 @@ export function SignInDialog(props: Props) {
               onChange={(e) => props.onEmail(e.target.value)}
               data-autofocus
             />
-            <button type="submit" className="lp-choose" disabled={state.busy} style={primary}>
-              {state.busy ? "Sending…" : "Email me a code"}
-            </button>
+            <BusyButton type="submit" className="choose" busy={state.busy}>
+              Email me a code
+            </BusyButton>
           </>
         ) : (
           <>
-            <label htmlFor="m-code" className="lp-sr">
+            <label htmlFor="m-code" className="sr">
               6-digit code
             </label>
             <input
               id="m-code"
-              className="lp-input"
+              className="input"
               inputMode="numeric"
               autoComplete="one-time-code"
               placeholder="6-digit code"
@@ -97,22 +95,22 @@ export function SignInDialog(props: Props) {
               data-autofocus
               style={{ textAlign: "center", letterSpacing: "0.2em" }}
             />
-            <button type="submit" className="lp-choose" disabled={state.busy} style={primary}>
-              {state.busy ? "Checking…" : "Sign in"}
-            </button>
-            <button type="button" className="lp-textbtn" onClick={props.useAnotherEmail}>
+            <BusyButton type="submit" className="choose" busy={state.busy}>
+              Sign in
+            </BusyButton>
+            <button type="button" className="textbtn" onClick={props.useAnotherEmail}>
               Use another email
             </button>
           </>
         )}
       </form>
       {state.notice && !state.error && (
-        <p role="status" style={{ margin: 0, fontSize: 15, color: "var(--slate)" }}>
+        <p role="status" style={{ margin: 0, color: "var(--slate)" }}>
           {state.notice}
         </p>
       )}
       {state.error && (
-        <p role="alert" style={{ margin: 0, fontSize: 15, fontWeight: 500, color: "var(--navy)" }}>
+        <p role="alert" className="err">
           {state.error}
         </p>
       )}

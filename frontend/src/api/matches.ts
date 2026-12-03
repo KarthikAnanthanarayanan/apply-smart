@@ -9,15 +9,17 @@ export interface Match extends Job {
   appliedAt: string | null;
 }
 
-export type MatchView = "open" | "applied";
+// Yours: open matches scoring 60 or more; More roles: the rest of the open ones; Clicked: the ones applied to.
+export type MatchView = "open" | "yours" | "more" | "applied";
 
 export interface MatchCounts {
-  open: number;
+  yours: number;
+  more: number;
   applied: number;
 }
 
 export function fetchMatches(token: string, params: URLSearchParams, view: MatchView = "open") {
-  if (view === "applied") params.set("view", "applied");
+  if (view !== "open") params.set("view", view);
   return request<{ matches: Match[]; nextCursor: string | null; counts: MatchCounts }>(`/matches?${params}`, { token });
 }
 

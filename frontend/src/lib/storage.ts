@@ -2,9 +2,8 @@ type Kind = "local" | "session";
 
 export const STORAGE_KEYS = {
   afterSignIn: "applysmart:afterSignIn",
-  barClosed: "applysmart:barClosed",
-  seen: "applysmart:seen",
   resumeName: (userId: string) => `applysmart:resumeName:${userId}`,
+  visitorClicks: "applysmart:clicked",
 };
 
 function storageFor(kind: Kind): Storage | null {

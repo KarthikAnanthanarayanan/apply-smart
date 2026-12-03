@@ -10,6 +10,10 @@ export interface Job {
   location: string | null;
   applyUrl: string | null;
   lastUpdated: string;
+  workMode: string | null;
+  employmentType: string | null;
+  postedAt: string | null;
+  isFresh: boolean; // one of the 20 open jobs posted most recently
 }
 
 export interface Stats {

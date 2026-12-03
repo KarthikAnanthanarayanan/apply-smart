@@ -1,13 +1,5 @@
 import { ApiError, request } from "./client";
-import type { Level } from "./profile";
-
-export interface ResumeRole {
-  title: string;
-  company: string | null;
-  start: string | null;
-  end: string | null;
-  highlights: string[];
-}
+import type { Level, ProfileProject, ProfileRole } from "./profile";
 
 export interface ResumeProfile {
   summary: string;
@@ -17,9 +9,9 @@ export interface ResumeProfile {
   years_experience: number | null;
   suggested_roles: string[];
   skills: string[];
-  experience: ResumeRole[];
+  experience: ProfileRole[];
   education: string[];
-  projects: { name: string; description: string; tools: string[] }[];
+  projects: ProfileProject[];
 }
 
 export interface ResumeStatus {

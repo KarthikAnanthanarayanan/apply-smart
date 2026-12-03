@@ -1,27 +1,27 @@
-import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { deleteAccount } from "./api/account";
 import { errorMessage } from "./api/client";
-import { fetchStats, type Stats } from "./api/jobs";
+import { fetchStats, type Job, type Stats } from "./api/jobs";
+import type { Match } from "./api/matches";
 import { confirmProfile, fetchProfile, type SavedProfile } from "./api/profile";
 import { fetchLatestResume, type ResumeStatus } from "./api/resume";
-import { BackToTop } from "./components/BackToTop";
+import { BusyButton } from "./components/BusyButton";
+import { FloatingBar } from "./components/FloatingBar";
 import { Header } from "./components/Header";
-import { Hero } from "./components/Hero";
+import { climbTarget, Hero } from "./components/Hero";
 import { Modal } from "./components/Modal";
 import { SiteFooter } from "./components/SiteFooter";
 import { Toast } from "./components/Toast";
-import { useHeroScroll } from "./components/useHeroScroll";
-import type { MatchView } from "./api/matches";
-import { useApplied } from "./features/applied/useApplied";
 import { codeProblem, emailProblem, sendSignInCode, startGoogleSignIn, verifySignInCode } from "./features/auth/signIn";
 import { SignInDialog, type SignInState } from "./features/auth/SignInDialog";
 import { useSession } from "./features/auth/useSession";
-import { PersonalMatchesBar } from "./features/feed/PersonalMatchesBar";
-import { useInfiniteScroll } from "./features/feed/useInfiniteScroll";
-import { useJobList } from "./features/feed/useJobList";
-import { useLiveScoring } from "./features/feed/useLiveScoring";
-import { useRetryCountdown } from "./features/feed/useRetryCountdown";
+import { isMatch } from "./features/jobs/JobCard";
+import { forgetShownCards } from "./features/jobs/useCardMotion";
+import { useClicked } from "./features/jobs/useClicked";
+import { useInfiniteScroll } from "./features/jobs/useInfiniteScroll";
+import { useJobList, type Tab } from "./features/jobs/useJobList";
+import { useLiveScoring } from "./features/jobs/useLiveScoring";
 import {
   blankDraft,
   draftChanged,
@@ -31,75 +31,68 @@ import {
   profileFromDraft,
   type Draft,
 } from "./features/profile/draft";
-import { ProfileVisitor } from "./features/profile/ProfileVisitor";
-import { ReviewBar } from "./features/profile/ReviewBar";
-import { UnsavedChangesBar } from "./features/profile/UnsavedChangesBar";
-import { countText } from "./features/search/searchSummary";
-import { useSearch } from "./features/search/useSearch";
-import { ChooseResumeDialog, type ChooseState } from "./features/upload/ChooseResumeDialog";
-import { READING_STEPS, uploadAndRead } from "./features/upload/readResume";
+import { ParsingDialog, PARSING_STEPS, type ParsingState } from "./features/upload/ParsingDialog";
+import { uploadAndRead } from "./features/upload/readResume";
 import { fileProblem } from "./features/upload/resumeFile";
-import { useDropZone } from "./features/upload/useDropZone";
-import { WorkingDialog, type WorkingState } from "./features/upload/WorkingDialog";
 import { supabase } from "./lib/auth";
-import { initialsOf, thousandsPlus } from "./lib/format";
-import { scrollToTop, stillMotion } from "./lib/motion";
+import { initialsOf } from "./lib/format";
+import { stillMotion } from "./lib/motion";
+import { useRoute } from "./lib/router";
 import { readStored, STORAGE_KEYS, writeStored } from "./lib/storage";
 import { useToast } from "./lib/useToast";
-import { useVisible } from "./lib/useVisible";
-import { FeedPage } from "./pages/FeedPage";
+import { clearVisitorClicks } from "./lib/visitorClicks";
+import { AddProfilePage } from "./pages/AddProfilePage";
+import { HowPage } from "./pages/HowPage";
+import { JobsPage } from "./pages/JobsPage";
+import { PrivacyPage } from "./pages/PrivacyPage";
 import { ProfilePage } from "./pages/ProfilePage";
 
-type View = "feed" | "profile";
-type OpenDialog = ChooseState | SignInState | WorkingState;
+type Dialog = ParsingState | SignInState;
+// What a visitor was doing when they were asked to sign in, carried on once they have.
+type Pending = { kind: "file"; file: File } | { kind: "basics" } | null;
 
 const LINK_FAILED = "That sign-in link didn’t work. Open it in the browser you asked for it from, or enter the code from the email.";
-const SIGNED_IN_REASON = "You’re signed in. Add your resume to carry on.";
 const UNREADABLE = "We couldn’t read that resume. Try another file.";
+const SEARCH_DELAY_MS = 350;
+const DIALOG_CLOSE_MS = 180;
 const signInStart: SignInState = { kind: "signin", stage: "email", email: "", code: "", busy: false, error: "", notice: "" };
-
-function dialogOrigin(el: Element | null): string {
-  try {
-    if (!el) return "50% 50%";
-    const rect = el.getBoundingClientRect();
-    const width = Math.min(460, window.innerWidth - 32);
-    const x = rect.left + rect.width / 2 - (window.innerWidth - width) / 2;
-    const y = rect.top + rect.height / 2 - (window.innerHeight - 420) / 2;
-    return `${Math.round(x)}px ${Math.round(y)}px`;
-  } catch {
-    return "50% 50%";
-  }
-}
 
 function userName(session: Session | null): string {
   const meta = session?.user.user_metadata;
   return (meta?.full_name as string | undefined) ?? (meta?.name as string | undefined) ?? "";
 }
 
+function wordsMatch(match: Match, q: string): boolean {
+  const text = `${match.title} ${match.company ?? ""}`.toLowerCase();
+  return q
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+    .every((word) => text.includes(word));
+}
+
 export default function App() {
+  const { view, go } = useRoute();
   const { session, setSession, authReady, googleEnabled, linkFailed } = useSession();
   const { toast, showToast, hideToast } = useToast();
   const [loaded, setLoaded] = useState(false);
-  const [view, setView] = useState<View>("profile");
-  const [matchView, setMatchView] = useState<MatchView>("open");
   const [saved, setSaved] = useState<SavedProfile | null>(null);
   const [resume, setResume] = useState<ResumeStatus | null>(null);
   const [reviewing, setReviewing] = useState(false);
   const [draft, setDraftState] = useState<Draft>(blankDraft);
+  const [original, setOriginal] = useState<Draft>(blankDraft); // the saved profile, to tell what's changed
   const [formError, setFormError] = useState("");
-  const [dialog, setDialog] = useState<OpenDialog | null>(null);
-  const [origin, setOrigin] = useState("50% 50%");
-  const [barClosed, setBarClosed] = useState(() => readStored("session", STORAGE_KEYS.barClosed) === "1");
-  const [engineOpen, setEngineOpen] = useState(false);
-  const [confirmingDelete, setConfirmingDelete] = useState(false);
-  const [deleting, setDeleting] = useState(false);
+  const [busy, setBusy] = useState<"create" | "confirm" | "save" | "delete" | null>(null);
+  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [dialogClosing, setDialogClosing] = useState(false);
+  const [tab, setTab] = useState<Tab>("more");
+  const [query, setQueryText] = useState("");
+  const [q, setQ] = useState(""); // the keywords the lists are filtered by
   const [stats, setStats] = useState<Stats | null>(null);
-  const [justRead, setJustRead] = useState(false);
-  const [returning] = useState(() => readStored("local", STORAGE_KEYS.seen) === "1");
+  const [gone, setGone] = useState<Set<string>>(() => new Set()); // clicked while live scoring
 
-  const heroRef = useRef<HTMLElement>(null);
   const opener = useRef<Element | null>(null);
-  const pendingFile = useRef<File | null>(null);
+  const pending = useRef<Pending>(null);
   const uploadRun = useRef(0);
   const sessionRef = useRef<Session | null>(null);
   sessionRef.current = session;
@@ -107,34 +100,62 @@ export default function App() {
   const token = session?.access_token ?? null;
   const userId = session?.user.id ?? null;
   const ready = !!session && !!saved?.profile && !reviewing;
-  const hasProfile = !!session && (ready || reviewing);
+  const hasProfile = !!session && (!!saved?.profile || reviewing);
   const name = userName(session);
 
-  const search = useSearch();
-  const jobs = useJobList({ enabled: loaded, ready, token, userId, q: search.applied, view: matchView });
-  const scoring = useLiveScoring({
-    token,
-    q: search.applied,
-    showingOpen: matchView === "open",
-    itemCount: jobs.list.items.length,
-    setList: jobs.setList,
-    onProfile: setSaved,
-  });
-  const applied = useApplied({ token, view: matchView, list: jobs.list, setList: jobs.setList, showToast });
-  const { docked, showTop } = useHeroScroll(heroRef, hasProfile);
-  const welcome = useVisible<HTMLDivElement>(true);
-
-  const setDraft = useCallback((patch: Partial<Draft>) => {
-    setDraftState((d) => ({ ...d, ...patch }));
-    setFormError("");
-  }, []);
-
   useEffect(() => {
-    writeStored("local", STORAGE_KEYS.seen, "1");
     fetchStats().then(setStats, () => setStats(null));
   }, []);
 
-  const { clear: clearSearch } = search;
+  useEffect(() => setTab(ready ? "yours" : "more"), [ready]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setQ(query.trim()), SEARCH_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [query]);
+  const search = useMemo(
+    () => ({
+      query,
+      setQuery: setQueryText,
+      runNow: () => setQ(query.trim()),
+      clear: () => {
+        setQueryText("");
+        setQ("");
+      },
+    }),
+    [query],
+  );
+
+  const jobs = useJobList({ enabled: loaded, ready, token, userId, q, tab });
+  const { reload } = jobs;
+  const onScored = useCallback(
+    (scored: number) => {
+      setGone(new Set());
+      reload();
+      showToast(
+        scored === 0
+          ? "Scoring finished. Widen the roles on your profile to see more matches."
+          : `All ${scored.toLocaleString("en-AU")} jobs scored. Best match first.`,
+      );
+    },
+    [reload, showToast],
+  );
+  const scoring = useLiveScoring({ token, userId, onProfile: setSaved, onDone: onScored });
+  const clicked = useClicked({
+    token: ready ? token : null,
+    tab,
+    list: jobs.list,
+    setList: jobs.setList,
+    showToast,
+    onGone: (jobId, isGone) =>
+      setGone((s) => {
+        const next = new Set(s);
+        if (isGone) next.add(jobId);
+        else next.delete(jobId);
+        return next;
+      }),
+  });
+
   const { start: startScoring, resume: resumeScoring, stop: stopScoring } = scoring;
 
   const resetSignedOut = useCallback(() => {
@@ -142,13 +163,11 @@ export default function App() {
     setResume(null);
     setReviewing(false);
     setDraftState(blankDraft);
+    setOriginal(blankDraft);
     stopScoring();
-    clearSearch();
-    setConfirmingDelete(false);
-    setJustRead(false);
-    setMatchView("open");
-  }, [stopScoring, clearSearch]);
+  }, [stopScoring]);
 
+  // Signed in: loads the profile, or the newest parsed resume to review, and picks up a scoring run already going.
   useEffect(() => {
     if (!authReady) return;
     if (!userId || !token) {
@@ -157,7 +176,7 @@ export default function App() {
       return;
     }
     let cancelled = false;
-    const loadAccount = async () => {
+    void (async () => {
       try {
         const [profile, latest] = await Promise.all([fetchProfile(token), fetchLatestResume(token)]);
         if (cancelled) return;
@@ -165,153 +184,186 @@ export default function App() {
         setResume(latest);
         const fromResume = latest?.status === "ready" ? latest.profile : null;
         if (profile.profile) {
-          setDraftState(draftFromProfile(profile.profile));
+          const fromProfile = draftFromProfile(profile.profile);
+          setDraftState(fromProfile);
+          setOriginal(fromProfile);
           setReviewing(false);
-          setView("feed");
-          if (profile.scoring) resumeScoring(profile.matches);
+          if (profile.scoring) resumeScoring();
         } else if (fromResume) {
           setDraftState(draftFromResume(fromResume));
           setReviewing(true);
-          setView("profile");
-        } else {
-          setView("profile");
         }
         if (readStored("local", STORAGE_KEYS.afterSignIn) === "1") {
           writeStored("local", STORAGE_KEYS.afterSignIn, null);
-          if (!profile.profile && !fromResume) setDialog({ kind: "choose", reason: SIGNED_IN_REASON, error: "" });
+          if (!profile.profile) go("profile");
         }
       } catch (err) {
         if (!cancelled) showToast(errorMessage(err));
       } finally {
         if (!cancelled) setLoaded(true);
       }
-    };
-    void loadAccount();
+    })();
     return () => {
       cancelled = true;
     };
-  }, [authReady, userId, token, resetSignedOut, resumeScoring, showToast]);
-
-  const { list, loadPage } = jobs;
-  const loadMore = useCallback(() => void loadPage(list.key, list.nextCursor), [loadPage, list.key, list.nextCursor]);
-  const canLoadMore = !!list.nextCursor && !list.loading && !list.error && !(scoring.live && matchView === "open");
-  const retryList = useCallback(
-    () => void loadPage(jobs.listKey, list.items.length ? list.nextCursor : null),
-    [loadPage, jobs.listKey, list.items.length, list.nextCursor],
-  );
-  const retryIn = useRetryCountdown(jobs.current ? list.retryAt : null, retryList);
-  const listError =
-    retryIn === null ? list.error : `Too many requests right now. Trying again in ${retryIn} second${retryIn === 1 ? "" : "s"}.`;
-  const sentinel = useInfiniteScroll(canLoadMore, loadMore, view);
-
-  useEffect(() => scrollToTop(false), [view]);
-
-  const closeDialog = useCallback(() => {
-    uploadRun.current++;
-    setDialog(null);
-    pendingFile.current = null;
-    const el = opener.current as HTMLElement | null;
-    try {
-      el?.focus?.({ preventScroll: true });
-    } catch {
-      return;
-    }
-  }, []);
-
-  const openDialog = useCallback((next: OpenDialog) => {
-    setDialog((current) => {
-      if (!current) {
-        opener.current = document.activeElement;
-        setOrigin(dialogOrigin(opener.current));
-      }
-      return next;
-    });
-  }, []);
-
-  const goCreate = useCallback(() => {
-    setView("profile");
-    setConfirmingDelete(false);
-    showToast("Add your resume to unlock your scores and reasons.");
-  }, [showToast]);
-
-  const afterRead = useCallback((status: ResumeStatus, fileName: string) => {
-    const parsed = status.profile;
-    setResume(status);
-    setDraftState((d) => (parsed ? draftFromResume(parsed, d) : { ...d, roles: d.roles.slice(0, 5), newRole: "" }));
-    setReviewing(true);
-    setJustRead(true);
-    const current = sessionRef.current;
-    if (current) writeStored("local", STORAGE_KEYS.resumeName(current.user.id), fileName);
-    setDialog(null);
-    setView("profile");
-    scrollToTop(false);
-  }, []);
-
-  const startUpload = useCallback(
-    async (file: File, accessToken: string) => {
-      const run = ++uploadRun.current;
-      const stillWanted = () => run === uploadRun.current;
-      openDialog({ kind: "working", title: "Reading your resume", sub: file.name, steps: READING_STEPS, step: 0 });
-      const advance = () => setDialog((d) => (d?.kind === "working" && d.step < d.steps.length - 1 ? { ...d, step: d.step + 1 } : d));
-      const ticker = setInterval(advance, stillMotion() ? 200 : 650);
-      try {
-        const status = await uploadAndRead(accessToken, file, stillWanted);
-        if (!status) return;
-        if (status.status === "failed") {
-          setDialog({ kind: "choose", reason: "", error: status.parseError ?? UNREADABLE });
-          return;
-        }
-        afterRead(status, file.name);
-      } catch (err) {
-        if (stillWanted()) setDialog({ kind: "choose", reason: "", error: errorMessage(err) });
-      } finally {
-        clearInterval(ticker);
-      }
-    },
-    [openDialog, afterRead],
-  );
-
-  const handleFile = useCallback(
-    (file: File | null | undefined) => {
-      if (!file) return;
-      const problem = fileProblem(file);
-      if (problem) {
-        openDialog({ kind: "choose", reason: "", error: problem });
-        return;
-      }
-      const current = sessionRef.current;
-      if (!current) {
-        pendingFile.current = file;
-        openDialog(signInStart);
-        return;
-      }
-      void startUpload(file, current.access_token);
-    },
-    [openDialog, startUpload],
-  );
+  }, [authReady, userId, token, resetSignedOut, resumeScoring, showToast, go]);
 
   useEffect(() => {
     if (linkFailed) showToast(LINK_FAILED);
   }, [linkFailed, showToast]);
 
-  // Signing in through the emailed link in another tab reaches this tab as a session change.
-  useEffect(() => {
-    if (!session || dialog?.kind !== "signin" || dialog.busy) return;
-    writeStored("local", STORAGE_KEYS.afterSignIn, null);
-    const file = pendingFile.current;
-    pendingFile.current = null;
-    if (file) void startUpload(file, session.access_token);
-    else setDialog({ kind: "choose", reason: SIGNED_IN_REASON, error: "" });
-  }, [session, dialog, startUpload]);
+  // --- dialogs
 
-  const { zone: drop, endDrag } = useDropZone(handleFile);
+  const openDialog = useCallback((next: Dialog) => {
+    setDialogClosing(false);
+    setDialog((current) => {
+      if (!current) opener.current = document.activeElement;
+      return next;
+    });
+  }, []);
+
+  const closeDialog = useCallback((after?: () => void) => {
+    uploadRun.current++;
+    const finish = () => {
+      setDialog(null);
+      setDialogClosing(false);
+      if (after) {
+        after();
+        return;
+      }
+      pending.current = null;
+      (opener.current as HTMLElement | null)?.focus?.({ preventScroll: true });
+    };
+    if (stillMotion()) {
+      finish();
+      return;
+    }
+    setDialogClosing(true);
+    setTimeout(finish, DIALOG_CLOSE_MS);
+  }, []);
+
+  // --- resume upload
+
+  const startUpload = useCallback(
+    async (file: File, accessToken: string) => {
+      const run = ++uploadRun.current;
+      const stillWanted = () => run === uploadRun.current;
+      openDialog({ kind: "parsing", file: file.name, step: 0 });
+      const ticker = setInterval(
+        () => setDialog((d) => (d?.kind === "parsing" && d.step < PARSING_STEPS.length - 1 ? { ...d, step: d.step + 1 } : d)),
+        stillMotion() ? 150 : 650,
+      );
+      try {
+        const status = await uploadAndRead(accessToken, file, stillWanted);
+        if (!status) return;
+        if (status.status === "failed" || !status.profile) {
+          closeDialog(() => showToast(status.parseError ?? UNREADABLE));
+          return;
+        }
+        const parsed = status.profile;
+        const current = sessionRef.current;
+        if (current) writeStored("local", STORAGE_KEYS.resumeName(current.user.id), file.name);
+        closeDialog(() =>
+          go("profile", () => {
+            setResume(status);
+            setDraftState(draftFromResume(parsed));
+            setReviewing(true);
+          }),
+        );
+      } catch (err) {
+        if (stillWanted()) closeDialog(() => showToast(errorMessage(err)));
+      } finally {
+        clearInterval(ticker);
+      }
+    },
+    [openDialog, closeDialog, showToast, go],
+  );
 
   const onFile = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = "";
-    endDrag();
-    handleFile(file);
+    if (!file || dialog?.kind === "parsing") return;
+    const problem = fileProblem(file);
+    if (problem) {
+      showToast(problem);
+      return;
+    }
+    const current = sessionRef.current;
+    if (!current) {
+      pending.current = { kind: "file", file };
+      openDialog(signInStart);
+      return;
+    }
+    void startUpload(file, current.access_token);
   };
+
+  // --- confirming and saving the profile
+
+  const submitProfile = async (kind: "create" | "confirm" | "save", accessToken: string | null = token) => {
+    const problem = draftProblem(draft);
+    if (problem) {
+      if (kind === "create") {
+        setFormError(problem);
+        document.getElementById("b-role")?.focus();
+      } else showToast(problem);
+      return;
+    }
+    if (!accessToken) {
+      pending.current = { kind: "basics" };
+      openDialog(signInStart);
+      return;
+    }
+    setBusy(kind);
+    try {
+      const body = profileFromDraft(draft);
+      await confirmProfile(accessToken, body);
+      const confirmed = draftFromProfile(body);
+      setSaved((s) => ({ profile: body, matches: s?.matches ?? 0, scoring: true }));
+      setOriginal(confirmed);
+      setDraftState(confirmed);
+      setReviewing(false);
+      setGone(new Set());
+      forgetShownCards();
+      if (kind === "save") {
+        reload();
+        resumeScoring();
+        showToast("Saved. Your jobs have been rescored.");
+        return;
+      }
+      go("jobs", () => {
+        setTab("yours");
+        setQueryText("");
+        setQ("");
+      });
+      startScoring();
+    } catch (err) {
+      showToast(errorMessage(err));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  // --- signing in, then carrying on with what the visitor was doing
+
+  const signedIn = (next: Session) => {
+    writeStored("local", STORAGE_KEYS.afterSignIn, null);
+    const work = pending.current;
+    pending.current = null;
+    if (work?.kind === "file") {
+      void startUpload(work.file, next.access_token);
+      return;
+    }
+    closeDialog(() => {
+      if (work?.kind === "basics") void submitProfile("create", next.access_token);
+    });
+  };
+
+  // Signing in through the emailed link in another tab reaches this tab as a session change.
+  useEffect(() => {
+    if (!session || dialog?.kind !== "signin" || dialog.busy) return;
+    signedIn(session);
+    // signedIn isn't a dependency: it reads the pending work at the moment the session arrives.
+  }, [session, dialog]);
 
   const updateSignIn = (patch: Partial<SignInState>) => setDialog((d) => (d?.kind === "signin" ? { ...d, ...patch } : d));
 
@@ -342,12 +394,8 @@ export default function App() {
       updateSignIn({ busy: false, error: result.error });
       return;
     }
-    writeStored("local", STORAGE_KEYS.afterSignIn, null);
     setSession(result.session);
-    const file = pendingFile.current;
-    pendingFile.current = null;
-    if (file) void startUpload(file, result.session.access_token);
-    else setDialog({ kind: "choose", reason: SIGNED_IN_REASON, error: "" });
+    signedIn(result.session);
   };
 
   const google = async () => {
@@ -357,40 +405,7 @@ export default function App() {
     if (error) updateSignIn({ busy: false, error });
   };
 
-  const submitProfile = async (kind: "confirm" | "save") => {
-    if (!token) return;
-    const body = profileFromDraft(draft);
-    const problem = draftProblem(body);
-    if (problem) {
-      setFormError(problem.message);
-      document.getElementById(problem.field)?.focus();
-      return;
-    }
-    try {
-      await confirmProfile(token, body);
-      setDraftState(draftFromProfile(body));
-      setSaved((s) => ({ profile: body, matches: s?.matches ?? 0, scoring: true }));
-      setReviewing(false);
-      startScoring();
-      if (kind === "save") {
-        showToast("Saved. Your feed has been rescored.");
-        return;
-      }
-      clearSearch();
-      setView("feed");
-      scrollToTop(true);
-    } catch (err) {
-      showToast(errorMessage(err));
-    }
-  };
-
-  const dirty = ready && !!saved?.profile && draftChanged(draft, saved.profile);
-
-  const discard = () => {
-    if (!saved?.profile) return;
-    setDraftState(draftFromProfile(saved.profile));
-    setFormError("");
-  };
+  // --- account
 
   const signOutLocally = async () => {
     await supabase.auth.signOut();
@@ -400,126 +415,140 @@ export default function App() {
 
   const doDelete = async () => {
     if (!token) return;
-    setDeleting(true);
+    setBusy("delete");
     try {
       await deleteAccount(token);
       if (userId) writeStored("local", STORAGE_KEYS.resumeName(userId), null);
+      clearVisitorClicks();
+      forgetShownCards();
       await signOutLocally();
-      setView("profile");
+      window.scrollTo({ top: 0 });
       showToast("Your account and data were deleted.");
     } catch (err) {
       showToast(errorMessage(err));
     } finally {
-      setDeleting(false);
+      setBusy(null);
     }
   };
 
   const signOut = async () => {
     await signOutLocally();
-    setView("feed");
+    go("jobs");
   };
 
-  const shown = list.items;
-  const filtersActive = !!search.applied;
-  const count = ready ? shown.length : (list.total ?? shown.length);
-  const more = ready && !!list.nextCursor;
+  // --- the job lists
 
-  const showWelcomeBar = !ready && view === "feed" && !welcome.visible && !barClosed && !dialog;
-  const showReviewBar = reviewing && !!session && view === "profile" && !dialog;
-  const showUnsavedBar = dirty && view === "profile" && !dialog;
-  const jobsRead = stats ? thousandsPlus(stats.jobs) : "11,000+";
-  const employers = stats ? thousandsPlus(stats.employers) : "1,000+";
-  const goTo = (next: View) => {
-    setView(next);
-    setConfirmingDelete(false);
-  };
-  const closeWelcomeBar = () => {
-    setBarClosed(true);
-    writeStored("session", STORAGE_KEYS.barClosed, "1");
-  };
+  const { list, loadPage } = jobs;
+  const scoringHere = scoring.running && tab !== "clicked";
+  const loadMore = useCallback(() => void loadPage(list.key, list.nextCursor), [loadPage, list.key, list.nextCursor]);
+  const canLoadMore = !!list.nextCursor && !list.loading && !list.error && !scoringHere;
+  const sentinel = useInfiniteScroll(canLoadMore, loadMore, `${view}|${tab}`);
+
+  const inTab = (m: Match) => (tab === "yours" ? m.matchScore >= 60 : m.matchScore < 60) && !gone.has(m.jobId) && wordsMatch(m, q);
+  const arrived = scoring.released.filter(inTab);
+  let items = list.items;
+  if (scoringHere && scoring.mode === "fresh") items = arrived;
+  else if (scoringHere) {
+    const known = new Set(list.items.map((item) => item.jobId));
+    const score = (item: Job | Match) => (isMatch(item) ? item.matchScore : 0);
+    items = [...list.items, ...arrived.filter((m) => !known.has(m.jobId))].sort((a, b) => score(b) - score(a));
+  }
+  const arriving = useMemo(() => new Set(scoring.released.map((m) => m.jobId)), [scoring.released]);
+
+  // --- the profile bars
+
+  const setDraft = useCallback((patch: Partial<Draft>) => {
+    setDraftState((d) => ({ ...d, ...patch }));
+    setFormError("");
+  }, []);
+  const dirty = ready && draftChanged(draft, original);
+  const reviewBar = view === "profile" && reviewing && !!session && !dialog;
+  const saveBar = view === "profile" && dirty && !dialog;
 
   return (
-    <div style={{ minHeight: "100vh", background: "var(--surface)", fontFamily: "Inter, system-ui, sans-serif", color: "var(--ink)" }}>
-      <Header
-        solid={docked}
-        docked={docked && view === "feed"}
-        view={view}
-        isReady={ready}
-        initials={initialsOf(name, "Me")}
-        query={search.query}
-        onQuery={search.setQuery}
-        onSearchKey={search.onSearchKey}
-        goFeed={() => goTo("feed")}
-        goProfile={() => goTo("profile")}
-        goCreate={goCreate}
-        engineOpen={engineOpen}
-        toggleEngine={() => setEngineOpen((open) => !open)}
-        jobsRead={jobsRead}
-        employers={employers}
-        standardTitles={stats ? stats.standardTitles.toLocaleString("en-AU") : "2,942"}
-        scored={ready ? (saved?.matches ?? 0).toLocaleString("en-AU") : null}
-      />
-      <div id="top" />
+    <>
+      <Header view={view} hasProfile={hasProfile} initials={initialsOf(name, "You")} go={go} />
       <main>
-        <Hero ref={heroRef} artMax={returning ? "min(460px, 58vh)" : "min(760px, 94vh)"} />
-        {view === "feed" && (
-          <FeedPage
-            ready={ready}
-            jobsRead={jobsRead}
-            employers={employers}
-            welcomeRef={welcome.ref}
-            drop={drop}
-            onCreate={goCreate}
-            goProfile={() => setView("profile")}
-            search={search}
-            shown={shown}
-            status={countText({ count, more, ready, applied: matchView === "applied", filtersActive, totalJobs: stats?.jobs ?? null })}
-            filtersActive={filtersActive}
-            loading={jobs.loading}
-            error={jobs.current ? listError || null : null}
-            retry={retryList}
-            retryWaiting={retryIn !== null}
-            live={scoring.live}
-            arrivals={scoring.arrivals}
-            sentinel={sentinel}
-            matchView={matchView}
-            counts={list.counts}
-            onMatchView={setMatchView}
-            leaving={applied.leaving}
-            onApply={applied.markApplied}
-            onMoveBack={applied.moveBack}
-          />
-        )}
-        {view === "profile" && !hasProfile && <ProfileVisitor onFile={onFile} drop={drop} />}
-        {view === "profile" && hasProfile && (
-          <ProfilePage
-            draft={draft}
-            setDraft={setDraft}
-            resume={resume?.status === "ready" ? (resume.profile ?? null) : null}
-            resumeName={userId ? readStored("local", STORAGE_KEYS.resumeName(userId)) : null}
-            justRead={justRead}
-            displayName={name || "Your profile"}
-            initials={initialsOf(name, "You")}
-            email={session?.user.email ?? ""}
-            reviewing={reviewing}
-            dirty={dirty}
-            formError={formError}
-            onFile={onFile}
-            discard={discard}
-            save={() => void submitProfile("save")}
-            confirmingDelete={confirmingDelete}
-            askDelete={() => setConfirmingDelete(true)}
-            cancelDelete={() => setConfirmingDelete(false)}
-            doDelete={() => void doDelete()}
-            deleting={deleting}
-            signOut={() => void signOut()}
-          />
-        )}
+        <Hero view={view} climb={climbTarget(ready, hasProfile)} />
+        <div id="view">
+          {view === "jobs" && (
+            <JobsPage
+              ready={ready}
+              name={name}
+              search={search}
+              tab={tab}
+              onTab={setTab}
+              items={items}
+              clickedAt={list.clickedAt}
+              scoring={scoringHere}
+              arriving={arriving}
+              leaving={clicked.leaving}
+              loading={!scoringHere && jobs.loading}
+              error={jobs.current && !scoringHere ? list.error || null : null}
+              retry={() => void loadPage(jobs.listKey, list.items.length ? list.nextCursor : null)}
+              sentinel={sentinel}
+              onApply={(job) => void clicked.apply(job)}
+              onMoveBack={(job) => void clicked.moveBack(job)}
+              goProfile={() => go("profile")}
+              goHow={() => go("how")}
+            />
+          )}
+          {view === "how" && <HowPage stats={stats} scored={ready ? (saved?.matches ?? 0) : null} />}
+          {view === "profile" && !hasProfile && (
+            <AddProfilePage
+              draft={draft}
+              setDraft={setDraft}
+              error={formError}
+              creating={busy === "create"}
+              onFile={onFile}
+              onCreate={() => void submitProfile("create")}
+            />
+          )}
+          {view === "profile" && hasProfile && (
+            <ProfilePage
+              draft={draft}
+              setDraft={setDraft}
+              name={name}
+              initials={initialsOf(name, "You")}
+              email={session?.user.email ?? ""}
+              resumeName={userId && resume ? readStored("local", STORAGE_KEYS.resumeName(userId)) : null}
+              barShown={reviewBar || saveBar}
+              onFile={onFile}
+              deleting={busy === "delete"}
+              onDelete={() => void doDelete()}
+              onSignOut={() => void signOut()}
+            />
+          )}
+          {view === "privacy" && <PrivacyPage go={go} />}
+        </div>
       </main>
-      <SiteFooter />
-      {showWelcomeBar && <PersonalMatchesBar onCreate={goCreate} onClose={closeWelcomeBar} />}
-      {showReviewBar && <ReviewBar confirm={() => void submitProfile("confirm")} />}
-      {showUnsavedBar && <UnsavedChangesBar discard={discard} save={() => void submitProfile("save")} />}
+      <SiteFooter go={go} />
+      {reviewBar && (
+        <FloatingBar>
+          <span>Looks right?</span>
+          <BusyButton className="choose" busy={busy === "confirm"} onClick={() => void submitProfile("confirm")}>
+            Find my matches
+          </BusyButton>
+        </FloatingBar>
+      )}
+      {!reviewBar && saveBar && (
+        <FloatingBar>
+          <span>You have unsaved changes</span>
+          <button
+            type="button"
+            className="ghost dark"
+            onClick={() => {
+              setDraftState(original);
+              setFormError("");
+            }}
+          >
+            Discard
+          </button>
+          <BusyButton className="choose" busy={busy === "save"} onClick={() => void submitProfile("save")}>
+            Save and rescore
+          </BusyButton>
+        </FloatingBar>
+      )}
       {toast && (
         <Toast
           toast={toast}
@@ -529,16 +558,14 @@ export default function App() {
           }}
         />
       )}
-      <BackToTop shown={showTop} raised={showWelcomeBar} />
       {dialog && (
         <Modal
-          origin={origin}
-          closable={dialog.kind !== "working"}
+          closing={dialogClosing}
+          closable={dialog.kind !== "parsing"}
           focusKey={dialog.kind === "signin" ? `signin-${dialog.stage}` : dialog.kind}
-          close={closeDialog}
+          onClose={() => closeDialog()}
         >
-          {dialog.kind === "choose" && <ChooseResumeDialog state={dialog} onFile={onFile} />}
-          {dialog.kind === "working" && <WorkingDialog state={dialog} />}
+          {dialog.kind === "parsing" && <ParsingDialog state={dialog} />}
           {dialog.kind === "signin" && (
             <SignInDialog
               state={dialog}
@@ -553,6 +580,6 @@ export default function App() {
           )}
         </Modal>
       )}
-    </div>
+    </>
   );
 }
