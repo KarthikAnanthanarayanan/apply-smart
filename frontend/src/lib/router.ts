@@ -27,11 +27,15 @@ function swap(dir: "forward" | "back", update: () => void) {
     run();
     return;
   }
-  const doc = document as Document & { startViewTransition?: (cb: () => void) => { finished: Promise<void> } };
+  const doc = document as Document & {
+    startViewTransition?: (cb: () => void) => { finished: Promise<void>; ready: Promise<void> };
+  };
   if (doc.startViewTransition) {
     document.documentElement.dataset.dir = dir;
     const transition = doc.startViewTransition(run);
-    void transition.finished.finally(() => delete document.documentElement.dataset.dir);
+    // A page swap started while another animates skips the first, whose promises then reject: not an error.
+    transition.ready.catch(() => {});
+    void transition.finished.catch(() => {}).finally(() => delete document.documentElement.dataset.dir);
     return;
   }
   run();
