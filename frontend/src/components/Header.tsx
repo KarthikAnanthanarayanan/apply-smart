@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { View } from "../lib/router";
 import { LogoIcon, StarIcon } from "./Icons";
 
@@ -42,12 +43,8 @@ export function Header({ view, hasProfile, initials, signedIn, go, onSignIn }: P
               <span className="lbl">How it works</span>
             </button>
           </nav>
-          {!signedIn && (
-            <button type="button" className="link signin-link" onClick={onSignIn}>
-              Sign in
-            </button>
-          )}
-          {!hasProfile && view !== "profile" && (
+          {!signedIn && <ProfileMenu onLogIn={onSignIn} onMakeProfile={() => go("profile")} />}
+          {signedIn && !hasProfile && view !== "profile" && (
             <button type="button" className="cta" onClick={() => go("profile")}>
               Add your profile
             </button>
@@ -66,5 +63,71 @@ export function Header({ view, hasProfile, initials, signedIn, go, onSignIn }: P
         </div>
       </div>
     </header>
+  );
+}
+
+// Add your profile for a signed-out visitor: a menu to log in to an existing account or make a profile.
+function ProfileMenu({ onLogIn, onMakeProfile }: { onLogIn: () => void; onMakeProfile: () => void }) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const items = () => [...(root.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
+
+  useEffect(() => {
+    if (!open) return;
+    items()[0]?.focus();
+    const away = (e: PointerEvent) => {
+      if (!root.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", away);
+    return () => document.removeEventListener("pointerdown", away);
+  }, [open]);
+
+  const choose = (action: () => void) => {
+    setOpen(false);
+    action();
+  };
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (!open) return;
+    const list = items();
+    const at = list.indexOf(document.activeElement as HTMLElement);
+    if (e.key === "Escape") {
+      e.preventDefault();
+      setOpen(false);
+      button.current?.focus();
+    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      list[(at + (e.key === "ArrowDown" ? 1 : -1) + list.length) % list.length]?.focus();
+    } else if (e.key === "Tab") setOpen(false);
+  };
+
+  return (
+    <div className="pmenu" ref={root} onKeyDown={onKeyDown}>
+      <button
+        type="button"
+        className="cta"
+        ref={button}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls="pmenu-list"
+        onClick={() => setOpen((was) => !was)}
+      >
+        Add your profile
+        <svg className="caret" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+          <path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
+      {open && (
+        <div className="pmenu-list" id="pmenu-list" role="menu" aria-label="Add your profile">
+          <button type="button" role="menuitem" onClick={() => choose(onLogIn)}>
+            Log in
+          </button>
+          <button type="button" role="menuitem" onClick={() => choose(onMakeProfile)}>
+            Make profile
+          </button>
+        </div>
+      )}
+    </div>
   );
 }

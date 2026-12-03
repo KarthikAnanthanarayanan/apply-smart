@@ -145,6 +145,50 @@ button {
 .cta:hover {
   background: var(--navy);
 }
+.pmenu {
+  position: relative;
+}
+.pmenu .cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.pmenu .caret {
+  flex: none;
+  transition: transform 0.15s ease;
+}
+.pmenu .cta[aria-expanded="true"] .caret {
+  transform: rotate(180deg);
+}
+.pmenu-list {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  min-width: 100%;
+  padding: 6px;
+  display: grid;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-2);
+}
+.pmenu-list [role="menuitem"] {
+  min-height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  text-align: left;
+  white-space: nowrap;
+  font: 500 15px var(--body);
+  color: var(--ink);
+  cursor: pointer;
+}
+.pmenu-list [role="menuitem"]:hover,
+.pmenu-list [role="menuitem"]:focus-visible {
+  background: var(--tint);
+  outline: none;
+}
 .avatar {
   width: 44px;
   height: 44px;
