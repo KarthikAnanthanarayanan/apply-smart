@@ -207,8 +207,10 @@ async function resolveEmployer(
       (matched.length > 0 && (named === undefined || isEmployer(named, employer)));
     if (!ours || australian.length === 0) continue;
     boardFound = true;
+    // A board's shorter name for the same employer ("Tennis" for "Tennis Australia") gives way to the list's.
+    const name = named === undefined || (nameSimilarity(named, employer) === 1 && named.length < employer.length) ? employer : named;
     const company = await deps.addCompany({
-      name: listing.companyName ?? employer,
+      name,
       job_board: board.jobBoard,
       company_board_id: board.boardId,
     });

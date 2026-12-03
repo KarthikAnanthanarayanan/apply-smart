@@ -187,6 +187,18 @@ describe("resolveRoles", () => {
     assert.equal(outcomes[0]!.status, "skipped");
   });
 
+  it("b: names an added board as the list does when the board's own name is a shorter form of it", async () => {
+    const { d } = deps({
+      probes: { "Tennis Australia": [{ jobBoard: "lever", boardId: "tennis" }] },
+      boards: { "lever:tennis": { ok: true, companyName: "Tennis", jobs: [boardJob("t1", "Media Officer")] } },
+    });
+    const { added } = await resolveRoles("list", [role("Tennis Australia", "Media Officer")], new Map(), d);
+    assert.deepEqual(
+      added.map((company) => company.name),
+      ["Tennis Australia"],
+    );
+  });
+
   it("b: never reads a board robots.txt disallows, nor SmartRecruiters", async () => {
     const { d, calls } = deps({
       probes: {
