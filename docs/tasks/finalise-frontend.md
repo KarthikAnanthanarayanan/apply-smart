@@ -113,7 +113,7 @@ Then stop for my review.
 - [x] Part 2: metadata module + fetchers updated, unit tests passing
 - [x] Part 3: backfill script written, dry-run table pasted below
 - [x] Part 4: API fields, public visitor feed, Clicked endpoints, How it works stats
-- [ ] Part 5: frontend matches the prototype (360 / 768 / 1280px checked)
+- [x] Part 5: frontend matches the prototype (360 / 768 / 1280px checked)
 - [ ] Part 6: typecheck, lint, tests, click-through report, summary
 
 ### Backfill dry-run results
