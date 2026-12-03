@@ -4,7 +4,7 @@
   "scripts": {
     "format": "prettier --config .prettierrc.json --ignore-path .prettierignore --write ../frontend ../server ../database",
     "format:check": "prettier --config .prettierrc.json --ignore-path .prettierignore --check ../frontend ../server ../database",
-    "supabase:start": "DOCKER_CONTEXT=colima-applysmart supabase start --workdir .",
+    "supabase:start": "DOCKER_CONTEXT=colima-applysmart supabase start --workdir . -x imgproxy,vector,supavisor,logflare,edge-runtime",
     "supabase:stop": "DOCKER_CONTEXT=colima-applysmart supabase stop --workdir .",
     "supabase:status": "DOCKER_CONTEXT=colima-applysmart supabase status --workdir ."
   },
