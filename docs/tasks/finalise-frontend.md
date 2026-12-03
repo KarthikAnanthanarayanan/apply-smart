@@ -1,0 +1,125 @@
+# Task: finalise the frontend + job metadata backfill
+
+Status: ready to execute · Owner: Liam · Executor: Claude Code
+Files: this task lives at `docs/tasks/finalise-frontend.md`; the approved design is `docs/design/apply-smart-prototype.html`.
+
+Work autonomously in `~/apply-smart`. When a step finishes, tick its checkbox in the Progress section at the end of this file, so we can see where you are if the session stops. Before any code, read `docs/design/apply-smart-prototype.html` end to end: it is the approved design and the source of truth for layout, copy, tokens, motion and behaviour. Match it exactly unless this prompt says otherwise. The prototype runs on example data; the real app must run on our database and API.
+
+Standing rules:
+- Don't change existing comments unless this prompt asks you to.
+- Never hand-correct data. Every data change goes through a migration or a script that can be re-run.
+- Don't push. Commit locally in small, reviewable commits and stop for my review.
+- Use exact repo, table and column names; don't invent ones that don't exist. If something in this prompt doesn't match the code, follow the code and tell me.
+
+## Part 1: Database (migrations only)
+
+The current `jobs` table has `remote bool` but no work mode, no job type and no posting date. Add, in the next free migration number (check `database/migrations/`, the last one applied is 0046 or later):
+
+- `jobs.work_mode text` nullable, check in (`on_site`, `hybrid`, `remote`).
+- `jobs.employment_type text` nullable, check in (`internship`, `graduate`, `full_time`, `part_time`, `contract`, `casual`).
+- `jobs.posted_at timestamptz` nullable: when the employer published the ad, from the ATS. Not when we fetched it.
+- An index supporting "freshest 20": `jobs (posted_at desc nulls last)`.
+
+Keep `jobs.remote` for now, and keep it consistent (`remote = (work_mode = 'remote')`) so nothing that reads it breaks.
+
+Profile edits: `profiles` has `wanted_roles` and `level` but nothing for education, experience or projects, which the Profile page now edits. Read how the confirm flow and scoring currently use `resumes.gemini_profile`, then add the smallest migration that lets confirmed, user-edited education / experience / projects live on `profiles` (I'd expect jsonb columns seeded from `gemini_profile` at confirm), and make scoring read the profile, not the raw parse. Explain your choice in the summary.
+
+## Part 2: Extract the metadata at ingest
+
+In each fetcher under `server/src/jobs/boards/` (Greenhouse, Lever, Ashby, Workday, Workable, Teamtailor, BambooHR, Rippling, JobAdder), set `work_mode`, `employment_type` and `posted_at` from the board's own fields.
+
+Don't trust field names from memory, including mine. For each board, first query a few rows of `jobs.raw_data` (select by `companies.job_board`) and confirm which fields exist. Hints to check, not facts:
+- Workplace type often appears as `workplaceType` / `remoteType` / `workplace`, or in the location text.
+- Job type often appears as `employmentType` / `commitment` / `timeType`.
+- Posting dates often appear as `publishedAt` / `createdAt` / `first_published` / `published_on`. Workday often only gives text like "Posted 3 Days Ago", so parse it relative to `last_updated`.
+
+If a board has no structured value, fall back to plain rules:
+- Title contains intern/internship → `internship`; graduate/grad program → `graduate`.
+- Location text says hybrid or remote.
+
+If it's still unknown, leave the value null. Never guess. The UI hides a tag whose value is null. No Gemini calls for this.
+
+Put the mapping in one small, unit-tested module (e.g. `server/src/jobs/metadata.ts`) that every fetcher calls, with fixtures copied from real `raw_data` for each board.
+
+## Part 3: Backfill existing rows
+
+Write `server/src/maintenance/backfillJobMetadata.ts` (plus an npm script) that re-derives the three columns from `raw_data` using the same module. Requirements:
+- Batched (e.g. 500 rows), idempotent, safe to re-run, and it only fills nulls unless `--force` is passed.
+- A `--dry-run` that prints, per board: rows scanned, and how many would get `work_mode` / `employment_type` / `posted_at` (and how many stay null).
+
+Run the dry run and show me the table. Don't run the real backfill until I approve.
+
+## Part 4: API
+
+- **Feed responses** (matches and the public visitor feed) must include `work_mode`, `employment_type`, `posted_at`, `apply_url`, `company_name`, and `is_fresh`. `is_fresh` is true for the 20 open jobs with the most recent `posted_at`, computed in SQL across all open jobs, not per page.
+- **Public, unscored jobs endpoint** for visitors (no auth): newest first, paginated, same fields minus scores and notes. The visitor feed in the prototype needs this.
+- **Clicked:** use `job_matches.applied_at`. `POST` sets it when someone presses Apply; `DELETE` clears it (Undo / Move back). Visitors without an account keep Clicked in `localStorage` only.
+- **How it works stats:** "jobs read nightly" and "employer sites" come from real counts (open jobs, active boards), cached daily. "Scored for you" is the user's match count.
+
+## Part 5: Frontend (`frontend/src`): match the prototype
+
+Rebuild the UI to match the prototype exactly. In summary:
+
+- **Tokens:** ink #0F172A, slate #475569, surface #FFFFFF, brand #1A66DB, navy #123A6B, amber #D97706, danger #B42318. Line and tint are colour-mixes of these, as in the prototype `:root`. Use only these; tags use the exact tag colours in the prototype CSS.
+- **Type and spacing:** Figtree for display, Inter for everything else. Radii 8 / 12 / 20 / full.
+- **Header:** logo, then **Jobs** and **✦ How it works** (blue underline on the current page), then **Add your profile**. Once a profile exists, that button becomes the avatar with initials. There is no Profile link.
+- **Routing:** `#jobs`, `#how`, `#profile`, `#privacy`, with browser Back/Forward working. Page changes use the View Transitions API, with the direction from the order jobs → how → profile → privacy. The old page leaves (130ms), then the new page enters (260ms, after a 110ms delay), so the two never overlap. Use the prototype's fallback for browsers without support.
+- **Hero art per page**, played on every visit:
+  - Jobs: postings labelled Workday / Greenhouse / Lever / Ashby / Workable / Teamtailor / BambooHR / Rippling are pulled in, condensed into the scored card stack, and "Interview!" pops in.
+  - How it works: jobs converge into the AI core, three matches come out to the right, the pipeline fades, the cards move to the centre, and "Interview!" pops on each in turn.
+  - Profile: the mountain, with the climber walking up to a progress point.
+  - Privacy: no hero.
+  - With reduced motion, skip all of these and show the final state.
+- **Jobs page:**
+  - Visitors see the card "The best side of the job market" with **Add your profile** and **✦ How it works**.
+  - Signed-in users see "{First name}, your jobs are ranked and ready" with the search bar ("What's your next move?").
+  - Tabs **Yours · More roles · Clicked** with a sliding navy pill. Yours is score ≥ 60, More roles is the rest, and Clicked has `applied_at` set.
+- **Job card:**
+  - Score ring: brand for 75+, slate for 50–74, slate at 40% opacity under 50.
+  - Title, then company · location, then tags: job type (blue), work mode (teal), "Posted N days ago" (days only, never weeks; "Posted today" for 0). The date tag is green when `is_fresh`, grey otherwise. Hide any tag whose value is null.
+  - "Why you'd fit" and "Before you apply" boxes.
+  - **Apply** opens `apply_url` in a new tab (`noopener`), sets `applied_at`, slides the card out, and shows a toast "Opened {company}'s careers page. Saved to Clicked." with **Undo**.
+- **Live scoring after confirm:** go straight to Jobs. As Realtime delivers each batch, queue the new matches and release them **one at a time, best first, about every 650ms**, each flying in from the right. No skeletons and no progress strip.
+- **Add your profile page:**
+  - "Your dream job is one upload away", with **Choose your resume**.
+  - The "No resume handy? Fill in the basics" link expands roles / level / education.
+  - The 78% stat block.
+  - Parsing shows the dialog with its four steps and a progress bar. Review opens Profile with the "Looks right? Find my matches" bar.
+- **Profile page:**
+  - Name header.
+  - Sections: resume (Replace), What you're looking for (roles, level), Education (no inner label), Experience (edit / remove icons, **+ Add**), Projects (one description box each, **+ Add**), Account (delete with confirm).
+  - The save bar appears only when there are changes. There's no "All changes saved" line or other filler text.
+- **Privacy page:** copy the policy text from the prototype word for word. Keep `[legal name and ABN]` and `[privacy email]` highlighted placeholders; I'll fill them in.
+- **Footer:** Privacy Policy only, then © 2026 Apply Smart.
+- **Interaction quality:** every control gets hover, a 0.97 press, and the navy focus ring. Create, Find my matches, Save and Delete show a spinner and ignore double clicks. Dialogs scale in and out, return focus, and close on Esc. Toasts rise in and fade out. Respect `prefers-reduced-motion` everywhere (no delays, no parallax, no count-ups).
+- **Layout:** check at 360, 768 and 1280px wide. On phones the header fits one row, scores stack above titles, and Apply spans the card.
+
+## Part 6: Verify, then stop
+
+1. Typecheck, lint and the existing tests pass. Add unit tests for the metadata module and the `is_fresh` query.
+2. Run the backfill **dry run** only and paste its per-board table.
+3. With Playwright (or the repo's e2e tool), click through every control and both directions of every page transition, as the prototype was tested. List anything that fails.
+4. Give me a short summary:
+   - Migrations added.
+   - Files changed.
+   - Anything that didn't match the prototype, and why.
+   - Anything you couldn't complete.
+
+Then stop for my review.
+
+## Progress
+
+- [ ] Part 1: migrations written and applied locally
+- [ ] Part 2: metadata module + fetchers updated, unit tests passing
+- [ ] Part 3: backfill script written, dry-run table pasted below
+- [ ] Part 4: API fields, public visitor feed, Clicked endpoints, How it works stats
+- [ ] Part 5: frontend matches the prototype (360 / 768 / 1280px checked)
+- [ ] Part 6: typecheck, lint, tests, click-through report, summary
+
+### Backfill dry-run results
+
+(paste the per-board table here)
+
+### Summary for review
+
+(migrations, files changed, deviations from the prototype and why, anything not completed)
