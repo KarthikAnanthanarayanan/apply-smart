@@ -71,7 +71,7 @@ test("a visitor browses, signs in, adds a resume, gets scored matches, edits the
   await page.locator("#lp-q").press("Enter");
   await expect(page.locator("article.lp-job").first()).toContainText(/electrician/i);
   await page.locator("#lp-q").fill("");
-  await expect(page.getByRole("status").filter({ hasText: /Showing the newest of/ })).toHaveCount(1);
+  await expect(page.getByRole("status").filter({ hasText: /then the newest of/ })).toHaveCount(1);
 
   await page.getByRole("button", { name: "Add your resume" }).first().click();
   await expect(page.getByRole("status").filter({ hasText: "Add your resume to unlock your scores and reasons." })).toBeVisible();

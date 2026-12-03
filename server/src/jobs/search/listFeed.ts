@@ -19,7 +19,7 @@ const FeedQuerySchema = z.object({
   cursor: z.string().optional(),
 });
 
-const CursorSchema = z.tuple([z.iso.datetime({ offset: true }), z.uuid()]);
+const CursorSchema = z.tuple([z.union([z.literal(0), z.literal(1)]), z.iso.datetime({ offset: true }), z.uuid()]);
 type Cursor = z.infer<typeof CursorSchema>;
 
 interface FeedJob {
@@ -65,7 +65,7 @@ export async function listFeed(query: Record<string, string[] | undefined>, deps
   return {
     ok: true,
     jobs: page.map(toJob),
-    nextCursor: rows.length > limit && last ? encodeCursor([last.last_updated, last.job_id]) : null,
+    nextCursor: rows.length > limit && last ? encodeCursor([last.feed_rank === 0 ? 0 : 1, last.last_updated, last.job_id]) : null,
     total,
   };
 }

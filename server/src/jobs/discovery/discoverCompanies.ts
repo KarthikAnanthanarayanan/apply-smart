@@ -8,6 +8,7 @@ import { isTransientFailure, type FetchJobsResult } from "../boards/shared/http.
 import { companyHost, withHostLock } from "../ingest/ingestJobs.js";
 import { errorMessage } from "../../shared/errors.js";
 import { companyNameFor } from "../companyNames.js";
+import { isIntermediary } from "../intermediaries.js";
 
 interface CompanyCandidate {
   job_board: JobBoard;
@@ -16,6 +17,7 @@ interface CompanyCandidate {
 
 interface VerifiedCompany extends CompanyCandidate {
   name: string;
+  intermediary: boolean;
 }
 
 const CC_INDEXES_URL = "https://data.commoncrawl.org/cc-index/collections";
@@ -412,8 +414,9 @@ export async function verifyCandidates(
   const retry: CompanyCandidate[] = [];
   let skipped = 0;
   const keep = (candidate: CompanyCandidate, result: FetchJobsResult) => {
-    if (result.ok && result.jobs.some((job) => job.country === "Australia"))
-      kept.push({ ...candidate, name: companyNameFor(candidate, result) });
+    if (!result.ok || !result.jobs.some((job) => job.country === "Australia")) return;
+    const name = companyNameFor(candidate, result);
+    kept.push({ ...candidate, name, intermediary: isIntermediary(name) });
   };
 
   await verifyEach(candidates, fetch, delayMs, (candidate, result) => {

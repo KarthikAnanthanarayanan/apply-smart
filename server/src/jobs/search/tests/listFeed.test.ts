@@ -13,6 +13,7 @@ const row = (n: number): FeedRow => ({
   remote: n === 2,
   apply_url: `https://example.com/${n}`,
   last_updated: `2026-12-0${n}T01:02:03.123456+00:00`,
+  feed_rank: n === 1 ? 0 : 1,
 });
 
 function deps(rows: FeedRow[], overrides: Partial<FeedDeps> = {}) {
@@ -52,11 +53,18 @@ describe("listFeed", () => {
     assert.equal(page.jobs[1]!.location, "Remote");
     assert.equal(loads[0]![1], 3);
     const next = JSON.parse(Buffer.from(page.nextCursor!, "base64url").toString());
-    assert.deepEqual(next, ["2026-12-02T01:02:03.123456+00:00", ID(2)]);
+    assert.deepEqual(next, [1, "2026-12-02T01:02:03.123456+00:00", ID(2)]);
 
     const second = await listFeed({ limit: ["2"], cursor: [page.nextCursor!] }, d);
     assert.ok(second.ok);
     assert.deepEqual(loads[1]![2], next);
+  });
+
+  it("keeps a cursor inside the opening mix while its last row is one of the opening roles", async () => {
+    const { d } = deps([row(1), row(2)]);
+    const page = await listFeed({ limit: ["1"] }, d);
+    assert.ok(page.ok);
+    assert.deepEqual(JSON.parse(Buffer.from(page.nextCursor!, "base64url").toString()), [0, "2026-12-01T01:02:03.123456+00:00", ID(1)]);
   });
 
   it("gives no cursor on the last page", async () => {
@@ -81,7 +89,9 @@ describe("listFeed", () => {
     [{ limit: ["51"] }, /at most 50/],
     [{ limit: ["two"] }, /must be a number/],
     [{ cursor: ["nope"] }, /cursor isn't valid/],
-    [{ cursor: [Buffer.from(JSON.stringify(["yesterday", ID(1)])).toString("base64url")] }, /cursor isn't valid/],
+    [{ cursor: [Buffer.from(JSON.stringify([1, "yesterday", ID(1)])).toString("base64url")] }, /cursor isn't valid/],
+    [{ cursor: [Buffer.from(JSON.stringify(["2026-12-01T01:02:03Z", ID(1)])).toString("base64url")] }, /cursor isn't valid/],
+    [{ cursor: [Buffer.from(JSON.stringify([2, "2026-12-01T01:02:03Z", ID(1)])).toString("base64url")] }, /cursor isn't valid/],
     [{ q: ["x".repeat(301)] }, /at most 300/],
   ] as [Record<string, string[]>, RegExp][]) {
     it(`refuses ${JSON.stringify(query)}`, async () => {

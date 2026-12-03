@@ -13,13 +13,15 @@ export interface FeedRow {
   remote: boolean;
   apply_url: string | null;
   last_updated: string;
+  feed_rank: number;
 }
 
-export async function loadFeedRows(filters: JobFilterArgs, limit: number, after: [string, string] | null): Promise<FeedRow[]> {
+export async function loadFeedRows(filters: JobFilterArgs, limit: number, after: [number, string, string] | null): Promise<FeedRow[]> {
   const { data, error } = await supabase.rpc("feed_jobs", {
     p_limit: limit,
-    p_after_updated: after?.[0] ?? null,
-    p_after_id: after?.[1] ?? null,
+    p_after_rank: after?.[0] ?? null,
+    p_after_updated: after?.[1] ?? null,
+    p_after_id: after?.[2] ?? null,
     ...filters,
   });
   if (error) throw new Error(`Could not load jobs: ${error.message}`);
@@ -32,8 +34,15 @@ export async function countFeed(filters: JobFilterArgs): Promise<number> {
   return Number(data);
 }
 
-export async function countRows(table: "companies" | "standard_titles"): Promise<number> {
+export async function countRows(table: "standard_titles"): Promise<number> {
   const { count, error } = await supabase.from(table).select("id", { count: "exact", head: true });
   if (error) throw new Error(`Could not count ${table}: ${error.message}`);
+  return count ?? 0;
+}
+
+// Companies hiring for themselves: recruitment agencies and job aggregators aren't counted as employers.
+export async function countEmployers(): Promise<number> {
+  const { count, error } = await supabase.from("companies").select("id", { count: "exact", head: true }).eq("intermediary", false);
+  if (error) throw new Error(`Could not count employers: ${error.message}`);
   return count ?? 0;
 }

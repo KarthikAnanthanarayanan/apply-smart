@@ -39,6 +39,25 @@ describe("job search SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn'
         [id, companyId, company, title, state, remote, updated],
       );
     }
+    const agencyId = (
+      await client.query(
+        "insert into companies (name, job_board, company_board_id, intermediary) values ($1, 'jobadder', $2, true) returning id",
+        [`Agency ${tag}`, `agency-${tag}`],
+      )
+    ).rows[0].id;
+    for (const [key, companyId, title, ago] of [
+      ["freshGrad", null, `Graduate Analyst ${tag}`, "1 hour"],
+      ["freshGrad2", null, `Junior Analyst ${tag}`, "2 hours"],
+      ["agencyGrad", agencyId, `Graduate Recruiter ${tag}`, "1 hour"],
+    ] as const) {
+      const id = randomUUID();
+      jobs[key] = id;
+      await client.query(
+        `insert into jobs (id, company_id, company_name, board_job_id, duplicate_key, title, raw_data, last_updated)
+         values ($1::uuid, coalesce($2::uuid, (select company_id from jobs where id = $5::uuid)), $3, $1::text, $1::text, $4, '{}', now() - $6::interval)`,
+        [id, companyId, company, title, jobs.welder, ago],
+      );
+    }
     await client.query("insert into auth.users (id, email) values ($1, $2)", [user, `${user}@example.test`]);
     await client.query("insert into profiles (id) values ($1)", [user]);
     await client.query(
@@ -67,13 +86,48 @@ describe("job search SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn'
     return (await client.query<{ job_id: string }>(sql, [user, ...Object.values(args)])).rows.map((r) => r.job_id);
   };
 
-  it("lists jobs newest first and pages from a row without repeats", async () => {
-    const all = [jobs.welder, jobs.grad, jobs.loose, jobs.remote, jobs.part];
+  it("lists matching jobs newest first, leaves agencies out, and pages from a row without repeats", async () => {
+    const all = [jobs.freshGrad, jobs.freshGrad2, jobs.welder, jobs.grad, jobs.loose, jobs.remote, jobs.part];
     assert.deepEqual(await feed({ p_words: [`%${tag}%`] }), all);
-    const first = (await client.query("select job_id, last_updated from feed_jobs(2, p_words => $1)", [[`%${tag}%`]])).rows;
-    const rest = await feed({ p_words: [`%${tag}%`], p_after_updated: first[1].last_updated, p_after_id: first[1].job_id });
+    const first = (await client.query("select job_id, last_updated, feed_rank from feed_jobs(2, p_words => $1)", [[`%${tag}%`]])).rows;
+    assert.deepEqual(
+      first.map((r) => r.feed_rank),
+      [1, 1],
+    );
+    const rest = await feed({
+      p_words: [`%${tag}%`],
+      p_after_rank: first[1].feed_rank,
+      p_after_updated: first[1].last_updated,
+      p_after_id: first[1].job_id,
+    });
     assert.deepEqual([...first.map((r) => r.job_id), ...rest], all);
-    assert.equal(await count({ p_words: [`%${tag}%`] }), 5);
+    assert.equal(await count({ p_words: [`%${tag}%`] }), 7);
+  });
+
+  it("opens the unfiltered feed with recent entry-level roles, one per employer, then pages on without repeats", async () => {
+    const rows = (await client.query("select job_id, feed_rank from feed_jobs(100000)")).rows;
+    const rank = new Map(rows.map((r) => [r.job_id, r.feed_rank]));
+    assert.equal(rank.get(jobs.freshGrad), 0);
+    assert.equal(rank.get(jobs.freshGrad2), 1, "a second entry-level role from the same employer waits for the newest list");
+    assert.equal(rank.get(jobs.grad), 1, "an entry-level role older than two weeks waits for the newest list");
+    assert.equal(rank.has(jobs.agencyGrad), false);
+    const ranks = rows.map((r) => r.feed_rank);
+    assert.deepEqual(ranks, [...ranks].sort());
+
+    const paged: string[] = [];
+    let cursor: { feed_rank: number; last_updated: string; job_id: string } | null = null;
+    for (let page = 0; page < 4; page++) {
+      const sql = "select job_id, feed_rank, last_updated from feed_jobs(15, p_after_rank => $1, p_after_updated => $2, p_after_id => $3)";
+      const result: { job_id: string; feed_rank: number; last_updated: string }[] = (
+        await client.query(sql, [cursor?.feed_rank ?? null, cursor?.last_updated ?? null, cursor?.job_id ?? null])
+      ).rows;
+      paged.push(...result.map((r) => r.job_id));
+      cursor = result.at(-1)!;
+    }
+    assert.deepEqual(
+      paged,
+      rows.slice(0, 60).map((r) => r.job_id),
+    );
   });
 
   it("needs every word in the title or company name", async () => {

@@ -15,5 +15,5 @@ export function countText({ count, more, ready, filtersActive, totalJobs }: Coun
   }
   const total = au(totalJobs ?? count);
   if (filtersActive) return `${au(count)} of ${total} roles shown`;
-  return `Showing the newest of ${total} roles`;
+  return `Showing recent entry-level roles first, then the newest of ${total} roles`;
 }
