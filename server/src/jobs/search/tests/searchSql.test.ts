@@ -24,19 +24,19 @@ describe("job search SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn'
         `test-${tag}`,
       ])
     ).rows[0].id;
-    for (const [key, title, state, remote, updated] of [
-      ["welder", `Welder ${tag}`, "Victoria", false, "2026-11-05"],
-      ["grad", `Graduate Welder ${tag}`, "Queensland", false, "2026-11-04"],
-      ["loose", `Loose Welder ${tag}`, "Victoria", false, "2026-11-03"],
-      ["remote", `React Developer ${tag}`, null, true, "2026-11-02"],
-      ["part", `Part-time React Tutor ${tag}`, "Victoria", false, "2026-11-01"],
+    for (const [key, title, state, workMode, updated] of [
+      ["welder", `Welder ${tag}`, "Victoria", null, "2026-11-05"],
+      ["grad", `Graduate Welder ${tag}`, "Queensland", null, "2026-11-04"],
+      ["loose", `Loose Welder ${tag}`, "Victoria", null, "2026-11-03"],
+      ["remote", `React Developer ${tag}`, null, "remote", "2026-11-02"],
+      ["part", `Part-time React Tutor ${tag}`, "Victoria", null, "2026-11-01"],
     ] as const) {
       const id = randomUUID();
       jobs[key] = id;
       await client.query(
-        `insert into jobs (id, company_id, company_name, board_job_id, duplicate_key, title, state, remote, raw_data, last_updated, posted_at)
+        `insert into jobs (id, company_id, company_name, board_job_id, duplicate_key, title, state, work_mode, raw_data, last_updated, posted_at)
          values ($1::uuid, $2, $3, $1::text, $1::text, $4, $5, $6, '{}', $7, $7)`,
-        [id, companyId, company, title, state, remote, updated],
+        [id, companyId, company, title, state, workMode, updated],
       );
     }
     const agencyId = (

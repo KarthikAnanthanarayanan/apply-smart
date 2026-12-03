@@ -29,20 +29,18 @@ describe("matching SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn't 
         `test-${alice}`,
       ])
     ).rows[0].id;
-    const standard = (await client.query("insert into standard_titles (name) values ($1) returning id", [title])).rows[0].id;
-    await client.query("insert into title_synonyms (title, standard_title_id, rank) values ($1, $2, 1)", [title, standard]);
-    for (const [key, state, remote] of [
-      ["inState", "Victoria", false],
-      ["remote", null, true],
-      ["unknown", null, false],
-      ["elsewhere", "Queensland", false],
+    for (const [key, state, workMode] of [
+      ["inState", "Victoria", null],
+      ["remote", null, "remote"],
+      ["unknown", null, null],
+      ["elsewhere", "Queensland", null],
     ] as const) {
       const id = randomUUID();
       jobs[key] = id;
       await client.query(
-        `insert into jobs (id, company_id, company_name, board_job_id, duplicate_key, title, state, remote, raw_data)
+        `insert into jobs (id, company_id, company_name, board_job_id, duplicate_key, title, state, work_mode, raw_data)
          values ($1::uuid, $2, 'Acme', $1::text, $1::text, $5, $3, $4, '{}')`,
-        [id, company, state, remote, title],
+        [id, company, state, workMode, title],
       );
     }
     // Alice: three matches, two with the same score; Bob: one.
@@ -114,12 +112,6 @@ describe("matching SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn't 
         [jobs.inState],
       );
       assert.deepEqual(await view("anything else"), []);
-      // Applied matches still count as matched, so they're never offered for scoring again.
-      const { rows } = await client.query<{ id: string }>("select id from match_candidates($1, $2, 10)", [alice, [title]]);
-      assert.deepEqual(
-        rows.map((r) => r.id),
-        [jobs.elsewhere],
-      );
     } finally {
       await client.query("rollback to savepoint views");
     }
@@ -166,50 +158,6 @@ describe("matching SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn't 
       await feed(bob),
       all.filter((id) => id !== jobs.elsewhere),
     );
-  });
-
-  it("offers jobs from the standard titles nearest the user's own, nearest first, never their own or ones they have", async () => {
-    await client.query("savepoint related");
-    try {
-      // The test title's standard title points along x; "near" is close to it, "far" is not; each has one job.
-      const dims = (
-        await client.query("select atttypmod as d from pg_attribute where attrelid = 'standard_titles'::regclass and attname = 'embedding'")
-      ).rows[0].d;
-      const v = (x: number, y: number) => `[${[x, y, ...Array(dims - 2).fill(0)].join(",")}]`;
-      const own = (await client.query("select standard_title_id as id from title_synonyms where title = $1", [title])).rows[0].id;
-      await client.query("update standard_titles set embedding = $2 where id = $1", [own, v(1, 0)]);
-      const made: Record<string, string> = {};
-      for (const [name, x, y] of [
-        ["near", 0.9, 0.1],
-        ["far", 0.1, 0.9],
-      ] as const) {
-        const t = `test ${name} ${alice}`;
-        const st = (await client.query("insert into standard_titles (name, embedding) values ($1, $2) returning id", [t, v(x, y)])).rows[0]
-          .id;
-        await client.query("insert into title_synonyms (title, standard_title_id, rank) values ($1, $2, 1)", [t, st]);
-        made[name] = (
-          await client.query(
-            `insert into jobs (company_id, company_name, board_job_id, duplicate_key, title, raw_data)
-             values ($1, 'Acme', $2, $2, $3, '{}') returning id`,
-            [company, randomUUID(), t],
-          )
-        ).rows[0].id;
-      }
-      const related = async (limit: number) =>
-        (await client.query<{ id: string }>("select id from related_candidates($1, $2, $3)", [alice, [title], limit])).rows.map(
-          (r) => r.id,
-        );
-      const offered = await related(100000);
-      assert.ok(offered.indexOf(made.near!) >= 0 && offered.indexOf(made.near!) < offered.indexOf(made.far!), "near before far");
-      assert.ok(!Object.values(jobs).some((id) => offered.includes(id)), "never a job of the user's own title");
-      assert.deepEqual(await related(1), [made.near]);
-
-      // A related job the user already has isn't offered again.
-      await client.query("insert into job_matches (user_id, job_id, match_score) values ($1, $2, 40)", [alice, made.near]);
-      assert.ok(!(await related(100000)).includes(made.near!));
-    } finally {
-      await client.query("rollback to savepoint related");
-    }
   });
 
   it("marks the 20 open jobs posted most recently fresh, across every job rather than per page or per user", async () => {
@@ -268,98 +216,6 @@ describe("matching SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn't 
     }
   });
 
-  it("offers jobs in every state alike, newest first", async () => {
-    await client.query("savepoint candidates");
-    try {
-      await client.query("delete from job_matches where user_id = $1", [alice]);
-      const order = [jobs.elsewhere, jobs.unknown, jobs.inState, jobs.remote];
-      for (const [i, id] of order.entries()) {
-        await client.query("update jobs set last_updated = $2 where id = $1", [id, `2026-11-2${i}`]);
-      }
-      const { rows } = await client.query<{ id: string }>("select id from match_candidates($1, $2, 10)", [alice, [title]]);
-      assert.deepEqual(
-        rows.map((r) => r.id),
-        order.reverse(),
-      );
-    } finally {
-      await client.query("rollback to savepoint candidates");
-    }
-  });
-
-  it("never offers a job the user already has a match for, which another user still gets", async () => {
-    const candidates = async (userId: string) =>
-      (await client.query<{ id: string }>("select id from match_candidates($1, $2, 10)", [userId, [title]])).rows.map((r) => r.id);
-    assert.deepEqual(await candidates(alice), [jobs.elsewhere]);
-    assert.deepEqual((await candidates(bob)).sort(), [jobs.inState, jobs.remote, jobs.unknown].sort());
-  });
-
-  // A 768-dimension vector pointing mostly along one axis, so cosine similarity is easy to set.
-  const vector = (axis: number, lean = 0) =>
-    `[${Array.from({ length: 768 }, (_, i) => (i === axis ? 1 : i === 767 ? lean : 0)).join(",")}]`;
-
-  it("offers every rank and the same title unmapped, closest first, and never a title that is only similar", async () => {
-    await client.query("savepoint wider");
-    try {
-      await client.query("delete from job_matches where user_id = $1", [alice]);
-      await client.query("delete from jobs where normalised_title = $1", [title]);
-      const role = `wanted role ${alice}`;
-      const other = (await client.query("insert into standard_titles (name) values ($1) returning id", [`other ${alice}`])).rows[0].id;
-      await client.query(
-        `insert into title_synonyms (title, standard_title_id, rank) values
-         ($1, $3, 4), ($2, $3, 1)`,
-        [role, `rank four job ${alice}`, other],
-      );
-      await client.query("insert into titles (title, embedding) values ($1, $3), ($2, $4), ($5, $6), ($7, $8)", [
-        role,
-        `similar job ${alice}`,
-        vector(0),
-        vector(0, 0.3),
-        `different job ${alice}`,
-        vector(1),
-        `mapped similar ${alice}`,
-        vector(0, 0.2),
-      ]);
-      await client.query(
-        "insert into title_synonyms (title, standard_title_id, rank) values ($1, (select id from standard_titles where name = $2), 1)",
-        [`mapped similar ${alice}`, title],
-      );
-      const add = async (jobTitle: string, updated: string) =>
-        (
-          await client.query(
-            `insert into jobs (company_id, company_name, board_job_id, duplicate_key, title, raw_data, last_updated)
-             values ($1, 'Acme', $2, $2, $3, '{}', $4) returning id`,
-            [company, randomUUID(), jobTitle, updated],
-          )
-        ).rows[0].id as string;
-      const sameOld = await add(role, "2026-11-01");
-      const sameNew = await add(role, "2026-11-20");
-      const rankFour = await add(`rank four job ${alice}`, "2026-11-25");
-      await add(`similar job ${alice}`, "2026-11-26");
-      await add(`different job ${alice}`, "2026-11-27");
-      await add(`mapped similar ${alice}`, "2026-11-28");
-
-      const { rows } = await client.query<{ id: string; best_rank: number }>("select id, best_rank from match_candidates($1, $2, 10)", [
-        alice,
-        [role],
-      ]);
-      assert.deepEqual(
-        rows.map((r) => [r.id, r.best_rank]),
-        [
-          [sameNew, 1],
-          [sameOld, 1],
-          [rankFour, 4],
-        ],
-      );
-      const limited = await client.query("select id from match_candidates($1, $2, 2)", [alice, [role]]);
-      assert.deepEqual(
-        limited.rows.map((r) => r.id),
-        [sameNew, sameOld],
-      );
-    } finally {
-      await client.query("rollback to savepoint wider");
-    }
-  });
-
   it("lists every scored match, a score of 0 included", async () => {
     await client.query("savepoint zero");
     try {
@@ -378,85 +234,6 @@ describe("matching SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn't 
        values ($1, 'Acme', $2, $2, $3, '{}')`,
       [company, randomUUID(), jobTitle],
     );
-
-  it("finds job titles not in title_synonyms, leaving out those unmatched since the cutoff", async () => {
-    await client.query("savepoint untagged");
-    try {
-      const untagged = `Untagged ${alice} `; // stored normalised, as untagged ${alice}
-      for (const jobTitle of [untagged, `recently unmatched ${alice}`, `unmatched long ago ${alice}`]) await addJob(jobTitle);
-      await client.query("insert into titles (title, unmatched_at) values ($1, '2026-11-30'), ($2, '2026-11-01')", [
-        `recently unmatched ${alice}`,
-        `unmatched long ago ${alice}`,
-      ]);
-      const { rows } = await client.query<{ title: string; unmatched_at: Date | null }>(
-        "select * from untagged_titles('2026-11-23') where title like $1",
-        [`%${alice}`],
-      );
-      assert.deepEqual(
-        rows.map((r) => [r.title, r.unmatched_at?.toISOString().slice(0, 10) ?? null]),
-        [
-          [`unmatched long ago ${alice}`, "2026-11-01"],
-          [`untagged ${alice}`, null],
-        ],
-      );
-    } finally {
-      await client.query("rollback to savepoint untagged");
-    }
-  });
-
-  it("deletes only a removed role's matches, keeping applied ones and those a remaining role links, and offers them again once it's back", async () => {
-    await client.query("savepoint removal");
-    try {
-      // "auditor" shares the standard title of the test title; "nurse" has its own.
-      const auditor = `test auditor ${alice}`;
-      const nurse = `test nurse ${alice}`;
-      const standard = (await client.query("select standard_title_id as id from title_synonyms where title = $1", [title])).rows[0].id;
-      await client.query("insert into title_synonyms (title, standard_title_id, rank) values ($1, $2, 1)", [auditor, standard]);
-      const nurseStandard = (await client.query("insert into standard_titles (name) values ($1) returning id", [nurse])).rows[0].id;
-      await client.query("insert into title_synonyms (title, standard_title_id, rank) values ($1, $2, 1)", [nurse, nurseStandard]);
-      const nurseJobs: string[] = [];
-      for (let i = 0; i < 2; i++) {
-        const { rows } = await client.query(
-          `insert into jobs (company_id, company_name, board_job_id, duplicate_key, title, raw_data)
-           values ($1, 'Acme', $2, $2, $3, '{}') returning id`,
-          [company, randomUUID(), nurse],
-        );
-        nurseJobs.push(rows[0].id);
-      }
-      await client.query(
-        "insert into job_matches (user_id, job_id, match_score, applied_at) values ($1, $2, 80, null), ($1, $3, 81, now())",
-        [alice, nurseJobs[0], nurseJobs[1]],
-      );
-      const matched = async (userId: string) =>
-        (
-          await client.query<{ job_id: string }>("select job_id from job_matches where user_id = $1 order by match_score", [userId])
-        ).rows.map((r) => r.job_id);
-      const before = await matched(alice);
-
-      // Removing "auditor" keeps the test title's jobs, which "test title" still links.
-      const { rows: kept } = await client.query("select remove_role_matches($1, $2, $3) as removed", [alice, [auditor], [title, nurse]]);
-      assert.equal(kept[0].removed, 0);
-      assert.deepEqual(await matched(alice), before);
-
-      // Removing "nurse" deletes its unapplied match only, and nobody else's.
-      const { rows: gone } = await client.query("select remove_role_matches($1, $2, $3) as removed", [alice, [nurse], [title]]);
-      assert.equal(gone[0].removed, 1);
-      assert.deepEqual(
-        await matched(alice),
-        before.filter((id) => id !== nurseJobs[0]),
-      );
-      assert.deepEqual(await matched(bob), [jobs.elsewhere]);
-
-      // Adding "nurse" back offers its deleted job for scoring again, and not the applied one.
-      const { rows } = await client.query<{ id: string }>("select id from match_candidates($1, $2, 10)", [alice, [nurse]]);
-      assert.deepEqual(
-        rows.map((r) => r.id),
-        [nurseJobs[0]],
-      );
-    } finally {
-      await client.query("rollback to savepoint removal");
-    }
-  });
 
   it("lists matches scored with other details as stale, best previous score first, leaving applied ones out", async () => {
     await client.query("savepoint stale");

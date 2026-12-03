@@ -85,7 +85,6 @@ returns table (
   company_name text,
   city         text,
   state        text,
-  remote       boolean,
   raw_data     jsonb,
   similarity   real
 )
@@ -115,7 +114,7 @@ as $$
     from open o, target t
     where 1 - (o.title_embedding <=> t.embedding) >= p_cutoff
   )
-  select j.id, j.title, c.name, j.city, j.state, j.remote, j.raw_data, (1 - n.distance)::real
+  select j.id, j.title, c.name, j.city, j.state, j.raw_data, (1 - n.distance)::real
   from nearest n
   join jobs j on j.id = n.id
   join companies c on c.id = j.company_id
@@ -182,7 +181,6 @@ returns table (
   company_name   text,
   city           text,
   state          text,
-  remote         boolean,
   raw_data       jsonb,
   previous_score smallint,
   matched_title  text
@@ -191,7 +189,7 @@ language sql
 stable
 set search_path = public
 as $$
-  select j.id, j.title, c.name, j.city, j.state, j.remote, j.raw_data, m.match_score, m.matched_title
+  select j.id, j.title, c.name, j.city, j.state, j.raw_data, m.match_score, m.matched_title
   from job_matches m
   join profiles p on p.id = m.user_id
   join jobs j on j.id = m.job_id
