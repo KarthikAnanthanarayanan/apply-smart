@@ -529,6 +529,22 @@ export function boardIdsIn(jobBoard: JobBoard, urls: string[]): string[] {
   return [...ids];
 }
 
+// The board a link is on, read as discovery reads it, or null when it isn't one of our boards' public pages.
+export function boardOf(url: string): { jobBoard: JobBoard; boardId: string } | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return null;
+  }
+  for (const source of SOURCES) {
+    if (!matchesQuery(parsed, source.query)) continue;
+    const id = source.extract(parsed);
+    if (id && !isPrivateBoard(source.jobBoard, id)) return { jobBoard: source.jobBoard, boardId: id };
+  }
+  return null;
+}
+
 function matchesQuery(url: URL, query: string): boolean {
   const host = url.hostname.toLowerCase();
   if (query.startsWith("*.")) return host.endsWith(query.slice(1));

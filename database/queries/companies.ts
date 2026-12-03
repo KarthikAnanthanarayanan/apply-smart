@@ -89,8 +89,9 @@ export async function loadFetchFailures(companyId: string): Promise<{ failures: 
   return { failures: data ? (data.fetch_failures as number) : null, error: null };
 }
 
+// A GitHub list is kept however long it holds no job of its own: its roles may all be on the employers' own boards.
 export async function deleteCompaniesWithoutJobsSince(cutoff: string): Promise<DeletedCompany[]> {
-  return deleted(supabase.from("companies").delete().lt("last_au_job_at", cutoff));
+  return deleted(supabase.from("companies").delete().lt("last_au_job_at", cutoff).neq("job_board", "github_list"));
 }
 
 export async function deleteCompaniesFailingFetches(minFailures: number): Promise<DeletedCompany[]> {

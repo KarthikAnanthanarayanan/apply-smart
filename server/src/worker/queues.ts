@@ -61,6 +61,7 @@ export const SYNC_JOBS_QUEUES: Record<JobBoard, string> = {
   smartrecruiters: "sync-smartrecruiters-jobs",
   rippling: "sync-rippling-jobs",
   jobadder: "sync-jobadder-jobs",
+  github_list: "sync-github-list-jobs",
 };
 
 // Workers per sync queue to improve speed
@@ -97,7 +98,8 @@ export const QUEUE_SETTINGS: Record<string, QueueSettings> = {
         policy: "singleton",
         retryLimit: 1,
         retryDelay: 15 * 60,
-        expireInSeconds: 2 * HOUR,
+        // A GitHub list searches every employer's site for its roles, which takes far longer than reading a board.
+        expireInSeconds: queue === SYNC_JOBS_QUEUES.github_list ? 6 * HOUR : 2 * HOUR,
         heartbeatSeconds: HEARTBEAT_SECONDS,
       },
     ]),

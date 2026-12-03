@@ -19,6 +19,7 @@ const JOB_BOARDS = [
   "smartrecruiters",
   "rippling",
   "jobadder",
+  "github_list",
 ] as const;
 export type JobBoard = (typeof JOB_BOARDS)[number];
 
@@ -37,6 +38,8 @@ export interface AtsJob {
   // The same job on any of one organisation's boards (Greenhouse's internal_job_id, Workday's requisition id),
   // when the board says.
   sharedId?: string | null;
+  // The employer, for a board that lists many (a GitHub list): saved as the job's company name instead of the board's.
+  companyName?: string;
   // The board's own text for where the job is, which tells postings apart when no city could be read from it
   // ("Roden Cutler Lodge, Gordon" and "Elizabeth Lodge, Rushcutters Bay").
   locationText?: string | null;

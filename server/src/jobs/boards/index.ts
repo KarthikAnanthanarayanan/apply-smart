@@ -44,6 +44,9 @@ export function fetchJobs(jobBoard: JobBoard, companyBoardId: string): Promise<F
       return fetchRipplingJobs(companyBoardId);
     case "jobadder":
       return fetchJobAdderJobs(companyBoardId);
+    case "github_list":
+      // A list's roles are matched to employers' ads by ingest (lists/listJobs.ts), not fetched as a board's jobs.
+      return Promise.resolve({ ok: false, reason: "a GitHub list is read by fetchListJobs" });
     default: {
       const unknownBoard: never = jobBoard;
       return Promise.resolve({ ok: false, reason: `unsupported job board: ${String(unknownBoard)}` });

@@ -90,6 +90,15 @@ function boardFields(board: JobBoard, raw: Record<string, unknown>, context: Met
         locationText: isRecord(raw.location) ? text(raw.location.name) : null,
       };
     }
+    case "github_list":
+      // The employer's ad a list's role was matched to (lists/resolveRoles.ts adJob): its JSON-LD employment type,
+      // posting date and location.
+      return {
+        workMode: null,
+        employment: employmentFromText(raw.employment_type),
+        posted: dateText(raw.date_posted),
+        locationText: text(raw.location),
+      };
     case "jobadder": {
       // details: category, sometimes a sub-category, then the location, then the work type ("Casual").
       const details = strings(raw.details);

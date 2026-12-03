@@ -56,7 +56,8 @@ export async function countActiveBoards(): Promise<number> {
     .from("companies")
     .select("id", { count: "exact", head: true })
     .eq("intermediary", false)
-    .eq("fetch_failures", 0);
+    .eq("fetch_failures", 0)
+    .neq("job_board", "github_list"); // a list isn't an employer
   if (error) throw new Error(`Could not count active boards: ${error.message}`);
   return count ?? 0;
 }

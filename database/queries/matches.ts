@@ -94,7 +94,7 @@ const PAGE_SIZE = 1_000;
 // The user's matches at these companies, with what their jobs' scoring keys are worked out from.
 export async function loadScoredMatches(userId: string, companyNames: string[]): Promise<ScoredMatch[]> {
   type Row = Omit<ScoredMatch, "title" | "company_name" | "city" | "state" | "raw_data"> & {
-    jobs: { title: string; city: string | null; state: string | null; raw_data: unknown; companies: { name: string } };
+    jobs: { title: string; city: string | null; state: string | null; raw_data: unknown; company_name: string };
   };
   const matches: ScoredMatch[] = [];
   for (const names of inListBatches([...new Set(companyNames)])) {
@@ -102,10 +102,10 @@ export async function loadScoredMatches(userId: string, companyNames: string[]):
       const { data, error } = await supabase
         .from("job_matches")
         .select(
-          "job_id, match_score, gemini_reasons, gemini_checks, scored_at, profile_hash, jobs!inner(title, city, state, raw_data, companies!inner(name))",
+          "job_id, match_score, gemini_reasons, gemini_checks, scored_at, profile_hash, jobs!inner(title, city, state, raw_data, company_name)",
         )
         .eq("user_id", userId)
-        .filter("jobs.companies.name", "in", inList(names))
+        .filter("jobs.company_name", "in", inList(names))
         .order("job_id")
         .range(from, from + PAGE_SIZE - 1);
       if (error) throw new Error(`Could not load scored matches: ${error.message}`);
@@ -113,7 +113,7 @@ export async function loadScoredMatches(userId: string, companyNames: string[]):
         matches.push({
           ...match,
           title: jobs.title,
-          company_name: jobs.companies.name,
+          company_name: jobs.company_name,
           city: jobs.city,
           state: jobs.state,
           raw_data: jobs.raw_data,

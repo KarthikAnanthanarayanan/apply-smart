@@ -95,3 +95,40 @@ export async function loadOwnPostingKeys(companyName: string, excludedBoards: re
 export function postingKey(normalisedTitle: string, city: string | null, state: string | null): string {
   return `${normalisedTitle}|${(city ?? "").toLowerCase()}|${(state ?? "").toLowerCase()}`;
 }
+
+export interface EmployerPostings {
+  applyUrls: string[];
+  postings: { company_name: string; title: string; city: string | null; state: string | null }[];
+}
+
+// For a list's roles: the apply links of jobs on other boards that end with one of these tails, and the postings of the
+// companies with these names (any case), leaving out the excluded board's own jobs.
+export async function loadEmployerPostings(tails: string[], companyNames: string[], excludedBoard: string): Promise<EmployerPostings> {
+  // A PostgREST value in double quotes, its LIKE wildcards matched literally.
+  const pattern = (text: string, prefix = "") => `"${(prefix + text.replace(/[\\%_]/g, (c) => `\\${c}`)).replace(/[\\"]/g, "\\$&")}"`;
+  const applyUrls: string[] = [];
+  for (const batch of inListBatches(tails, 30, 2_000)) {
+    const { data, error } = await supabase
+      .from("jobs")
+      .select("apply_url, companies!inner(job_board)")
+      .neq("companies.job_board", excludedBoard)
+      .or(batch.map((tail) => `apply_url.ilike.${pattern(tail, "*")}`).join(","))
+      .limit(10_000);
+    if (error) throw new Error(`Could not load employers' apply links: ${error.message}`);
+    applyUrls.push(...(data as { apply_url: string | null }[]).flatMap((row) => (row.apply_url ? [row.apply_url] : [])));
+  }
+  const postings: EmployerPostings["postings"] = [];
+  for (const batch of inListBatches(companyNames, 50, 2_000)) {
+    const { data, error } = await supabase
+      .from("jobs")
+      .select("company_name, title, city, state, companies!inner(job_board)")
+      .neq("companies.job_board", excludedBoard)
+      .filter("company_name", "ilike(any)", `{${batch.map((name) => pattern(name.trim())).join(",")}}`)
+      .limit(10_000);
+    if (error) throw new Error(`Could not load employers' postings: ${error.message}`);
+    for (const row of data as { company_name: string | null; title: string; city: string | null; state: string | null }[]) {
+      if (row.company_name) postings.push({ company_name: row.company_name, title: row.title, city: row.city, state: row.state });
+    }
+  }
+  return { applyUrls, postings };
+}

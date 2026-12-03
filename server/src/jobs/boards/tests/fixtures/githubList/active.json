@@ -1,0 +1,19 @@
+{
+  "asOf": "2026-12-02T20:00:00Z",
+  "count": 5,
+  "jobs": {
+    "a1": {
+      "id": "a1",
+      "company": "India Inc",
+      "role": "Marketing Intern 🆕",
+      "location": "Sydney",
+      "salary": "$70k",
+      "skills": ["Writing"],
+      "url": "https://lists.example.com/jobs/1"
+    },
+    "a2": { "id": "a2", "company": "<b>Juliet &amp; Co</b>", "role": "**Finance Graduate**", "location": "Goulburn +1" },
+    "a3": { "id": "a3", "company": "Kilo Ltd", "role": "Operations Intern", "location": "Vienna" },
+    "a4": { "id": "a4", "company": "Lima Pty", "role": "Old Intern", "location": "Hobart" },
+    "a5": { "id": "a5", "company": "", "role": "No employer", "location": "Perth" }
+  }
+}

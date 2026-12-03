@@ -23,6 +23,8 @@ import { normaliseTitle } from "../../../../database/queries/titles.js";
 import { embedJobTitles } from "../../ai/embeddings/embeddings.js";
 import { renamedTo } from "../companyNames.js";
 import { isNotAnOpeningTitle, saysApplicationsClosed } from "./notAnOpening.js";
+import { skipEmployerPostings } from "./listDuplicates.js";
+import { defaultDeps, fetchListJobs, summarise } from "../lists/listJobs.js";
 import { numberSettings } from "../../shared/env.js";
 
 const REQUEST_INTERVAL_MS = 1_000; // 1s gap b/w requests so we don't get rate-limited.
@@ -37,7 +39,7 @@ export interface Company {
 
 interface JobRow {
   company_id: string;
-  company_name?: string; // copied from companies so jobs.search can include it
+  company_name?: string; // copied from companies so jobs.search can include it, or the employer a list names
   board_job_id: string;
   duplicate_key: string;
   title: string;
@@ -104,7 +106,8 @@ async function ingestOneCompany(company: Company, lastAttempt: boolean): Promise
 
   await waitForBoardSlot(company.job_board);
   const ingestedAt = new Date().toISOString();
-  const fetched = await fetchJobs(company.job_board, company.company_board_id); // fan out based on switch
+  const fetched =
+    company.job_board === "github_list" ? await fetchList(company) : await fetchJobs(company.job_board, company.company_board_id);
   if (!fetched.ok) {
     const fetchError = `${label}: fetch failed: ${fetched.reason}`;
     if (!lastAttempt) return [fetchError];
@@ -132,7 +135,18 @@ async function ingestOneCompany(company: Company, lastAttempt: boolean): Promise
 
   // Filter old jobs
   let rows = filterJobs(company.id, fetched.jobs, Date.parse(ingestedAt), storedDates, storedDescriptions, storedPostedAt);
-  for (const row of rows) row.company_name = name;
+  // A list's job keeps the employer it names; every other board's jobs are the company's own.
+  for (const row of rows) row.company_name ??= name;
+
+  if (company.job_board === "github_list") {
+    try {
+      const { kept, skipped } = await skipEmployerPostings(rows);
+      if (skipped.length > 0) console.log(`${label}: skipped ${skipped.length} roles the employers' own boards list`);
+      rows = kept;
+    } catch (err) {
+      errors.push(`${label}: ${errorMessage(err)}`);
+    }
+  }
 
   if (THIRD_PARTY_BOARDS.has(company.job_board)) {
     try {
@@ -171,6 +185,21 @@ async function ingestOneCompany(company: Company, lastAttempt: boolean): Promise
 }
 
 // HELPERS
+
+// A GitHub list's roles, each matched to the employer's own ad. Employers' boards found on the way are added and
+// fetched as companies of their own.
+async function fetchList(company: Company): Promise<FetchJobsResult> {
+  const label = `${company.job_board}/${company.company_board_id}`;
+  const run = await fetchListJobs(
+    company.company_board_id,
+    company.id,
+    defaultDeps((employer) => ingestCompany(employer)),
+  );
+  for (const error of run.errors) console.warn(`${label}: ${error}`);
+  if (run.outcomes.length > 0) console.log(`${label}: ${run.outcomes.length} roles: ${summarise(run.outcomes)}`);
+  if (run.added.length > 0) console.log(`${label}: added ${run.added.map((c) => `${c.job_board}/${c.company_board_id}`).join(", ")}`);
+  return run.result;
+}
 
 // Embeds the titles of the saved jobs that no other job had, once each. A job whose title another job has took that
 // one's embedding as it was saved, at no cost. A title that fails here is embedded by the nightly embed-job-titles
@@ -288,6 +317,7 @@ export function filterJobs(
 function toJobRow(companyId: string, job: AtsJob, lastUpdated: string, storedDescription?: string, storedPostedAt?: string): JobRow {
   return {
     company_id: companyId,
+    ...(job.companyName ? { company_name: job.companyName } : {}),
     board_job_id: job.boardJobId,
     duplicate_key: duplicateKey(job.title, companyId, job.city, job.state, job.sharedId, job.locationText),
     title: job.title,

@@ -1,0 +1,125 @@
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import { clearRobotsCache, MAX_PER_HOST, parseRobots, politeGet, robotsAllow } from "../politeFetch.js";
+
+const realFetch = globalThis.fetch;
+beforeEach(clearRobotsCache);
+afterEach(() => {
+  globalThis.fetch = realFetch;
+});
+
+interface Sent {
+  url: string;
+  headers: Headers;
+}
+
+// Each URL answers with the response its handler gives; every request is recorded.
+function serve(handler: (url: string) => Response | Promise<Response>, sent: Sent[] = []): Sent[] {
+  globalThis.fetch = (async (input: string, init?: RequestInit) => {
+    sent.push({ url: String(input), headers: new Headers(init?.headers) });
+    return handler(String(input));
+  }) as typeof fetch;
+  return sent;
+}
+
+describe("robots.txt", () => {
+  it("reads only the * group, and the longest matching rule wins, Allow on a tie", () => {
+    const rules = parseRobots(
+      "User-agent: Googlebot\nDisallow: /\n\nUser-agent: *\nDisallow: /careers/\nAllow: /careers/jobs/\nDisallow: /*.pdf$\n",
+    );
+    assert.equal(robotsAllow(rules, "/"), true);
+    assert.equal(robotsAllow(rules, "/careers/search"), false);
+    assert.equal(robotsAllow(rules, "/careers/jobs/123"), true);
+    assert.equal(robotsAllow(rules, "/files/ad.pdf"), false);
+    assert.equal(robotsAllow(rules, "/files/ad.pdf?x=1"), true);
+    assert.equal(robotsAllow(parseRobots("User-agent: *\nAllow: /a\nDisallow: /a\n"), "/a"), true);
+  });
+
+  it("Common Crawl's index robots.txt disallows us", () => {
+    assert.equal(robotsAllow(parseRobots("User-agent: *\nDisallow: /\n"), "/CC-MAIN-2026-40-index?url=x"), false);
+  });
+});
+
+describe("politeGet", () => {
+  it("sends nothing to a path robots.txt disallows", async () => {
+    const sent = serve((url) => (url.endsWith("/robots.txt") ? new Response("User-agent: *\nDisallow: /private\n") : new Response("page")));
+    const res = await politeGet("https://employer.example/private/ad");
+    assert.equal(res.ok, false);
+    assert.deepEqual(
+      sent.map((s) => s.url),
+      ["https://employer.example/robots.txt"],
+    );
+  });
+
+  it("treats a missing robots.txt as allowing all, and an erroring one as disallowing all", async () => {
+    serve((url) => (url.endsWith("/robots.txt") ? new Response("", { status: 404 }) : new Response("ok")));
+    assert.equal((await politeGet("https://a.example/x")).ok, true);
+    clearRobotsCache();
+    const sent = serve((url) => (url.endsWith("/robots.txt") ? new Response("", { status: 503 }) : new Response("ok")));
+    assert.equal((await politeGet("https://b.example/x")).ok, false);
+    assert.ok(sent.every((s) => s.url.endsWith("/robots.txt")));
+  });
+
+  it("sends the HTTP client's own User-Agent: none of its own, and no browser's", async () => {
+    const sent = serve(() => new Response("ok"));
+    await politeGet("https://c.example/x", { accept: "text/html" });
+    for (const s of sent) assert.equal(s.headers.get("user-agent"), null);
+  });
+
+  it("checks each redirect against its host's robots.txt", async () => {
+    const sent = serve((url) => {
+      if (url === "https://d.example/robots.txt") return new Response("");
+      if (url === "https://e.example/robots.txt") return new Response("User-agent: *\nDisallow: /\n");
+      if (url === "https://d.example/ad") return new Response(null, { status: 301, headers: { location: "https://e.example/ad" } });
+      return new Response("should not be fetched");
+    });
+    const res = await politeGet("https://d.example/ad");
+    assert.equal(res.ok, false);
+    assert.ok(!sent.some((s) => s.url === "https://e.example/ad"));
+  });
+
+  it("retries a 429, then succeeds", async () => {
+    let calls = 0;
+    serve((url) =>
+      url.endsWith("/robots.txt")
+        ? new Response("")
+        : ++calls === 1
+          ? new Response("", { status: 429, headers: { "retry-after": "0" } })
+          : new Response("ok"),
+    );
+    const res = await politeGet("https://f.example/x");
+    assert.equal(res.ok, true);
+    assert.equal(calls, 2);
+  });
+
+  it("doesn't retry a 404, and marks it not transient", async () => {
+    let calls = 0;
+    serve((url) => (url.endsWith("/robots.txt") ? new Response("") : (calls++, new Response("", { status: 404 }))));
+    const res = await politeGet("https://g.example/x");
+    assert.equal(res.ok, false);
+    assert.equal(!res.ok && res.transient, false);
+    assert.equal(calls, 1);
+  });
+
+  it(`sends at most ${MAX_PER_HOST} requests to one host at once`, async () => {
+    let active = 0;
+    let most = 0;
+    serve(async (url) => {
+      if (url.endsWith("/robots.txt")) return new Response("");
+      active++;
+      most = Math.max(most, active);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      active--;
+      return new Response("ok");
+    });
+    await Promise.all(Array.from({ length: 6 }, (_, i) => politeGet(`https://h.example/${i}`)));
+    assert.equal(most, MAX_PER_HOST);
+  });
+
+  it("refuses anything but web links", async () => {
+    const sent = serve(() => new Response("ok"));
+    assert.equal((await politeGet("file:///etc/passwd")).ok, false);
+    assert.equal((await politeGet("not a url")).ok, false);
+    assert.equal(sent.length, 0);
+  });
+});
