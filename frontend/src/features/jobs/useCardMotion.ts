@@ -40,7 +40,7 @@ function watch(el: Element, onSeen: Watch): () => void {
   };
 }
 
-export type Phase = "waiting" | "in" | "instant";
+type Phase = "waiting" | "in" | "instant";
 
 // A card slides in from the side the first time it scrolls into view, a few at a time, and its score counts up.
 export function useCardMotion(ref: RefObject<HTMLElement | null>, key: string, score: number | null) {

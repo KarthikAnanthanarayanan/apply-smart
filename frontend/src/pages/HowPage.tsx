@@ -11,7 +11,6 @@ interface Props {
 export function HowPage({ stats, scored }: Props) {
   const jobs = stats ? number(stats.jobs) : "—";
   const employers = stats ? number(stats.employers) : "—";
-  const titles = stats ? number(stats.standardTitles) : "—";
   return (
     <>
       <section className="narrow" aria-labelledby="how-h">
@@ -53,12 +52,12 @@ export function HowPage({ stats, scored }: Props) {
             <li className="step">
               <em>02</em>
               <strong>Understood</strong>
-              <small>Every job title matched to one of {titles} standard roles.</small>
+              <small>Every job title compared by meaning with the roles you want.</small>
             </li>
             <li className="step">
               <em>03</em>
               <strong>Shortlisted</strong>
-              <small>The 250 roles closest to your profile.</small>
+              <small>Every role close to the ones you want: at least 250.</small>
             </li>
             <li className="step">
               <em>04</em>

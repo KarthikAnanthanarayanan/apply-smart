@@ -13,7 +13,6 @@ interface Job {
   company: string;
   city: string | null;
   state: string | null;
-  remote: boolean;
   location: string;
   applyUrl: string;
   lastUpdated: string;
@@ -44,7 +43,6 @@ export const JOBS: (Job & { score: number })[] = rows.map(([title, company, loca
   company,
   city: location.split(" ")[0]!,
   state: null,
-  remote: workMode === "remote",
   location,
   applyUrl: `https://example.com/careers/${i + 1}`,
   lastUpdated: ago(days ?? 40),
@@ -62,8 +60,6 @@ const job = (j: (typeof JOBS)[number]): Job => {
 
 const PARSED = {
   summary: "Computer science student.",
-  city: "Sydney",
-  state: "New South Wales",
   level: "entry",
   years_experience: 1,
   suggested_roles: ["Software Engineer", "Frontend Developer"],
@@ -142,7 +138,7 @@ export async function mockApi(p: Page, batch = 3): Promise<MockState> {
     const path = url.pathname.replace(/^.*\/api\/v1/, "");
     const method = req.method();
 
-    if (path === "/stats") return json(route, { jobs: 14774, employers: 1132, standardTitles: 2942 });
+    if (path === "/stats") return json(route, { jobs: 14774, employers: 1132 });
     if (path === "/jobs") {
       const w = words(url);
       const list = JOBS.filter((j) => w.every((x) => `${j.title} ${j.company}`.toLowerCase().includes(x)))
@@ -161,7 +157,7 @@ export async function mockApi(p: Page, batch = 3): Promise<MockState> {
     if (path === "/profile/confirm" && method === "POST") {
       const body = req.postDataJSON() as Record<string, unknown>;
       state.confirms.push(body);
-      state.profile = { ...body, state: body.state ?? null, city: body.city ?? null };
+      state.profile = body;
       state.scored = 0;
       state.scoring = true;
       return json(route, { ok: true, unmappedRoles: [], errors: [] });

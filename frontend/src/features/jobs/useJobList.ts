@@ -4,7 +4,7 @@ import { fetchJobs, listParams, type Job } from "../../api/jobs";
 import { fetchMatches, fetchOtherJobs, type Match, type MatchCounts, type MatchView } from "../../api/matches";
 import { visitorClicked, visitorClicks } from "../../lib/visitorClicks";
 
-export const PAGE_SIZE = 20;
+const PAGE_SIZE = 20;
 
 export type Tab = "yours" | "more" | "clicked";
 export const TABS: Tab[] = ["yours", "more", "clicked"];

@@ -3,8 +3,6 @@ import type { Level, ProfileProject, ProfileRole } from "./profile";
 
 export interface ResumeProfile {
   summary: string;
-  city: string | null;
-  state: string | null;
   level: Level;
   years_experience: number | null;
   suggested_roles: string[];

@@ -6,7 +6,6 @@ export interface Job {
   company: string | null;
   city: string | null;
   state: string | null;
-  remote: boolean;
   location: string | null;
   applyUrl: string | null;
   lastUpdated: string;
@@ -19,7 +18,6 @@ export interface Job {
 export interface Stats {
   jobs: number;
   employers: number;
-  standardTitles: number;
 }
 
 interface JobPage {

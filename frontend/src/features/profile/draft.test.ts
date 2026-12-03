@@ -4,8 +4,6 @@ import { draftChanged, draftFromProfile, draftProblem, educationText, profileFro
 
 const saved: ConfirmedProfile = {
   wanted_roles: ["Registered Nurse"],
-  city: "Penrith",
-  state: "New South Wales",
   level: "junior",
   education: ["Bachelor of Nursing, Western Sydney University (2026)", "Basic Life Support certificate"],
   experience: [

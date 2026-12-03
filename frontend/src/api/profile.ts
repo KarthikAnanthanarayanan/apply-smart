@@ -1,7 +1,6 @@
 import { jsonBody, request } from "./client";
 
 export type Level = "entry" | "junior" | "mid" | "senior" | "lead" | "executive";
-export const LEVELS: Level[] = ["entry", "junior", "mid", "senior", "lead", "executive"];
 
 export interface ProfileRole {
   title: string;
@@ -19,8 +18,6 @@ export interface ProfileProject {
 
 export interface ConfirmedProfile {
   wanted_roles: string[];
-  city: string | null;
-  state: string | null;
   level: Level;
   education?: string[];
   experience?: ProfileRole[];

@@ -1,7 +1,7 @@
 import type { ConfirmedProfile, Level, ProfileProject, ProfileRole } from "../../api/profile";
 import type { ResumeProfile } from "../../api/resume";
 
-export const MAX_ROLES = 5;
+const MAX_ROLES = 5;
 
 // The four levels the profile offers. A saved junior shows as Entry and an executive as Lead.
 export const LEVEL_CHOICES: { label: string; level: Level }[] = [
@@ -11,7 +11,7 @@ export const LEVEL_CHOICES: { label: string; level: Level }[] = [
   { label: "Lead", level: "lead" },
 ];
 
-export function shownLevel(level: Level): Level {
+function shownLevel(level: Level): Level {
   if (level === "junior") return "entry";
   if (level === "executive") return "lead";
   return level;
@@ -39,8 +39,6 @@ export interface Draft {
   moreEducation: string[]; // education entries after the first, kept as they are
   experience: RoleDraft[];
   projects: ProjectDraft[];
-  city: string | null;
-  state: string | null;
 }
 
 export const blankDraft: Draft = {
@@ -52,8 +50,6 @@ export const blankDraft: Draft = {
   moreEducation: [],
   experience: [],
   projects: [],
-  city: null,
-  state: null,
 };
 
 // "Bachelor of Nursing, Western Sydney University (2026)" into its degree, institution and year.
@@ -76,7 +72,7 @@ export function educationText(degree: string, institution: string, gradYear: str
   return named ? `${named} (${year})` : year;
 }
 
-export function datesOf(start: string | null, end: string | null): string {
+function datesOf(start: string | null, end: string | null): string {
   if (!start && !end) return "";
   if (!start) return end ?? "";
   return `${start} – ${end ?? "present"}`;
@@ -116,8 +112,6 @@ export function draftFromProfile(profile: ConfirmedProfile): Draft {
     roles: profile.wanted_roles,
     level: shownLevel(profile.level),
     ...details(profile.education ?? [], profile.experience ?? [], profile.projects ?? []),
-    city: profile.city,
-    state: profile.state,
   };
 }
 
@@ -126,8 +120,6 @@ export function draftFromResume(resume: ResumeProfile): Draft {
     roles: resume.suggested_roles.slice(0, MAX_ROLES),
     level: shownLevel(resume.level),
     ...details(resume.education, resume.experience, resume.projects),
-    city: resume.city,
-    state: resume.state,
   };
 }
 
@@ -141,8 +133,6 @@ export function profileFromDraft(draft: Draft): ConfirmedProfile {
   const education = educationText(draft.degree, draft.institution, draft.gradYear);
   return {
     wanted_roles: draft.roles,
-    city: draft.city,
-    state: draft.state,
     level: draft.level,
     education: [...(education ? [education] : []), ...draft.moreEducation],
     experience: draft.experience

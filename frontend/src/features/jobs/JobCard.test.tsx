@@ -9,7 +9,6 @@ const JOB: Job = {
   company: "Acme",
   city: "Sydney",
   state: "New South Wales",
-  remote: false,
   location: "Sydney, New South Wales",
   applyUrl: "https://example.com/apply",
   lastUpdated: "2026-12-01T00:00:00Z",
