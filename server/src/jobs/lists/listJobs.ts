@@ -3,12 +3,13 @@ import { fetchJobs } from "../boards/index.js";
 import { readListRoles } from "../boards/githubList.js";
 import { jobMetadata } from "../metadata.js";
 import type { FetchJobsResult, JobBoard } from "../boards/shared/http.js";
-import type { Company } from "../ingest/ingestJobs.js";
+import { companyHost, withHostLock, type Company } from "../ingest/ingestJobs.js";
 import { findEmployerSite, probeBoards, sitemapUrls } from "./employerSites.js";
 import { nameVariants } from "./fuzzy.js";
 import { allowedByRobots, politeGet } from "./politeFetch.js";
 import { adJob, resolveRoles, storedAd, type ResolveDeps, type RoleOutcome, type StoredAd } from "./resolveRoles.js";
 import { verifyAd } from "./verifyAd.js";
+import { numberSettings } from "../../shared/env.js";
 
 // A GitHub list's roles as the list's own jobs: only the ads found on employers' own sites. A role found on an
 // employer's job board is that board's job, saved with its company; one found nowhere is left out tonight and searched
@@ -62,7 +63,8 @@ export function defaultDeps(ingest: (company: Company) => Promise<string[]>): Re
   return {
     knownCompanies: loadKnownCompanies,
     companyJobs: loadCompanyJobs,
-    fetchBoard: fetchJobs,
+    // One request at a time per board host, as the nightly sync does, so a board found for many employers isn't crowded.
+    fetchBoard: (jobBoard, boardId) => withHostLock(companyHost(jobBoard, boardId), () => fetchJobs(jobBoard, boardId)),
     boardAllowed: async (jobBoard, boardId) => {
       const url = listingUrl(jobBoard, boardId);
       return url !== null && (await allowedByRobots(url));
@@ -118,7 +120,7 @@ export async function fetchListJobs(
     return { result: { ok: false, reason }, outcomes: [], added: [], errors: [] };
   }
 
-  const { outcomes, added, errors } = await resolveRoles(listId ?? "", read.roles, stored, deps);
+  const { outcomes, added, errors } = await resolveRoles(listId ?? "", read.roles, stored, deps, numberSettings.listConcurrency());
   const jobs = outcomes.flatMap((outcome) => {
     if (outcome.status !== "resolved" || !outcome.ad || (outcome.method !== "careers_site" && outcome.method !== "sitemap")) return [];
     const job = adJob(outcome.role, outcome.ad, outcome.method);

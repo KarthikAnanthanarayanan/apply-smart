@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { afterEach, describe, it } from "node:test";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import { clearRobotsCache } from "../../lists/politeFetch.js";
 import { cleanText, listedPlace, parseActiveJson, parseReadmeTables, readListRoles, roleKey } from "../githubList.js";
 
 const fixture = (name: string) => readFileSync(new URL(`./fixtures/githubList/${name}`, import.meta.url), "utf8");
 const REPO = "workopia/Australia-Graduate-Jobs";
 
 const realFetch = globalThis.fetch;
+beforeEach(clearRobotsCache);
 afterEach(() => {
   globalThis.fetch = realFetch;
 });
@@ -102,8 +104,10 @@ describe("readListRoles", () => {
     );
     assert.equal(read.closed, 1);
     assert.ok(
-      requested.every((url) => url.startsWith(`https://raw.githubusercontent.com/${REPO}/`)),
-      "only the repo's files",
+      requested.every(
+        (url) => url.startsWith(`https://raw.githubusercontent.com/${REPO}/`) || url === "https://raw.githubusercontent.com/robots.txt",
+      ),
+      "only the repo's files, and the host's robots.txt",
     );
   });
 

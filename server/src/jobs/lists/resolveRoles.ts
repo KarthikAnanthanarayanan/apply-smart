@@ -198,10 +198,13 @@ async function resolveEmployer(
       const best = bestJob(role, australian);
       return best ? [{ role, ...best }] : [];
     });
-    // A board answering to the employer's slug is the employer's only when its site links to it, it lists the role,
-    // or its name is exactly the employer's ("Kilo Health" isn't "Kilo").
+    // A board answering to the employer's slug is the employer's only when its site links to it, its name is exactly
+    // the employer's ("Kilo Health" isn't "Kilo"), or it lists the role and names no other employer.
+    const named = listing.companyName;
     const ours =
-      board.linked || matched.length > 0 || (listing.companyName !== undefined && nameSimilarity(listing.companyName, employer) === 1);
+      board.linked ||
+      (named !== undefined && nameSimilarity(named, employer) === 1) ||
+      (matched.length > 0 && (named === undefined || isEmployer(named, employer)));
     if (!ours || australian.length === 0) continue;
     boardFound = true;
     const company = await deps.addCompany({

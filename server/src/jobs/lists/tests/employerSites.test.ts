@@ -163,3 +163,14 @@ describe("findEmployerSite, more", () => {
     assert.ok(guessDomains("Mandarin Oriental Hotel Group").includes("mandarinoriental.com"));
   });
 });
+
+describe("guessDomains from hostile list text", () => {
+  it("never makes a host from text that isn't a name", () => {
+    for (const name of ["localhost#", "2130706433#", "2852039166#", "10#", "a+b#c"])
+      for (const domain of guessDomains(name)) assert.match(domain, /^[a-z0-9-]*[a-z][a-z0-9-]*(\.[a-z]+)+$/, `${name} -> ${domain}`);
+    assert.deepEqual(
+      guessDomains("2852039166#").filter((d) => !/[a-z]/.test(d.split(".")[0]!)),
+      [],
+    );
+  });
+});

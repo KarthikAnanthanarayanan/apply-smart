@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { getTextRetrying, isRecord } from "./shared/http.js";
+import { isRecord } from "./shared/http.js";
+import { politeGet } from "../lists/politeFetch.js";
 import { placeJob } from "../location/normalise.js";
 import { employerKey, words } from "../lists/fuzzy.js";
 
@@ -30,6 +31,8 @@ type ListRead =
   | { ok: false; reason: string; status?: number };
 
 const raw = (repo: string, file: string) => `https://raw.githubusercontent.com/${repo}/HEAD/${file}`;
+// The repo's files, through the same robots.txt-obeying, per-host-limited client as every other request.
+const fetchFile = (url: string) => politeGet(url, { accept: "text/plain, application/json" });
 
 // The list's open Australian roles: data/active.json, or the README's tables when that file is missing or isn't the
 // shape it should be. Roles README-Inactive.md lists are closed even if the data file still has them.
@@ -38,19 +41,19 @@ export async function readListRoles(repo: string): Promise<ListRead> {
   let source: "active.json" | "README.md" = "active.json";
   let read: { rows: RawRole[]; unparsed: number } | null = null;
 
-  const data = await getTextRetrying(raw(repo, "data/active.json"));
+  const data = await fetchFile(raw(repo, "data/active.json"));
   if (data.ok) read = parseActiveJson(data.text);
   else if (data.status !== 404) return data; // a timeout or 5xx: try again next night rather than read a fallback
   if (!read) {
     console.warn(`github_list/${repo}: data/active.json ${data.ok ? "isn't valid" : "is missing"}, reading README.md`);
     source = "README.md";
-    const readme = await getTextRetrying(raw(repo, "README.md"));
+    const readme = await fetchFile(raw(repo, "README.md"));
     if (!readme.ok) return readme;
     read = parseReadmeTables(readme.text);
     if (read.rows.length === 0) return { ok: false, reason: "README.md has no table of roles: its format may have changed" };
   }
 
-  const inactive = await getTextRetrying(raw(repo, "README-Inactive.md"));
+  const inactive = await fetchFile(raw(repo, "README-Inactive.md"));
   const closedKeys = new Set(
     inactive.ok ? parseReadmeTables(inactive.text, true).rows.map((r) => roleKey(r.company, r.title, r.location)) : [],
   );

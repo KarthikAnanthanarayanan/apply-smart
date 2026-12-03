@@ -82,8 +82,11 @@ export function stateDomain(name: string): string | null {
 }
 
 export function guessDomains(name: string): string[] {
+  // Only what a domain label can be: list text like "localhost#" or "2130706433#" must not become a host.
+  const label = (slug: string | undefined) =>
+    slug && /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(slug) && /[a-z]/.test(slug) ? slug : undefined;
   const slugs = nameSlugs(name).filter((slug) => !slug.includes("_"));
-  const [joined, hyphen, first] = [slugs[0], slugs[1], employerKey(name).split(" ")[0]];
+  const [joined, hyphen, first] = [label(slugs[0]), label(slugs[1]), label(employerKey(name).split(" ")[0])];
   const domains: string[] = [];
   const government = stateDomain(name);
   if (government) domains.push(government);
@@ -93,7 +96,8 @@ export function guessDomains(name: string): string[] {
   if (first && first !== joined && first.length >= 4) for (const tld of TLDS.slice(0, 2)) domains.push(`${first}${tld}`);
   // The first two words, without what follows ("Mandarin Oriental Hotel Group" -> mandarinoriental).
   const words = employerKey(name).split(" ");
-  if (words.length >= 3) for (const tld of TLDS.slice(0, 2)) domains.push(`${words[0]}${words[1]}${tld}`);
+  const twoWords = words.length >= 3 ? label(`${words[0]}${words[1]}`) : undefined;
+  if (twoWords) for (const tld of TLDS.slice(0, 2)) domains.push(`${twoWords}${tld}`);
   return [...new Set(domains)];
 }
 

@@ -2,11 +2,25 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { retryAfterHeaderMs } from "../../shared/retryAfter.js";
 import { errorMessage } from "../../shared/errors.js";
 
-// Every request the list resolver sends to a site that isn't ours: Common Crawl's index, employers' sites and job
-// boards. It obeys each host's robots.txt (RFC 9309), sends at most MAX_PER_HOST requests to a host at once, times out,
+// Every request the list resolver sends to a site that isn't ours: the list's repo, employers' sites and job boards.
+// It never goes to an address on a private network or to the list's own site, and it obeys each host's robots.txt (RFC 9309), sends at most MAX_PER_HOST requests to a host at once, times out,
 // and backs off and retries a 429 or 5xx. It sends the HTTP client's own User-Agent and claims to be nothing else.
 
 export const MAX_PER_HOST = 2;
+
+// The list's own site, never visited: its links aren't employers' ads. (Other job sites are left out by verifyAd.)
+const NEVER_HOSTS = /(^|\.)workopia\.io$/i;
+
+// Hosts a guess built from list text must never reach: IP literals, localhost, and names only a private network has.
+export function isPublicHost(host: string): boolean {
+  const h = host
+    .toLowerCase()
+    .replace(/^\[|\]$/g, "")
+    .replace(/\.$/, "");
+  if (!h.includes(".") || /^[\d.]+$/.test(h) || h.includes(":")) return false; // a bare name, an IPv4 or IPv6 literal
+  if (/(^|\.)(localhost|local|internal|intranet|lan|home|corp|localdomain|invalid|test|example)$/.test(h)) return false;
+  return !NEVER_HOSTS.test(h);
+}
 const TIMEOUT_MS = 20_000;
 const RETRIES = 3;
 const FIRST_RETRY_MS = 2_000;
@@ -148,6 +162,7 @@ export async function politeGet(url: string, options: PoliteOptions = {}): Promi
   }
   for (let hops = 0; ; hops++) {
     if (current.protocol !== "https:" && current.protocol !== "http:") return { ok: false, reason: "not a web link", transient: false };
+    if (!isPublicHost(current.hostname)) return { ok: false, reason: `not a public site: ${current.hostname}`, transient: false };
     if (!(await allowedByRobots(current.href))) {
       const what = hops === 0 ? current.host + current.pathname : `the redirect to ${current.href}`;
       return { ok: false, reason: `robots.txt disallows ${what}`, transient: false };
