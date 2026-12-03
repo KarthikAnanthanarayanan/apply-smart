@@ -1,10 +1,12 @@
+import { elements } from "./html.js";
 import { isRecord } from "./http.js";
 
 export function* jsonLdNodes(html: string): Generator<unknown> {
-  for (const [, block] of html.matchAll(/<script[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
+  for (const { open, inner } of elements(html, "script")) {
+    if (inner === null || !/application\/ld\+json/i.test(open)) continue;
     let data: unknown;
     try {
-      data = JSON.parse(block!);
+      data = JSON.parse(inner);
     } catch {
       continue;
     }

@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { withoutElements } from "./shared/html.js";
 import { isRecord } from "./shared/http.js";
 import { politeGet } from "../lists/politeFetch.js";
 import { placeJob } from "../location/normalise.js";
@@ -135,8 +136,7 @@ function cleanRole(company: unknown, title: unknown, location: unknown): RawRole
 
 // Text with no HTML, markdown, emoji or control characters: what's left can't run or render as anything but text.
 export function cleanText(value: string): string {
-  return value
-    .replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, " ")
+  return withoutElements(withoutElements(value, "script"), "style")
     .replace(/<br\s*\/?>/gi, ", ")
     .replace(/<[^>]*>?/g, " ")
     .replace(
@@ -144,7 +144,7 @@ export function cleanText(value: string): string {
       (_, e: string) => ({ amp: "&", lt: " ", gt: " ", quot: '"', "#39": "'", apos: "'", nbsp: " " })[e]!,
     )
     .replace(/&#?[a-z0-9]+;/gi, " ")
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/!?\[([^[\]\n]{0,500})\]\([^()\n]{0,2000}\)/g, "$1") // bounded, no nesting: stray brackets can't rescan the text
     .replace(/(\*\*|__|~~|`+|^#+\s*|^>\s*)/gm, "")
     .replace(/[<>]/g, " ")
     .replace(/[\p{Extended_Pictographic}\p{Regional_Indicator}️​-‍⁠]/gu, "")

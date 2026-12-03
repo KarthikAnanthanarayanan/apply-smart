@@ -1,6 +1,7 @@
 import { boardOf } from "../discovery/discoverCompanies.js";
 import type { JobBoard } from "../boards/shared/http.js";
 import { cleanText } from "../boards/githubList.js";
+import { elements, firstInner } from "../boards/shared/html.js";
 import { employerKey, nameSimilarity, nameSlugs } from "./fuzzy.js";
 import { politeGet, robotsFile, type PoliteResult } from "./politeFetch.js";
 import { isEmployerHost } from "./verifyAd.js";
@@ -103,8 +104,13 @@ export function guessDomains(name: string): string[] {
 
 // Whether a homepage is the employer's: its title or site name names it.
 export function namesEmployer(pageHtml: string, name: string): boolean {
-  const title = pageHtml.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? "";
-  const siteName = pageHtml.match(/<meta[^>]+property=["']og:site_name["'][^>]+content=["']([^"']+)["']/i)?.[1] ?? "";
+  const title = firstInner(pageHtml, "title") ?? "";
+  let siteName = "";
+  for (const { open } of elements(pageHtml, "meta")) {
+    if (!/\bproperty\s*=\s*["']og:site_name["']/i.test(open)) continue;
+    siteName = open.match(/\bcontent\s*=\s*["']([^"']+)["']/i)?.[1] ?? "";
+    break;
+  }
   const key = employerKey(name);
   if (!key) return false;
   for (const candidate of [siteName, ...cleanText(title).split(/\s+[|–—:-]\s+/)]) {
@@ -206,16 +212,18 @@ function siteHost(origin: string): string {
 // Every web link on a page, with its text cleaned.
 export function linksIn(pageHtml: string, base: string): Link[] {
   const links: Link[] = [];
-  for (const m of pageHtml.matchAll(/<a\b[^>]*\bhref\s*=\s*["']([^"'#][^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
+  for (const { open, inner } of elements(pageHtml, "a")) {
+    const href = open.match(/\bhref\s*=\s*["']([^"'#][^"']*)["']/i)?.[1];
+    if (inner === null || !href) continue;
     let url: URL;
     try {
-      url = new URL(m[1]!.replace(/&amp;/g, "&"), base);
+      url = new URL(href.replace(/&amp;/g, "&"), base);
     } catch {
       continue;
     }
     if (url.protocol !== "https:" && url.protocol !== "http:") continue;
     url.hash = "";
-    links.push({ url: url.href, text: cleanText(m[2]!) });
+    links.push({ url: url.href, text: cleanText(inner) });
   }
   return links;
 }
@@ -223,12 +231,12 @@ export function linksIn(pageHtml: string, base: string): Link[] {
 // GET search forms on a page, as URLs with {q} in place of the search words.
 export function searchForms(pageHtml: string, base: string): string[] {
   const urls: string[] = [];
-  for (const [form] of pageHtml.matchAll(/<form\b[\s\S]*?<\/form>/gi)) {
-    const open = form.match(/^<form\b[^>]*>/i)![0];
+  for (const { open, inner } of elements(pageHtml, "form")) {
+    if (inner === null) continue;
     const method = open.match(/\bmethod\s*=\s*["']?(\w+)/i)?.[1]?.toLowerCase() ?? "get";
     if (method !== "get") continue;
-    const input = [...form.matchAll(/<input\b[^>]*>/gi)]
-      .map((m) => m[0])
+    const input = [...elements(inner, "input")]
+      .map((element) => element.open)
       .find((tag) => /\btype\s*=\s*["']?(search|text)/i.test(tag) || !/\btype\s*=/i.test(tag));
     const field = input?.match(/\bname\s*=\s*["']([^"']+)["']/i)?.[1];
     if (!field || !/^(q|query|search|keywords?|k|term|text|s|searchtext|search_keyword)$/i.test(field)) continue;

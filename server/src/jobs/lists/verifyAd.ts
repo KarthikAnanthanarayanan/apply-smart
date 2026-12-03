@@ -1,6 +1,7 @@
 import { jobPostings } from "../boards/shared/jsonLd.js";
 import { isRecord, webUrlOrNull } from "../boards/shared/http.js";
 import { cleanText } from "../boards/githubList.js";
+import { firstInner } from "../boards/shared/html.js";
 import { placeJob } from "../location/normalise.js";
 import { isEmployer, placesAgree, titleSimilarity, TITLE_MATCH } from "./fuzzy.js";
 import { politeGet, type PoliteResult } from "./politeFetch.js";
@@ -86,8 +87,8 @@ export async function verifyAd(
 export function readAd(html: string, url: string): VerifiedAd | null {
   const posting = jobPostings(html)[0];
   const text = (value: unknown) => (typeof value === "string" && cleanText(value) ? cleanText(value) : null);
-  const heading = html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i)?.[1];
-  const pageTitle = html.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i)?.[1];
+  const heading = firstInner(html, "h1");
+  const pageTitle = firstInner(html, "title");
   // "Graduate Analyst | Careers at Acme" -> "Graduate Analyst": a page title's first part is the role.
   const title = text(posting?.title) ?? text(heading) ?? text(pageTitle?.split(/\s+[|–—-]\s+/)[0]);
   if (!title) return null;
