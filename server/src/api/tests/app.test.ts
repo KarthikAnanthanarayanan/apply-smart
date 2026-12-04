@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { deleteAccount, type AccountStore } from "../../account/deleteAccount.js";
 import { listMatches, type LoadMatchRows } from "../../matching/listMatches.js";
+import type { CandidateFacts } from "../../matching/factChecks.js";
 import type { ResumeStatus } from "../../resumes/resumes.js";
 import { uploadResume } from "../../resumes/uploadResume.js";
 import { isOnDemand } from "../../ai/llm/client/gate.js";
@@ -27,7 +28,7 @@ function app(overrides: Partial<ApiDeps & PublicDeps> = {}, options: Parameters<
       listOtherJobs: async () => ({ ok: true, jobs: [], nextCursor: null, total: null }),
       setApplied: async () => undefined,
       deleteAccount: async () => {},
-      loadProfile: async () => ({ profile: null, matches: 0, scoring: false }),
+      loadProfile: async () => ({ profile: null, matches: 0, scoring: false, shortlist: 0 }),
       listFeed: async () => ({ ok: true, jobs: [], nextCursor: null, total: 0 }),
       loadStats: async () => ({ jobs: 3, employers: 2 }),
       clientAddress: addressReader(2),
@@ -273,8 +274,7 @@ describe("GET /api/v1/matches", () => {
     apply_url: null,
     last_updated: "2026-11-29T00:00:00+00:00",
     match_score: score,
-    reasons: [],
-    checks: [],
+    facts: job === "1" ? { citizenship: "citizen", credentials: ["white_card", "police_check"] } : {},
     scored_at: "2026-11-30T00:00:00+00:00",
     applied_at: appliedAt,
     work_mode: "hybrid",
@@ -293,6 +293,8 @@ describe("GET /api/v1/matches", () => {
   ];
   let table = fresh();
   const asked: string[] = [];
+  // What the signed-in user's profile shows: a citizen with no White Card.
+  const CANDIDATE: CandidateFacts = { level: "entry", credentials: new Set(), graduationYear: null, citizenship: "citizen" };
   const load: LoadMatchRows = async ({ userId, view, limit, after }) => {
     asked.push(userId);
     const mine = table.filter((r) => r.user === userId && (view === "applied") === (r.applied_at !== null));
@@ -319,7 +321,16 @@ describe("GET /api/v1/matches", () => {
   };
   const matchesApp = () =>
     app({
-      listMatches: (userId, query, filterQuery) => listMatches(userId, query, load, filterQuery, counts, async () => new Set()),
+      listMatches: (userId, query, filterQuery) =>
+        listMatches(
+          userId,
+          query,
+          load,
+          filterQuery,
+          counts,
+          async () => new Set(),
+          async () => CANDIDATE,
+        ),
       setApplied,
     });
   type Page = {
@@ -453,7 +464,7 @@ describe("GET /api/v1/matches", () => {
     assert.deepEqual(Object.keys(page.matches[0]!).sort(), [
       "appliedAt",
       "applyUrl",
-      "checks",
+      "blockers",
       "city",
       "company",
       "employmentType",
@@ -464,12 +475,22 @@ describe("GET /api/v1/matches", () => {
       "location",
       "matchScore",
       "postedAt",
-      "reasons",
       "scoredAt",
       "state",
       "title",
       "workMode",
     ]);
+  });
+
+  it("gives each match the hard requirements its job's ad states that the user's profile doesn't show", async () => {
+    table = fresh();
+    const page = (await (await matchesApp().request("/api/v1/matches", { headers: auth("alice-token") })).json()) as {
+      matches: { jobId: string; blockers: string[] }[];
+    };
+    assert.deepEqual(
+      page.matches.map((m) => m.blockers),
+      [["Needs a White Card"], [], []],
+    );
   });
 
   it("gives each match one location to show, null when the job has none", async () => {
@@ -485,6 +506,7 @@ describe("GET /api/v1/matches", () => {
           {},
           counts,
           async () => new Set(),
+          async () => null,
         ),
     }).request("/api/v1/matches", { headers: auth("alice-token") });
     const page = (await res.json()) as { matches: { location: string | null; city: string | null; state: string | null }[] };
@@ -706,7 +728,7 @@ describe("public routes", () => {
 });
 
 describe("GET /profile", () => {
-  it("returns the signed-in user's saved profile and match count", async () => {
+  it("returns the signed-in user's saved profile, match count and shortlist size", async () => {
     const seen: string[] = [];
     const loadProfile = async (userId: string) => {
       seen.push(userId);
@@ -714,6 +736,7 @@ describe("GET /profile", () => {
         profile: { wanted_roles: ["Electrician"], level: "mid" as const },
         matches: 4,
         scoring: true,
+        shortlist: 250,
       };
     };
     const res = await app({ loadProfile }).request("/api/v1/profile", { headers: auth("bob-token") });
@@ -722,6 +745,7 @@ describe("GET /profile", () => {
       profile: { wanted_roles: ["Electrician"], level: "mid" },
       matches: 4,
       scoring: true,
+      shortlist: 250,
     });
     assert.deepEqual(seen, ["bob"]);
   });

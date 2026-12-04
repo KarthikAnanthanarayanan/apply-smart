@@ -2,14 +2,13 @@ import type { JobWithMetadata } from "pg-boss";
 import { loadScorableUsers } from "../../../database/queries/profiles.js";
 import { pickActiveUsers } from "../matching/activeUsers.js";
 import { ingestCompany, loadCompanies, type Company } from "../jobs/ingest/ingestJobs.js";
-import { embedJobTitles } from "../ai/embeddings/embeddings.js";
+import { embedJobContents, embedJobTitles } from "../ai/embeddings/embeddings.js";
 import { cleanseData } from "../maintenance/cleanseData.js";
 import { discoverCompanies } from "../jobs/discovery/discoverCompanies.js";
 import { scoreMatches } from "../matching/scoreMatches.js";
 import { parseResume } from "../resumes/parseResume.js";
 import type { ParseResumeData } from "../resumes/resumes.js";
 import { runOnDemand } from "../ai/llm/client/gate.js";
-import { generationPausedUntil } from "../ai/llm/client/generate.js";
 import {
   SYNC_JOBS_QUEUES,
   SYNC_CONCURRENCY,
@@ -111,12 +110,15 @@ for (const [board, queue] of Object.entries(SYNC_JOBS_QUEUES) as [JobBoard, stri
 }
 
 await boss.work(EMBED_JOB_TITLES, { includeMetadata: true }, async ([job]) => {
-  // Cleansing follows even when some titles failed: they're tried again the next night.
+  // Cleansing follows even when some titles or contents failed: they're tried again the next night.
   await runStep(
     job!,
     async () => {
-      const { embedded, missing, jobs, errors } = await embedJobTitles();
-      console.log(`Embedded ${embedded}/${missing} job titles ingest left without one, for ${jobs} jobs`);
+      const titles = await embedJobTitles();
+      console.log(`Embedded ${titles.embedded}/${titles.missing} job titles ingest left without one, for ${titles.jobs} jobs`);
+      const contents = await embedJobContents();
+      console.log(`Embedded ${contents.embedded}/${contents.missing} job contents ingest left without one, for ${contents.jobs} jobs`);
+      const errors = [...titles.errors, ...contents.errors];
       if (errors.length > 0) throw new Error(errors.join("\n"));
     },
     () => queueNext(boss, CLEANSE_DATA, CLEANSE_SINGLETON_KEY),
@@ -137,11 +139,6 @@ await boss.work(CLEANSE_DATA, { includeMetadata: true }, async ([job]) => {
 // Queues one scoring run per active user by fanning out after dispatch message
 await boss.work(DISPATCH_MATCH_SCORING, () =>
   logFailure(DISPATCH_MATCH_SCORING, async () => {
-    const pausedUntil = generationPausedUntil();
-    if (pausedUntil !== null) {
-      console.log(`Generation is used up for the day: nightly scoring waits for the next run (${new Date(pausedUntil).toISOString()})`);
-      return;
-    }
     const days = numberSettings.activeUserDays();
     const { active: userIds, inactive } = pickActiveUsers(await loadScorableUsers(), days);
     console.log(`Skipping ${inactive} users who haven't used the API in ${days} days`);
@@ -167,7 +164,7 @@ const scoreMatchesJob = async ([job]: JobWithMetadata<{
 }>[]) => {
   const onDemand = job!.priority >= ON_DEMAND_PRIORITY;
   const run = async () => {
-    const { errors } = await scoreMatches(job!.data.userId, undefined, { onDemand });
+    const { errors } = await scoreMatches(job!.data.userId);
     if (errors.length > 0) throw new Error(errors.join("\n"));
   };
   await logFailure(

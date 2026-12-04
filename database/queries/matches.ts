@@ -1,6 +1,6 @@
 import { supabase } from "../client.js";
 import type { JobFilterArgs } from "./feed.js";
-import { inList, inListBatches } from "./inList.js";
+import { allPages } from "./pages.js";
 
 export interface MatchRow {
   job_id: string;
@@ -11,8 +11,7 @@ export interface MatchRow {
   apply_url: string | null;
   last_updated: string;
   match_score: number;
-  reasons: string[];
-  checks: string[];
+  facts: unknown; // what the job's ad requires, read as it was saved (jobFacts)
   scored_at: string;
   applied_at: string | null;
   work_mode: string | null;
@@ -54,12 +53,17 @@ export async function loadMatchRows({
   return data as MatchRow[];
 }
 
-// The open jobs one of the user's titles finds that they have no match for, nearest first: every one at least cutoff
-// similar, and at least its nearest least.
-export async function loadTitleCandidates(userId: string, title: string, cutoff: number, least: number): Promise<unknown[]> {
-  const { data, error } = await supabase.rpc("title_candidates", { p_user_id: userId, p_title: title, p_cutoff: cutoff, p_least: least });
-  if (error) throw new Error(`Could not load title candidates: ${error.message}`);
-  return data as unknown[];
+// Every job at least cutoff similar to one of the user's titles, and at least its least nearest, nearest first, each
+// saying whether the user has a match for it.
+export async function loadTitleCandidates(
+  userId: string,
+  title: string,
+  cutoff: number,
+  least: number,
+): Promise<{ id: string; similarity: number; graded: boolean }[]> {
+  return allPages<{ id: string; similarity: number; graded: boolean }>("title candidates", (from, to) =>
+    supabase.rpc("title_candidates", { p_user_id: userId, p_title: title, p_cutoff: cutoff, p_least: least }).range(from, to),
+  );
 }
 
 // Deletes the user's matches a removed title found, keeping applied ones and moving any a remaining title reaches at
@@ -75,74 +79,33 @@ export async function removeTitleMatches(userId: string, removed: string[], rema
   return data as number;
 }
 
-export interface ScoredMatch {
-  job_id: string;
-  match_score: number;
-  gemini_reasons: string[];
-  gemini_checks: string[];
-  scored_at: string;
-  profile_hash: string | null;
-  title: string;
-  company_name: string;
-  city: string | null;
-  state: string | null;
-  raw_data: unknown;
-}
-
-const PAGE_SIZE = 1_000;
-
-// The user's matches at these companies, with what their jobs' scoring keys are worked out from.
-export async function loadScoredMatches(userId: string, companyNames: string[]): Promise<ScoredMatch[]> {
-  type Row = Omit<ScoredMatch, "title" | "company_name" | "city" | "state" | "raw_data"> & {
-    jobs: { title: string; city: string | null; state: string | null; raw_data: unknown; company_name: string };
-  };
-  const matches: ScoredMatch[] = [];
-  for (const names of inListBatches([...new Set(companyNames)])) {
-    for (let from = 0; ; from += PAGE_SIZE) {
-      const { data, error } = await supabase
-        .from("job_matches")
-        .select(
-          "job_id, match_score, gemini_reasons, gemini_checks, scored_at, profile_hash, jobs!inner(title, city, state, raw_data, company_name)",
-        )
-        .eq("user_id", userId)
-        .filter("jobs.company_name", "in", inList(names))
-        .order("job_id")
-        .range(from, from + PAGE_SIZE - 1);
-      if (error) throw new Error(`Could not load scored matches: ${error.message}`);
-      for (const { jobs, ...match } of data as unknown as Row[])
-        matches.push({
-          ...match,
-          title: jobs.title,
-          company_name: jobs.company_name,
-          city: jobs.city,
-          state: jobs.state,
-          raw_data: jobs.raw_data,
-        });
-      if (data.length < PAGE_SIZE) break;
-    }
-  }
-  return matches;
-}
-
 // The error's message, or null when they saved.
 export async function saveMatches(rows: object[]): Promise<string | null> {
   const { error } = await supabase.from("job_matches").upsert(rows, { onConflict: "user_id,job_id" });
   return error ? error.message : null;
 }
 
-// The user's matches scored with details they've since changed, not applied to, highest previous score first: up to
-// limit, or all of them.
-export async function loadStaleMatches(userId: string, limit: number | null = null): Promise<unknown[]> {
-  const { data, error } = await supabase.rpc("stale_matches", { p_user_id: userId, p_limit: limit });
-  if (error) throw new Error(`Could not load stale matches: ${error.message}`);
-  return data as unknown[];
+// The jobs of the user's matches graded with a profile other than the one hashed to hash, applied ones included.
+export async function loadStaleMatches(userId: string, hash: string): Promise<string[]> {
+  return allPages<string>("stale matches", (from, to) =>
+    supabase.rpc("stale_matches", { p_user_id: userId, p_hash: hash }).range(from, to),
+  );
 }
 
-// Counts a run re-scoring the user's stale matches on the day, unless they've had max. Whether it was counted.
-export async function claimRescoreRun(userId: string, day: string, max: number): Promise<boolean> {
-  const { data, error } = await supabase.rpc("claim_rescore_run", { p_user_id: userId, p_day: day, p_max: max });
-  if (error) throw new Error(`Could not count the re-scoring run: ${error.message}`);
-  return data === true;
+// What grading each of these jobs for the user needs, as match_fits works it out: a job without a title embedding is
+// left out.
+export interface MatchFit {
+  job_id: string;
+  title_fit: number; // cosine similarity of the job's title to the nearest of the user's titles
+  matched_title: string; // that title, normalised
+  profile_fit: number | null; // of the job's content to the user's profile, null while either has no embedding
+  facts: unknown;
+}
+
+export async function loadMatchFits(userId: string, jobIds: string[]): Promise<MatchFit[]> {
+  const { data, error } = await supabase.rpc("match_fits", { p_user_id: userId, p_job_ids: jobIds });
+  if (error) throw new Error(`Could not load match fits: ${error.message}`);
+  return data as MatchFit[];
 }
 
 export async function countMatches(userId: string): Promise<number> {

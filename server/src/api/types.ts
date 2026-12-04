@@ -23,8 +23,9 @@ export interface ApiDeps {
 
 interface SavedProfile {
   profile: ConfirmedProfile | null;
-  matches: number;
+  matches: number; // graded so far
   scoring: boolean;
+  shortlist: number; // jobs the current or last scoring run grades
 }
 
 export interface JobStats {

@@ -15,7 +15,8 @@ function at(similarity: number, axis = 1): string {
   return `[${values.join(",")}]`;
 }
 
-// Runs the embedding-matching SQL from migration 0063 inside a transaction that is rolled back.
+// Runs the embedding-matching SQL from migrations 0063 and 0070 inside a transaction that is rolled back. The tests of
+// 0070's functions skip on a database it hasn't been applied to yet.
 describe("embedding matching SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () => {
   const client = new pg.Client({ connectionString: DATABASE_URL });
   const user = randomUUID();
@@ -39,6 +40,7 @@ describe("embedding matching SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't 
     return id;
   }
   const embeddingOf = async (id: string) => (await q("select title_embedding::text as e from jobs where id = $1", [id])).rows[0].e;
+  let migrated = false; // 0070 is applied
 
   before(async () => {
     await client.connect();
@@ -50,6 +52,8 @@ describe("embedding matching SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't 
     company = (
       await q("insert into companies (name, job_board, company_board_id) values ('Acme', 'lever', $1) returning id", [`test-${tag}`])
     ).rows[0].id;
+    migrated =
+      (await q("select 1 from information_schema.columns where table_name = 'jobs' and column_name = 'content_embedding'")).rowCount === 1;
   });
 
   after(async () => {
@@ -116,38 +120,43 @@ describe("embedding matching SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't 
     await q("rollback to savepoint s");
   });
 
-  it("finds every job at the cut-off and at least the nearest few, the user has no match for, nearest first", async () => {
+  it("finds every job at the cut-off and at least the nearest few, nearest first, saying which the user has a match for", async (t) => {
+    if (!migrated) return t.skip("migration 0070 isn't applied");
     const role = `role ${tag}`;
     await custom(role, at(1));
     const ids: Record<string, string> = {};
     for (const [key, similarity] of [
       ["close", 0.95],
+      ["matched", 0.9],
       ["near", 0.8],
       ["edge", 0.65],
       ["far", 0.5],
-      ["matched", 0.9],
     ] as const)
       ids[key] = await job(`${key} ${tag}`, at(similarity, 2));
     await q("insert into job_matches (user_id, job_id, match_score) values ($1, $2, 50)", [user, ids.matched]);
     const ours = async (userId: string, cutoff: number, least: number) =>
-      (await q("select id, similarity from title_candidates($1, $2, $3, $4)", [userId, role, cutoff, least])).rows.filter((row) =>
+      (await q("select id, similarity, graded from title_candidates($1, $2, $3, $4)", [userId, role, cutoff, least])).rows.filter((row) =>
         Object.values(ids).includes(row.id),
       );
 
-    // Every job at 0.75 or more, however few the least asked for.
+    // Every job at 0.75 or more, however few the least asked for, the one the user has a match for included.
     const atCutoff = await ours(user, 0.75, 1);
     assert.deepEqual(
-      atCutoff.map((row) => row.id),
-      [ids.close, ids.near],
+      atCutoff.map((row) => [row.id, row.graded]),
+      [
+        [ids.close, false],
+        [ids.matched, true],
+        [ids.near, false],
+      ],
     );
     assert.ok(Math.abs(atCutoff[0].similarity - 0.95) < 1e-4);
     // At least the least nearest, whatever their similarity.
     assert.deepEqual(
       (await ours(user, 0.99, 50)).map((row) => row.id),
-      [ids.close, ids.near, ids.edge, ids.far],
+      [ids.close, ids.matched, ids.near, ids.edge, ids.far],
     );
-    // Another user still gets the job this one has.
-    assert.ok((await ours(other, 0.75, 1)).some((row) => row.id === ids.matched));
+    // For another user, the job is ungraded.
+    assert.equal((await ours(other, 0.75, 1)).find((row) => row.id === ids.matched)?.graded, false);
     // Nothing for a title custom_titles hasn't got.
     assert.equal((await q("select count(*)::int as n from title_candidates($1, $2, 0, 10)", [user, `unembedded ${tag}`])).rows[0].n, 0);
   });
@@ -187,22 +196,79 @@ describe("embedding matching SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't 
     assert.equal(left.get(otherTitle), kept, "another title's match is untouched");
   });
 
-  it("lists stale matches with the title that found them and no rank, and fills a match's title from its user's nearest", async () => {
-    await q("update profiles set profile_hash = 'new', wanted_roles = $2 where id = $1", [other, ["Fill Near", "Fill Far"]]);
+  it("fills a match's title from its user's nearest", async () => {
+    await q("update profiles set wanted_roles = $2 where id = $1", [other, ["Fill Near", "Fill Far"]]);
     await custom("fill near", at(1));
     await custom("fill far", at(0.1, 8));
     const id = await job(`fill job ${tag}`, at(0.9, 2));
-    await q("insert into job_matches (user_id, job_id, match_score, profile_hash, matched_title) values ($1, $2, 60, 'old', null)", [
-      other,
-      id,
-    ]);
-
+    await q("insert into job_matches (user_id, job_id, match_score, matched_title) values ($1, $2, 60, null)", [other, id]);
     assert.ok((await q("select fill_matched_titles() as n")).rows[0].n >= 1);
-    const stale = (await q("select * from stale_matches($1, null)", [other])).rows;
-    assert.deepEqual(
-      stale.map((row) => ({ id: row.id, matched_title: row.matched_title })),
-      [{ id, matched_title: "fill near" }],
+    assert.equal(
+      (await q("select matched_title from job_matches where user_id = $1 and job_id = $2", [other, id])).rows[0].matched_title,
+      "fill near",
     );
-    assert.ok(!("best_rank" in stale[0]));
+  });
+
+  it("lists the matches graded with another profile hash as stale, applied ones included", async (t) => {
+    if (!migrated) return t.skip("migration 0070 isn't applied");
+    const ids = [await job(`stale a ${tag}`), await job(`stale b ${tag}`), await job(`stale c ${tag}`)];
+    await q(
+      `insert into job_matches (user_id, job_id, match_score, profile_hash, applied_at) values
+       ($1, $2, 60, 'old', null), ($1, $3, 60, null, now()), ($1, $4, 60, 'new', null)`,
+      [other, ...ids],
+    );
+    const stale = (await q("select stale_matches($1, 'new') as id", [other])).rows.map((row) => row.id);
+    assert.deepEqual(stale.filter((id) => ids.includes(id)).sort(), [ids[0], ids[1]].sort());
+  });
+
+  it("works out each job's title fit, nearest title, profile fit and facts for a user", async (t) => {
+    if (!migrated) return t.skip("migration 0070 isn't applied");
+    const fitUser = randomUUID();
+    await q("insert into auth.users (id, email) values ($1, $2)", [fitUser, `${fitUser}@example.test`]);
+    await q("insert into profiles (id, wanted_roles, profile_embedding) values ($1, $2, $3)", [
+      fitUser,
+      [`Fit Near ${tag}`, `Fit Far ${tag}`],
+      at(1),
+    ]);
+    await custom(`fit near ${tag}`, at(1));
+    await custom(`fit far ${tag}`, at(0.2, 9));
+    const withContent = await job(`fit job ${tag}`, at(0.9, 2));
+    await q("update jobs set content_embedding = $2, raw_data = $3 where id = $1", [
+      withContent,
+      at(0.7, 3),
+      { facts: { seniority: "senior" } },
+    ]);
+    const withoutContent = await job(`fit bare ${tag}`, at(0.6, 4));
+    const unembedded = await job(`fit unembedded ${tag}`);
+    const fits = (await q("select * from match_fits($1, $2)", [fitUser, [withContent, withoutContent, unembedded]])).rows;
+    const byJob = new Map(fits.map((row) => [row.job_id, row]));
+    assert.equal(byJob.size, 2, "a job without a title embedding is left out");
+    const fit = byJob.get(withContent);
+    assert.ok(Math.abs(fit.title_fit - 0.9) < 1e-4);
+    assert.equal(fit.matched_title, `fit near ${tag}`);
+    assert.ok(Math.abs(fit.profile_fit - 0.7) < 1e-4);
+    assert.deepEqual(fit.facts, { seniority: "senior" });
+    assert.equal(byJob.get(withoutContent).profile_fit, null);
+  });
+
+  it("shares one content embedding among jobs with the same content key, and lists the keys still without one", async (t) => {
+    if (!migrated) return t.skip("migration 0070 isn't applied");
+    const key = `key ${tag}`;
+    const first = await job(`content a ${tag}`);
+    await q("update jobs set raw_data = $2 where id = $1", [first, { content_key: key, descriptionPlain: "Duties" }]);
+    const unembedded = (await q("select content_key, title from unembedded_job_contents($1)", [[key]])).rows;
+    assert.deepEqual(unembedded, [{ content_key: key, title: `content a ${tag}` }]);
+    assert.equal((await q("select save_job_content_embeddings($1, $2) as n", [[key], [at(0.5)]])).rows[0].n, 1);
+    assert.equal((await q("select count(*)::int as n from unembedded_job_contents($1)", [[key]])).rows[0].n, 0);
+
+    // A job saved later with the key takes the embedding; one whose key changes loses it until it's embedded.
+    const second = await job(`content b ${tag}`);
+    await q("update jobs set raw_data = $2 where id = $1", [second, { content_key: key }]);
+    const contentOf = async (id: string) => (await q("select content_embedding::text as e from jobs where id = $1", [id])).rows[0].e;
+    assert.equal(await contentOf(second), await contentOf(first));
+    await q("update jobs set raw_data = $2 where id = $1", [second, { content_key: `other ${key}` }]);
+    assert.equal(await contentOf(second), null);
+    await q("update jobs set raw_data = $2 where id = $1", [first, { content_key: key, descriptionPlain: "Duties", facts: {} }]);
+    assert.notEqual(await contentOf(first), null, "a save that keeps the key keeps the embedding");
   });
 });

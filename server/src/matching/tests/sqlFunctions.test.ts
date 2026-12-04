@@ -233,28 +233,28 @@ describe("matching SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn't 
       [company, randomUUID(), jobTitle],
     );
 
-  it("lists matches scored with other details as stale, best previous score first, leaving applied ones out", async () => {
+  it("lists matches graded with another profile hash as stale, applied ones included, and re-grading in place keeps applied_at", async (t) => {
+    const migrated =
+      (await client.query("select 1 from information_schema.columns where table_name = 'jobs' and column_name = 'content_embedding'"))
+        .rowCount === 1;
+    if (!migrated) return t.skip("migration 0070 isn't applied");
     await client.query("savepoint stale");
     try {
-      const stale = async () =>
-        (await client.query<{ id: string; previous_score: number }>("select id, previous_score from stale_matches($1, 10)", [alice])).rows;
-      assert.deepEqual(await stale(), [], "matches and profiles from before hashes count as current");
+      const stale = async (hash: string | null) =>
+        (await client.query<{ id: string }>("select stale_matches($1, $2) as id", [alice, hash])).rows.map((row) => row.id);
+      assert.deepEqual(await stale(null), [], "matches from before hashes count as current for a profile without one");
 
-      await client.query("update profiles set profile_hash = 'after' where id = $1", [alice]);
       await client.query("update job_matches set profile_hash = 'after' where user_id = $1 and job_id = $2", [alice, jobs.unknown]);
       await client.query("update job_matches set applied_at = now() where user_id = $1 and job_id = $2", [alice, jobs.remote]);
-      assert.deepEqual(
-        (await stale()).map((r) => [r.id, r.previous_score]),
-        [[jobs.inState, 90]],
-      );
+      assert.deepEqual(await stale("after"), [jobs.inState, jobs.remote].sort());
 
-      // Re-scoring in place keeps applied_at and takes the row off the stale list.
+      // Re-grading in place keeps applied_at and takes the row off the stale list.
       await client.query(
-        `insert into job_matches (user_id, job_id, match_score, profile_hash) values ($1, $2, 64, 'after')
+        `insert into job_matches (user_id, job_id, match_score, profile_hash) values ($1, $2, 64, 'after'), ($1, $3, 64, 'after')
          on conflict (user_id, job_id) do update set match_score = excluded.match_score, profile_hash = excluded.profile_hash`,
-        [alice, jobs.inState],
+        [alice, jobs.inState, jobs.remote],
       );
-      assert.deepEqual(await stale(), []);
+      assert.deepEqual(await stale("after"), []);
       const { rows } = await client.query("select applied_at is not null as applied from job_matches where user_id = $1 and job_id = $2", [
         alice,
         jobs.remote,
@@ -262,22 +262,6 @@ describe("matching SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn't 
       assert.deepEqual(rows, [{ applied: true }]);
     } finally {
       await client.query("rollback to savepoint stale");
-    }
-  });
-
-  it("counts at most 3 re-scoring runs a user a day", async () => {
-    await client.query("savepoint rescores");
-    try {
-      const claim = async (day: string) =>
-        (await client.query<{ ok: boolean }>("select claim_rescore_run($1, $2, 3) as ok", [alice, day])).rows[0]!.ok;
-      assert.deepEqual(
-        [await claim("2026-12-03"), await claim("2026-12-03"), await claim("2026-12-03"), await claim("2026-12-03")],
-        [true, true, true, false],
-      );
-      assert.equal(await claim("2026-12-04"), true);
-      assert.equal((await client.query<{ ok: boolean }>("select claim_rescore_run($1, '2026-12-04', 3) as ok", [bob])).rows[0]!.ok, true);
-    } finally {
-      await client.query("rollback to savepoint rescores");
     }
   });
 });

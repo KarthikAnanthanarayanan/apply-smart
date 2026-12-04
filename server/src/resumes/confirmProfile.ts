@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { removeTitleMatches } from "../../../database/queries/matches.js";
 import { loadProfileForScoring, saveProfile } from "../../../database/queries/profiles.js";
 import { ConfirmedProfileSchema, type ConfirmedProfile, type ResumeProfile } from "./profile.js";
@@ -18,14 +17,11 @@ type MatchedFields = Pick<ConfirmedProfile, "wanted_roles" | "level"> & {
 };
 
 // The saved profile a confirm compares with: null for a user who has never saved one.
-type SavedProfile = MatchedFields & { profile_hash?: string | null; last_scoring_ok?: boolean | null };
-
-// Seconds a re-scoring run for changed details waits after the user's last save.
-export const RESCORE_DEBOUNCE_SECONDS = 60;
+type SavedProfile = MatchedFields & { last_scoring_ok?: boolean | null };
 
 // Saves what the user confirmed, embeds the titles custom_titles doesn't have yet and queues 1 message in SCORE_MATCHES per userId
 export async function confirmProfile(
-  queueScoring: (userId: string, delaySeconds?: number) => Promise<void>,
+  queueScoring: (userId: string) => Promise<void>,
   userId: string,
   input: unknown,
   store: ProfileStore = profileStore,
@@ -61,16 +57,15 @@ export async function confirmProfile(
   // retried confirm would find the profile already saved, see no change and leave them. The clearing after removes
   // any a scoring run for the old profile saved meanwhile.
   if (removed.length > 0) await store.removeTitleMatches(userId, removed, remaining, MATCH_CUTOFF);
-  // Matches scored with other details are stale from here: they stay listed until they're re-scored.
-  const hash = firstConfirm || detailsChanged ? { profile_hash: profileHash(confirmed) } : {};
-  await store.saveProfile(userId, { ...confirmed, ...hash });
+  await store.saveProfile(userId, confirmed);
   if (removed.length > 0) await store.removeTitleMatches(userId, removed, remaining, MATCH_CUTOFF);
   const unmappedRoles = confirmed.wanted_roles.filter((role) => !embedded.has(normaliseTitle(role)));
 
-  // match_candidates skips jobs the user already has a match for, so a run after an added role grades only new jobs.
-  // Changed details wait until the user stops editing; a run that last failed is tried again on any save.
-  if (firstConfirm || added.length > 0 || previous.last_scoring_ok !== true) await queueScoring(userId);
-  else if (detailsChanged) await queueScoring(userId, RESCORE_DEBOUNCE_SECONDS);
+  // A run grades only the jobs on the user's shortlist that are new to them, so one after an added role grades the
+  // role's jobs. One after changed details embeds the new profile and grades again every match graded with the old
+  // one: it takes seconds and calls no AI but the embedding, so it starts straight away. A run that last failed is
+  // tried again on any save.
+  if (firstConfirm || added.length > 0 || detailsChanged || previous.last_scoring_ok !== true) await queueScoring(userId);
   return { ok: true, unmappedRoles, errors };
 }
 
@@ -86,11 +81,6 @@ function roleChanges(previous: string[] | null | undefined, next: string[]): { a
   return { added: after.filter((role) => !before.includes(role)), removed: before.filter((role) => !after.includes(role)) };
 }
 
-export function rolesChanged(previous: MatchedFields, next: MatchedFields): boolean {
-  const { added, removed } = roleChanges(previous.wanted_roles, next.wanted_roles);
-  return added.length > 0 || removed.length > 0;
-}
-
 // Every text in the value trimmed, with runs of whitespace as one space, so an edit that only moves spaces is none.
 function normalisedContent(value: unknown): unknown {
   if (typeof value === "string") return value.replace(/\s+/g, " ").trim();
@@ -104,18 +94,11 @@ function detailsContent(profile: MatchedFields): string {
   return JSON.stringify(normalisedContent([profile.education, profile.experience, profile.projects]));
 }
 
-// The hash of what a match is scored with besides the roles: the level and the details.
-export function profileHash(profile: MatchedFields): string {
-  return createHash("sha256")
-    .update(JSON.stringify([profile.level, detailsContent(profile)]))
-    .digest("hex");
-}
-
 // Database calls, and the role mapping, passed in so tests can run without them.
 export interface ProfileStore {
   loadMatchedFields: (userId: string) => Promise<unknown>;
   loadParsedResume: (userId: string) => Promise<Pick<ResumeProfile, "education" | "experience" | "projects"> | null>;
-  saveProfile: (userId: string, profile: ConfirmedProfile & { profile_hash?: string }) => Promise<void>;
+  saveProfile: (userId: string, profile: ConfirmedProfile) => Promise<void>;
   removeTitleMatches: (userId: string, removed: string[], remaining: string[], cutoff: number) => Promise<unknown>;
   embedTitles: (titles: string[], errors: string[]) => Promise<Set<string>>; // the titles embedded once it's done
 }

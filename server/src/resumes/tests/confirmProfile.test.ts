@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { validationMessage } from "../../shared/errors.js";
-import { confirmProfile, matchedFieldsChanged, profileHash, type ProfileStore, RESCORE_DEBOUNCE_SECONDS } from "../confirmProfile.js";
+import { confirmProfile, matchedFieldsChanged, type ProfileStore } from "../confirmProfile.js";
 import { ConfirmedProfileSchema } from "../profile.js";
 
 const PROFILE = { wanted_roles: ["Software Engineer", "Backend Engineer"], level: "mid" as const };
@@ -37,7 +37,6 @@ describe("matchedFieldsChanged", () => {
       projects: [],
     };
     assert.equal(matchedFieldsChanged({ ...PROFILE, ...details }, { ...PROFILE, ...spaced }), false);
-    assert.equal(profileHash({ ...PROFILE, ...details }), profileHash({ ...PROFILE, ...spaced }));
     assert.equal(
       matchedFieldsChanged({ ...PROFILE, ...details }, { ...PROFILE, ...details, education: ["Master of Accounting, UTS (2021)"] }),
       true,
@@ -107,8 +106,8 @@ describe("confirmProfile", () => {
         return new Set(titles.filter((title) => title !== "astronaut"));
       },
     };
-    const queued: { userId: string; delay?: number }[] = [];
-    const queue = async (userId: string, delay?: number) => void queued.push(delay === undefined ? { userId } : { userId, delay });
+    const queued: { userId: string }[] = [];
+    const queue = async (userId: string) => void queued.push({ userId });
     return { db, store, queued, queue };
   }
 
@@ -116,11 +115,11 @@ describe("confirmProfile", () => {
     const { db, store, queue } = fakeStore(null);
     const { education: _e, experience: _x, projects: _p, ...withoutDetails } = ACCOUNTANT;
     await confirmProfile(queue, "u1", withoutDetails, store);
-    assert.deepEqual(db.profile, { ...SAVED, profile_hash: profileHash(SAVED) });
+    assert.deepEqual(db.profile, SAVED);
 
     const edited = { ...ACCOUNTANT, experience: [], projects: [] };
     await confirmProfile(queue, "u1", edited, store);
-    assert.deepEqual({ ...db.profile, profile_hash: undefined }, { ...SAVED, experience: [], projects: [], profile_hash: undefined });
+    assert.deepEqual(db.profile, { ...SAVED, experience: [], projects: [] });
   });
 
   it("queues scoring on the user's first confirm", async () => {
@@ -209,9 +208,9 @@ describe("confirmProfile", () => {
       return remove(...args);
     };
     await confirmProfile(
-      async (userId, delay) => {
+      async (userId) => {
         order.push("queue");
-        await queue(userId, delay);
+        await queue(userId);
       },
       "u1",
       { ...ACCOUNTANT, wanted_roles: ["Accountant", "Midwife"] },
@@ -261,23 +260,21 @@ describe("confirmProfile", () => {
     assert.deepEqual(db.matches, []);
   });
 
-  it("keeps matches, marks them stale with a new hash and queues a re-score after a pause when the experience changes", async () => {
+  it("keeps matches and queues a run straight away when the experience changes, leaving the profile hash to the run", async () => {
     const { db, store, queued, queue } = fakeStore();
     db.matches = [{ job: "j1", title: "accountant", applied: false }];
     const edited = { ...ACCOUNTANT, experience: [{ ...PARSED.experience[0]!, highlights: ["Prepared statements", "Ran payroll"] }] };
     await confirmProfile(queue, "u1", edited, store);
     assert.equal(db.matches.length, 1);
     assert.deepEqual(db.removals, []);
-    assert.notEqual(db.profile!.profile_hash, "h");
-    assert.equal(db.profile!.profile_hash, profileHash(edited));
-    assert.deepEqual(queued, [{ userId: "u1", delay: RESCORE_DEBOUNCE_SECONDS }]);
+    assert.equal(db.profile!.profile_hash, "h");
+    assert.deepEqual(queued, [{ userId: "u1" }]);
   });
 
-  it("marks matches stale when the level changes", async () => {
-    const { db, store, queued, queue } = fakeStore();
+  it("queues a run straight away when the level changes", async () => {
+    const { store, queued, queue } = fakeStore();
     await confirmProfile(queue, "u1", { ...ACCOUNTANT, level: "senior" }, store);
-    assert.notEqual(db.profile!.profile_hash, "h");
-    assert.deepEqual(queued, [{ userId: "u1", delay: RESCORE_DEBOUNCE_SECONDS }]);
+    assert.deepEqual(queued, [{ userId: "u1" }]);
   });
 
   it("names a role that couldn't be embedded and still queues scoring, whose run tries embedding it again", async () => {

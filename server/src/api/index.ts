@@ -13,7 +13,7 @@ import { checkSettings } from "../shared/env.js";
 import { listFeed } from "../jobs/search/listFeed.js";
 import { countActiveBoards, countRows } from "../../../database/queries/feed.js";
 import { countMatches, setApplied } from "../../../database/queries/matches.js";
-import { loadProfile } from "../../../database/queries/profiles.js";
+import { loadProfile, loadShortlistSize } from "../../../database/queries/profiles.js";
 import { ConfirmedProfileSchema } from "../resumes/profile.js";
 import { addressReader } from "./clientAddress.js";
 import { reportError, startMonitoring, stopMonitoring } from "../shared/monitoring.js";
@@ -36,13 +36,18 @@ const app = createApp(
     recordActivity: activityRecorder(touchLastActive),
     loadResumeStatus,
     uploadResume: (userId, bytes) => uploadResume((data) => queueResumeParse(boss, data), userId, bytes),
-    confirmProfile: (userId, body) => confirmProfile((id, delay) => queueMatchScoring(boss, id, SCORE_MATCHES, delay), userId, body),
+    confirmProfile: (userId, body) => confirmProfile((id) => queueMatchScoring(boss, id, SCORE_MATCHES), userId, body),
     listMatches: (userId, query, filterQuery) => listMatches(userId, query, undefined, filterQuery),
     setApplied: (userId, jobId, applied) => setApplied(userId, jobId, applied ? new Date().toISOString() : null),
     loadProfile: async (userId) => {
-      const [saved, matches, scoring] = await Promise.all([loadProfile(userId), countMatches(userId), isScoring(boss, userId)]);
+      const [saved, matches, scoring, shortlist] = await Promise.all([
+        loadProfile(userId),
+        countMatches(userId),
+        isScoring(boss, userId),
+        loadShortlistSize(userId),
+      ]);
       const parsed = ConfirmedProfileSchema.safeParse(saved);
-      return { profile: parsed.success ? parsed.data : null, matches, scoring };
+      return { profile: parsed.success ? parsed.data : null, matches, scoring, shortlist };
     },
     listFeed: (query) => listFeed(query),
     listOtherJobs: (userId, query) => listFeed(query, undefined, userId),

@@ -1,6 +1,7 @@
 import { supabase } from "../client.js";
 
 export const LAST_CC_INDEX = "last_common_crawl_index"; // newest snapshot
+export const MATCH_FORMULA = "match_formula"; // weights of the formula matches are graded by, over its defaults
 
 // Gets latest setting
 export async function getSetting<T>(key: string): Promise<T | null> {

@@ -6,7 +6,6 @@ import {
   countUnfinishedJobs,
   countUnfinishedUserJobs,
   deleteQueuedJobsForUser,
-  deferQueued,
   raiseQueuedPriority,
 } from "../../../database/queries/pgboss.js";
 import { errorMessage } from "../shared/errors.js";
@@ -26,7 +25,7 @@ export const WEEKLY_DISCOVERY_CRON = "0 10 * * 6"; // Saturday 10am
 
 export const DISPATCH_JOB_SYNCS = "dispatch-job-syncs";
 export const DISPATCH_SINGLETON_KEY = "dispatch-job-syncs";
-// Embeds the titles of jobs ingest left without an embedding, when embedding them as they were saved failed.
+// Embeds the titles and contents of jobs ingest left without an embedding, when embedding them as they were saved failed.
 export const EMBED_JOB_TITLES = "embed-job-titles";
 export const EMBED_SINGLETON_KEY = "embed-job-titles";
 export const CLEANSE_DATA = "cleanse-data";
@@ -189,13 +188,10 @@ export async function queueResumeParse(boss: PgBoss, data: ParseResumeData): Pro
 }
 
 // Puts 1 message per user in the queue and has greater priorty over scheduled runs!
-// delaySeconds: the run starts that long from now, and a run already waiting is put back to then.
-export async function queueMatchScoring(boss: PgBoss, userId: string, queue = SCORE_MATCHES, delaySeconds?: number): Promise<void> {
-  const startAfter = delaySeconds === undefined ? {} : { startAfter: delaySeconds };
-  const id = await boss.send(queue, { userId }, { singletonKey: scoringKey(userId), priority: ON_DEMAND_PRIORITY, ...startAfter });
+export async function queueMatchScoring(boss: PgBoss, userId: string, queue = SCORE_MATCHES): Promise<void> {
+  const id = await boss.send(queue, { userId }, { singletonKey: scoringKey(userId), priority: ON_DEMAND_PRIORITY });
   if (id !== null) return;
   await raiseQueuedPriority(boss.getDb(), queue, scoringKey(userId), ON_DEMAND_PRIORITY);
-  if (delaySeconds !== undefined) await deferQueued(boss.getDb(), queue, scoringKey(userId), delaySeconds);
 }
 
 export function scoringKey(userId: string): string {
