@@ -62,13 +62,20 @@ v2 (live locally and in prod): TEST 0.249, VALIDATE 0.218 (`baseline.json`). Old
 
 Total so far: 0.11 (rounded up)
 
-## TEST checks used: 2 of 5
+## TEST checks used: 3 of 5
 
 1. 00:12 round 6 config (v2 features + title_word_overlap, level three+ above, role_summary_match, field match;
    direct fit lam 0.01 tau 0.25): TEST 0.1805 (v2 0.249). graduate_nurse 0.597 (v2 0.188) and marketing 0.648 (v2
    1.033) are the worst; to work on from the pool only.
 2. 00:08 same config retrained on the pool with round c: TEST 0.1864 (nurse 0.604, marketing 0.683, the 7 others
    0.000-0.167). The pool shows many nurse jobs asking 2 years mapped to mid (two above entry) yet labelled GOOD.
+3. 01:25 the shipping pipeline end to end (`calibrate:check --record v3`): TS retrain (pairFit.ts, lam 0.03 tau 0.25
+   chosen by 3-seed CV 0.2134; v2 on the same held-out jobs 0.2920), 128-d half summary embeddings, SQL scoring.
+   TEST 0.158 over the 9 profiles with TEST labels (v2 0.2495, which the new pipeline reproduces exactly with v2's
+   weights: TEST 0.2495, validate 0.2181). Per profile: cs 0.167 (v2 0.267), data 0.125 (0.103), nurse 0.604 (0.188,
+   clearly worse), electrician 0.017 (0.325), accountant 0.018 (0.027), marketing 0.398 (1.033), two_roles 0.095
+   (0.095), sonographer 0 (0), three_roles 0 (0.208). (calibrate:check averaged over all 13 profiles, 4 of which have
+   no TEST labels; fixed to average over profiles with pairs, recorded v3 corrected from the saved results.)
 
 ## Rounds
 
