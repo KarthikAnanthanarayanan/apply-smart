@@ -406,6 +406,143 @@
             "loss": 0.20833333333333334
           }
         }
+      },
+      "final": {
+        "loss": 0.3086,
+        "categories": {
+          "unrelated": {
+            "pairs": 363,
+            "right": 1,
+            "loss": 0
+          },
+          "licence, clearance, registration or citizenship": {
+            "pairs": 281,
+            "right": 0.9555160142348754,
+            "loss": 0.04448398576512456
+          },
+          "no or short ad": {
+            "pairs": 216,
+            "right": 0.9004629629629629,
+            "loss": 0.09953703703703703
+          },
+          "adjacent, good ad fit": {
+            "pairs": 149,
+            "right": 0.9228187919463087,
+            "loss": 0.07718120805369127
+          },
+          "unusual title, right role": {
+            "pairs": 118,
+            "right": 0.8983050847457628,
+            "loss": 0.1016949152542373
+          },
+          "seniority-ambiguous title": {
+            "pairs": 104,
+            "right": 0.9134615384615384,
+            "loss": 0.08653846153846154
+          },
+          "right role, wrong level": {
+            "pairs": 64,
+            "right": 0.7578125,
+            "loss": 0.2421875
+          },
+          "stage variant": {
+            "pairs": 46,
+            "right": 0.9130434782608695,
+            "loss": 0.08695652173913043
+          },
+          "multi-role: one role or between": {
+            "pairs": 23,
+            "right": 0.8478260869565217,
+            "loss": 0.15217391304347827
+          },
+          "recruiter or agency": {
+            "pairs": 17,
+            "right": 0.9411764705882353,
+            "loss": 0.058823529411764705
+          },
+          "adjacent, poor ad fit": {
+            "pairs": 7,
+            "right": 1,
+            "loss": 0
+          },
+          "normal": {
+            "pairs": 4,
+            "right": 0.875,
+            "loss": 0.125
+          },
+          "company-specific or ranked title": {
+            "pairs": 2,
+            "right": 1,
+            "loss": 0
+          }
+        },
+        "profiles": {
+          "cs_student": {
+            "goodOverBad": 1,
+            "goodOverOkay": 1,
+            "loss": 0
+          },
+          "data_analyst": {
+            "goodOverBad": 1,
+            "goodOverOkay": 1,
+            "loss": 0
+          },
+          "graduate_nurse": {
+            "goodOverBad": 1,
+            "goodOverOkay": 0.9333333333333333,
+            "loss": 0.06666666666666667
+          },
+          "electrician": {
+            "goodOverBad": 0.8944444444444445,
+            "goodOverOkay": 0.8095238095238095,
+            "loss": 0.29603174603174603
+          },
+          "accountant": {
+            "goodOverBad": 1,
+            "goodOverOkay": 0.875,
+            "loss": 0.125
+          },
+          "marketing_coordinator": {
+            "goodOverBad": 1,
+            "goodOverOkay": 1,
+            "loss": 0
+          },
+          "two_roles": {
+            "goodOverBad": 1,
+            "goodOverOkay": 1,
+            "loss": 0
+          },
+          "sonographer": {
+            "goodOverBad": 1,
+            "goodOverOkay": 1,
+            "loss": 0
+          },
+          "three_roles": {
+            "goodOverBad": 1,
+            "goodOverOkay": 0.8,
+            "loss": 0.2
+          },
+          "hospitality_supervisor": {
+            "goodOverBad": 0.9597701149425287,
+            "goodOverOkay": 0.6166666666666667,
+            "loss": 0.42356321839080463
+          },
+          "high_school_teacher": {
+            "goodOverBad": 1,
+            "goodOverOkay": 1,
+            "loss": 0
+          },
+          "graduate_mechanical_engineer": {
+            "goodOverBad": 0.9513888888888888,
+            "goodOverOkay": 0,
+            "loss": 1.0486111111111112
+          },
+          "junior_graphic_designer": {
+            "goodOverBad": 1,
+            "goodOverOkay": 1,
+            "loss": 0
+          }
+        }
       }
     },
     "v3": {
@@ -817,6 +954,143 @@
             "goodOverBad": 0.9762886597938144,
             "goodOverOkay": 0.8222222222222222,
             "loss": 0.20148911798396335
+          }
+        }
+      },
+      "final": {
+        "loss": 0.2413,
+        "categories": {
+          "unrelated": {
+            "pairs": 363,
+            "right": 1,
+            "loss": 0
+          },
+          "licence, clearance, registration or citizenship": {
+            "pairs": 281,
+            "right": 0.9697508896797153,
+            "loss": 0.030249110320284697
+          },
+          "no or short ad": {
+            "pairs": 216,
+            "right": 0.9537037037037037,
+            "loss": 0.046296296296296294
+          },
+          "adjacent, good ad fit": {
+            "pairs": 149,
+            "right": 0.9429530201342282,
+            "loss": 0.05704697986577181
+          },
+          "unusual title, right role": {
+            "pairs": 118,
+            "right": 0.9491525423728814,
+            "loss": 0.05084745762711865
+          },
+          "seniority-ambiguous title": {
+            "pairs": 104,
+            "right": 0.9711538461538461,
+            "loss": 0.028846153846153848
+          },
+          "right role, wrong level": {
+            "pairs": 64,
+            "right": 0.90625,
+            "loss": 0.09375
+          },
+          "stage variant": {
+            "pairs": 46,
+            "right": 0.9130434782608695,
+            "loss": 0.08695652173913043
+          },
+          "multi-role: one role or between": {
+            "pairs": 23,
+            "right": 0.9565217391304348,
+            "loss": 0.043478260869565216
+          },
+          "recruiter or agency": {
+            "pairs": 17,
+            "right": 0.9411764705882353,
+            "loss": 0.058823529411764705
+          },
+          "adjacent, poor ad fit": {
+            "pairs": 7,
+            "right": 1,
+            "loss": 0
+          },
+          "normal": {
+            "pairs": 4,
+            "right": 1,
+            "loss": 0
+          },
+          "company-specific or ranked title": {
+            "pairs": 2,
+            "right": 1,
+            "loss": 0
+          }
+        },
+        "profiles": {
+          "cs_student": {
+            "goodOverBad": 1,
+            "goodOverOkay": 1,
+            "loss": 0
+          },
+          "data_analyst": {
+            "goodOverBad": 1,
+            "goodOverOkay": 1,
+            "loss": 0
+          },
+          "graduate_nurse": {
+            "goodOverBad": 1,
+            "goodOverOkay": 0.9333333333333333,
+            "loss": 0.06666666666666667
+          },
+          "electrician": {
+            "goodOverBad": 0.9777777777777777,
+            "goodOverOkay": 0.9523809523809523,
+            "loss": 0.06984126984126984
+          },
+          "accountant": {
+            "goodOverBad": 1,
+            "goodOverOkay": 0.925,
+            "loss": 0.075
+          },
+          "marketing_coordinator": {
+            "goodOverBad": 1,
+            "goodOverOkay": 1,
+            "loss": 0
+          },
+          "two_roles": {
+            "goodOverBad": 1,
+            "goodOverOkay": 1,
+            "loss": 0
+          },
+          "sonographer": {
+            "goodOverBad": 1,
+            "goodOverOkay": 1,
+            "loss": 0
+          },
+          "three_roles": {
+            "goodOverBad": 1,
+            "goodOverOkay": 0.65,
+            "loss": 0.35
+          },
+          "hospitality_supervisor": {
+            "goodOverBad": 1,
+            "goodOverOkay": 0.65,
+            "loss": 0.35
+          },
+          "high_school_teacher": {
+            "goodOverBad": 1,
+            "goodOverOkay": 1,
+            "loss": 0
+          },
+          "graduate_mechanical_engineer": {
+            "goodOverBad": 0.9722222222222222,
+            "goodOverOkay": 0.25,
+            "loss": 0.7777777777777778
+          },
+          "junior_graphic_designer": {
+            "goodOverBad": 1,
+            "goodOverOkay": 1,
+            "loss": 0
           }
         }
       }

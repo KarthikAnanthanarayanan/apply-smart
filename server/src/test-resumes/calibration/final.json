@@ -12,7 +12,9 @@
           "company": "Foundant Technologies",
           "label": "OKAY",
           "why": "Junior security engineer, adjacent; 1-3 years or internships is entry",
-          "split": "final"
+          "split": "final",
+          "category": 3,
+          "category_name": "stage variant"
         },
         {
           "id": "02fe6d26-c908-4c4f-99b1-e0b4d34991e6",
@@ -20,7 +22,9 @@
           "company": "BJAK",
           "label": "BAD",
           "why": "Lead software engineer, lead level",
-          "split": "final"
+          "split": "final",
+          "category": 8,
+          "category_name": "right role, wrong level"
         },
         {
           "id": "e298ca8d-17e1-44fe-9476-d6ee8bf17f0d",
@@ -28,7 +32,9 @@
           "company": "Leidos",
           "label": "OKAY",
           "why": "Test engineer is adjacent; wants testing experience; citizen can get clearance",
-          "split": "final"
+          "split": "final",
+          "category": 11,
+          "category_name": "licence, clearance, registration or citizenship"
         },
         {
           "id": "8f040418-65e8-4661-b8a8-618fd2293093",
@@ -36,7 +42,9 @@
           "company": "Two Circles",
           "label": "OKAY",
           "why": "Workplace IT support engineer, adjacent; 3 years asked is stretch",
-          "split": "final"
+          "split": "final",
+          "category": 8,
+          "category_name": "right role, wrong level"
         },
         {
           "id": "14322d77-a5ac-47ab-9579-39df5eff0f83",
@@ -44,7 +52,9 @@
           "company": "Miro",
           "label": "BAD",
           "why": "Senior pre-sales solutions engineer, 5+ years asked",
-          "split": "final"
+          "split": "final",
+          "category": 7,
+          "category_name": "adjacent, poor ad fit"
         },
         {
           "id": "543bae08-ca22-458c-ac8c-454adc839512",
@@ -52,7 +62,9 @@
           "company": "Maincode",
           "label": "GOOD",
           "why": "Graduate software engineer, internships a plus",
-          "split": "final"
+          "split": "final",
+          "category": 3,
+          "category_name": "stage variant"
         },
         {
           "id": "43b68663-beaf-4029-875e-1c98df4d2036",
@@ -60,7 +72,9 @@
           "company": "Firmus Technologies",
           "label": "BAD",
           "why": "Network engineer asking 8+ years",
-          "split": "final"
+          "split": "final",
+          "category": 6,
+          "category_name": "adjacent, good ad fit"
         },
         {
           "id": "4949091b-cd37-4423-bec2-5dcd921590f5",
@@ -68,7 +82,9 @@
           "company": "Vertiv",
           "label": "BAD",
           "why": "Graduate mechanical engineer needs a mechanical degree",
-          "split": "final"
+          "split": "final",
+          "category": 3,
+          "category_name": "stage variant"
         },
         {
           "id": "40357ebf-bd72-44ea-a132-612b3435af9c",
@@ -76,7 +92,9 @@
           "company": "Torrens University Australia",
           "label": "BAD",
           "why": "Senior Salesforce engineer, 5 years asked",
-          "split": "final"
+          "split": "final",
+          "category": 6,
+          "category_name": "adjacent, good ad fit"
         },
         {
           "id": "193d7174-e601-4da5-a8c9-b6264faf2865",
@@ -84,7 +102,9 @@
           "company": "Flexigroup",
           "label": "OKAY",
           "why": "Application security is adjacent; proven experience asked is stretch",
-          "split": "final"
+          "split": "final",
+          "category": 6,
+          "category_name": "adjacent, good ad fit"
         },
         {
           "id": "eacfc48d-eedc-4cbc-b6f2-54e0c8a5ede3",
@@ -92,7 +112,9 @@
           "company": "Leidos",
           "label": "BAD",
           "why": "Senior security engineer, senior level is NO for entry",
-          "split": "final"
+          "split": "final",
+          "category": 9,
+          "category_name": "no or short ad"
         },
         {
           "id": "66e9b55a-3081-4ce8-8a4a-4a917dd8f621",
@@ -100,7 +122,9 @@
           "company": "ClickHouse",
           "label": "BAD",
           "why": "Senior software engineer, 6+ years asked",
-          "split": "final"
+          "split": "final",
+          "category": 8,
+          "category_name": "right role, wrong level"
         },
         {
           "id": "876fd4af-c4c6-42c8-9ad4-add4b4714d42",
@@ -108,7 +132,9 @@
           "company": "AtkinsRealis",
           "label": "BAD",
           "why": "Defence systems engineering, not software",
-          "split": "final"
+          "split": "final",
+          "category": 6,
+          "category_name": "adjacent, good ad fit"
         },
         {
           "id": "83fa87ce-0f54-4c66-8572-862978966e91",
@@ -116,7 +142,9 @@
           "company": "Snap",
           "label": "OKAY",
           "why": "Security engineering is adjacent; 3+ years asked is a stretch",
-          "split": "final"
+          "split": "final",
+          "category": 6,
+          "category_name": "adjacent, good ad fit"
         },
         {
           "id": "f2af1d43-05ce-4689-8a8e-4114740c6334",
@@ -124,7 +152,9 @@
           "company": "Stripe",
           "label": "BAD",
           "why": "Software engineer asking 5+ years, senior level",
-          "split": "final"
+          "split": "final",
+          "category": 8,
+          "category_name": "right role, wrong level"
         },
         {
           "id": "84899cb7-7fa5-4bd6-8c21-8503b72bf2f6",
@@ -132,7 +162,9 @@
           "company": "Commerce.com",
           "label": "BAD",
           "why": "Senior software engineer, 5 years asked",
-          "split": "final"
+          "split": "final",
+          "category": 8,
+          "category_name": "right role, wrong level"
         },
         {
           "id": "30153ad6-5850-465b-968c-102df477b4e8",
@@ -140,7 +172,9 @@
           "company": "Thales",
           "label": "BAD",
           "why": "Defence project engineer, unrelated, needs existing clearance",
-          "split": "final"
+          "split": "final",
+          "category": 11,
+          "category_name": "licence, clearance, registration or citizenship"
         },
         {
           "id": "caa7face-688d-49de-9aa2-5519ef92895f",
@@ -148,7 +182,9 @@
           "company": "QIC",
           "label": "BAD",
           "why": "Senior cloud engineer, 10+ years asked",
-          "split": "final"
+          "split": "final",
+          "category": 7,
+          "category_name": "adjacent, poor ad fit"
         },
         {
           "id": "86a5ab4f-23d7-44f2-b6f0-fc62eec20fb7",
@@ -156,7 +192,9 @@
           "company": "NCR Atleos",
           "label": "OKAY",
           "why": "No ad; customer engineer is field IT support, adjacent, open level",
-          "split": "final"
+          "split": "final",
+          "category": 9,
+          "category_name": "no or short ad"
         },
         {
           "id": "37f4b521-33c7-4395-a5de-392240c67903",
@@ -164,7 +202,9 @@
           "company": "Airwallex",
           "label": "BAD",
           "why": "Senior software engineer, 5+ years asked",
-          "split": "final"
+          "split": "final",
+          "category": 8,
+          "category_name": "right role, wrong level"
         },
         {
           "id": "fa64a578-aecf-4b5d-9f7e-04530bbdb219",
@@ -172,7 +212,9 @@
           "company": "Expo Centric",
           "label": "BAD",
           "why": "Senior exhibition producer, unrelated occupation",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "6313171f-5298-44f3-b64b-5896f29633e4",
@@ -180,7 +222,9 @@
           "company": "Hitachi",
           "label": "BAD",
           "why": "Lead power project engineer, unrelated and lead level",
-          "split": "final"
+          "split": "final",
+          "category": 4,
+          "category_name": "seniority-ambiguous title"
         },
         {
           "id": "0702b8c0-afe4-4a26-98df-7a2a119d547e",
@@ -188,7 +232,9 @@
           "company": "Accenture",
           "label": "BAD",
           "why": "Senior pre-sales solutions architect, senior level",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "64a5565e-0eea-4d05-ad0d-a895f90c5686",
@@ -196,7 +242,9 @@
           "company": "UPS",
           "label": "BAD",
           "why": "Package driver, unrelated occupation",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "6816c62b-6c4c-49a8-8c37-6b1b9691386d",
@@ -204,7 +252,9 @@
           "company": "Unisys",
           "label": "BAD",
           "why": "Principal sales executive, unrelated occupation",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "ad5695cb-ab80-45f0-9532-17952302fcfb",
@@ -212,7 +262,9 @@
           "company": "Northrop Grumman",
           "label": "BAD",
           "why": "Engineering integration manager, lead level, not software",
-          "split": "final"
+          "split": "final",
+          "category": 11,
+          "category_name": "licence, clearance, registration or citizenship"
         },
         {
           "id": "78185d49-bde0-4409-84e0-0bc3aaf2a9f7",
@@ -220,7 +272,9 @@
           "company": "ALICE Technologies",
           "label": "BAD",
           "why": "Pre-sales solutions engineer asking 5+ years",
-          "split": "final"
+          "split": "final",
+          "category": 6,
+          "category_name": "adjacent, good ad fit"
         },
         {
           "id": "0bd46afd-5862-4729-be16-85cd51d1ca31",
@@ -228,7 +282,9 @@
           "company": "MongoDB",
           "label": "BAD",
           "why": "Senior enterprise sales, unrelated occupation",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "a0f568bd-3767-4f71-9d4a-ed6f35e22caf",
@@ -236,7 +292,9 @@
           "company": "7eleven",
           "label": "BAD",
           "why": "Convenience store team member, unrelated occupation",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "8a4fa329-1a62-4dda-835a-90de4e2182c6",
@@ -244,7 +302,9 @@
           "company": "Turner & Townsend",
           "label": "BAD",
           "why": "Senior cost manager, unrelated occupation",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "0ef183f8-7abc-44fe-ad7c-1147b1b5d57d",
@@ -252,7 +312,9 @@
           "company": "Sodexo",
           "label": "BAD",
           "why": "Facilities manager, unrelated occupation",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "31f82326-dfb2-4a54-8368-d2cc927fa630",
@@ -260,7 +322,9 @@
           "company": "Mining Plus",
           "label": "BAD",
           "why": "Principal mining consultant, unrelated and lead level",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "d8dabaa4-ca15-4ba6-abf7-3a9f5233c719",
@@ -268,7 +332,9 @@
           "company": "Pernod Ricard",
           "label": "BAD",
           "why": "Junior finance analyst, unrelated occupation",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "9b44e5da-7aa8-4011-929a-5ac69f366f7b",
@@ -276,7 +342,9 @@
           "company": "Axiom Talent Platform",
           "label": "BAD",
           "why": "Legal counsel, unrelated occupation",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "104cbaea-a742-4c9b-8f3c-6db3fff53752",
@@ -284,7 +352,9 @@
           "company": "Eptec",
           "label": "BAD",
           "why": "Paint and blast supervisor, unrelated occupation",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "5e01c8f7-1e6a-4fcb-94b9-8c98ae9fb747",
@@ -292,7 +362,9 @@
           "company": "OpenTable",
           "label": "BAD",
           "why": "Senior product manager, different occupation and senior",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "c83d68ac-e022-40db-8ee9-89198cdca05f",
@@ -300,7 +372,9 @@
           "company": "Salvation Army",
           "label": "BAD",
           "why": "Employment consultant, unrelated occupation",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "9ccf1dc3-eca1-469c-a3f4-68605d5a44dc",
@@ -308,7 +382,9 @@
           "company": "GPC",
           "label": "BAD",
           "why": "Delivery driver, unrelated occupation",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "020be0d9-e547-4cf7-a8aa-024c878d047c",
@@ -316,7 +392,9 @@
           "company": "Europcar",
           "label": "BAD",
           "why": "Car rental sales agent, unrelated occupation",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "975080d3-3480-4f16-96cd-df8d530a3d33",
@@ -324,7 +402,9 @@
           "company": "AECOM",
           "label": "BAD",
           "why": "Maritime design manager, unrelated occupation and lead level",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         }
       ]
     },
@@ -338,7 +418,9 @@
           "company": "DXC Technology",
           "label": "BAD",
           "why": "Level 1 IT service desk support, not data analysis.",
-          "split": "final"
+          "split": "final",
+          "category": 11,
+          "category_name": "licence, clearance, registration or citizenship"
         },
         {
           "id": "59384cf9-14c3-47eb-97f1-3544a9bd04cf",
@@ -346,7 +428,9 @@
           "company": "Binance",
           "label": "BAD",
           "why": "Fraud risk control role needing 5+ years fraud risk experience.",
-          "split": "final"
+          "split": "final",
+          "category": 6,
+          "category_name": "adjacent, good ad fit"
         },
         {
           "id": "00451338-7129-4604-9b75-683499b37e4b",
@@ -354,7 +438,9 @@
           "company": "Windcave",
           "label": "BAD",
           "why": "Customer success and sales role.",
-          "split": "final"
+          "split": "final",
+          "category": 1,
+          "category_name": "unusual title, right role"
         },
         {
           "id": "9925cef9-3433-46ec-8b4d-c58826ba3cdc",
@@ -362,7 +448,9 @@
           "company": "IMC",
           "label": "BAD",
           "why": "Financial markets compliance analyst.",
-          "split": "final"
+          "split": "final",
+          "category": 9,
+          "category_name": "no or short ad"
         },
         {
           "id": "d8dabaa4-ca15-4ba6-abf7-3a9f5233c719",
@@ -370,7 +458,9 @@
           "company": "Pernod Ricard",
           "label": "BAD",
           "why": "Junior finance trade spend claims processing.",
-          "split": "final"
+          "split": "final",
+          "category": 3,
+          "category_name": "stage variant"
         },
         {
           "id": "fcb787e0-7f97-4f00-bf38-f539fb34f6a9",
@@ -378,7 +468,9 @@
           "company": "Healthcare",
           "label": "BAD",
           "why": "Clinical coding software analyst needing HIM degree and 8+ years.",
-          "split": "final"
+          "split": "final",
+          "category": 6,
+          "category_name": "adjacent, good ad fit"
         },
         {
           "id": "ac9e23b7-087a-40d3-b3a2-8c4259a143e7",
@@ -386,7 +478,9 @@
           "company": "Telstra",
           "label": "BAD",
           "why": "Business strategy role needing strategy team or consulting experience.",
-          "split": "final"
+          "split": "final",
+          "category": 6,
+          "category_name": "adjacent, good ad fit"
         },
         {
           "id": "fb0d12ae-1489-48e8-80d4-8ae794f5483b",
@@ -394,7 +488,9 @@
           "company": "Qube Research & Technologies",
           "label": "BAD",
           "why": "Production database administration role asking 5+ years.",
-          "split": "final"
+          "split": "final",
+          "category": 7,
+          "category_name": "adjacent, poor ad fit"
         },
         {
           "id": "e591c710-cca6-40ca-aff7-e89ac674f9c7",
@@ -402,7 +498,9 @@
           "company": "Dedalus",
           "label": "OKAY",
           "why": "Senior business analyst asking 10+ years; stretch for a junior.",
-          "split": "final"
+          "split": "final",
+          "category": 6,
+          "category_name": "adjacent, good ad fit"
         },
         {
           "id": "f80a76a6-d65c-4361-b5c6-0f61521e4e9e",
@@ -410,7 +508,9 @@
           "company": "KPMG Australia",
           "label": "BAD",
           "why": "M&A corporate finance analyst.",
-          "split": "final"
+          "split": "final",
+          "category": 6,
+          "category_name": "adjacent, good ad fit"
         },
         {
           "id": "293c9537-5f14-438d-910b-d4fdc0aad23e",
@@ -418,7 +518,9 @@
           "company": "Nagarro",
           "label": "OKAY",
           "why": "Business analyst asking 8+ years; associate principal grade judged by years.",
-          "split": "final"
+          "split": "final",
+          "category": 4,
+          "category_name": "seniority-ambiguous title"
         },
         {
           "id": "575894cd-f5f2-41a0-a011-265245e1c4af",
@@ -426,7 +528,9 @@
           "company": "TPG Telecom",
           "label": "OKAY",
           "why": "Senior data scientist asking 5-8 years; stretch for a junior.",
-          "split": "final"
+          "split": "final",
+          "category": 1,
+          "category_name": "unusual title, right role"
         },
         {
           "id": "e878bdb2-3b35-42e8-a826-2325a8ee7e9b",
@@ -434,7 +538,9 @@
           "company": "RSM",
           "label": "BAD",
           "why": "R&D tax incentive analyst.",
-          "split": "final"
+          "split": "final",
+          "category": 6,
+          "category_name": "adjacent, good ad fit"
         },
         {
           "id": "76a0c94d-d3d3-471b-851a-576296adf834",
@@ -442,7 +548,9 @@
           "company": "Caterpillar",
           "label": "OKAY",
           "why": "Business analyst doing performance reporting; no years or level given.",
-          "split": "final"
+          "split": "final",
+          "category": 1,
+          "category_name": "unusual title, right role"
         },
         {
           "id": "5f15d502-228a-4fdf-a6f4-7298303d4e8c",
@@ -450,7 +558,9 @@
           "company": "Accenture",
           "label": "OKAY",
           "why": "Data and AI consulting uses data skills; no years or level given.",
-          "split": "final"
+          "split": "final",
+          "category": 9,
+          "category_name": "no or short ad"
         },
         {
           "id": "312fa3fa-ac0b-42b3-b4b3-4a4d70efa4f0",
@@ -458,7 +568,9 @@
           "company": "Stryker",
           "label": "BAD",
           "why": "Finance analyst doing budgeting and P&L reporting.",
-          "split": "final"
+          "split": "final",
+          "category": 6,
+          "category_name": "adjacent, good ad fit"
         },
         {
           "id": "f6ea6eba-7ff4-4da7-a030-36b6a1ae281a",
@@ -466,7 +578,9 @@
           "company": "RSM",
           "label": "BAD",
           "why": "Corporate tax analyst role.",
-          "split": "final"
+          "split": "final",
+          "category": 6,
+          "category_name": "adjacent, good ad fit"
         },
         {
           "id": "31e57653-b900-4cf0-9962-c624af37a479",
@@ -474,7 +588,9 @@
           "company": "DXC Technology",
           "label": "BAD",
           "why": "COBOL and .NET software support developer asking 8+ years.",
-          "split": "final"
+          "split": "final",
+          "category": 2,
+          "category_name": "company-specific or ranked title"
         },
         {
           "id": "ad1ac7f5-bae1-4d90-a325-ea44f4c201bb",
@@ -482,7 +598,9 @@
           "company": "IMC",
           "label": "BAD",
           "why": "Commodities market analyst needing fluent Mandarin and 3+ years.",
-          "split": "final"
+          "split": "final",
+          "category": 1,
+          "category_name": "unusual title, right role"
         },
         {
           "id": "cd6d17f3-a609-471b-96eb-3f69b48f2f00",
@@ -490,7 +608,9 @@
           "company": "Kellogg Brown & Root",
           "label": "BAD",
           "why": "GIS analyst role needing a GIS or spatial degree.",
-          "split": "final"
+          "split": "final",
+          "category": 3,
+          "category_name": "stage variant"
         },
         {
           "id": "ec6ea99c-c5df-429a-a754-fd48714cd4e8",
@@ -498,7 +618,9 @@
           "company": "Kellogg Brown & Root",
           "label": "BAD",
           "why": "Defence systems engineer needing NV1 clearance and engineering degree.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "aea4532b-bb97-4c38-96a8-a8f01de876f2",
@@ -506,7 +628,9 @@
           "company": "Westpac",
           "label": "BAD",
           "why": "Senior credit risk manager in home lending.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "cbbccfd3-246a-4cbb-bde4-06ae6101f7f4",
@@ -514,7 +638,9 @@
           "company": "Playtech",
           "label": "BAD",
           "why": "Game artist and animator.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "9d74ff91-2c85-4c5f-ab3f-50b429c14595",
@@ -522,7 +648,9 @@
           "company": "Minor",
           "label": "BAD",
           "why": "Hotel housekeeping cleaner.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "f2b4fd8f-16f0-4907-8b0c-532348ad97f8",
@@ -530,7 +658,9 @@
           "company": "Ecolab",
           "label": "BAD",
           "why": "Data centre cooling product specialist needing an engineering degree.",
-          "split": "final"
+          "split": "final",
+          "category": 1,
+          "category_name": "unusual title, right role"
         },
         {
           "id": "561ac194-c342-44cf-8346-d7afcd8f0c00",
@@ -538,7 +668,9 @@
           "company": "Salvation Army",
           "label": "BAD",
           "why": "Alcohol and drug assessment practitioner.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "3ba040e3-8ce2-4a80-8c8e-de28b6d504ac",
@@ -546,7 +678,9 @@
           "company": "Australian Laboratory Services",
           "label": "BAD",
           "why": "Laboratory sample preparation shift work.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "4e39242c-1d75-48be-a8de-2a684cfa4086",
@@ -554,7 +688,9 @@
           "company": "Gcaa",
           "label": "BAD",
           "why": "Mine site stores and supply officer role.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "11be09cf-784d-4f2b-81bf-4ba2d21c03ff",
@@ -562,7 +698,9 @@
           "company": "Optiver",
           "label": "BAD",
           "why": "Finance systems application support.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "0cd853f6-1b71-446b-9420-4f388c0293c0",
@@ -570,7 +708,9 @@
           "company": "Kraft Heinz",
           "label": "BAD",
           "why": "Shopper marketing role asking 3-6 years.",
-          "split": "final"
+          "split": "final",
+          "category": 1,
+          "category_name": "unusual title, right role"
         },
         {
           "id": "884f1df5-5720-4ce2-9610-59518039914b",
@@ -578,7 +718,9 @@
           "company": "Herbert Smith Freehills",
           "label": "BAD",
           "why": "Legal operations advisory manager.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "c2479a16-3b22-4080-95f2-c14235b462cd",
@@ -586,7 +728,9 @@
           "company": "Turner & Townsend",
           "label": "BAD",
           "why": "Quantity surveyor in construction.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "69ad2640-6eea-4d18-865b-eafde433d3d1",
@@ -594,7 +738,9 @@
           "company": "Reece Group",
           "label": "BAD",
           "why": "School-based plumbing supplies traineeship.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "ac8a064f-700e-443b-9b70-9f235cc07502",
@@ -602,7 +748,9 @@
           "company": "SGS",
           "label": "BAD",
           "why": "Coal sampling and testing technician.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "9901ce1b-a7fe-4a27-b23f-ad020862bb6f",
@@ -610,7 +758,9 @@
           "company": "Busy Bees",
           "label": "BAD",
           "why": "Childcare educator.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "b660832d-1190-4601-b79d-52ed58aef1fd",
@@ -618,7 +768,9 @@
           "company": "PsiQuantum",
           "label": "BAD",
           "why": "Quantum system architecture intern needing postgraduate study.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "58a3eb0d-3d28-4d0b-9d70-b121d7ed8bfa",
@@ -626,7 +778,9 @@
           "company": "Telstra",
           "label": "BAD",
           "why": "Retail customer service and sales consultant.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "089e6da5-27e3-4778-b2e5-1ca6eeedfeec",
@@ -634,7 +788,9 @@
           "company": "My NRMA",
           "label": "BAD",
           "why": "Ship's first engineer needing marine certificates.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "55d74a9e-c156-4f8b-a3c3-118b635216e7",
@@ -642,7 +798,9 @@
           "company": "Reece Group",
           "label": "BAD",
           "why": "Plumbing supplies trade counter assistant.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "55967b52-1a3f-421b-ba72-0cb0c2b512ee",
@@ -650,7 +808,9 @@
           "company": "JLL",
           "label": "BAD",
           "why": "Facilities manager asking 5+ years.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         }
       ]
     },
@@ -664,7 +824,9 @@
           "company": "Healthcare Australia",
           "label": "BAD",
           "why": "Primary health RN asking at least five years; senior",
-          "split": "final"
+          "split": "final",
+          "category": 9,
+          "category_name": "no or short ad"
         },
         {
           "id": "254d1cd1-3da8-4bb9-a76b-1c6e75f3606c",
@@ -672,7 +834,9 @@
           "company": "Estia Health",
           "label": "OKAY",
           "why": "Aged care RN asks leadership experience in clinical care; stretch for entry",
-          "split": "final"
+          "split": "final",
+          "category": 11,
+          "category_name": "licence, clearance, registration or citizenship"
         },
         {
           "id": "1b9daf93-1445-4554-839c-070d65a039a5",
@@ -680,7 +844,9 @@
           "company": "Bolton Clarke",
           "label": "OKAY",
           "why": "Enrolled nurse is lower registration (ruling f); 12 months asked",
-          "split": "final"
+          "split": "final",
+          "category": 11,
+          "category_name": "licence, clearance, registration or citizenship"
         },
         {
           "id": "dacc57b1-bf64-4b35-93a2-637d507d40e5",
@@ -688,7 +854,9 @@
           "company": "UnitingCare",
           "label": "OKAY",
           "why": "Community RN wants post-registration nursing experience; stretch for a new grad",
-          "split": "final"
+          "split": "final",
+          "category": 11,
+          "category_name": "licence, clearance, registration or citizenship"
         },
         {
           "id": "52857551-cf38-455e-99af-df7766614317",
@@ -696,7 +864,9 @@
           "company": "Estia Health",
           "label": "OKAY",
           "why": "Aged care RN asks leadership experience in clinical care; stretch for entry",
-          "split": "final"
+          "split": "final",
+          "category": 11,
+          "category_name": "licence, clearance, registration or citizenship"
         },
         {
           "id": "e1b1f11e-6e57-48d7-83ef-620922388ab3",
@@ -704,7 +874,9 @@
           "company": "St Vincent's Health Australia",
           "label": "OKAY",
           "why": "Cardiology RN wants experienced nurse with cardiology experience; stretch",
-          "split": "final"
+          "split": "final",
+          "category": 11,
+          "category_name": "licence, clearance, registration or citizenship"
         },
         {
           "id": "6ceb5fd2-1f2c-4686-ae3d-028088c577df",
@@ -712,7 +884,9 @@
           "company": "Healthcare Australia",
           "label": "BAD",
           "why": "Mental health RN asking 5+ years; senior for an entry nurse",
-          "split": "final"
+          "split": "final",
+          "category": 9,
+          "category_name": "no or short ad"
         },
         {
           "id": "478ae111-40fd-48bf-bb13-a383abaf8bd4",
@@ -720,7 +894,9 @@
           "company": "Estia Health",
           "label": "OKAY",
           "why": "Wants experienced RNs with clinical leadership experience; stretch for entry",
-          "split": "final"
+          "split": "final",
+          "category": 11,
+          "category_name": "licence, clearance, registration or citizenship"
         },
         {
           "id": "ea3d14cf-d55f-4a24-a18d-a646eea38446",
@@ -728,7 +904,9 @@
           "company": "Salvation Army",
           "label": "OKAY",
           "why": "Aged care RN wants demonstrated experience and care planning; stretch for entry",
-          "split": "final"
+          "split": "final",
+          "category": 6,
+          "category_name": "adjacent, good ad fit"
         },
         {
           "id": "a655b8d9-1798-47d3-b6b4-468b30f5706c",
@@ -736,7 +914,9 @@
           "company": "UnitingCare",
           "label": "OKAY",
           "why": "Clinical nurse asking three years RN experience; stretch for entry",
-          "split": "final"
+          "split": "final",
+          "category": 9,
+          "category_name": "no or short ad"
         },
         {
           "id": "50533144-50c8-4803-9fc8-6e470d9133c2",
@@ -744,7 +924,9 @@
           "company": "Bolton Clarke",
           "label": "GOOD",
           "why": "Aged care RN asking 12 months RN experience is entry level",
-          "split": "final"
+          "split": "final",
+          "category": 11,
+          "category_name": "licence, clearance, registration or citizenship"
         },
         {
           "id": "9f60e048-d014-4ea5-8ad1-ba1e39541f10",
@@ -752,7 +934,9 @@
           "company": "St Vincent's Health Australia",
           "label": "OKAY",
           "why": "Enrolled nurse is lower registration (ruling f); wants experienced ENs",
-          "split": "final"
+          "split": "final",
+          "category": 11,
+          "category_name": "licence, clearance, registration or citizenship"
         },
         {
           "id": "5e2d08b8-1148-467b-88e2-a1e4b513ae59",
@@ -760,7 +944,9 @@
           "company": "Estia Health",
           "label": "OKAY",
           "why": "Aged care RN asks leadership experience in clinical care; stretch for entry",
-          "split": "final"
+          "split": "final",
+          "category": 11,
+          "category_name": "licence, clearance, registration or citizenship"
         },
         {
           "id": "4537bca2-165c-4d83-abe2-12d7ad5b97c1",
@@ -768,7 +954,9 @@
           "company": "UnitingCare",
           "label": "GOOD",
           "why": "Aged care RN with no level words or years asked",
-          "split": "final"
+          "split": "final",
+          "category": 9,
+          "category_name": "no or short ad"
         },
         {
           "id": "a28fc8bc-73b1-4a95-bfa9-79040b7409d8",
@@ -776,7 +964,9 @@
           "company": "Healthcare Australia",
           "label": "BAD",
           "why": "AOD RN asking five or more years specialist experience; senior",
-          "split": "final"
+          "split": "final",
+          "category": 11,
+          "category_name": "licence, clearance, registration or citizenship"
         },
         {
           "id": "1a0c0d40-eaaa-4d8f-ac63-f6495974898e",
@@ -784,7 +974,9 @@
           "company": "Estia Health",
           "label": "OKAY",
           "why": "Aged care RN asks leadership experience in clinical care; stretch for entry",
-          "split": "final"
+          "split": "final",
+          "category": 11,
+          "category_name": "licence, clearance, registration or citizenship"
         },
         {
           "id": "666db640-9c64-4c91-ba30-bc9667fc04cc",
@@ -792,7 +984,9 @@
           "company": "UnitingCare",
           "label": "OKAY",
           "why": "Aged care RN wants post-registration experience; stretch for a new grad",
-          "split": "final"
+          "split": "final",
+          "category": 11,
+          "category_name": "licence, clearance, registration or citizenship"
         },
         {
           "id": "272809d5-4572-4f14-b6f8-91bfbb79ad8a",
@@ -800,7 +994,9 @@
           "company": "Salvation Army",
           "label": "OKAY",
           "why": "Aged care RN wants demonstrated experience and care planning; stretch for entry",
-          "split": "final"
+          "split": "final",
+          "category": 6,
+          "category_name": "adjacent, good ad fit"
         },
         {
           "id": "5e111ed8-c12e-4715-abd0-eb83f556091d",
@@ -808,7 +1004,9 @@
           "company": "Wesley Mission Queensland",
           "label": "OKAY",
           "why": "Aged care RN wants demonstrated nursing and team leading experience; stretch",
-          "split": "final"
+          "split": "final",
+          "category": 11,
+          "category_name": "licence, clearance, registration or citizenship"
         },
         {
           "id": "ee037da4-799c-41cb-8a96-67b90c30869e",
@@ -816,7 +1014,9 @@
           "company": "St Vincent's Health Australia",
           "label": "OKAY",
           "why": "Aged care RN wants clinical nursing experience in aged care; stretch",
-          "split": "final"
+          "split": "final",
+          "category": 9,
+          "category_name": "no or short ad"
         },
         {
           "id": "1c8aa707-6c0b-440f-98e3-68f89bb8b715",
@@ -824,7 +1024,9 @@
           "company": "Civica",
           "label": "BAD",
           "why": "Technology program manager, outside nursing",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "51e2ac1b-5173-4ce8-9726-fefc1fd118fe",
@@ -832,7 +1034,9 @@
           "company": "Level Group",
           "label": "BAD",
           "why": "Refrigeration mechanic trade, outside nursing",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "5b39d3cb-42e6-4eb4-b085-2b20452a65e9",
@@ -840,7 +1044,9 @@
           "company": "Ingram Micro",
           "label": "BAD",
           "why": "IT sales representative, outside nursing",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "77178dc7-1b28-4b21-af61-423b74a44c71",
@@ -848,7 +1054,9 @@
           "company": "Anglicare",
           "label": "BAD",
           "why": "Community services case management, not nursing; asks community services diploma",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "0b57628d-d609-45db-9aca-5bcab2a5e794",
@@ -856,7 +1064,9 @@
           "company": "Antares Solutions",
           "label": "BAD",
           "why": "IT sales account executive, 3+ years, outside nursing",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "b69fd94a-dbb9-4685-8679-bb4d4b39a2f5",
@@ -864,7 +1074,9 @@
           "company": "Bolton Clarke",
           "label": "BAD",
           "why": "Contact centre customer service operator, not nursing",
-          "split": "final"
+          "split": "final",
+          "category": 1,
+          "category_name": "unusual title, right role"
         },
         {
           "id": "2e8308f8-0b18-4199-97cd-74b16886e522",
@@ -872,7 +1084,9 @@
           "company": "Advantaged Care",
           "label": "BAD",
           "why": "Kitchen hand role, not nursing",
-          "split": "final"
+          "split": "final",
+          "category": 1,
+          "category_name": "unusual title, right role"
         },
         {
           "id": "c3e9c6eb-66f3-4777-a04a-5363a1c4706a",
@@ -880,7 +1094,9 @@
           "company": "Lawpath",
           "label": "BAD",
           "why": "Legal tech company talent pool, no nursing role",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "95fbd2bf-4e23-432f-b06c-914991bfc918",
@@ -888,7 +1104,9 @@
           "company": "Greencross Pet Wellness Company",
           "label": "BAD",
           "why": "Veterinary nursing is a different occupation needing vet nursing certificate",
-          "split": "final"
+          "split": "final",
+          "category": 1,
+          "category_name": "unusual title, right role"
         },
         {
           "id": "b8cec297-ceb4-4c4f-9f63-904f89bc3043",
@@ -896,7 +1114,9 @@
           "company": "Leidos",
           "label": "BAD",
           "why": "IT infrastructure engineer, outside nursing",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "8e9287f0-d200-44a4-9224-31a9caa3570a",
@@ -904,7 +1124,9 @@
           "company": "Kraken",
           "label": "BAD",
           "why": "Tech client delivery lead in energy sector, outside nursing",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "4926ca12-ff1d-4cd9-b240-cc91485906c5",
@@ -912,7 +1134,9 @@
           "company": "Cleanaway Waste Management Ltd",
           "label": "BAD",
           "why": "Contracts specialist with 5-8 years, outside nursing",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "9ce57431-45da-4ba7-b601-eb01e9dd3359",
@@ -920,7 +1144,9 @@
           "company": "Bradken",
           "label": "BAD",
           "why": "Maintenance fitter trade, outside nursing",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "6cbbfe99-a920-4100-a38c-f7c6872ab884",
@@ -928,7 +1154,9 @@
           "company": "Optiver",
           "label": "BAD",
           "why": "Senior network engineering lead, outside nursing",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "9332bc97-5359-48dd-be93-eee3807be42f",
@@ -936,7 +1164,9 @@
           "company": "ClickHouse",
           "label": "BAD",
           "why": "Principal software engineer, 10+ years, outside nursing",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "d69b30b6-bc0f-4e44-9d52-eeb71ba543a2",
@@ -944,7 +1174,9 @@
           "company": "Talent Solution Partners",
           "label": "BAD",
           "why": "Luxury retail boutique manager, outside nursing; 6+ years asked",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "65a7eab3-0869-413d-841c-d524ffa4dd94",
@@ -952,7 +1184,9 @@
           "company": "RSGx",
           "label": "BAD",
           "why": "Construction manager for substations, outside nursing",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "fc0d4905-4bb5-4d6f-9383-a8be5e4d12c5",
@@ -960,7 +1194,9 @@
           "company": "Fisher & Paykel Australia",
           "label": "BAD",
           "why": "HVAC business development sales, outside nursing",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "70f65d7d-6f6e-49ae-b06e-9ddf8236ce4b",
@@ -968,7 +1204,9 @@
           "company": "Pearl Recruitment Group",
           "label": "BAD",
           "why": "Rigger trade role, outside nursing",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "a9d3758f-2d03-46ca-b27f-732ed4a0f8a1",
@@ -976,7 +1214,9 @@
           "company": "Dematic",
           "label": "BAD",
           "why": "Warehouse automation site supervisor, outside nursing",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         }
       ]
     },
@@ -990,7 +1230,9 @@
           "company": "Sime Darby",
           "label": "BAD",
           "why": "Automotive service technician needing automotive qualification.",
-          "split": "final"
+          "split": "final",
+          "category": 6,
+          "category_name": "adjacent, good ad fit"
         },
         {
           "id": "8ac5e731-8a67-4640-a44f-48a753a9aa62",
@@ -998,7 +1240,9 @@
           "company": "Sodexo",
           "label": "GOOD",
           "why": "Electrician title with no level word; open job.",
-          "split": "final"
+          "split": "final",
+          "category": 9,
+          "category_name": "no or short ad"
         },
         {
           "id": "851c828b-5db1-4099-86a3-7eec8b6a06e5",
@@ -1006,7 +1250,9 @@
           "company": "Sodexo",
           "label": "OKAY",
           "why": "Duties are kitchen appliance servicing; electrical licence transfers to WA.",
-          "split": "final"
+          "split": "final",
+          "category": 11,
+          "category_name": "licence, clearance, registration or citizenship"
         },
         {
           "id": "9c38086e-f83a-467c-b16c-9d05f38998b6",
@@ -1014,7 +1260,9 @@
           "company": "Angloamericandebeersgroup",
           "label": "BAD",
           "why": "Supervisor role requiring underground coal supervisor qualifications he lacks.",
-          "split": "final"
+          "split": "final",
+          "category": 12,
+          "category_name": "multi-role: one role or between"
         },
         {
           "id": "996548dd-87f5-4cdf-bc7b-6a174e9ca844",
@@ -1022,7 +1270,9 @@
           "company": "Gen Mills",
           "label": "BAD",
           "why": "Mechanical fitter, a different trade.",
-          "split": "final"
+          "split": "final",
+          "category": 9,
+          "category_name": "no or short ad"
         },
         {
           "id": "02adffca-f598-40e2-9f00-a557c9d14909",
@@ -1030,7 +1280,9 @@
           "company": "Australian Laboratory Services",
           "label": "BAD",
           "why": "Requires boilermaker, welder or fitter trade.",
-          "split": "final"
+          "split": "final",
+          "category": 6,
+          "category_name": "adjacent, good ad fit"
         },
         {
           "id": "cfc01c96-351e-4347-8be1-54746bad1f49",
@@ -1038,7 +1290,9 @@
           "company": "Amentum",
           "label": "BAD",
           "why": "Electrical trade specialist requiring an additional trade qualification he lacks.",
-          "split": "final"
+          "split": "final",
+          "category": 11,
+          "category_name": "licence, clearance, registration or citizenship"
         },
         {
           "id": "402dd1c5-088c-43e7-a319-ab93d0376470",
@@ -1046,7 +1300,9 @@
           "company": "Level Group",
           "label": "GOOD",
           "why": "Electrician installing and maintaining electrical systems; open level.",
-          "split": "final"
+          "split": "final",
+          "category": 9,
+          "category_name": "no or short ad"
         },
         {
           "id": "c5a5b141-de4a-4bcf-bd66-84f44f5733d3",
@@ -1054,7 +1310,9 @@
           "company": "Real Pet Food Company",
           "label": "GOOD",
           "why": "Maintenance electrician; licence transfers to NSW; open level.",
-          "split": "final"
+          "split": "final",
+          "category": 11,
+          "category_name": "licence, clearance, registration or citizenship"
         },
         {
           "id": "264291b5-9561-4b55-8901-baff8a965256",
@@ -1062,7 +1320,9 @@
           "company": "CAI",
           "label": "OKAY",
           "why": "Electrical commissioning, degree or equivalent experience; 5 years fits senior.",
-          "split": "final"
+          "split": "final",
+          "category": 6,
+          "category_name": "adjacent, good ad fit"
         },
         {
           "id": "5989898d-87b7-4e9d-beb0-2af29951f911",
@@ -1070,7 +1330,9 @@
           "company": "The Toro Company",
           "label": "BAD",
           "why": "Turf equipment service apprentice, a mechanical trade.",
-          "split": "final"
+          "split": "final",
+          "category": 3,
+          "category_name": "stage variant"
         },
         {
           "id": "ee6289a0-aab0-4c2e-a85b-5cd43b54d1bf",
@@ -1078,7 +1340,9 @@
           "company": "Modus Projects",
           "label": "BAD",
           "why": "BMS design and programming engineer, an engineering occupation.",
-          "split": "final"
+          "split": "final",
+          "category": 1,
+          "category_name": "unusual title, right role"
         },
         {
           "id": "262cad50-da55-4449-8928-6f0bcfaeb441",
@@ -1086,7 +1350,9 @@
           "company": "Westpac",
           "label": "BAD",
           "why": "Senior AI software engineer, unrelated.",
-          "split": "final"
+          "split": "final",
+          "category": 6,
+          "category_name": "adjacent, good ad fit"
         },
         {
           "id": "0c4e1458-fc10-4bd5-800b-aed4e9feb475",
@@ -1094,7 +1360,9 @@
           "company": "STACK Infrastructure",
           "label": "OKAY",
           "why": "Data centre electrical systems specialist; trade accepted; experienced level.",
-          "split": "final"
+          "split": "final",
+          "category": 4,
+          "category_name": "seniority-ambiguous title"
         },
         {
           "id": "81b72a16-d8f0-46d3-b9a5-b340d97c45fa",
@@ -1102,7 +1370,9 @@
           "company": "STACK Infrastructure",
           "label": "OKAY",
           "why": "Electrical commissioning manager; trade accepted; manager role adjacent, lead YES.",
-          "split": "final"
+          "split": "final",
+          "category": 12,
+          "category_name": "multi-role: one role or between"
         },
         {
           "id": "8edfd91e-78b2-400b-9f24-c72fbb87b7ef",
@@ -1110,7 +1380,9 @@
           "company": "Aurizon",
           "label": "BAD",
           "why": "Auto electrician requires automotive electrical trade certificate he lacks.",
-          "split": "final"
+          "split": "final",
+          "category": 6,
+          "category_name": "adjacent, good ad fit"
         },
         {
           "id": "092f35d3-95a1-42c8-964a-fa3c886a5f53",
@@ -1118,7 +1390,9 @@
           "company": "PPD",
           "label": "BAD",
           "why": "Electrical design engineer requiring bachelor's degree.",
-          "split": "final"
+          "split": "final",
+          "category": 6,
+          "category_name": "adjacent, good ad fit"
         },
         {
           "id": "40dd8f52-93e6-4219-b236-e412cfb9ce54",
@@ -1126,7 +1400,9 @@
           "company": "Gcaa",
           "label": "OKAY",
           "why": "Electrical maintenance supervisor role leading team; supervisor is adjacent, level YES.",
-          "split": "final"
+          "split": "final",
+          "category": 4,
+          "category_name": "seniority-ambiguous title"
         },
         {
           "id": "caeb5c6a-a6e8-4180-bb26-ae97ae66cbaa",
@@ -1134,7 +1410,9 @@
           "company": "Cushman & Wakefield",
           "label": "OKAY",
           "why": "General building maintenance technician including electrical; 2 years asked.",
-          "split": "final"
+          "split": "final",
+          "category": 6,
+          "category_name": "adjacent, good ad fit"
         },
         {
           "id": "76e3fae5-5a67-4ad1-a9a2-11d569e8f47e",
@@ -1142,7 +1420,9 @@
           "company": "AECOM",
           "label": "BAD",
           "why": "Principal electrical engineer, a different profession at lead level.",
-          "split": "final"
+          "split": "final",
+          "category": 8,
+          "category_name": "right role, wrong level"
         },
         {
           "id": "f0a58d36-12ae-4e2c-b449-dfcd4181a5f9",
@@ -1150,7 +1430,9 @@
           "company": "PPD",
           "label": "OKAY",
           "why": "Analyser field service, degree or equivalent experience accepted.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "44662277-e08d-44ea-b83e-d73dc26a4152",
@@ -1158,7 +1440,9 @@
           "company": "AECOM",
           "label": "BAD",
           "why": "Engineering geologist, unrelated profession needing degree.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "1df09edb-2ec1-4de4-83ad-f4b272a482eb",
@@ -1166,7 +1450,9 @@
           "company": "My NRMA",
           "label": "BAD",
           "why": "Vehicle detailing, outside the electrical trade.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "44cd2e08-a357-4b5f-8979-47f518f8ae77",
@@ -1174,7 +1460,9 @@
           "company": "Salvation Army",
           "label": "BAD",
           "why": "Education support officer, unrelated occupation.",
-          "split": "final"
+          "split": "final",
+          "category": 1,
+          "category_name": "unusual title, right role"
         },
         {
           "id": "ff5c48c6-88f9-4695-b8b1-367400ebf377",
@@ -1182,7 +1470,9 @@
           "company": "Minor",
           "label": "BAD",
           "why": "Hotel front office supervisor, outside the electrical trade.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "02037045-6819-4357-9f97-5f51436d1fdf",
@@ -1190,7 +1480,9 @@
           "company": "Dedalus",
           "label": "BAD",
           "why": "Cloud engineering, unrelated IT occupation.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "7d0de8c1-dffc-4402-abec-340dda26301c",
@@ -1198,7 +1490,9 @@
           "company": "Fractal",
           "label": "BAD",
           "why": "Lead cloud platform engineer, unrelated IT role.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "975629c8-ff87-4405-99bf-dfd0e213ea4a",
@@ -1206,7 +1500,9 @@
           "company": "Databricks",
           "label": "BAD",
           "why": "Software services engagement manager, unrelated.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "ef9eab90-6df2-4eef-9f1b-83d076f90a1b",
@@ -1214,7 +1510,9 @@
           "company": "Dematic",
           "label": "BAD",
           "why": "Graduate automation engineer requiring engineering degree.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "a0ac2e9b-a16a-4c40-adf2-4711c40743b9",
@@ -1222,7 +1520,9 @@
           "company": "Reece Group",
           "label": "BAD",
           "why": "Plumbing supplies school-based traineeship, not electrical work.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "4f194de1-3d7a-4565-b5ed-8a55f1356c9b",
@@ -1230,7 +1530,9 @@
           "company": "Fortrea",
           "label": "BAD",
           "why": "Clinical research associate, unrelated occupation.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "8a13e8d8-d866-41d1-8ba7-86964f81cd11",
@@ -1238,7 +1540,9 @@
           "company": "Greencross Pet Wellness Company",
           "label": "BAD",
           "why": "Veterinarian, unrelated profession.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "393e2bf2-5133-4b67-af39-a2c651e1736a",
@@ -1246,7 +1550,9 @@
           "company": "My NRMA",
           "label": "BAD",
           "why": "Resort assistant manager, unrelated occupation.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "1a6788c1-1fdc-4d8d-8e98-9f4a32f7534e",
@@ -1254,7 +1560,9 @@
           "company": "Herbert Smith Freehills",
           "label": "BAD",
           "why": "Solicitor, unrelated profession.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "b442bc18-1d1c-4779-b7f2-df45f08dfbcf",
@@ -1262,7 +1570,9 @@
           "company": "Turner & Townsend",
           "label": "BAD",
           "why": "Asset management consulting director, unrelated executive role.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "5ac23f9e-2a95-4b1d-b3b8-97dadd4ee09a",
@@ -1270,7 +1580,9 @@
           "company": "Apollo Restaurant Group",
           "label": "BAD",
           "why": "Bartender, unrelated hospitality role.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "533bc627-4e1f-41dc-b112-5d55f5d33eb1",
@@ -1278,7 +1590,9 @@
           "company": "Rehlko",
           "label": "BAD",
           "why": "HSE advisor, different occupation needing WHS certificate.",
-          "split": "final"
+          "split": "final",
+          "category": 1,
+          "category_name": "unusual title, right role"
         },
         {
           "id": "3d2fc477-135b-4f6b-b446-7b79c7ad1f7b",
@@ -1286,7 +1600,9 @@
           "company": "PPD",
           "label": "BAD",
           "why": "Clinical research associate, unrelated occupation.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "1122a817-2ded-4d60-bd41-132a424e186c",
@@ -1294,7 +1610,9 @@
           "company": "KPMG Australia",
           "label": "BAD",
           "why": "Audit analyst role, unrelated to electrical trade.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "629828a1-cca9-44ff-9893-dcb4475975cd",
@@ -1302,7 +1620,9 @@
           "company": "Abano Healthcare",
           "label": "BAD",
           "why": "Dental hygienist, unrelated and needs registration.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         }
       ]
     },
@@ -1316,7 +1636,9 @@
           "company": "Marsh",
           "label": "BAD",
           "why": "Actuarial consulting, not accounting.",
-          "split": "final"
+          "split": "final",
+          "category": 4,
+          "category_name": "seniority-ambiguous title"
         },
         {
           "id": "2e1ce852-75db-45cc-96d0-d5618dbb4167",
@@ -1324,7 +1646,9 @@
           "company": "Apex Group",
           "label": "OKAY",
           "why": "Fund services operations with reconciliations; manages accounts not people, 1 year.",
-          "split": "final"
+          "split": "final",
+          "category": 4,
+          "category_name": "seniority-ambiguous title"
         },
         {
           "id": "0b57628d-d609-45db-9aca-5bcab2a5e794",
@@ -1332,7 +1656,9 @@
           "company": "Antares Solutions",
           "label": "BAD",
           "why": "IT services sales account executive.",
-          "split": "final"
+          "split": "final",
+          "category": 4,
+          "category_name": "seniority-ambiguous title"
         },
         {
           "id": "7c57b3b3-a4db-4768-aa3c-108238c21527",
@@ -1340,7 +1666,9 @@
           "company": "BDO",
           "label": "GOOD",
           "why": "Senior accountant in business services; fits mid.",
-          "split": "final"
+          "split": "final",
+          "category": 8,
+          "category_name": "right role, wrong level"
         },
         {
           "id": "b87e6f04-68a1-424a-a4e1-32237811b07f",
@@ -1348,7 +1676,9 @@
           "company": "APA Group",
           "label": "GOOD",
           "why": "Group accountant doing month-end close; CPA, realistic for mid.",
-          "split": "final"
+          "split": "final",
+          "category": 6,
+          "category_name": "adjacent, good ad fit"
         },
         {
           "id": "05016978-aa01-4309-a351-def2bddc3ab8",
@@ -1356,7 +1686,9 @@
           "company": "RSM",
           "label": "OKAY",
           "why": "Audit assistant; auditor is adjacent, 6-12 months asked.",
-          "split": "final"
+          "split": "final",
+          "category": 1,
+          "category_name": "unusual title, right role"
         },
         {
           "id": "03008cee-6a85-4c27-bf21-363183024806",
@@ -1364,7 +1696,9 @@
           "company": "IMC",
           "label": "OKAY",
           "why": "Senior tax manager, 8+ years; manager title is lead, stretch.",
-          "split": "final"
+          "split": "final",
+          "category": 4,
+          "category_name": "seniority-ambiguous title"
         },
         {
           "id": "5972598e-d4b9-4aea-817a-43ca54bc9af9",
@@ -1372,7 +1706,9 @@
           "company": "UnitingCare",
           "label": "BAD",
           "why": "Community financial counselling, not accounting.",
-          "split": "final"
+          "split": "final",
+          "category": 9,
+          "category_name": "no or short ad"
         },
         {
           "id": "74cc951f-ce8e-42db-8fd2-4a6452742dfa",
@@ -1380,7 +1716,9 @@
           "company": "Airwallex",
           "label": "BAD",
           "why": "Software engineering role.",
-          "split": "final"
+          "split": "final",
+          "category": 7,
+          "category_name": "adjacent, poor ad fit"
         },
         {
           "id": "26d9a18a-fb95-41e4-b88b-36339b56d9bf",
@@ -1388,7 +1726,9 @@
           "company": "KPMG Australia",
           "label": "GOOD",
           "why": "Corporate tax compliance consultant; experienced tax accountant work, CPA comparable to CA.",
-          "split": "final"
+          "split": "final",
+          "category": 1,
+          "category_name": "unusual title, right role"
         },
         {
           "id": "c906ccbb-45ac-411d-bd63-24a4eac8964f",
@@ -1396,7 +1736,9 @@
           "company": "Ogilvy Australia",
           "label": "BAD",
           "why": "Advertising agency account management.",
-          "split": "final"
+          "split": "final",
+          "category": 9,
+          "category_name": "no or short ad"
         },
         {
           "id": "85877588-9600-4cf7-8986-6d0e522c580d",
@@ -1404,7 +1746,9 @@
           "company": "Searchlight Cyber",
           "label": "BAD",
           "why": "Enterprise cybersecurity sales, 7+ years.",
-          "split": "final"
+          "split": "final",
+          "category": 4,
+          "category_name": "seniority-ambiguous title"
         },
         {
           "id": "df7b4e5d-9804-444d-893c-417f4f56a13d",
@@ -1412,7 +1756,9 @@
           "company": "Sime",
           "label": "GOOD",
           "why": "Senior financial accountant, fixed assets; CPA, fits mid.",
-          "split": "final"
+          "split": "final",
+          "category": 11,
+          "category_name": "licence, clearance, registration or citizenship"
         },
         {
           "id": "3c1e31d3-9dd7-4048-a069-0cc722bd8234",
@@ -1420,7 +1766,9 @@
           "company": "Marsh",
           "label": "BAD",
           "why": "Entry-level insurance broker account executive.",
-          "split": "final"
+          "split": "final",
+          "category": 9,
+          "category_name": "no or short ad"
         },
         {
           "id": "07f6e42d-5dbf-4b37-a99e-dccf2526e885",
@@ -1428,7 +1776,9 @@
           "company": "RSM",
           "label": "OKAY",
           "why": "External audit assistant manager; auditor is adjacent, 4-5 years asked.",
-          "split": "final"
+          "split": "final",
+          "category": 1,
+          "category_name": "unusual title, right role"
         },
         {
           "id": "143e2c28-9ed2-4e3d-8dc1-38f982e75c92",
@@ -1436,7 +1786,9 @@
           "company": "Avoca",
           "label": "BAD",
           "why": "B2B SaaS sales account executive.",
-          "split": "final"
+          "split": "final",
+          "category": 4,
+          "category_name": "seniority-ambiguous title"
         },
         {
           "id": "466412a7-5a35-4ac2-b1d3-e7c7182d8bfa",
@@ -1444,7 +1796,9 @@
           "company": "Minchin Recruitment",
           "label": "OKAY",
           "why": "Senior tax manager leading accountants; lead is stretch for mid.",
-          "split": "final"
+          "split": "final",
+          "category": 10,
+          "category_name": "recruiter or agency"
         },
         {
           "id": "102dc347-8c66-413c-a914-755ac126c1eb",
@@ -1452,7 +1806,9 @@
           "company": "Xero",
           "label": "OKAY",
           "why": "SaaS sales role explicitly built on accounting background and CPA.",
-          "split": "final"
+          "split": "final",
+          "category": 1,
+          "category_name": "unusual title, right role"
         },
         {
           "id": "37f730a5-e3f0-47c5-b831-e92a28728fad",
@@ -1460,7 +1816,9 @@
           "company": "Simpro",
           "label": "GOOD",
           "why": "Senior financial accountant, 3+ years, CPA; fits mid level.",
-          "split": "final"
+          "split": "final",
+          "category": 11,
+          "category_name": "licence, clearance, registration or citizenship"
         },
         {
           "id": "cedee0db-1858-44d9-89ba-c4cfcb630d00",
@@ -1468,7 +1826,9 @@
           "company": "BlueScope",
           "label": "OKAY",
           "why": "In-house tax manager, 10+ years; manager title is lead, stretch.",
-          "split": "final"
+          "split": "final",
+          "category": 4,
+          "category_name": "seniority-ambiguous title"
         },
         {
           "id": "4c95e209-6176-4c9e-95a0-ba436abe6ed7",
@@ -1476,7 +1836,9 @@
           "company": "Service Stream",
           "label": "BAD",
           "why": "Road tunnel operations contract manager.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "27160a9e-5d2c-4aad-8ede-2778b0a9e911",
@@ -1484,7 +1846,9 @@
           "company": "Fresenius Medical Care",
           "label": "BAD",
           "why": "Manufacturing production worker.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "01962e01-e4bc-44ed-a2a6-5b9b3732e50e",
@@ -1492,7 +1856,9 @@
           "company": "Remitly",
           "label": "BAD",
           "why": "Financial crime intelligence analyst, 7+ years.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "53112a78-0b79-43ea-8049-066747f1097a",
@@ -1500,7 +1866,9 @@
           "company": "Avanade",
           "label": "BAD",
           "why": "Executive technology transformation advisory.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "072dcb77-1747-4f83-b1ab-71bc14ae5008",
@@ -1508,7 +1876,9 @@
           "company": "Pact Group",
           "label": "BAD",
           "why": "Packaging sales manager.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "e601cb53-394d-4527-b0d2-c782d8a8ca4f",
@@ -1516,7 +1886,9 @@
           "company": "UPS",
           "label": "BAD",
           "why": "Freight administration officer.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "13b680ea-d077-4528-a2ed-29138e229853",
@@ -1524,7 +1896,9 @@
           "company": "Brenntag",
           "label": "OKAY",
           "why": "HR operations role with substantial payroll duties; payroll is adjacent.",
-          "split": "final"
+          "split": "final",
+          "category": 1,
+          "category_name": "unusual title, right role"
         },
         {
           "id": "8f2ec2d4-7268-47c2-a475-155cd5eb4565",
@@ -1532,7 +1906,9 @@
           "company": "MRI Software",
           "label": "BAD",
           "why": "Principal technical software consultant, 10+ years.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "7aef4d08-2a2a-4c91-bd29-9334e6135ce6",
@@ -1540,7 +1916,9 @@
           "company": "Trane Technologies",
           "label": "BAD",
           "why": "HVAC apprentice technician.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "c0d9f20b-a73c-4305-9a92-ecac2e0e2672",
@@ -1548,7 +1926,9 @@
           "company": "Kellogg Brown & Root",
           "label": "BAD",
           "why": "Structural engineering role.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "bdc2f2c0-d9b2-4709-9ae9-3d4aae989e9a",
@@ -1556,7 +1936,9 @@
           "company": "Estia Health",
           "label": "BAD",
           "why": "Aged care cook.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "075a9011-e5e9-4a63-a9a3-452606b993dc",
@@ -1564,7 +1946,9 @@
           "company": "PETstock",
           "label": "BAD",
           "why": "Retail store manager.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "6c1e4e43-5fe4-4054-a317-73802957132d",
@@ -1572,7 +1956,9 @@
           "company": "Healthcare Australia",
           "label": "BAD",
           "why": "Mental health registered nurse.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "6e7ce060-1414-422e-bc55-e2d7d826746d",
@@ -1580,7 +1966,9 @@
           "company": "Cleanaway Waste Management Ltd",
           "label": "BAD",
           "why": "Heavy diesel mechanic trade role.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "6b5b0c32-8cd0-4f47-9571-ee16ec27f69b",
@@ -1588,7 +1976,9 @@
           "company": "Junior Adventures Group",
           "label": "BAD",
           "why": "Outside school hours care service manager.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "7001dc00-ba29-422a-80e0-83e63f060b94",
@@ -1596,7 +1986,9 @@
           "company": "Reece Group",
           "label": "BAD",
           "why": "School-based plumbing traineeship.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "464c99b6-2818-44a8-8271-07c181ecd0c6",
@@ -1604,7 +1996,9 @@
           "company": "Westpac",
           "label": "BAD",
           "why": "Lead AI engineering role.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "856ceb3c-0f4c-4e50-8cbc-47cc516633cf",
@@ -1612,7 +2006,9 @@
           "company": "IQVIA",
           "label": "BAD",
           "why": "Translator role needing Slovak.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "0cd853f6-1b71-446b-9420-4f388c0293c0",
@@ -1620,7 +2016,9 @@
           "company": "Kraft Heinz",
           "label": "BAD",
           "why": "Shopper/trade marketing role, not accounting.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "8b8a06a1-e795-4129-987a-fb0b75a9eb14",
@@ -1628,7 +2026,9 @@
           "company": "UPS",
           "label": "BAD",
           "why": "Courier delivery role.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         }
       ]
     },
@@ -1642,7 +2042,9 @@
           "company": "Marmon",
           "label": "BAD",
           "why": "Industrial operations coordinator.",
-          "split": "final"
+          "split": "final",
+          "category": 9,
+          "category_name": "no or short ad"
         },
         {
           "id": "17169887-6a59-46fd-892b-747072f5ba38",
@@ -1650,7 +2052,9 @@
           "company": "iFIT",
           "label": "OKAY",
           "why": "CRM lifecycle email specialist, 3-5 years; adjacent specialism.",
-          "split": "final"
+          "split": "final",
+          "category": 2,
+          "category_name": "company-specific or ranked title"
         },
         {
           "id": "9f1d1d70-ebb1-4801-94a7-d6991786fb9c",
@@ -1658,7 +2062,9 @@
           "company": "Cleanaway Waste Management Ltd",
           "label": "BAD",
           "why": "Plant maintenance coordination.",
-          "split": "final"
+          "split": "final",
+          "category": 4,
+          "category_name": "seniority-ambiguous title"
         },
         {
           "id": "1fa47f43-fe1f-468a-8f71-377ea337168b",
@@ -1666,7 +2072,9 @@
           "company": "TMGM",
           "label": "BAD",
           "why": "Builds AI agents and automations; technical role, not marketing coordination.",
-          "split": "final"
+          "split": "final",
+          "category": 4,
+          "category_name": "seniority-ambiguous title"
         },
         {
           "id": "5b520a1e-cead-4feb-b8e6-7618df093903",
@@ -1674,7 +2082,9 @@
           "company": "University of Melbourne",
           "label": "OKAY",
           "why": "Communications role wanting significant experience; adjacent, realistic.",
-          "split": "final"
+          "split": "final",
+          "category": 4,
+          "category_name": "seniority-ambiguous title"
         },
         {
           "id": "115dd0f9-2c9e-42d3-ba99-0b5142fc1017",
@@ -1682,7 +2092,9 @@
           "company": "AtriCure International",
           "label": "BAD",
           "why": "ruling d': manager title is lead level (Marketing manager running campaigns, no reports stated, 3 years asked.)",
-          "split": "final"
+          "split": "final",
+          "category": 4,
+          "category_name": "seniority-ambiguous title"
         },
         {
           "id": "c33cbbb7-3c24-43de-ab99-be55a146985a",
@@ -1690,7 +2102,9 @@
           "company": "ICON",
           "label": "BAD",
           "why": "Clinical trial coordination, not marketing.",
-          "split": "final"
+          "split": "final",
+          "category": 9,
+          "category_name": "no or short ad"
         },
         {
           "id": "8d22c04a-58b8-4a16-a836-309d7ad94366",
@@ -1698,7 +2112,9 @@
           "company": "Henry Schein",
           "label": "OKAY",
           "why": "Assistant product manager, 1-2 years; adjacent product/brand role.",
-          "split": "final"
+          "split": "final",
+          "category": 1,
+          "category_name": "unusual title, right role"
         },
         {
           "id": "973757b3-9d29-47a4-8b71-4dfc73552c87",
@@ -1706,7 +2122,9 @@
           "company": "Thomson Reuters",
           "label": "BAD",
           "why": "ruling d': manager title is lead level (Hands-on campaign marketing manager, no reports, 8+ years; stretch.)",
-          "split": "final"
+          "split": "final",
+          "category": 4,
+          "category_name": "seniority-ambiguous title"
         },
         {
           "id": "aab64e1e-506b-4c6c-bba0-42cb9c229314",
@@ -1714,7 +2132,9 @@
           "company": "Honey Birdette",
           "label": "BAD",
           "why": "Marketing manager managing creative teams, 6+ years; lead level.",
-          "split": "final"
+          "split": "final",
+          "category": 2,
+          "category_name": "company-specific or ranked title"
         },
         {
           "id": "0168d934-bf20-4881-96b9-6bf9893548b7",
@@ -1722,7 +2142,9 @@
           "company": "News Corp Australia",
           "label": "BAD",
           "why": "PMO program coordination, not marketing.",
-          "split": "final"
+          "split": "final",
+          "category": 4,
+          "category_name": "seniority-ambiguous title"
         },
         {
           "id": "b18e4136-6be0-4d0a-8d06-4636316cf700",
@@ -1730,7 +2152,9 @@
           "company": "Mitti",
           "label": "OKAY",
           "why": "Senior product marketing, no reports; adjacent marketing specialism, stretch level.",
-          "split": "final"
+          "split": "final",
+          "category": 4,
+          "category_name": "seniority-ambiguous title"
         },
         {
           "id": "f52c7be5-1e30-4b39-a73e-2d4115e848f4",
@@ -1738,7 +2162,9 @@
           "company": "Visa",
           "label": "BAD",
           "why": "Marketing strategy director, 10+ years.",
-          "split": "final"
+          "split": "final",
+          "category": 4,
+          "category_name": "seniority-ambiguous title"
         },
         {
           "id": "7bc8b8b4-e51e-41ef-bf74-b4ec782344a6",
@@ -1746,7 +2172,9 @@
           "company": "AvePoint",
           "label": "BAD",
           "why": "ruling d': manager title is lead level (Partner marketing campaigns across email, digital, events; no reports, experienced level.)",
-          "split": "final"
+          "split": "final",
+          "category": 8,
+          "category_name": "right role, wrong level"
         },
         {
           "id": "c0dd37b4-52e5-419e-a548-c6abd7d6fb40",
@@ -1754,7 +2182,9 @@
           "company": "Anthropic",
           "label": "BAD",
           "why": "Regional partner marketing lead, 14+ years; far above junior.",
-          "split": "final"
+          "split": "final",
+          "category": 4,
+          "category_name": "seniority-ambiguous title"
         },
         {
           "id": "cf2d62fd-c1d3-41ec-b99c-db56e2f56b47",
@@ -1762,7 +2192,9 @@
           "company": "PVH",
           "label": "BAD",
           "why": "Retail sales consultant, not marketing.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "57f49fb6-5b8b-435b-825a-bb561ba39587",
@@ -1770,7 +2202,9 @@
           "company": "Red Bull",
           "label": "BAD",
           "why": "Student brand ambassador role needs current La Trobe enrolment.",
-          "split": "final"
+          "split": "final",
+          "category": 1,
+          "category_name": "unusual title, right role"
         },
         {
           "id": "735bed87-af84-4e6a-b1b4-ffee59d7ee28",
@@ -1778,7 +2212,9 @@
           "company": "Scyne Advisory",
           "label": "BAD",
           "why": "Commercial pricing and business case role, 5+ years.",
-          "split": "final"
+          "split": "final",
+          "category": 11,
+          "category_name": "licence, clearance, registration or citizenship"
         },
         {
           "id": "894756c2-86f2-49e9-82c6-dda374b7661f",
@@ -1786,7 +2222,9 @@
           "company": "PPD",
           "label": "OKAY",
           "why": "Sales coordinator role asking 5+ years; adjacent, stretch.",
-          "split": "final"
+          "split": "final",
+          "category": 4,
+          "category_name": "seniority-ambiguous title"
         },
         {
           "id": "ea14449e-5cab-4f6f-99fa-cc41ba8b707d",
@@ -1794,7 +2232,9 @@
           "company": "JLL",
           "label": "BAD",
           "why": "Facilities coordination, not marketing.",
-          "split": "final"
+          "split": "final",
+          "category": 4,
+          "category_name": "seniority-ambiguous title"
         },
         {
           "id": "90ea5709-bb66-44a6-b85f-271f8a5301e1",
@@ -1802,7 +2242,9 @@
           "company": "Herbert Smith Freehills",
           "label": "BAD",
           "why": "Legal eDiscovery senior manager.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "c96d2b4e-4f29-465c-a621-d56879351fab",
@@ -1810,7 +2252,9 @@
           "company": "Schweitzer Engineering Laboratories",
           "label": "BAD",
           "why": "Engineering services project manager, not marketing.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "3f9e66e7-871a-4fa0-afb6-73592ee03288",
@@ -1818,7 +2262,9 @@
           "company": "Leidos",
           "label": "BAD",
           "why": "Software engineering.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "6ff1d5f3-4a6b-4fec-894b-ed69ba0025ad",
@@ -1826,7 +2272,9 @@
           "company": "Sia",
           "label": "BAD",
           "why": "Management consulting role.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "af657fb0-ec4f-4f6c-850a-749ae472f4c0",
@@ -1834,7 +2282,9 @@
           "company": "APA Group",
           "label": "BAD",
           "why": "Employee relations advisory, not marketing.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "462d6308-9287-4717-b567-08eac25663d2",
@@ -1842,7 +2292,9 @@
           "company": "Xplor",
           "label": "BAD",
           "why": "Sales development team manager.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "604f0926-c21d-4652-851a-c03ff207c830",
@@ -1850,7 +2302,9 @@
           "company": "PPG",
           "label": "BAD",
           "why": "Retail paint store assistant manager.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "a6a6bbd9-72ad-4757-b36a-1c8bc9c32a43",
@@ -1858,7 +2312,9 @@
           "company": "Babbage Consultants",
           "label": "BAD",
           "why": "Senior engineering project manager.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "ea011071-472d-418c-89a8-bf90c22328bd",
@@ -1866,7 +2322,9 @@
           "company": "Cloudflare",
           "label": "BAD",
           "why": "Senior enterprise sales account executive.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "b29ee799-18f6-4572-bd4c-25a6a3332523",
@@ -1874,7 +2332,9 @@
           "company": "O'Brien",
           "label": "BAD",
           "why": "Warehouse picker.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "8dfc881a-31cd-4257-8bdf-0d58a86c8473",
@@ -1882,7 +2342,9 @@
           "company": "Pearl Recruitment Group",
           "label": "BAD",
           "why": "Civil construction leading hand.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "d43f43d4-3afa-4a41-b910-db9eacb83b96",
@@ -1890,7 +2352,9 @@
           "company": "Maincode",
           "label": "BAD",
           "why": "Talent behavioural research, not marketing.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "ec054662-98d6-4955-a156-9fa8b720da75",
@@ -1898,7 +2362,9 @@
           "company": "UPS",
           "label": "BAD",
           "why": "Delivery driver.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "557b7fe3-76a7-4457-8dae-1dfb2f60efd3",
@@ -1906,7 +2372,9 @@
           "company": "Service Stream",
           "label": "BAD",
           "why": "Meter reading, unrelated to marketing.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "6c9a3cb0-adbe-4119-8a53-ffa78cf72cec",
@@ -1914,7 +2382,9 @@
           "company": "Purple Patch Consulting",
           "label": "BAD",
           "why": "Disability behaviour support, unrelated occupation.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "772a356f-9d19-4063-84ce-bc300050c8f4",
@@ -1922,7 +2392,9 @@
           "company": "AECOM",
           "label": "BAD",
           "why": "Electrical engineering technical director.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "f7839c31-6548-4446-9f33-b9ee301b69c0",
@@ -1930,7 +2402,9 @@
           "company": "Jobgether",
           "label": "BAD",
           "why": "Head of strategic finance.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "75f6c1e3-5d70-4a22-ac50-abf2a3edc088",
@@ -1938,7 +2412,9 @@
           "company": "UnitingCare",
           "label": "BAD",
           "why": "Physiotherapist; needs AHPRA registration.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "d581a740-4f57-4950-b5a9-2846d54ef989",
@@ -1946,7 +2422,9 @@
           "company": "Alcoa",
           "label": "BAD",
           "why": "Cyber security analyst.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "aaab5948-ef08-424f-a9ed-38d93058996f",
@@ -1954,7 +2432,9 @@
           "company": "Sandvik",
           "label": "BAD",
           "why": "Mine site consumables field support.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         }
       ]
     },
@@ -1968,7 +2448,9 @@
           "company": "SMEC",
           "label": "BAD",
           "why": "Graduate electrical engineer, different discipline",
-          "split": "final"
+          "split": "final",
+          "category": 1,
+          "category_name": "unusual title, right role"
         },
         {
           "id": "d2618ff0-448c-46c4-b6ca-6e152bbb2c91",
@@ -1976,7 +2458,9 @@
           "company": "Flywire",
           "label": "BAD",
           "why": "Entry software engineer, unrelated occupation",
-          "split": "final"
+          "split": "final",
+          "category": 2,
+          "category_name": "company-specific or ranked title"
         },
         {
           "id": "afeb2a49-bbe5-404b-81ee-1ea6ce0669ae",
@@ -1984,7 +2468,9 @@
           "company": "Colliers",
           "label": "BAD",
           "why": "Senior civil designer, too senior for entry",
-          "split": "final"
+          "split": "final",
+          "category": 9,
+          "category_name": "no or short ad"
         },
         {
           "id": "e6e98fef-887e-46ba-8cb6-da586d132078",
@@ -1992,7 +2478,9 @@
           "company": "Service Stream",
           "label": "BAD",
           "why": "Traffic planner needing mandatory traffic management certification",
-          "split": "final"
+          "split": "final",
+          "category": 1,
+          "category_name": "unusual title, right role"
         },
         {
           "id": "ffd1b55c-29a5-463d-935e-dd3a735bbf94",
@@ -2000,7 +2488,9 @@
           "company": "AECOM",
           "label": "BAD",
           "why": "Senior civil designer, 5-10 years",
-          "split": "final"
+          "split": "final",
+          "category": 11,
+          "category_name": "licence, clearance, registration or citizenship"
         },
         {
           "id": "42cb4af9-7ffa-467a-aa66-baca466054aa",
@@ -2008,7 +2498,9 @@
           "company": "Veolia Environnement SA",
           "label": "BAD",
           "why": "Process equipment senior engineer, 20 years",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "c70aa2c4-abef-49c3-be70-7dd065df3f21",
@@ -2016,7 +2508,9 @@
           "company": "AECOM",
           "label": "OKAY",
           "why": "Civil 3D modelling and drawings for airports; advanced experience wanted",
-          "split": "final"
+          "split": "final",
+          "category": 1,
+          "category_name": "unusual title, right role"
         },
         {
           "id": "3e67e77a-2afd-4e68-aef4-bd2577f5c4bd",
@@ -2024,7 +2518,9 @@
           "company": "Heidelberg Materials",
           "label": "BAD",
           "why": "Concrete plant batcher, operator job",
-          "split": "final"
+          "split": "final",
+          "category": 9,
+          "category_name": "no or short ad"
         },
         {
           "id": "c718f1ce-9d0a-41d7-b3f3-717e9a12e59e",
@@ -2032,7 +2528,9 @@
           "company": "Amentum",
           "label": "BAD",
           "why": "Aircraft airworthiness certification engineer, experience required",
-          "split": "final"
+          "split": "final",
+          "category": 11,
+          "category_name": "licence, clearance, registration or citizenship"
         },
         {
           "id": "518405f8-da1c-41c9-95ba-0feff3acbade",
@@ -2040,7 +2538,9 @@
           "company": "Robert Bird Group",
           "label": "BAD",
           "why": "Senior structural engineer, 7+ years",
-          "split": "final"
+          "split": "final",
+          "category": 6,
+          "category_name": "adjacent, good ad fit"
         },
         {
           "id": "917553a1-10f3-4f84-abdc-f154eb248d4f",
@@ -2048,7 +2548,9 @@
           "company": "AECOM",
           "label": "BAD",
           "why": "Senior electrical engineer",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "64736df8-d70c-4523-8620-783ab99949dd",
@@ -2056,7 +2558,9 @@
           "company": "AECOM",
           "label": "OKAY",
           "why": "Civil engineers in water infrastructure; proven experience wanted, lowest is professional level",
-          "split": "final"
+          "split": "final",
+          "category": 1,
+          "category_name": "unusual title, right role"
         },
         {
           "id": "8a9a23e7-292f-4749-bb27-294576450814",
@@ -2064,7 +2568,9 @@
           "company": "Anduril Industries",
           "label": "BAD",
           "why": "Senior software engineer",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "9defa149-5d2f-4b34-866c-9dc247cc0d2a",
@@ -2072,7 +2578,9 @@
           "company": "Northrop Grumman",
           "label": "OKAY",
           "why": "Early-career aircraft structures engineer, defence neighbouring discipline",
-          "split": "final"
+          "split": "final",
+          "category": 11,
+          "category_name": "licence, clearance, registration or citizenship"
         },
         {
           "id": "fce8b066-90a0-40ce-8ec5-4df23b966dd9",
@@ -2080,7 +2588,9 @@
           "company": "Wisr",
           "label": "BAD",
           "why": "Mid-level software engineer",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "9c46b638-8da5-45d9-a15b-f421dbcfa433",
@@ -2088,7 +2598,9 @@
           "company": "Weir",
           "label": "BAD",
           "why": "Mechanical fitter trade job",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "d85379b8-e78d-4176-8683-7e673167bae3",
@@ -2096,7 +2608,9 @@
           "company": "AECOM",
           "label": "OKAY",
           "why": "Bridge structural design, 3-7 years; stretch for entry",
-          "split": "final"
+          "split": "final",
+          "category": 6,
+          "category_name": "adjacent, good ad fit"
         },
         {
           "id": "0992bb49-243b-4615-8670-d2f405843971",
@@ -2104,7 +2618,9 @@
           "company": "Sime Darby",
           "label": "BAD",
           "why": "Mechanical fitter trade job",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "23034c6b-3541-4276-8116-7fe7084a3f94",
@@ -2112,7 +2628,9 @@
           "company": "AECOM",
           "label": "OKAY",
           "why": "Civil 3D modelling and drawings for airports; advanced experience wanted",
-          "split": "final"
+          "split": "final",
+          "category": 1,
+          "category_name": "unusual title, right role"
         },
         {
           "id": "025413ab-7fa0-4ad1-9723-b02c115071d0",
@@ -2120,7 +2638,9 @@
           "company": "Lendlease",
           "label": "OKAY",
           "why": "Construction project engineer, 3-5 years; stretch for entry",
-          "split": "final"
+          "split": "final",
+          "category": 1,
+          "category_name": "unusual title, right role"
         },
         {
           "id": "eef1818d-2357-4573-94e5-13d3b4dd8bb3",
@@ -2128,7 +2648,9 @@
           "company": "Commonwealth Bank of Australia",
           "label": "BAD",
           "why": "Chief engineer for AI platforms at a bank",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "ae4359ae-5e31-4c99-8635-f58b63cf8d2e",
@@ -2136,7 +2658,9 @@
           "company": "Accenture",
           "label": "BAD",
           "why": "Media buying manager, not engineering or drafting",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "79d0de92-27f1-45af-8438-56a83e65d1d9",
@@ -2144,7 +2668,9 @@
           "company": "Jci",
           "label": "BAD",
           "why": "HVAC product engineer needing mechanical degree",
-          "split": "final"
+          "split": "final",
+          "category": 1,
+          "category_name": "unusual title, right role"
         },
         {
           "id": "e8043287-e1f3-4449-a6a1-77ea523a2f87",
@@ -2152,7 +2678,9 @@
           "company": "AECOM",
           "label": "BAD",
           "why": "Civil digital drafting production lead, lead level",
-          "split": "final"
+          "split": "final",
+          "category": 1,
+          "category_name": "unusual title, right role"
         },
         {
           "id": "3525e349-a8c2-41e1-af70-196c0b68462d",
@@ -2160,7 +2688,9 @@
           "company": "AccorHotel",
           "label": "BAD",
           "why": "Hospitality porter, unrelated",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "650b4508-407c-45c1-8c19-7498ba926b72",
@@ -2168,7 +2698,9 @@
           "company": "Fugro",
           "label": "BAD",
           "why": "GIS data processing for hydrographic survey, not civil engineering",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "140a7e26-e547-43be-932d-db5635243523",
@@ -2176,7 +2708,9 @@
           "company": "Maincode",
           "label": "BAD",
           "why": "Data engineer for AI training data",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "e9fc4a7e-09b2-43be-8bfb-ea6cba2eecf3",
@@ -2184,7 +2718,9 @@
           "company": "Turner & Townsend",
           "label": "BAD",
           "why": "Senior project manager, lead level, too senior",
-          "split": "final"
+          "split": "final",
+          "category": 1,
+          "category_name": "unusual title, right role"
         },
         {
           "id": "991b9a95-a588-4819-b778-73a121aba32d",
@@ -2192,7 +2728,9 @@
           "company": "Podium",
           "label": "BAD",
           "why": "Tech sales development representative",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "e7a523b9-a570-4429-98e1-c5d26cf197f9",
@@ -2200,7 +2738,9 @@
           "company": "Gcaa",
           "label": "BAD",
           "why": "Mining crew supervisor",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "46ccf562-6cf1-4075-9884-21e11bbb8307",
@@ -2208,7 +2748,9 @@
           "company": "KPMG Australia",
           "label": "BAD",
           "why": "Employment tax advisory manager",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "c3b44bb9-654e-4bf2-88a6-f72cc54f5a49",
@@ -2216,7 +2758,9 @@
           "company": "Abano Healthcare",
           "label": "BAD",
           "why": "Locum dentist, unrelated",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "6d20b062-d44c-4e7a-88d4-aa097f791742",
@@ -2224,7 +2768,9 @@
           "company": "Accenture",
           "label": "BAD",
           "why": "Marketing specialist, 7+ years",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "1b30daa5-ee48-4c38-a683-be4580d36689",
@@ -2232,7 +2778,9 @@
           "company": "IQVIA",
           "label": "BAD",
           "why": "Translator, unrelated",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "3b45d4a1-e083-4591-8ed7-9c8a1afb52b0",
@@ -2240,7 +2788,9 @@
           "company": "BJAK",
           "label": "BAD",
           "why": "Fintech product manager",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "11d7e005-57de-4918-8ff2-b886fdf7c1d1",
@@ -2248,7 +2798,9 @@
           "company": "Estia Health",
           "label": "BAD",
           "why": "Enrolled nurse, unrelated",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "70e5f60c-da0e-437a-b76c-2fdd81157c27",
@@ -2256,7 +2808,9 @@
           "company": "Marsh",
           "label": "BAD",
           "why": "Insurance account manager, 5 years",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "30c4ffba-6b9d-40fd-b523-ce879b3f4dc7",
@@ -2264,7 +2818,9 @@
           "company": "Reserve Bank of Australia",
           "label": "BAD",
           "why": "Senior people analytics analyst",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "418db21b-baee-4768-a039-5c19828e3186",
@@ -2272,7 +2828,9 @@
           "company": "State Street",
           "label": "BAD",
           "why": "Financial services client service manager",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "4f332ca9-5be7-462b-8b72-6df3dce70d36",
@@ -2280,7 +2838,9 @@
           "company": "Accenture",
           "label": "BAD",
           "why": "Cyber strategy consulting manager",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         }
       ]
     },
@@ -2294,7 +2854,9 @@
           "company": "Northrop Grumman",
           "label": "BAD",
           "why": "Aviation NDT technician, unrelated; needs clearance.",
-          "split": "final"
+          "split": "final",
+          "category": 1,
+          "category_name": "unusual title, right role"
         },
         {
           "id": "852a4d99-2c0b-46da-99a1-bc6dc1b95843",
@@ -2302,7 +2864,9 @@
           "company": "UnitingCare",
           "label": "BAD",
           "why": "Doctor role needing AHPRA medical registration and 3 years.",
-          "split": "final"
+          "split": "final",
+          "category": 1,
+          "category_name": "unusual title, right role"
         },
         {
           "id": "59832949-6a5c-4589-a69d-35126c8d0382",
@@ -2310,7 +2874,9 @@
           "company": "St Vincent's Health Australia",
           "label": "BAD",
           "why": "Aged care enrolled nurse, different profession.",
-          "split": "final"
+          "split": "final",
+          "category": 1,
+          "category_name": "unusual title, right role"
         },
         {
           "id": "07244def-8eea-4a94-93f2-f21363e92161",
@@ -2318,7 +2884,9 @@
           "company": "Cerebral Palsy Alliance",
           "label": "BAD",
           "why": "Speech pathologist needing Arabic, different profession.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "634bbc59-3ddc-407d-a344-1225e46ffda8",
@@ -2326,7 +2894,9 @@
           "company": "Anteris Technologies",
           "label": "BAD",
           "why": "Medical device clinical trial support, not sonography.",
-          "split": "final"
+          "split": "final",
+          "category": 1,
+          "category_name": "unusual title, right role"
         },
         {
           "id": "ef0b8161-507f-450f-b8ac-f922f67ff54a",
@@ -2334,7 +2904,9 @@
           "company": "St Vincent's Health Australia",
           "label": "BAD",
           "why": "Experienced theatre technician, not sonography.",
-          "split": "final"
+          "split": "final",
+          "category": 1,
+          "category_name": "unusual title, right role"
         },
         {
           "id": "27d6193a-ba56-4b16-9c2a-5ded0def0a27",
@@ -2342,7 +2914,9 @@
           "company": "Greencross Pet Wellness Company",
           "label": "BAD",
           "why": "Veterinary internal medicine specialist, different profession.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "56c754ce-a58f-429f-b767-921d23a0a67e",
@@ -2350,7 +2924,9 @@
           "company": "Acusensus Australia",
           "label": "BAD",
           "why": "Field technician for traffic camera hardware, unrelated.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "e38e742e-682e-4168-af16-a8444f6ff906",
@@ -2358,7 +2934,9 @@
           "company": "Bolton Clarke",
           "label": "BAD",
           "why": "Aged care RN needing registration and 12 months.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "2eec8a99-8f80-4d66-b16b-51daa8f769cd",
@@ -2366,7 +2944,9 @@
           "company": "UnitingCare",
           "label": "BAD",
           "why": "Aged care registered nurse, different profession.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "52696352-7cd7-4188-a62f-698444733faa",
@@ -2374,7 +2954,9 @@
           "company": "Sandvik",
           "label": "BAD",
           "why": "Mining equipment service tradesperson, unrelated.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "16368573-eca7-48f7-8272-59ac7318a66a",
@@ -2382,7 +2964,9 @@
           "company": "ResMed",
           "label": "BAD",
           "why": "Regulatory labelling specialist, unrelated.",
-          "split": "final"
+          "split": "final",
+          "category": 1,
+          "category_name": "unusual title, right role"
         },
         {
           "id": "657356cd-ff2f-411b-a2dc-dbd1ac745e8a",
@@ -2390,7 +2974,9 @@
           "company": "UnitingCare",
           "label": "BAD",
           "why": "Community registered nurse, different profession.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "68e7b786-2fc2-469b-97ab-72a3c6d93828",
@@ -2398,7 +2984,9 @@
           "company": "Wesley Mission Queensland",
           "label": "BAD",
           "why": "Disability registered nurse, different profession.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "5b0c545b-753a-486a-b6d9-78d14eb0ae72",
@@ -2406,7 +2994,9 @@
           "company": "Wabtec",
           "label": "BAD",
           "why": "Rail signalling trade role, unrelated.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "cf5210bc-5cd8-446a-9d47-d18a20300162",
@@ -2414,7 +3004,9 @@
           "company": "GenesisCare",
           "label": "BAD",
           "why": "Radiotherapy nursing needing RN registration.",
-          "split": "final"
+          "split": "final",
+          "category": 1,
+          "category_name": "unusual title, right role"
         },
         {
           "id": "8e3ab60d-17d4-47df-a4e1-ff6ab316fe04",
@@ -2422,7 +3014,9 @@
           "company": "GenesisCare",
           "label": "BAD",
           "why": "Radiation therapy treatment role, not imaging; needs RT registration.",
-          "split": "final"
+          "split": "final",
+          "category": 1,
+          "category_name": "unusual title, right role"
         },
         {
           "id": "31a39d76-dc38-4b2c-b1a8-98c31e46e511",
@@ -2430,7 +3024,9 @@
           "company": "The Thoughtful Agency",
           "label": "BAD",
           "why": "Motion design, unrelated to sonography.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "5cd027a1-7301-4ffe-a037-cee99f8488e1",
@@ -2438,7 +3034,9 @@
           "company": "Kraft Heinz",
           "label": "BAD",
           "why": "Senior graphic designer, unrelated.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "caa866e5-61dd-433e-a1db-71fce4310dc0",
@@ -2446,7 +3044,9 @@
           "company": "Stryker",
           "label": "BAD",
           "why": "Surgical robotics product specialist, not sonography.",
-          "split": "final"
+          "split": "final",
+          "category": 1,
+          "category_name": "unusual title, right role"
         },
         {
           "id": "1aec1485-4108-44ce-89b3-d59f1566138b",
@@ -2454,7 +3054,9 @@
           "company": "ZOLL",
           "label": "BAD",
           "why": "Medical device service engineering, 5+ years, unrelated occupation.",
-          "split": "final"
+          "split": "final",
+          "category": 1,
+          "category_name": "unusual title, right role"
         },
         {
           "id": "cb66845a-65a8-4659-a5c1-4ddda9b16295",
@@ -2462,7 +3064,9 @@
           "company": "Honeycombes Sales & Service",
           "label": "BAD",
           "why": "Agricultural parts apprenticeship, not imaging.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "5cfc4b7f-7b80-42cb-8eff-2e07b727c777",
@@ -2470,7 +3074,9 @@
           "company": "ASX",
           "label": "BAD",
           "why": "Senior cyber security analyst, unrelated.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "03edff02-38a4-4f44-b5cc-a5384e4fa031",
@@ -2478,7 +3084,9 @@
           "company": "Greencross Pet Wellness Company",
           "label": "BAD",
           "why": "Veterinarian role, different profession.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "821d9b76-379c-4a16-9d53-fe02ed770e91",
@@ -2486,7 +3094,9 @@
           "company": "UnitingCare",
           "label": "BAD",
           "why": "Experienced clinical nurse role needing AHPRA nursing registration.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "8ea8a336-8390-4b27-92ff-95fc3a07f492",
@@ -2494,7 +3104,9 @@
           "company": "Healthcare Australia",
           "label": "BAD",
           "why": "Registered nurse role, different profession.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "7cb476b9-b031-4445-a513-8f4c38d46952",
@@ -2502,7 +3114,9 @@
           "company": "Weir",
           "label": "BAD",
           "why": "Machine tool fitter trade, 5+ years, unrelated.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "bf854e63-cd87-45df-9c03-a8c5b87bdb9d",
@@ -2510,7 +3124,9 @@
           "company": "Infosys Singapore & Australia",
           "label": "BAD",
           "why": "IT business analyst, unrelated.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "147bfcde-2434-4d9a-be0b-88b99005e130",
@@ -2518,7 +3134,9 @@
           "company": "St Vincent's Health Australia",
           "label": "BAD",
           "why": "Medical workforce administration, not sonography.",
-          "split": "final"
+          "split": "final",
+          "category": 1,
+          "category_name": "unusual title, right role"
         },
         {
           "id": "7e1b3f3b-0779-4491-b4f3-0897a6af4759",
@@ -2526,7 +3144,9 @@
           "company": "RSM",
           "label": "BAD",
           "why": "Audit manager, unrelated field.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "6424b959-2e19-474b-8e92-240a9d443633",
@@ -2534,7 +3154,9 @@
           "company": "dentsu",
           "label": "BAD",
           "why": "Creative agency account management, unrelated.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "9bbe010a-4210-43cc-b248-937c041d4bc1",
@@ -2542,7 +3164,9 @@
           "company": "Red Bull",
           "label": "BAD",
           "why": "FMCG account management, 5+ years, unrelated.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "d625f130-4a2e-4efc-aa43-b0bcffb4b921",
@@ -2550,7 +3174,9 @@
           "company": "Sparke",
           "label": "BAD",
           "why": "Insurance lawyer, unrelated profession.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "a3717daf-560a-4b91-940c-e4cb21094007",
@@ -2558,7 +3184,9 @@
           "company": "SGS",
           "label": "BAD",
           "why": "Geochemistry lab sample preparation, unrelated.",
-          "split": "final"
+          "split": "final",
+          "category": 1,
+          "category_name": "unusual title, right role"
         },
         {
           "id": "97f78a01-86e2-4225-9919-7bf7dca8a86e",
@@ -2566,7 +3194,9 @@
           "company": "The PUMA",
           "label": "BAD",
           "why": "Retail store supervisor, unrelated.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "e10eb6f0-49ba-4010-8cbe-41d34c568c3d",
@@ -2574,7 +3204,9 @@
           "company": "Jobgether",
           "label": "BAD",
           "why": "Product quality manager, unrelated.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "48439c3a-bd8b-4951-8685-2a29feb55bef",
@@ -2582,7 +3214,9 @@
           "company": "NVIDIA",
           "label": "BAD",
           "why": "AI developer relations manager, 10+ years, unrelated.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "f35a4c10-6104-4059-ad1e-02be798caf9e",
@@ -2590,7 +3224,9 @@
           "company": "Eurofins",
           "label": "BAD",
           "why": "Graduate laboratory microbiologist, unrelated.",
-          "split": "final"
+          "split": "final",
+          "category": 1,
+          "category_name": "unusual title, right role"
         },
         {
           "id": "91e405b2-8701-4dbc-8cba-16a9af8df5ca",
@@ -2598,7 +3234,9 @@
           "company": "Cushman & Wakefield",
           "label": "BAD",
           "why": "Senior property consulting role, unrelated.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "9d9e23b1-0ce4-4cfd-9f38-71190dbfddce",
@@ -2606,7 +3244,9 @@
           "company": "My NRMA",
           "label": "BAD",
           "why": "Resort kids club attendant, unrelated.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         }
       ]
     },
@@ -2620,7 +3260,9 @@
           "company": "Westpac",
           "label": "OKAY",
           "why": "Product owner accepting BA experience, wants some experience",
-          "split": "final"
+          "split": "final",
+          "category": 6,
+          "category_name": "adjacent, good ad fit"
         },
         {
           "id": "4698b760-21d5-4e60-8e96-ff3b4fa21e49",
@@ -2628,7 +3270,9 @@
           "company": "OFX",
           "label": "OKAY",
           "why": "Data engineer asking 5+ years, a stretch",
-          "split": "final"
+          "split": "final",
+          "category": 8,
+          "category_name": "right role, wrong level"
         },
         {
           "id": "d9ef9f42-ff76-4791-8a95-e034f29f02cc",
@@ -2636,7 +3280,9 @@
           "company": "AstraZeneca",
           "label": "GOOD",
           "why": "IT business analyst asking 3+ years",
-          "split": "final"
+          "split": "final",
+          "category": 6,
+          "category_name": "adjacent, good ad fit"
         },
         {
           "id": "1f85afb7-9506-4804-9577-1f4f4abc09a0",
@@ -2644,7 +3290,9 @@
           "company": "Qantas Group",
           "label": "BAD",
           "why": "Financial analyst requiring CA/CPA, which they lack",
-          "split": "final"
+          "split": "final",
+          "category": 11,
+          "category_name": "licence, clearance, registration or citizenship"
         },
         {
           "id": "a3377a8d-eef8-4c33-ae06-1b91c6ded31e",
@@ -2652,7 +3300,9 @@
           "company": "Leidos",
           "label": "BAD",
           "why": "Service desk support needing TSPV clearance",
-          "split": "final"
+          "split": "final",
+          "category": 11,
+          "category_name": "licence, clearance, registration or citizenship"
         },
         {
           "id": "5d3df3c0-a683-4da2-9c60-e1298c48009d",
@@ -2660,7 +3310,9 @@
           "company": "Pitcher Partners",
           "label": "BAD",
           "why": "Risk and compliance role, outside their field",
-          "split": "final"
+          "split": "final",
+          "category": 12,
+          "category_name": "multi-role: one role or between"
         },
         {
           "id": "cf4f385d-768d-44e0-b588-059117750f89",
@@ -2668,7 +3320,9 @@
           "company": "JLL",
           "label": "OKAY",
           "why": "Business operations support analyst, reporting and tech adoption; 2+ years",
-          "split": "final"
+          "split": "final",
+          "category": 6,
+          "category_name": "adjacent, good ad fit"
         },
         {
           "id": "cd1fc866-90c1-4812-9a10-367464243227",
@@ -2676,7 +3330,9 @@
           "company": "Ferring",
           "label": "BAD",
           "why": "Pharmaceutical brand marketing product manager",
-          "split": "final"
+          "split": "final",
+          "category": 8,
+          "category_name": "right role, wrong level"
         },
         {
           "id": "0ae06a98-f3d2-4539-9aa2-6beba5d138e6",
@@ -2684,7 +3340,9 @@
           "company": "FeverUp",
           "label": "OKAY",
           "why": "Senior analytics engineer, a stretch for junior",
-          "split": "final"
+          "split": "final",
+          "category": 12,
+          "category_name": "multi-role: one role or between"
         },
         {
           "id": "b0496b73-16b3-418a-812e-b01c6e49f720",
@@ -2692,7 +3350,9 @@
           "company": "Anaplan",
           "label": "BAD",
           "why": "Level 3 technical support needing CS/IT background",
-          "split": "final"
+          "split": "final",
+          "category": 2,
+          "category_name": "company-specific or ranked title"
         },
         {
           "id": "93835c46-ccb0-4cc9-ac3a-92d72194802c",
@@ -2700,7 +3360,9 @@
           "company": "Abbott",
           "label": "BAD",
           "why": "Medical device marketing product manager",
-          "split": "final"
+          "split": "final",
+          "category": 8,
+          "category_name": "right role, wrong level"
         },
         {
           "id": "9bf71b7b-dd53-45e9-876c-1139590acff2",
@@ -2708,7 +3370,9 @@
           "company": "TMGM",
           "label": "OKAY",
           "why": "Senior data engineer, a stretch for junior",
-          "split": "final"
+          "split": "final",
+          "category": 6,
+          "category_name": "adjacent, good ad fit"
         },
         {
           "id": "38a6da4d-1b46-4c20-a3ca-5cc05a26b5b9",
@@ -2716,7 +3380,9 @@
           "company": "Leidos",
           "label": "BAD",
           "why": "Software engineer, not an analyst role",
-          "split": "final"
+          "split": "final",
+          "category": 11,
+          "category_name": "licence, clearance, registration or citizenship"
         },
         {
           "id": "0d2da6e5-b4f0-466c-8a1f-b9fdc6f78c6a",
@@ -2724,7 +3390,9 @@
           "company": "Prezzee",
           "label": "OKAY",
           "why": "Senior finance business analyst, a stretch for junior",
-          "split": "final"
+          "split": "final",
+          "category": 8,
+          "category_name": "right role, wrong level"
         },
         {
           "id": "2c071a88-fb48-488d-beff-85ab786a3c0d",
@@ -2732,7 +3400,9 @@
           "company": "Westpac",
           "label": "OKAY",
           "why": "AI product owner wanting strong product ownership experience",
-          "split": "final"
+          "split": "final",
+          "category": 6,
+          "category_name": "adjacent, good ad fit"
         },
         {
           "id": "4091ed28-0d19-4d79-833c-d24199563330",
@@ -2740,7 +3410,9 @@
           "company": "Coinbase",
           "label": "BAD",
           "why": "Complaints handling role, not analysis",
-          "split": "final"
+          "split": "final",
+          "category": 2,
+          "category_name": "company-specific or ranked title"
         },
         {
           "id": "b027f18d-1740-4486-a3eb-3c11688bb816",
@@ -2748,7 +3420,9 @@
           "company": "Dedalus",
           "label": "OKAY",
           "why": "Senior business analyst title, a stretch for junior",
-          "split": "final"
+          "split": "final",
+          "category": 8,
+          "category_name": "right role, wrong level"
         },
         {
           "id": "82f99e42-9bc1-4d3e-81e5-319929d577e3",
@@ -2756,7 +3430,9 @@
           "company": "Bega Cheese",
           "label": "BAD",
           "why": "IT end-user support role",
-          "split": "final"
+          "split": "final",
+          "category": 12,
+          "category_name": "multi-role: one role or between"
         },
         {
           "id": "03bc9b24-ea58-4d76-9356-44ce03a33573",
@@ -2764,7 +3440,9 @@
           "company": "Anthropic",
           "label": "BAD",
           "why": "Technical product support role",
-          "split": "final"
+          "split": "final",
+          "category": 4,
+          "category_name": "seniority-ambiguous title"
         },
         {
           "id": "f642c3e5-ed11-4974-a10f-6f087458d2d9",
@@ -2772,7 +3450,9 @@
           "company": "ASX",
           "label": "OKAY",
           "why": "Senior technical business analyst, a stretch for junior",
-          "split": "final"
+          "split": "final",
+          "category": 8,
+          "category_name": "right role, wrong level"
         },
         {
           "id": "f0549329-6e27-4e30-8ffd-528610062c72",
@@ -2780,7 +3460,9 @@
           "company": "News Corp Australia",
           "label": "OKAY",
           "why": "Digital product and partnerships manager, no people management stated",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "c781b553-5634-42a5-84ff-980916c23888",
@@ -2788,7 +3470,9 @@
           "company": "Bolton Clarke",
           "label": "BAD",
           "why": "Physical asset auditor for facilities",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "b571c9a6-94b3-4d19-beab-de127705d19f",
@@ -2796,7 +3480,9 @@
           "company": "Universal Music Group",
           "label": "BAD",
           "why": "Network engineer role",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "922878d9-d11e-46a6-aa6e-a11b08a1f98a",
@@ -2804,7 +3490,9 @@
           "company": "Pacific Life Re",
           "label": "BAD",
           "why": "Corporate actuary needing qualified actuary status",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "e62f7d2c-4e2d-4b73-aefd-3245c8cea8c1",
@@ -2812,7 +3500,9 @@
           "company": "Jobgether",
           "label": "BAD",
           "why": "Pre-sales solutions engineer, not analysis",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "710d1a57-90d3-4b1b-bd91-e13023399e00",
@@ -2820,7 +3510,9 @@
           "company": "Pearl Recruitment Group",
           "label": "BAD",
           "why": "Office reception and administration role",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "67efdf01-bd53-49e4-896d-d984bec2fab5",
@@ -2828,7 +3520,9 @@
           "company": "Weploy",
           "label": "BAD",
           "why": "Sales consultant role",
-          "split": "final"
+          "split": "final",
+          "category": 1,
+          "category_name": "unusual title, right role"
         },
         {
           "id": "2cdd6741-adc4-41f6-abba-c4b11ceff1e9",
@@ -2836,7 +3530,9 @@
           "company": "GitLab",
           "label": "BAD",
           "why": "Sales development representative, not analysis",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "54579d21-7652-4169-ad0b-20f3eb83a275",
@@ -2844,7 +3540,9 @@
           "company": "UnitingCare",
           "label": "BAD",
           "why": "Family dispute resolution practitioner, outside their field",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "48146ff3-e201-4248-8439-d1d120a97c67",
@@ -2852,7 +3550,9 @@
           "company": "Marsh",
           "label": "BAD",
           "why": "Property risk engineer needing engineering degree",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "36ff67a4-a8a0-4171-9b41-c2091ad42117",
@@ -2860,7 +3560,9 @@
           "company": "Reece Group",
           "label": "BAD",
           "why": "School-based plumbing supply traineeship",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "4e74fe84-6e89-4a0f-8d67-0409e403e643",
@@ -2868,7 +3570,9 @@
           "company": "DoorDash",
           "label": "BAD",
           "why": "Legal director needing law qualification and 12+ years",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "04577636-0523-40d7-af0b-92f14326f1e0",
@@ -2876,7 +3580,9 @@
           "company": "Kinrise",
           "label": "BAD",
           "why": "Industrial maintenance trade role needing electrical licence",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "2c0db7a1-0c60-46a3-a827-c260eef9b720",
@@ -2884,7 +3590,9 @@
           "company": "PPG",
           "label": "BAD",
           "why": "Warehouse storeperson role",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "ecdacc56-6ad6-446e-9a14-35e4ac4774d5",
@@ -2892,7 +3600,9 @@
           "company": "Marsh",
           "label": "BAD",
           "why": "Superannuation education team manager, outside their field",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "349001bc-6375-4c01-a724-3fb878219a70",
@@ -2900,7 +3610,9 @@
           "company": "AccorHotel",
           "label": "BAD",
           "why": "Chef role",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "a55a79d0-45f4-4ed5-88bf-41d07017cfc3",
@@ -2908,7 +3620,9 @@
           "company": "JLL",
           "label": "BAD",
           "why": "Valuation director needing Certified Practising Valuer",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "e0c2c1a2-3f15-46e8-aac8-6c47fbb47045",
@@ -2916,7 +3630,9 @@
           "company": "Bapcor",
           "label": "BAD",
           "why": "Auto parts sales and customer service",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "303b5722-d5cc-454b-b6cb-9cc10a571290",
@@ -2924,7 +3640,9 @@
           "company": "City of Parramatta",
           "label": "BAD",
           "why": "Property leasing manager leading a team, outside their field",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "6ed994d1-4e7a-46f6-99b7-07cb85a222de",
@@ -2932,7 +3650,9 @@
           "company": "Reece Group",
           "label": "BAD",
           "why": "School-based plumbing supply traineeship",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         }
       ]
     },
@@ -2946,7 +3666,9 @@
           "company": "JLL",
           "label": "BAD",
           "why": "Facilities management, outside hospitality",
-          "split": "final"
+          "split": "final",
+          "category": 4,
+          "category_name": "seniority-ambiguous title"
         },
         {
           "id": "94686cb2-6b96-468e-bc10-d96c920f4df2",
@@ -2954,7 +3676,9 @@
           "company": "RSM",
           "label": "BAD",
           "why": "Finance advisory senior manager, outside hospitality",
-          "split": "final"
+          "split": "final",
+          "category": 4,
+          "category_name": "seniority-ambiguous title"
         },
         {
           "id": "9a6d7d31-f02d-49f3-9278-e83671cc9282",
@@ -2962,7 +3686,9 @@
           "company": "Wyndham",
           "label": "BAD",
           "why": "Front desk plus timeshare sales lead generation, not their field",
-          "split": "final"
+          "split": "final",
+          "category": 6,
+          "category_name": "adjacent, good ad fit"
         },
         {
           "id": "a88f43f7-1286-4c2b-aea2-0b95e917c7f7",
@@ -2970,7 +3696,9 @@
           "company": "Richemont",
           "label": "BAD",
           "why": "Luxury brand marketing role, outside hospitality; needs marketing master's",
-          "split": "final"
+          "split": "final",
+          "category": 4,
+          "category_name": "seniority-ambiguous title"
         },
         {
           "id": "2086df85-99a8-484d-a940-60094f47cd71",
@@ -2978,7 +3706,9 @@
           "company": "Wyndham",
           "label": "BAD",
           "why": "Housekeeping supervisor, housekeeping is OTHER",
-          "split": "final"
+          "split": "final",
+          "category": 8,
+          "category_name": "right role, wrong level"
         },
         {
           "id": "bed70387-9415-42e7-b25e-8199b6daa90f",
@@ -2986,7 +3716,9 @@
           "company": "Lendlease",
           "label": "BAD",
           "why": "Construction site supervisor, outside hospitality",
-          "split": "final"
+          "split": "final",
+          "category": 11,
+          "category_name": "licence, clearance, registration or citizenship"
         },
         {
           "id": "054a50fe-e14c-490a-ac58-9fa33f44a56e",
@@ -2994,7 +3726,9 @@
           "company": "AccorHotel",
           "label": "BAD",
           "why": "Kitchen stewarding and food safety lead, a kitchen/cleaning operation",
-          "split": "final"
+          "split": "final",
+          "category": 1,
+          "category_name": "unusual title, right role"
         },
         {
           "id": "1a0a1989-d8ae-4a84-8290-acf9f8b1ee26",
@@ -3002,7 +3736,9 @@
           "company": "AccorHotel",
           "label": "GOOD",
           "why": "Resort duty manager, SAME per addendum, lead fits",
-          "split": "final"
+          "split": "final",
+          "category": 4,
+          "category_name": "seniority-ambiguous title"
         },
         {
           "id": "215e07d6-d10f-4dcb-97f1-0deb5b824ac0",
@@ -3010,7 +3746,9 @@
           "company": "AccorHotel",
           "label": "GOOD",
           "why": "F&B team leader, a food and beverage supervisor variant",
-          "split": "final"
+          "split": "final",
+          "category": 1,
+          "category_name": "unusual title, right role"
         },
         {
           "id": "451eb133-b4af-48fb-b5af-87eaa211b1d8",
@@ -3018,7 +3756,9 @@
           "company": "AccorHotel",
           "label": "GOOD",
           "why": "Assistant restaurant and bar manager, SAME; 2 years leadership asked",
-          "split": "final"
+          "split": "final",
+          "category": 11,
+          "category_name": "licence, clearance, registration or citizenship"
         },
         {
           "id": "0cd8bc20-4da1-4902-8558-7d810ab7e46b",
@@ -3026,7 +3766,9 @@
           "company": "Minchin Recruitment",
           "label": "BAD",
           "why": "Public practice accountant, outside hospitality",
-          "split": "final"
+          "split": "final",
+          "category": 10,
+          "category_name": "recruiter or agency"
         },
         {
           "id": "5f224686-c4c8-4b42-9895-c4b5da5048bb",
@@ -3034,7 +3776,9 @@
           "company": "Minor",
           "label": "OKAY",
           "why": "Hotel front office supervisor, adjacent per addendum",
-          "split": "final"
+          "split": "final",
+          "category": 8,
+          "category_name": "right role, wrong level"
         },
         {
           "id": "f0f585b9-51fa-4db4-a649-bce3be877c0f",
@@ -3042,7 +3786,9 @@
           "company": "Four Seasons",
           "label": "OKAY",
           "why": "Hotel group and event planning, events role adjacent",
-          "split": "final"
+          "split": "final",
+          "category": 4,
+          "category_name": "seniority-ambiguous title"
         },
         {
           "id": "67ba9e95-1c7d-4628-86dd-80bc0c816c10",
@@ -3050,7 +3796,9 @@
           "company": "AccorHotel",
           "label": "GOOD",
           "why": "Food and beverage supervisor, SAME; RSA transfers",
-          "split": "final"
+          "split": "final",
+          "category": 11,
+          "category_name": "licence, clearance, registration or citizenship"
         },
         {
           "id": "22c54282-eb23-47f9-ba38-10b1f15743af",
@@ -3058,7 +3806,9 @@
           "company": "Tennis Australia",
           "label": "GOOD",
           "why": "Hospitality supervisor, their wanted role; supervisor level fits",
-          "split": "final"
+          "split": "final",
+          "category": 9,
+          "category_name": "no or short ad"
         },
         {
           "id": "e5a55bc3-2292-40c0-a8d9-ebb88562bc3c",
@@ -3066,7 +3816,9 @@
           "company": "Minor",
           "label": "GOOD",
           "why": "Food and beverage manager, SAME occupation at lead level",
-          "split": "final"
+          "split": "final",
+          "category": 11,
+          "category_name": "licence, clearance, registration or citizenship"
         },
         {
           "id": "869085e6-c4ae-4705-aec0-abbd834735c0",
@@ -3074,7 +3826,9 @@
           "company": "Sime",
           "label": "BAD",
           "why": "Equipment rental coordinator, outside hospitality",
-          "split": "final"
+          "split": "final",
+          "category": 9,
+          "category_name": "no or short ad"
         },
         {
           "id": "1512a8bf-3eaf-445d-a040-30d7b38e749a",
@@ -3082,7 +3836,9 @@
           "company": "AccorHotel",
           "label": "OKAY",
           "why": "Hotel front office assistant manager; 2 years asked; RSA held",
-          "split": "final"
+          "split": "final",
+          "category": 11,
+          "category_name": "licence, clearance, registration or citizenship"
         },
         {
           "id": "b3496ad7-933a-43a6-b1fa-1d161dcad7e2",
@@ -3090,7 +3846,9 @@
           "company": "Wyndham",
           "label": "OKAY",
           "why": "Resort manager, hotel management uses their hospitality leadership",
-          "split": "final"
+          "split": "final",
+          "category": 9,
+          "category_name": "no or short ad"
         },
         {
           "id": "78452b0d-6769-4433-a044-d4b4d047b114",
@@ -3098,7 +3856,9 @@
           "company": "JLL",
           "label": "BAD",
           "why": "Construction project management, outside hospitality",
-          "split": "final"
+          "split": "final",
+          "category": 4,
+          "category_name": "seniority-ambiguous title"
         },
         {
           "id": "0359cd2c-ac2a-481c-a35a-e5aa35a873c2",
@@ -3106,7 +3866,9 @@
           "company": "Vertiv",
           "label": "BAD",
           "why": "Engineering project manager, outside hospitality",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "6e0d63ed-1367-45c6-88ec-90a4c9632e8d",
@@ -3114,7 +3876,9 @@
           "company": "KPMG Australia",
           "label": "BAD",
           "why": "Tax advisory at KPMG, outside hospitality; needs CA/CPA",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "8743c40c-b6c7-43ba-9cfc-7c88191f96a3",
@@ -3122,7 +3886,9 @@
           "company": "AccorHotel",
           "label": "OKAY",
           "why": "Bartender is a lower job in their own field",
-          "split": "final"
+          "split": "final",
+          "category": 1,
+          "category_name": "unusual title, right role"
         },
         {
           "id": "085d17b0-811b-440d-b75a-4477d34e3acc",
@@ -3130,7 +3896,9 @@
           "company": "StackAdapt",
           "label": "BAD",
           "why": "Ad tech sales, outside hospitality",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "d702cb75-baf4-4912-8fb5-e98123dce62a",
@@ -3138,7 +3906,9 @@
           "company": "Spire Recruitment",
           "label": "BAD",
           "why": "Property management business development, outside hospitality",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "8a59054e-3c9c-40d2-a0b5-f0b3201b9f59",
@@ -3146,7 +3916,9 @@
           "company": "AccorHotel",
           "label": "BAD",
           "why": "Hotel reservations sales agent, not F&B or venue supervision",
-          "split": "final"
+          "split": "final",
+          "category": 1,
+          "category_name": "unusual title, right role"
         },
         {
           "id": "764e4933-4570-4b68-8042-ca9c76c70116",
@@ -3154,7 +3926,9 @@
           "company": "Recorded Future",
           "label": "BAD",
           "why": "Cybersecurity channel sales, outside hospitality",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "55486856-56c3-4b4f-b8dc-90a86c74d03b",
@@ -3162,7 +3936,9 @@
           "company": "UnitingCare",
           "label": "BAD",
           "why": "Hospital switchboard and admin, outside hospitality",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "b6af3b9c-b9d6-4019-94a5-e4c16b0edac8",
@@ -3170,7 +3946,9 @@
           "company": "AECOM",
           "label": "BAD",
           "why": "Office workplace coordinator, outside hospitality",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "58b7194c-54be-44c5-9665-aaacaf25fdde",
@@ -3178,7 +3956,9 @@
           "company": "Block",
           "label": "BAD",
           "why": "Sales support agent at a payments company, outside hospitality",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "3c746c81-13d9-41ee-a550-3541ad84fec0",
@@ -3186,7 +3966,9 @@
           "company": "GenesisCare",
           "label": "BAD",
           "why": "Radiation oncologist, medical specialist role",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "5edd5d7f-09c7-48ce-accf-b8c5a9c80a46",
@@ -3194,7 +3976,9 @@
           "company": "Mosh",
           "label": "BAD",
           "why": "Doctor role, needs medical registration",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "b3874320-39a2-4bc9-9355-1fa80e3e8f4c",
@@ -3202,7 +3986,9 @@
           "company": "Commonwealth Bank of Australia",
           "label": "BAD",
           "why": "Bank customer service, outside hospitality",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "b1803af1-47f5-4dfe-a74a-9bfc9c0fdb78",
@@ -3210,7 +3996,9 @@
           "company": "University of Sydney",
           "label": "BAD",
           "why": "Nanofabrication lab technician, outside hospitality",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "17ec6223-694f-4e78-9672-d47189ad9ad9",
@@ -3218,7 +4006,9 @@
           "company": "Anduril Industries",
           "label": "BAD",
           "why": "Defence business development director, outside hospitality",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "b7ff2e37-ed1e-40ef-acc6-d6837c875222",
@@ -3226,7 +4016,9 @@
           "company": "Turner & Townsend",
           "label": "BAD",
           "why": "Construction planner/scheduler, outside hospitality",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "e645d9cc-70b5-4ee4-85b5-e17ae531e481",
@@ -3234,7 +4026,9 @@
           "company": "Cloudflare",
           "label": "BAD",
           "why": "Network operations engineering, outside hospitality",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "d786c220-aba8-48cf-9d4e-5f0c2f0158d4",
@@ -3242,7 +4036,9 @@
           "company": "Unisys",
           "label": "BAD",
           "why": "IT field engineer, outside hospitality",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "ffb9f69e-2a6d-4341-9309-b972169acf93",
@@ -3250,7 +4046,9 @@
           "company": "UnitingCare",
           "label": "BAD",
           "why": "Clinical nurse, outside hospitality",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "869c2f50-ec5a-4313-9203-284c672215ca",
@@ -3258,7 +4056,9 @@
           "company": "Salvation Army",
           "label": "BAD",
           "why": "Volunteer retail assistant, not hospitality or supervisory",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         }
       ]
     },
@@ -3272,7 +4072,9 @@
           "company": "Australian Christian College",
           "label": "OKAY",
           "why": "School music teacher, another subject; NESA accreditation held.",
-          "split": "final"
+          "split": "final",
+          "category": 11,
+          "category_name": "licence, clearance, registration or citizenship"
         },
         {
           "id": "7c57b3b3-a4db-4768-aa3c-108238c21527",
@@ -3280,7 +4082,9 @@
           "company": "BDO",
           "label": "BAD",
           "why": "Senior accountant, outside teaching.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "a70e1c15-f308-4070-9b59-735a41df6179",
@@ -3288,7 +4092,9 @@
           "company": "Thales",
           "label": "OKAY",
           "why": "Technical trainer designing and delivering training; trainer is adjacent.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "3ae86f4e-c128-4570-a2ba-1b59f0c16aea",
@@ -3296,7 +4102,9 @@
           "company": "Bolton Clarke",
           "label": "BAD",
           "why": "Aged care student placement, outside teaching.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "e59ef649-5745-44d3-87a1-7c44b9d81c92",
@@ -3304,7 +4112,9 @@
           "company": "Busy Bees",
           "label": "BAD",
           "why": "Childcare lead educator, early childhood is OTHER.",
-          "split": "final"
+          "split": "final",
+          "category": 9,
+          "category_name": "no or short ad"
         },
         {
           "id": "7ccc4f01-e6f3-460c-b965-7bdc67916cab",
@@ -3312,7 +4122,9 @@
           "company": "Australian Christian College",
           "label": "OKAY",
           "why": "Secondary English teacher, another subject; coordinator part optional.",
-          "split": "final"
+          "split": "final",
+          "category": 4,
+          "category_name": "seniority-ambiguous title"
         },
         {
           "id": "7843f835-aea9-493d-aa33-fd133afee746",
@@ -3320,7 +4132,9 @@
           "company": "Tennis Australia",
           "label": "BAD",
           "why": "Sports coaching, outside school teaching.",
-          "split": "final"
+          "split": "final",
+          "category": 9,
+          "category_name": "no or short ad"
         },
         {
           "id": "8721ed76-8980-4579-adb9-257e1d3857ce",
@@ -3328,7 +4142,9 @@
           "company": "Busy Bees",
           "label": "BAD",
           "why": "Childcare lead educator, early childhood is OTHER.",
-          "split": "final"
+          "split": "final",
+          "category": 9,
+          "category_name": "no or short ad"
         },
         {
           "id": "5b2078a3-8831-4b75-ba59-e3639cfecda7",
@@ -3336,7 +4152,9 @@
           "company": "Up Education",
           "label": "BAD",
           "why": "Higher education lecturer, OTHER per addendum.",
-          "split": "final"
+          "split": "final",
+          "category": 1,
+          "category_name": "unusual title, right role"
         },
         {
           "id": "24ee2f30-d4b2-42e1-9aa6-ab8e53601c3b",
@@ -3344,7 +4162,9 @@
           "company": "dentsu",
           "label": "BAD",
           "why": "Media agency coordinator, outside teaching.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "f69ab455-2723-4c99-9eb1-2cb3c079977f",
@@ -3352,7 +4172,9 @@
           "company": "Australian Christian College",
           "label": "OKAY",
           "why": "VCE program coordinator role in a school; leadership position, stretch for mid.",
-          "split": "final"
+          "split": "final",
+          "category": 1,
+          "category_name": "unusual title, right role"
         },
         {
           "id": "ca26b426-8bac-4c83-b75b-0e157fb01c77",
@@ -3360,7 +4182,9 @@
           "company": "GenesisCare",
           "label": "BAD",
           "why": "Radiotherapy equipment engineer, outside teaching.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "e1fb588c-7007-4b4d-88c1-b4b96f043424",
@@ -3368,7 +4192,9 @@
           "company": "Torrens University Australia",
           "label": "BAD",
           "why": "University complementary health teaching, outside school teaching.",
-          "split": "final"
+          "split": "final",
+          "category": 1,
+          "category_name": "unusual title, right role"
         },
         {
           "id": "cb846023-a8d2-412c-a8f4-26caff58a31e",
@@ -3376,7 +4202,9 @@
           "company": "RSM",
           "label": "BAD",
           "why": "Senior accountant, outside teaching.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "2acbe8fd-371b-4ba3-8408-2f34ebe7cd5e",
@@ -3384,7 +4212,9 @@
           "company": "Up Education",
           "label": "BAD",
           "why": "Student counselling and case management, outside teaching.",
-          "split": "final"
+          "split": "final",
+          "category": 1,
+          "category_name": "unusual title, right role"
         },
         {
           "id": "1ddde178-8de7-4138-b99d-0f7da18b9390",
@@ -3392,7 +4222,9 @@
           "company": "Bolton Clarke",
           "label": "BAD",
           "why": "Aged care student placement, outside teaching.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "a6809fc9-2072-4f85-b9d4-288a7ab8d0fa",
@@ -3400,7 +4232,9 @@
           "company": "Torrens University Australia",
           "label": "BAD",
           "why": "University lecturer in teacher education, OTHER per addendum.",
-          "split": "final"
+          "split": "final",
+          "category": 12,
+          "category_name": "multi-role: one role or between"
         },
         {
           "id": "7879db82-aa04-439d-be7a-481ad11ef806",
@@ -3408,7 +4242,9 @@
           "company": "University of Sydney",
           "label": "BAD",
           "why": "University postdoctoral research in mathematics.",
-          "split": "final"
+          "split": "final",
+          "category": 1,
+          "category_name": "unusual title, right role"
         },
         {
           "id": "cdba7738-00bf-4368-adb1-c8e99b9a11c7",
@@ -3416,7 +4252,9 @@
           "company": "Code Camp",
           "label": "OKAY",
           "why": "After-school coding class instructor, tutor-like teaching; wants experience with kids.",
-          "split": "final"
+          "split": "final",
+          "category": 1,
+          "category_name": "unusual title, right role"
         },
         {
           "id": "c55b6de2-8da6-411c-a940-50ecb26f8abd",
@@ -3424,7 +4262,9 @@
           "company": "Otis",
           "label": "BAD",
           "why": "Lift service technician, a trade outside teaching.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "f96e8a71-a847-46f5-8801-8260370b092f",
@@ -3432,7 +4272,9 @@
           "company": "AECOM",
           "label": "BAD",
           "why": "Structural designer with 15 years asked; outside teaching.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "c2e4472c-cd1a-424d-a3ea-09657546bca3",
@@ -3440,7 +4282,9 @@
           "company": "AECOM",
           "label": "BAD",
           "why": "Hydraulic engineering, not teaching; 5+ years asked.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "cb9d57cb-1b10-4f8c-b249-7f8764f712dc",
@@ -3448,7 +4292,9 @@
           "company": "Pearl Recruitment Group",
           "label": "BAD",
           "why": "Pricing administration, outside teaching.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "3493c839-6114-458d-99bc-9adb5c9f14d6",
@@ -3456,7 +4302,9 @@
           "company": "Marsh",
           "label": "BAD",
           "why": "Insurance broking account manager, outside teaching.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "874172d1-c191-485f-9a7e-4d3ad8697f56",
@@ -3464,7 +4312,9 @@
           "company": "Sime",
           "label": "BAD",
           "why": "Heavy equipment parts interpreter, outside teaching.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "71a7924f-c467-412d-aeec-badab09d9e1a",
@@ -3472,7 +4322,9 @@
           "company": "Marloo",
           "label": "BAD",
           "why": "Software implementation for advice firms, outside teaching.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "70cec4cb-ca7e-4181-a7e0-7dc59def1314",
@@ -3480,7 +4332,9 @@
           "company": "Reserve Bank of Australia",
           "label": "BAD",
           "why": "ServiceNow platform engineering, outside teaching.",
-          "split": "final"
+          "split": "final",
+          "category": 1,
+          "category_name": "unusual title, right role"
         },
         {
           "id": "d0032ea2-45d2-4444-845c-52fb294f11c1",
@@ -3488,7 +4342,9 @@
           "company": "Motorola Solutions",
           "label": "BAD",
           "why": "Data scientist, outside teaching; 4+ years asked.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "52fe45a3-aa91-49a1-bff7-bbedd1493f9f",
@@ -3496,7 +4352,9 @@
           "company": "AECOM",
           "label": "BAD",
           "why": "Electrical engineering, outside teaching.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "9deff756-0e24-4737-a763-4e139c3e49bb",
@@ -3504,7 +4362,9 @@
           "company": "Kinrise",
           "label": "BAD",
           "why": "Food manufacturing quality assurance, outside teaching.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "17c2d9b0-f962-4662-b6b0-7b9b757f642a",
@@ -3512,7 +4372,9 @@
           "company": "St Vincent's Health Australia",
           "label": "BAD",
           "why": "Fundraising manager, outside teaching.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "eccb19a8-d9c3-450d-8814-8a65de77e5c2",
@@ -3520,7 +4382,9 @@
           "company": "Telstra",
           "label": "BAD",
           "why": "Retail sales consultant, outside teaching.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "8efa4faa-da9c-495b-bb4a-371b625d484c",
@@ -3528,7 +4392,9 @@
           "company": "Bailey Nelson",
           "label": "BAD",
           "why": "Retail assistant store manager, outside teaching.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "ce1499e5-8310-49cf-8e73-0dce89045204",
@@ -3536,7 +4402,9 @@
           "company": "Omni",
           "label": "BAD",
           "why": "Sales business development, outside teaching.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "aa35daa9-9b9e-434b-a06b-f7b5799249c8",
@@ -3544,7 +4412,9 @@
           "company": "Northern Trust",
           "label": "BAD",
           "why": "Custody client service management, outside teaching.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "9b97fa14-2e4f-40f3-b2fa-6c6fa3755bc3",
@@ -3552,7 +4422,9 @@
           "company": "Symmetry Human Resources",
           "label": "BAD",
           "why": "Forklift operator, outside teaching.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "58cab615-9760-4818-9a9a-5816fbe19aa5",
@@ -3560,7 +4432,9 @@
           "company": "Junior Adventures Group",
           "label": "BAD",
           "why": "OSHC childcare educator, akin to early childhood care.",
-          "split": "final"
+          "split": "final",
+          "category": 1,
+          "category_name": "unusual title, right role"
         },
         {
           "id": "06aa0263-d720-49fa-a51c-02d358d5b4a6",
@@ -3568,7 +4442,9 @@
           "company": "GE Vernova",
           "label": "BAD",
           "why": "Commercial contract management, 5-7 years; outside teaching.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "d6b752ae-a1cc-4be2-b5ab-393ca9bf2413",
@@ -3576,7 +4452,9 @@
           "company": "AccorHotel",
           "label": "BAD",
           "why": "Hotel marketing director, outside teaching.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "89964e52-76bc-4859-a5da-6e35d1088c40",
@@ -3584,7 +4462,9 @@
           "company": "Xero",
           "label": "BAD",
           "why": "Government relations, 8-10 years; outside teaching.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         }
       ]
     },
@@ -3598,7 +4478,9 @@
           "company": "AECOM",
           "label": "BAD",
           "why": "Civil drainage/flood engineer wanting industry experience.",
-          "split": "final"
+          "split": "final",
+          "category": 1,
+          "category_name": "unusual title, right role"
         },
         {
           "id": "943b0a0d-ab88-45a8-932c-201aabb01c65",
@@ -3606,7 +4488,9 @@
           "company": "Jci",
           "label": "OKAY",
           "why": "Graduate BMCS controls engineer; mechanical graduates accepted.",
-          "split": "final"
+          "split": "final",
+          "category": 3,
+          "category_name": "stage variant"
         },
         {
           "id": "2cfdd3a4-232a-4d5c-b198-064a02379043",
@@ -3614,7 +4498,9 @@
           "company": "Pearl Recruitment Group",
           "label": "BAD",
           "why": "Lead structural engineer.",
-          "split": "final"
+          "split": "final",
+          "category": 10,
+          "category_name": "recruiter or agency"
         },
         {
           "id": "4c08cf74-ea3e-433e-8ad9-40c069722468",
@@ -3622,7 +4508,9 @@
           "company": "Kellogg Brown & Root",
           "label": "OKAY",
           "why": "Mechanical HVAC modeller (drafter); experienced, proven background wanted.",
-          "split": "final"
+          "split": "final",
+          "category": 12,
+          "category_name": "multi-role: one role or between"
         },
         {
           "id": "f7ffc4ff-4e1f-44a9-8bf5-2da2a18300d2",
@@ -3630,7 +4518,9 @@
           "company": "Cushman & Wakefield",
           "label": "BAD",
           "why": "Senior data centre facilities engineer, 5+ years.",
-          "split": "final"
+          "split": "final",
+          "category": 11,
+          "category_name": "licence, clearance, registration or citizenship"
         },
         {
           "id": "8d2e4048-77ac-425c-96d6-5da6e57c4ee5",
@@ -3638,7 +4528,9 @@
           "company": "Northrop Grumman",
           "label": "BAD",
           "why": "Aerospace project engineering support, around five years asked.",
-          "split": "final"
+          "split": "final",
+          "category": 11,
+          "category_name": "licence, clearance, registration or citizenship"
         },
         {
           "id": "4fea772a-f02a-4506-82b0-d446c7c499a0",
@@ -3646,7 +4538,9 @@
           "company": "AECOM",
           "label": "BAD",
           "why": "Associate Director mechanical; 15+ years leading teams.",
-          "split": "final"
+          "split": "final",
+          "category": 4,
+          "category_name": "seniority-ambiguous title"
         },
         {
           "id": "01a0f2d4-3feb-4055-831e-fcc3664e6801",
@@ -3654,7 +4548,9 @@
           "company": "SGS",
           "label": "GOOD",
           "why": "Associate maintenance and reliability engineer; recent graduates encouraged.",
-          "split": "final"
+          "split": "final",
+          "category": 6,
+          "category_name": "adjacent, good ad fit"
         },
         {
           "id": "924c6057-d375-4d8a-aad9-47abe52270e9",
@@ -3662,7 +4558,9 @@
           "company": "STACK Infrastructure",
           "label": "BAD",
           "why": "Mechanical engineering manager, 6-8 years, supervises teams.",
-          "split": "final"
+          "split": "final",
+          "category": 11,
+          "category_name": "licence, clearance, registration or citizenship"
         },
         {
           "id": "68691b84-2a9c-4180-84bd-51b115d3bfeb",
@@ -3670,7 +4568,9 @@
           "company": "Kellogg Brown & Root",
           "label": "BAD",
           "why": "Senior civil engineer.",
-          "split": "final"
+          "split": "final",
+          "category": 12,
+          "category_name": "multi-role: one role or between"
         },
         {
           "id": "b110632f-3e1d-48ba-a644-a8f242d6aaaf",
@@ -3678,7 +4578,9 @@
           "company": "CSA Recruitment",
           "label": "GOOD",
           "why": "Building services engineer; no ad, no level word.",
-          "split": "final"
+          "split": "final",
+          "category": 9,
+          "category_name": "no or short ad"
         },
         {
           "id": "a80b51e5-d4bc-4efe-845b-ce3094791cf1",
@@ -3686,7 +4588,9 @@
           "company": "Pearl Recruitment Group",
           "label": "BAD",
           "why": "Senior structural engineer.",
-          "split": "final"
+          "split": "final",
+          "category": 10,
+          "category_name": "recruiter or agency"
         },
         {
           "id": "bf70d835-5fb5-4e93-b3f5-4c6988ba839f",
@@ -3694,7 +4598,9 @@
           "company": "Bosch Group",
           "label": "BAD",
           "why": "Engineering internship requires current enrolment; already graduated.",
-          "split": "final"
+          "split": "final",
+          "category": 3,
+          "category_name": "stage variant"
         },
         {
           "id": "71bc4d89-1aa4-4d20-bd47-1a3b7fff6000",
@@ -3702,7 +4608,9 @@
           "company": "Culture Amp",
           "label": "BAD",
           "why": "Backend software engineer.",
-          "split": "final"
+          "split": "final",
+          "category": 0,
+          "category_name": "normal"
         },
         {
           "id": "d1450e76-982c-4102-b103-4128e3d9810b",
@@ -3710,7 +4618,9 @@
           "company": "RSGx",
           "label": "BAD",
           "why": "Mechanical fitter trade job needing Cert III.",
-          "split": "final"
+          "split": "final",
+          "category": 10,
+          "category_name": "recruiter or agency"
         },
         {
           "id": "0aa28531-cc9b-4583-9f4f-52ee992c434e",
@@ -3718,7 +4628,9 @@
           "company": "AECOM",
           "label": "BAD",
           "why": "Mechanical engineer but principal (lead) level.",
-          "split": "final"
+          "split": "final",
+          "category": 8,
+          "category_name": "right role, wrong level"
         },
         {
           "id": "f056b8cd-ad92-4ea7-a26e-a8d819798a1d",
@@ -3726,7 +4638,9 @@
           "company": "Egis Group",
           "label": "BAD",
           "why": "Senior civil engineer.",
-          "split": "final"
+          "split": "final",
+          "category": 12,
+          "category_name": "multi-role: one role or between"
         },
         {
           "id": "ca26b426-8bac-4c83-b75b-0e157fb01c77",
@@ -3734,7 +4648,9 @@
           "company": "GenesisCare",
           "label": "BAD",
           "why": "Radiotherapy equipment service engineer (electronics).",
-          "split": "final"
+          "split": "final",
+          "category": 0,
+          "category_name": "normal"
         },
         {
           "id": "d13d922d-ff00-4ab6-91ad-eb6ad306ce2c",
@@ -3742,7 +4658,9 @@
           "company": "Hitachi",
           "label": "BAD",
           "why": "Rail systems/requirements engineering, not mechanical engineering.",
-          "split": "final"
+          "split": "final",
+          "category": 12,
+          "category_name": "multi-role: one role or between"
         },
         {
           "id": "c98013f1-a12f-4b3c-9d47-9867f150aa01",
@@ -3750,7 +4668,9 @@
           "company": "Carrier",
           "label": "BAD",
           "why": "HVAC service trade technician needing trade licence.",
-          "split": "final"
+          "split": "final",
+          "category": 12,
+          "category_name": "multi-role: one role or between"
         },
         {
           "id": "318ed7ba-43ff-41c6-8fd3-dd5fe6ee87ba",
@@ -3758,7 +4678,9 @@
           "company": "Inforcer",
           "label": "BAD",
           "why": "Sales business development role, not engineering.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "a6141e7e-bfdd-4ff0-9ea3-48708a97aa92",
@@ -3766,7 +4688,9 @@
           "company": "Braze",
           "label": "BAD",
           "why": "Sales business development role.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "0857992a-e927-401d-bd27-421474ab9d3b",
@@ -3774,7 +4698,9 @@
           "company": "Gridsight",
           "label": "BAD",
           "why": "Senior/staff data scientist, 5+ years.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "67e94d17-f4fd-4b63-8198-9bd2c485b18c",
@@ -3782,7 +4708,9 @@
           "company": "THE ICONIC",
           "label": "BAD",
           "why": "IT network engineer, 3-5 years.",
-          "split": "final"
+          "split": "final",
+          "category": 12,
+          "category_name": "multi-role: one role or between"
         },
         {
           "id": "4f1a65fa-9041-45a5-b096-abbf3cf95852",
@@ -3790,7 +4718,9 @@
           "company": "Unisys",
           "label": "BAD",
           "why": "IT asset management officer.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "eb703e6a-cf56-4782-9c28-6840d111c3e2",
@@ -3798,7 +4728,9 @@
           "company": "Vertiv",
           "label": "BAD",
           "why": "Senior thermal application engineer, titled senior.",
-          "split": "final"
+          "split": "final",
+          "category": 12,
+          "category_name": "multi-role: one role or between"
         },
         {
           "id": "a7098c25-28a4-4c65-a91a-a731b2874b38",
@@ -3806,7 +4738,9 @@
           "company": "Infosys Singapore & Australia",
           "label": "BAD",
           "why": "Senior enterprise architect, 10+ years.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "25d94140-006e-4444-abf1-f8dd5af9410a",
@@ -3814,7 +4748,9 @@
           "company": "LEAP Legal Software",
           "label": "BAD",
           "why": "Visual designer, 5+ years.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "cd239f21-aceb-42ee-94ae-735634d4f0c9",
@@ -3822,7 +4758,9 @@
           "company": "Dematic",
           "label": "BAD",
           "why": "Workshop trades assistant, a trade job.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "d585764e-905f-4674-b3ad-1bf583d5c3a5",
@@ -3830,7 +4768,9 @@
           "company": "Engineering Trades Australia",
           "label": "BAD",
           "why": "Hydraulic facilities supervisor needing plumbing licence.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "b3bee9e8-f4d7-4e11-85eb-7795659db2b2",
@@ -3838,7 +4778,9 @@
           "company": "Forvis Mazars",
           "label": "BAD",
           "why": "External audit role, 3-7 years audit experience.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "58775a65-9f7f-43ac-bfb6-e6266c73e6b3",
@@ -3846,7 +4788,9 @@
           "company": "Baker Hughes",
           "label": "BAD",
           "why": "Software deployment director, 8-12+ years.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "7e676339-d385-43df-96b5-3a28fe06737d",
@@ -3854,7 +4798,9 @@
           "company": "Axiom Talent Platform",
           "label": "BAD",
           "why": "Legal consultant needing Japanese fluency.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "616b7b7e-9ab9-4650-8ab2-b262f44304f8",
@@ -3862,7 +4808,9 @@
           "company": "Abano Healthcare",
           "label": "BAD",
           "why": "Dental assistant.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "1ff18257-c5a8-40da-ba12-16aa773fad80",
@@ -3870,7 +4818,9 @@
           "company": "MineARC Systems",
           "label": "BAD",
           "why": "Spray painter and powder coater.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "73ab7619-2f01-41b2-9b50-a01fa5b57491",
@@ -3878,7 +4828,9 @@
           "company": "Xero",
           "label": "BAD",
           "why": "Affiliate marketing manager role.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "1a3dd0d7-ee7f-43b8-9dcd-7cee67ba7eeb",
@@ -3886,7 +4838,9 @@
           "company": "Minor",
           "label": "BAD",
           "why": "Hotel guest service agent.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "63db6fa4-a403-4bb3-97df-c7d4dd35c3ec",
@@ -3894,7 +4848,9 @@
           "company": "BJAK",
           "label": "BAD",
           "why": "Fintech product manager.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "267514cf-0790-499d-97c7-d9a4e0e9d776",
@@ -3902,7 +4858,9 @@
           "company": "Junior Adventures Group",
           "label": "BAD",
           "why": "Outside school hours care coordinator.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "06038aa6-8071-4159-99c0-6bb5ab3373aa",
@@ -3910,7 +4868,9 @@
           "company": "Fiserv",
           "label": "BAD",
           "why": "Sales partner manager role.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         }
       ]
     },
@@ -3924,7 +4884,9 @@
           "company": "Commonwealth Bank of Australia",
           "label": "BAD",
           "why": "Principal software engineer; outside design.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "b078bac7-edd0-4738-9834-76b93a6ab176",
@@ -3932,7 +4894,9 @@
           "company": "The Yiros Shop",
           "label": "BAD",
           "why": "Fast food team member; outside design.",
-          "split": "final"
+          "split": "final",
+          "category": 1,
+          "category_name": "unusual title, right role"
         },
         {
           "id": "c431c7a4-14b8-481a-b91d-98561d037fbb",
@@ -3940,7 +4904,9 @@
           "company": "University of Sydney",
           "label": "BAD",
           "why": "Experienced gardener needing horticulture certificate; outside design.",
-          "split": "final"
+          "split": "final",
+          "category": 1,
+          "category_name": "unusual title, right role"
         },
         {
           "id": "67554503-2cea-41a7-85c2-009bef6f43a5",
@@ -3948,7 +4914,9 @@
           "company": "LEAP Legal Software",
           "label": "BAD",
           "why": "Full stack software engineer, 3+ years; outside design.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "76e3fae5-5a67-4ad1-a9a2-11d569e8f47e",
@@ -3956,7 +4924,9 @@
           "company": "AECOM",
           "label": "BAD",
           "why": "Principal electrical engineer, 10+ years; outside design.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "3cc13b58-f730-49d5-8593-412666337f2b",
@@ -3964,7 +4934,9 @@
           "company": "VaynerMedia",
           "label": "OKAY",
           "why": "Video editor and motion content creator (adjacent); 3-5 years fits junior.",
-          "split": "final"
+          "split": "final",
+          "category": 1,
+          "category_name": "unusual title, right role"
         },
         {
           "id": "e8c5b30c-ce32-4e93-8f0b-2e4f937bd422",
@@ -3972,7 +4944,9 @@
           "company": "Tennis Australia",
           "label": "OKAY",
           "why": "Junior content producer, akin to content creator; adjacent, entry level.",
-          "split": "final"
+          "split": "final",
+          "category": 1,
+          "category_name": "unusual title, right role"
         },
         {
           "id": "d3c52e27-5231-4a43-abfb-803107ebbf25",
@@ -3980,7 +4954,9 @@
           "company": "Commonwealth Bank of Australia",
           "label": "BAD",
           "why": "Principal software engineer; outside design.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "d2618ff0-448c-46c4-b6ca-6e152bbb2c91",
@@ -3988,7 +4964,9 @@
           "company": "Flywire",
           "label": "BAD",
           "why": "Software engineering role; outside design.",
-          "split": "final"
+          "split": "final",
+          "category": 2,
+          "category_name": "company-specific or ranked title"
         },
         {
           "id": "933bbc39-3be5-4301-ae4f-59060956b59f",
@@ -3996,7 +4974,9 @@
           "company": "Colliers",
           "label": "BAD",
           "why": "Senior civil designer; engineering design, not graphic design.",
-          "split": "final"
+          "split": "final",
+          "category": 9,
+          "category_name": "no or short ad"
         },
         {
           "id": "297f1629-6739-49d6-a256-626858663fce",
@@ -4004,7 +4984,9 @@
           "company": "Amer Sports",
           "label": "BAD",
           "why": "Retail merchandise planning manager; outside design.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "1d8e1c7a-c1fc-4319-9235-c66b6e313eed",
@@ -4012,7 +4994,9 @@
           "company": "Fulton Hogan",
           "label": "BAD",
           "why": "Civil construction design coordinator, about 5 years; engineering.",
-          "split": "final"
+          "split": "final",
+          "category": 9,
+          "category_name": "no or short ad"
         },
         {
           "id": "abaa2b46-fe3c-4092-924b-9f2d23780a64",
@@ -4020,7 +5004,9 @@
           "company": "Fulton Hogan",
           "label": "BAD",
           "why": "Diesel mechanic trade role; outside design.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "b7335dc3-587d-417d-9b40-1a2f3f845614",
@@ -4028,7 +5014,9 @@
           "company": "AECOM",
           "label": "BAD",
           "why": "GIS analyst; spatial science, not graphic design.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "4afa9bf4-7c93-4a01-8ab2-6f3ef438ade0",
@@ -4036,7 +5024,9 @@
           "company": "CSA Recruitment",
           "label": "BAD",
           "why": "Building services engineers and modellers; engineering, not graphic design.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "2f0eead8-c853-4f08-8858-d1b2f28872e3",
@@ -4044,7 +5034,9 @@
           "company": "AECOM",
           "label": "BAD",
           "why": "Senior civil engineer, 6+ years; outside design.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "eff9d4d3-b464-4903-a7e9-f9e32a768b54",
@@ -4052,7 +5044,9 @@
           "company": "Ignition Advice",
           "label": "BAD",
           "why": "Senior front end engineer; software, not graphic design.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "5091388c-148e-446f-a66a-5503908ef9ca",
@@ -4060,7 +5054,9 @@
           "company": "Easygo",
           "label": "BAD",
           "why": "Marketing coordinator focused on performance marketing, no design work shown.",
-          "split": "final"
+          "split": "final",
+          "category": 9,
+          "category_name": "no or short ad"
         },
         {
           "id": "522286ac-dd38-4dc3-a6e1-69a3332357b5",
@@ -4068,7 +5064,9 @@
           "company": "Monks",
           "label": "BAD",
           "why": "Head of creative services owning P&L, 15+ years; commercial leadership.",
-          "split": "final"
+          "split": "final",
+          "category": 4,
+          "category_name": "seniority-ambiguous title"
         },
         {
           "id": "d39fd455-b11c-4155-b6d1-0ac218701eaa",
@@ -4076,7 +5074,9 @@
           "company": "RIVA Recruitment",
           "label": "BAD",
           "why": "Junior investment analyst; finance, outside design.",
-          "split": "final"
+          "split": "final",
+          "category": 1,
+          "category_name": "unusual title, right role"
         },
         {
           "id": "a3cfc3d7-d8ca-4749-b06e-e86a8e869b32",
@@ -4084,7 +5084,9 @@
           "company": "AECOM",
           "label": "BAD",
           "why": "Principal traffic engineer; outside design.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "3e2d50d4-9d14-4014-942d-ce22fa41d15a",
@@ -4092,7 +5094,9 @@
           "company": "University of Sydney",
           "label": "BAD",
           "why": "Gardener needing horticulture certificate; outside design.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "e5fb380c-bfaa-4178-ae31-2c9c22856cb4",
@@ -4100,7 +5104,9 @@
           "company": "Sulzer",
           "label": "BAD",
           "why": "Electrical fitter in manufacturing; outside design.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "88b23de3-da63-4930-9547-94fdcbfb3e32",
@@ -4108,7 +5114,9 @@
           "company": "Up Education",
           "label": "BAD",
           "why": "Education sales course advisor; outside design.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "ef2f135b-b16b-4efa-be80-b539bb803837",
@@ -4116,7 +5124,9 @@
           "company": "Concentrix",
           "label": "BAD",
           "why": "Call centre customer service officer; outside design.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "61b4e995-96e7-4dcd-937d-decae4172409",
@@ -4124,7 +5134,9 @@
           "company": "WPP Media",
           "label": "BAD",
           "why": "Influencer marketing manager leading a team; not design.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "1c796be1-b48d-49d7-bf31-b9f3f646c97c",
@@ -4132,7 +5144,9 @@
           "company": "Cision",
           "label": "BAD",
           "why": "Sales development representative; outside design.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "78f2b21f-0ba9-47c9-9037-cc72fa2e2118",
@@ -4140,7 +5154,9 @@
           "company": "Ignition Advice",
           "label": "BAD",
           "why": "QA engineer, 5+ years; outside design.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "08cfd394-c97c-4432-812e-8f49b617c7b5",
@@ -4148,7 +5164,9 @@
           "company": "Saputo",
           "label": "BAD",
           "why": "Warehouse store person needing forklift licence; outside design.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "903674cf-0c66-485a-b074-98272f56ad6d",
@@ -4156,7 +5174,9 @@
           "company": "realestate.com.au",
           "label": "BAD",
           "why": "Mortgage business development manager; outside design.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "4a0a7b35-b842-471e-a96b-286cdb1bf6ad",
@@ -4164,7 +5184,9 @@
           "company": "AECOM",
           "label": "BAD",
           "why": "Principal mechanical engineer; engineering, not graphic design.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "cfe0a042-a918-41d5-beb1-e9d615dfdb37",
@@ -4172,7 +5194,9 @@
           "company": "Accenture",
           "label": "BAD",
           "why": "Backup and recovery engineer needing clearance; outside design.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "8aae192f-1c7c-4d63-9951-9caec0c1b158",
@@ -4180,7 +5204,9 @@
           "company": "Apex Group",
           "label": "BAD",
           "why": "Chief operating officer in superannuation; outside design.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "26c0987c-0292-4a30-a77a-7c6a4e24120b",
@@ -4188,7 +5214,9 @@
           "company": "Bolton Clarke",
           "label": "BAD",
           "why": "Aged care student placement; outside design.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "b91e04b5-901e-4636-a617-27a4bdb399df",
@@ -4196,7 +5224,9 @@
           "company": "Minor",
           "label": "BAD",
           "why": "Commis chef needing cookery certificate; outside design.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "7a10426f-7d63-42e1-b2b3-09ee12fcb2eb",
@@ -4204,7 +5234,9 @@
           "company": "AccorHotel",
           "label": "BAD",
           "why": "Hotel concierge; outside design.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "b7f46517-5d57-4662-a285-cb0c1503d2ea",
@@ -4212,7 +5244,9 @@
           "company": "AccorHotel",
           "label": "BAD",
           "why": "Hotel assistant/duty manager; outside design.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "bd320c18-2817-4983-9471-7b9d378d23e1",
@@ -4220,7 +5254,9 @@
           "company": "Telstra",
           "label": "BAD",
           "why": "Retail sales consultant; outside design.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "4ac2a407-7d8e-40de-992f-29bf8bbee642",
@@ -4228,7 +5264,9 @@
           "company": "Tomra",
           "label": "BAD",
           "why": "Recycling centre attendant; outside design.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         },
         {
           "id": "23b29031-1364-48b3-a6f0-f9385841e049",
@@ -4236,7 +5274,9 @@
           "company": "CodeRabbit",
           "label": "BAD",
           "why": "Enterprise sales account executive, 5+ years; outside design.",
-          "split": "final"
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
         }
       ]
     }
