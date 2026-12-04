@@ -79,6 +79,19 @@ describe("politeGet", () => {
     assert.ok(sent.every((s) => s.url.endsWith("/robots.txt")));
   });
 
+  it("asks again for a robots.txt it couldn't read ten minutes later, disallowing everything until then", async (t) => {
+    let now = Date.now();
+    t.mock.method(Date, "now", () => now);
+    let robotsStatus = 503;
+    serve((url) => (url.endsWith("/robots.txt") ? new Response("", { status: robotsStatus }) : new Response("ok")));
+    assert.equal((await politeGet("https://c.example.com/x")).ok, false);
+    robotsStatus = 404;
+    now += 9 * 60_000;
+    assert.equal((await politeGet("https://c.example.com/x")).ok, false);
+    now += 2 * 60_000;
+    assert.equal((await politeGet("https://c.example.com/x")).ok, true);
+  });
+
   it("sends the HTTP client's own User-Agent: none of its own, and no browser's", async () => {
     const sent = serve(() => new Response("ok"));
     await politeGet("https://c.example.com/x", { accept: "text/html" });

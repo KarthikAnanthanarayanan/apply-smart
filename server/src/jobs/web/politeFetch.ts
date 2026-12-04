@@ -57,6 +57,9 @@ interface RobotsFile {
   at: number;
 }
 const ROBOTS_TTL_MS = 12 * 60 * 60_000;
+// One that couldn't be read disallows everything until it's asked for again, this much later: a sync's retry comes
+// after 15 minutes, and a moment's error shouldn't close a host for the night.
+const UNREAD_ROBOTS_TTL_MS = 10 * 60_000;
 const robotsCache = new Map<string, Promise<RobotsFile>>();
 
 export function clearRobotsCache(): void {
@@ -153,10 +156,13 @@ function wildcardMatch(pattern: string, path: string): boolean {
   return path.length - last.length >= at && path.endsWith(last);
 }
 
-// An origin's robots.txt, fetched once per ROBOTS_TTL_MS.
+// An origin's robots.txt, fetched once per ROBOTS_TTL_MS, or per UNREAD_ROBOTS_TTL_MS while it can't be read.
 async function robotsFile(origin: string): Promise<RobotsFile> {
   const cached = robotsCache.get(origin);
-  if (cached && Date.now() - (await cached).at < ROBOTS_TTL_MS) return cached;
+  if (cached) {
+    const file = await cached;
+    if (Date.now() - file.at < (file.rules === "none" ? UNREAD_ROBOTS_TTL_MS : ROBOTS_TTL_MS)) return file;
+  }
   const file = (async (): Promise<RobotsFile> => {
     // RFC 9309: up to five redirects are followed for robots.txt itself, one host's slot at a time.
     // Each hop must be a web link to a public site, as in politeGet; one that isn't is no answer.
