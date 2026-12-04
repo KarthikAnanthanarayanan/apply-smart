@@ -61,7 +61,13 @@ v2 (live locally and in prod): TEST 0.249, VALIDATE 0.218 (`baseline.json`). Old
 
 Total so far: 0.10 (rounded up)
 
-## TEST checks used: 0 of 5
+## TEST checks used: 2 of 5
+
+1. 00:12 round 6 config (v2 features + title_word_overlap, level three+ above, role_summary_match, field match;
+   direct fit lam 0.01 tau 0.25): TEST 0.1805 (v2 0.249). graduate_nurse 0.597 (v2 0.188) and marketing 0.648 (v2
+   1.033) are the worst; to work on from the pool only.
+2. 00:08 same config retrained on the pool with round c: TEST 0.1864 (nurse 0.604, marketing 0.683, the 7 others
+   0.000-0.167). The pool shows many nurse jobs asking 2 years mapped to mid (two above entry) yet labelled GOOD.
 
 ## Rounds
 
@@ -79,3 +85,14 @@ the 13 profiles' v2 Yours lists / share in training, clipped to 0.25-4.
 | 2 | pairwise ranking logistic (GOOD-BAD, GOOD-OKAY difference vectors), recalibrated | 0.302 | no: ignores list membership |
 | 3 | + level three or more above (entry profiles: senior jobs nearly all BAD) | 0.2396 | yes |
 | 4 | direct fit: smooth pair loss with off-list term (L-BFGS from the pointwise fit, L2 to it), lam 0.01 tau 0.25 | 0.2270 | yes |
+| 5 | + role_summary_match (direct fit; it hurt the pointwise fit) | 0.2097 | yes |
+| 5 | + skills_overlap / credentials_unmet / years over+unknown / exact title / hinges / below-senior / early-above | 0.229-0.249 | no |
+| 6 | + field match (job title's field = nearest role's field) | 0.2060 | yes |
+| 6 | + role summary gap / exact title / years / skills / credentials / level unknown / hinges on top | 0.209-0.223 | no |
+| 7 | + early-career level interactions (fits, unknown, stage job) | 0.206-0.214 | no |
+| 8 | boosted trees (depth 2-3, 10-50 trees, monotonic, leaf 30-100) on the linear logit, same smooth loss | 0.208-0.214 | no: never beat linear on CV |
+| c | 630 more pool labels (7 worst profiles, the round-6 model's top unlabelled jobs + random from its ranks 70-500), blind 60/63 agree | (pool changed: round-6 config now 0.2143) | yes |
+| 9 | on the bigger pool: unweighted 0.2179, other lam/tau 0.215-0.219; + skills / credentials / years / summary gap / exact title / level unknown / gap / early / hinges 0.211-0.237; dropping any kept feature 0.2147-0.2189 | best stays 0.2143 | features frozen |
+
+Feature set frozen (round 9): v2's 8 + title_word_overlap, level_three_above, role_summary_match, field_match; direct
+fit lam 0.01 tau 0.25, category-weighted. years_gap is not used, so jobFacts keeps no years (no facts backfill).
