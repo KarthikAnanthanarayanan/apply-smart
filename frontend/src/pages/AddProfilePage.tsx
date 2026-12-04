@@ -47,7 +47,7 @@ export function AddProfilePage({ draft, setDraft, error, creating, onFile, onCre
 
   return (
     <section className="profile" aria-labelledby="ap-h">
-      <div className="card" style={{ marginTop: -28 }}>
+      <div className="card">
         <div className="welcome">
           <h1 id="ap-h" className="title">
             Your dream job is one upload away
@@ -55,7 +55,7 @@ export function AddProfilePage({ draft, setDraft, error, creating, onFile, onCre
           <p className="lede">
             Add your resume and we’ll do the searching for <u>you</u>.
           </p>
-          <label className="choose upl" style={{ marginTop: 4 }}>
+          <label className="choose upl">
             <UploadIcon />
             Choose your resume
             <input type="file" className="sr" accept={RESUME_ACCEPT} onChange={onFile} />
@@ -78,7 +78,7 @@ export function AddProfilePage({ draft, setDraft, error, creating, onFile, onCre
           <RolesField id="b-role" draft={draft} setDraft={setDraft} placeholder="e.g. Software Engineer, then Enter" />
           <LevelField draft={draft} setDraft={setDraft} />
           <EducationField prefix="b" draft={draft} setDraft={setDraft} label />
-          <div className="saverow" style={{ border: 0, padding: 0 }}>
+          <div className="saverow">
             {error && (
               <p role="alert" className="err">
                 {error}

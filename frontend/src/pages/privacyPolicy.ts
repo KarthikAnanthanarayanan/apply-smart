@@ -30,11 +30,11 @@ export const PRIVACY_POLICY = `<article class="doc" aria-labelledby="pol-h">
   <section class="pol-sec" aria-labelledby="p-keep"><h2 id="p-keep">Storage and security</h2><ul>
     <li>Your data is stored in Australia and encrypted in transit and at rest.</li>
     <li>Only the people who run Apply Smart can access it, and only to operate and support the service.</li>
-    <li>We keep your information while your account is open. When you delete your account, we delete your resume, profile and job history within 30 days, and from backups within 60 days.</li>
+    <li>We keep your information while your account is open. When you ask us to delete your account, we delete your resume, profile and job history within 30 days, and from backups within 60 days.</li>
     <li>If a data breach is likely to cause you serious harm, we’ll tell you and the Office of the Australian Information Commissioner (OAIC).</li></ul></section>
   <section class="pol-sec" aria-labelledby="p-rights"><h2 id="p-rights">Your choices</h2><ul>
     <li><strong>See and correct your information</strong> on your profile at any time.</li>
-    <li><strong>Delete everything</strong> with “Delete my account and start over” on your profile.</li>
+    <li><strong>Delete everything</strong> by emailing <strong class="fill">[privacy email]</strong> from the address you signed up with.</li>
     <li><strong>Get a copy</strong> of your information, or ask us to explain a score, by contacting us.</li>
     <li><strong>Cookies and storage:</strong> we only use what’s needed for Apply Smart to work, such as keeping you signed in and remembering your settings on your device. We don’t use advertising or tracking cookies.</li>
     <li><strong>Age:</strong> Apply Smart is for people aged 18 and over.</li></ul></section>

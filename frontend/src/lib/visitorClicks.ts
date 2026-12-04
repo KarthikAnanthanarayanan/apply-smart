@@ -38,7 +38,3 @@ export function removeVisitorClick(jobId: string): void {
   delete clicks[jobId];
   write(clicks);
 }
-
-export function clearVisitorClicks(): void {
-  write({});
-}

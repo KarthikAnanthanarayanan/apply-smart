@@ -17,10 +17,8 @@ export function ParsingDialog({ state }: { state: ParsingState }) {
   const share = (state.step + 1) / PARSING_STEPS.length;
   return (
     <>
-      <h2 id="m-h" style={{ margin: 0, font: "700 22px var(--display)" }}>
-        Reading your resume
-      </h2>
-      <p style={{ margin: 0, color: "var(--slate)", overflowWrap: "anywhere" }}>{state.file}</p>
+      <h2 id="m-h">Reading your resume</h2>
+      <p className="muted">{state.file}</p>
       <div
         className="progress"
         role="progressbar"

@@ -55,7 +55,7 @@ export function Modal({ closing, closable, focusKey, onClose, children }: Props)
             <CrossIcon />
           </button>
         )}
-        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>{children}</div>
+        <div id="modal-body">{children}</div>
       </div>
     </div>
   );

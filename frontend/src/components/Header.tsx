@@ -1,23 +1,97 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { View } from "../lib/router";
-import { LogoIcon, StarIcon } from "./Icons";
+import { CreateProfileIcon, LogInIcon, LogoIcon, ProfileIcon, SignOutIcon, StarIcon } from "./Icons";
 
 interface Props {
   view: View;
-  hasProfile: boolean; // the Add your profile button becomes the avatar
-  initials: string; // empty without a name
   signedIn: boolean;
+  initials: string;
   go: (view: View) => void;
-  onSignIn: () => void;
+  onLogIn: () => void;
+  onSignOut: () => void;
 }
 
-export function Header({ view, hasProfile, initials, signedIn, go, onSignIn }: Props) {
+interface Item {
+  label: string;
+  icon: () => React.JSX.Element;
+  run: () => void;
+}
+
+// The account menu hangs from "Profile ▾" when signed out (Log in, Create profile) and from the initials when signed
+// in (Your profile, Sign out). Opening it focuses the first item; the arrow keys, Home and End move through it; Escape
+// closes it and returns focus; Tab or a click elsewhere closes it.
+export function Header({ view, signedIn, initials, go, onLogIn, onSignOut }: Props) {
+  const [open, setOpen] = useState(false);
+  const menu = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+
+  const items: Item[] = signedIn
+    ? [
+        { label: "Your profile", icon: ProfileIcon, run: () => go("profile") },
+        { label: "Sign out", icon: SignOutIcon, run: onSignOut },
+      ]
+    : [
+        { label: "Log in", icon: LogInIcon, run: onLogIn },
+        { label: "Create profile", icon: CreateProfileIcon, run: () => go("profile") },
+      ];
+
+  useEffect(() => {
+    if (!open) return;
+    const list = () => [...(menu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
+    list()[0]?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      const all = list();
+      const at = all.indexOf(document.activeElement as HTMLElement);
+      const move = (to: number) => {
+        event.preventDefault();
+        all[(to + all.length) % all.length]?.focus();
+      };
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setOpen(false);
+        trigger.current?.focus();
+      } else if (event.key === "ArrowDown") move(at + 1);
+      else if (event.key === "ArrowUp") move(at - 1);
+      else if (event.key === "Home") move(0);
+      else if (event.key === "End") move(all.length - 1);
+      else if (event.key === "Tab") setOpen(false);
+    };
+    const onClick = (event: MouseEvent) => {
+      if (!(event.target as Element).closest?.("#pmenu, #cta, #avatar")) setOpen(false);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    document.addEventListener("click", onClick, true);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("click", onClick, true);
+    };
+  }, [open]);
+
+  // Signing in or out swaps the button the menu hangs from.
+  useEffect(() => setOpen(false), [signedIn]);
+
+  const choose = (item: Item) => {
+    setOpen(false);
+    trigger.current?.focus({ preventScroll: true });
+    item.run();
+  };
+
+  const menuButton = {
+    ref: trigger,
+    type: "button" as const,
+    "aria-haspopup": "menu" as const,
+    "aria-expanded": open,
+    "aria-controls": open ? "pmenu" : undefined,
+    onClick: () => setOpen((was) => !was),
+  };
+
   return (
     <header className="hdr">
       <div className="top">
         <a
           href="#jobs"
           className="brand"
+          id="home"
           aria-label="Apply Smart, go to Jobs"
           onClick={(e) => {
             e.preventDefault();
@@ -29,7 +103,13 @@ export function Header({ view, hasProfile, initials, signedIn, go, onSignIn }: P
         </a>
         <div className="navr">
           <nav className="links" aria-label="Main">
-            <button type="button" className="link" aria-current={view === "jobs" ? "page" : "false"} onClick={() => go("jobs")}>
+            <button
+              type="button"
+              className="link"
+              id="nav-jobs"
+              aria-current={view === "jobs" ? "page" : "false"}
+              onClick={() => go("jobs")}
+            >
               Jobs
             </button>
             <button
@@ -44,91 +124,44 @@ export function Header({ view, hasProfile, initials, signedIn, go, onSignIn }: P
               <span className="lbl">How it works</span>
             </button>
           </nav>
-          {!signedIn && <ProfileMenu onLogIn={onSignIn} onMakeProfile={() => go("profile")} />}
-          {signedIn && !hasProfile && view !== "profile" && (
-            <button type="button" className="cta" onClick={() => go("profile")}>
-              Add your profile
-            </button>
-          )}
-          {hasProfile && (
-            <button
-              type="button"
-              className="avatar"
-              aria-label={initials ? `${initials}, your profile` : "Your profile"}
-              aria-current={view === "profile" ? "page" : "false"}
-              onClick={() => go("profile")}
-            >
-              <span>{initials || "You"}</span>
-            </button>
-          )}
+          <div className="pmenu-wrap">
+            {signedIn ? (
+              <button {...menuButton} className="avatar" id="avatar" aria-current={view === "profile" ? "page" : "false"}>
+                <span>{initials}</span>
+                <b className="sr"> Account menu</b>
+              </button>
+            ) : (
+              <button {...menuButton} className="cta pbtn" id="cta">
+                Profile
+                <svg
+                  className="chev"
+                  width="14"
+                  height="14"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M6 9l6 6 6-6" />
+                </svg>
+              </button>
+            )}
+            {open && (
+              <div className="pmenu" id="pmenu" role="menu" aria-label="Account" ref={menu}>
+                {items.map((item) => (
+                  <button key={item.label} type="button" role="menuitem" onClick={() => choose(item)}>
+                    <item.icon />
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </header>
-  );
-}
-
-// Add your profile for a signed-out visitor: a menu to log in to an existing account or make a profile.
-function ProfileMenu({ onLogIn, onMakeProfile }: { onLogIn: () => void; onMakeProfile: () => void }) {
-  const [open, setOpen] = useState(false);
-  const root = useRef<HTMLDivElement>(null);
-  const button = useRef<HTMLButtonElement>(null);
-  const items = () => [...(root.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
-
-  useEffect(() => {
-    if (!open) return;
-    items()[0]?.focus();
-    const away = (e: PointerEvent) => {
-      if (!root.current?.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("pointerdown", away);
-    return () => document.removeEventListener("pointerdown", away);
-  }, [open]);
-
-  const choose = (action: () => void) => {
-    setOpen(false);
-    action();
-  };
-
-  const onKeyDown = (e: KeyboardEvent) => {
-    if (!open) return;
-    const list = items();
-    const at = list.indexOf(document.activeElement as HTMLElement);
-    if (e.key === "Escape") {
-      e.preventDefault();
-      setOpen(false);
-      button.current?.focus();
-    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      e.preventDefault();
-      list[(at + (e.key === "ArrowDown" ? 1 : -1) + list.length) % list.length]?.focus();
-    } else if (e.key === "Tab") setOpen(false);
-  };
-
-  return (
-    <div className="pmenu" ref={root} onKeyDown={onKeyDown}>
-      <button
-        type="button"
-        className="cta"
-        ref={button}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-controls={open ? "pmenu-list" : undefined}
-        onClick={() => setOpen((was) => !was)}
-      >
-        Add your profile
-        <svg className="caret" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
-          <path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      </button>
-      {open && (
-        <div className="pmenu-list" id="pmenu-list" role="menu" aria-label="Add your profile">
-          <button type="button" role="menuitem" onClick={() => choose(onLogIn)}>
-            Log in
-          </button>
-          <button type="button" role="menuitem" onClick={() => choose(onMakeProfile)}>
-            Make profile
-          </button>
-        </div>
-      )}
-    </div>
   );
 }

@@ -7,8 +7,8 @@ export const ArrowIcon = () => (
   </svg>
 );
 
-export const OutIcon = ({ size = 13 }: { size?: number }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" strokeWidth="2.6" {...line} aria-hidden="true">
+export const OutIcon = () => (
+  <svg width="13" height="13" viewBox="0 0 24 24" strokeWidth="2.6" {...line} aria-hidden="true">
     <path d="M7 17L17 7M9 7h8v8" />
   </svg>
 );
@@ -72,10 +72,24 @@ export const TargetIcon = () => (
   </svg>
 );
 
-export const ListIcon = () => (
+// The account menu's icons.
+const menuIcon = (path: string) => () => (
   <svg width="18" height="18" viewBox="0 0 24 24" strokeWidth="2" {...line} aria-hidden="true">
-    <path d="M9 6h11M9 12h11M9 18h11" />
-    <path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2" />
+    <path d={path} />
+  </svg>
+);
+export const LogInIcon = menuIcon("M15 3h3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H3");
+export const SignOutIcon = menuIcon("M9 21H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3M16 17l5-5-5-5M21 12H9");
+export const CreateProfileIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" strokeWidth="2" {...line} aria-hidden="true">
+    <circle cx="10" cy="8" r="4" />
+    <path d="M3 21c1.2-3.5 3.8-5.5 7-5.5 1.3 0 2.5.3 3.5.9M19 14v6M16 17h6" />
+  </svg>
+);
+export const ProfileIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" strokeWidth="2" {...line} aria-hidden="true">
+    <circle cx="12" cy="8" r="4" />
+    <path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" />
   </svg>
 );
 

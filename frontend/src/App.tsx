@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import type { Session } from "@supabase/supabase-js";
-import { deleteAccount } from "./api/account";
 import { errorMessage } from "./api/client";
 import { fetchStats, type Job, type Stats } from "./api/jobs";
 import type { Match } from "./api/matches";
@@ -36,11 +35,11 @@ import { uploadAndRead } from "./features/upload/readResume";
 import { fileProblem } from "./features/upload/resumeFile";
 import { supabase } from "./lib/auth";
 import { initialsOf } from "./lib/format";
+import { celebrate } from "./lib/celebrate";
 import { stillMotion } from "./lib/motion";
 import { useRoute, type View } from "./lib/router";
 import { readStored, STORAGE_KEYS, writeStored } from "./lib/storage";
 import { useToast } from "./lib/useToast";
-import { clearVisitorClicks } from "./lib/visitorClicks";
 import { AddProfilePage } from "./pages/AddProfilePage";
 import { HowPage } from "./pages/HowPage";
 import { JobsPage } from "./pages/JobsPage";
@@ -90,7 +89,7 @@ export default function App() {
   const [draft, setDraftState] = useState<Draft>(blankDraft);
   const [original, setOriginal] = useState<Draft>(blankDraft); // the saved profile, to tell what's changed
   const [formError, setFormError] = useState("");
-  const [busy, setBusy] = useState<"create" | "confirm" | "save" | "delete" | null>(null);
+  const [busy, setBusy] = useState<"create" | "confirm" | "save" | null>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [dialogClosing, setDialogClosing] = useState(false);
   const [tab, setTab] = useState<Tab>("more");
@@ -146,6 +145,7 @@ export default function App() {
       setGone(new Set());
       reload();
       setFinished(scored);
+      celebrate();
     },
     [reload],
   );
@@ -370,7 +370,12 @@ export default function App() {
       return;
     }
     closeDialog(() => {
-      if (work?.kind === "basics") void submitProfile("create", next.access_token);
+      if (work?.kind === "basics") {
+        void submitProfile("create", next.access_token);
+        return;
+      }
+      go("jobs");
+      showToast(`Signed in as ${next.user.email}.`);
     });
   };
 
@@ -429,27 +434,10 @@ export default function App() {
     setSession(null);
   };
 
-  const doDelete = async () => {
-    if (!token) return;
-    setBusy("delete");
-    try {
-      await deleteAccount(token);
-      if (userId) writeStored("local", STORAGE_KEYS.resumeName(userId), null);
-      clearVisitorClicks();
-      forgetShownCards();
-      await signOutLocally();
-      window.scrollTo({ top: 0 });
-      showToast("Your account and data were deleted.");
-    } catch (err) {
-      showToast(errorMessage(err));
-    } finally {
-      setBusy(null);
-    }
-  };
-
   const signOut = async () => {
     await signOutLocally();
     go("jobs");
+    showToast("Signed out.");
   };
 
   // --- the job lists
@@ -486,14 +474,14 @@ export default function App() {
     <>
       <Header
         view={view}
-        hasProfile={hasProfile}
-        initials={initialsOf(name, "")}
         signedIn={!!session}
+        initials={initialsOf(name, "Y")}
         go={go}
-        onSignIn={() => {
+        onLogIn={() => {
           pending.current = null;
           openDialog({ ...signInStart, returning: true });
         }}
+        onSignOut={() => void signOut()}
       />
       <main>
         <Hero view={view} climb={climbTarget(ready, hasProfile)} />
@@ -510,7 +498,6 @@ export default function App() {
               scoring={scoringHere}
               run={{ running: scoring.running, graded: saved?.matches ?? 0, shortlist: saved?.shortlist ?? 0, finished }}
               totalJobs={stats?.jobs ?? null}
-              yours={list.counts?.yours ?? saved?.matches ?? 0}
               arriving={arriving}
               leaving={clicked.leaving}
               loading={!scoringHere && jobs.loading}
@@ -540,13 +527,10 @@ export default function App() {
               setDraft={setDraft}
               name={name}
               initials={initialsOf(name, "You")}
-              email={session?.user.email ?? ""}
+              hasResume={!!resume}
               resumeName={userId && resume ? readStored("local", STORAGE_KEYS.resumeName(userId)) : null}
               barShown={reviewBar || saveBar}
               onFile={onFile}
-              deleting={busy === "delete"}
-              onDelete={() => void doDelete()}
-              onSignOut={() => void signOut()}
             />
           )}
           {view === "privacy" && <PrivacyPage go={go} />}

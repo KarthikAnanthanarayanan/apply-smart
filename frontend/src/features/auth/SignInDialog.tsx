@@ -38,10 +38,8 @@ export function SignInDialog(props: Props) {
 
   return (
     <>
-      <h2 id="m-h" style={{ margin: 0, font: "700 22px var(--display)" }}>
-        {askingEmail ? (state.returning ? "Sign in" : "Sign in to save your profile") : "Check your email"}
-      </h2>
-      <p style={{ margin: 0, lineHeight: 1.55, color: "var(--slate)" }}>
+      <h2 id="m-h">{askingEmail ? (state.returning ? "Sign in" : "Sign in to save your profile") : "Check your email"}</h2>
+      <p className="muted">
         {askingEmail
           ? state.returning
             ? "Use the email you signed up with, and we’ll send you a code."
@@ -87,7 +85,7 @@ export function SignInDialog(props: Props) {
             </label>
             <input
               id="m-code"
-              className="input"
+              className="input code"
               inputMode="numeric"
               autoComplete="one-time-code"
               placeholder="6-digit code"
@@ -96,7 +94,6 @@ export function SignInDialog(props: Props) {
               value={state.code}
               onChange={(e) => props.onCode(e.target.value.replace(/\D/g, ""))}
               data-autofocus
-              style={{ textAlign: "center", letterSpacing: "0.2em" }}
             />
             <BusyButton type="submit" className="choose" busy={state.busy}>
               Sign in
@@ -108,7 +105,7 @@ export function SignInDialog(props: Props) {
         )}
       </form>
       {state.notice && !state.error && (
-        <p role="status" style={{ margin: 0, color: "var(--slate)" }}>
+        <p role="status" className="muted">
           {state.notice}
         </p>
       )}
