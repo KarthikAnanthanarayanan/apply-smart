@@ -127,5 +127,9 @@ fit lam 0.01 tau 0.25, category-weighted. years_gap is not used, so jobFacts kee
   Committed 317fc8d (not pushed yet).
 - 01:00 prod backup `database/backups/prod-20261205-0100.dump` (+ auth users), restored in as-schema-check: every
   table's row count matches prod. v2 on prod before: median 1,203 ms a user (2 users, network included).
-- 01:01-01:04 migration 0080 applied to prod. 01:05 backfill:title-signals on prod with `--from` the local export
-  (12,767 summaries, no Gemini).
+- 01:01-01:04 migration 0080 applied to prod. 01:05-01:27 backfill:title-signals on prod with `--from` the local
+  export: 16,233/16,233 jobs given their signals, 12,767 summaries loaded giving all 16,233 jobs one, 0 embedded by
+  Gemini. VACUUM FULL jobs (317 MB bloated heap back to 125 MB). match_formula set to v3 (v2's kept in the
+  scratchpad). Both prod users rescored: their saved matches equal the local copies' exactly (same jobs, same
+  scores). Prod scoring now median 854 ms a user (v2 before 1,203 ms, worst 8.5 s).
+- README diagram (config/architecture.svg) updated: title signals, summaries, level 3+ up, 12 weights, retrain.
