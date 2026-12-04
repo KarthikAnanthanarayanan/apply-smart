@@ -221,11 +221,6 @@ export async function mockApi(p: Page, batch = 3): Promise<MockState> {
       else state.applied.delete(id);
       return json(route, { jobId: id, appliedAt: state.applied.get(id) ?? null });
     }
-    if (path === "/account" && method === "DELETE") {
-      Object.assign(state, { profile: null, scored: 0, scoring: false, resume: "none" });
-      state.applied.clear();
-      return route.fulfill({ status: 204, headers: { "access-control-allow-origin": "*" } });
-    }
     return json(route, { error: `No mock for ${method} ${path}` }, 500);
   });
   return state;
