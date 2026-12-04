@@ -1,0 +1,29 @@
+/* Apply Smart's tokens: colour, type, space, radius, shadow and motion. The app is light-only. Colour is kept for meaning
+   (chips, Apply, scores, active states, focus); everything else is a calm neutral. */
+:root{
+  color-scheme:light;
+  --ink:#0F172A; --slate:#475569; --mute:#64748B; --surface:#FFFFFF; --bg:#F7FAFE;
+  --brand:#1A66DB; --navy:#123A6B; --amber:#D97706; --danger:#B42318; --good:#17663A;
+  --line:color-mix(in srgb, #3B5B8C 13%, var(--surface));
+  --line-strong:color-mix(in srgb, var(--slate) 34%, var(--surface));
+  --tint:color-mix(in srgb, var(--brand) 6%, var(--surface));
+  --tint-2:color-mix(in srgb, var(--brand) 12%, var(--surface));
+  --wash:color-mix(in srgb, #3B5B8C 7%, var(--surface));
+  --brand-press:color-mix(in srgb, var(--brand) 86%, #000000);
+  /* chips: one hue per kind, an airy tint with dark text of the same hue (all 7:1 or better) */
+  --c-type-bg:#E9F1FE; --c-type-fg:#1B4F9C;      /* job type: sky */
+  --c-mode-bg:#F1EDFD; --c-mode-fg:#5A3EA8;      /* work mode: dawn lilac */
+  --c-date-bg:#FBF2E4; --c-date-fg:#7F450A;      /* posted date: warm sand */
+  --c-new-bg:#E5F6EC;  --c-new-fg:#17663A;       /* fresh: mint */
+  --c-stop-bg:#FDECEA; --c-stop-fg:#A52A1F;      /* dealbreaker: gentle red */
+  --good-tint:var(--c-new-bg);
+  --glow-sky:#BCD5FF; --glow-lilac:#DDD2FF; --glow-peach:#FFE3C8;
+  --focus:0 0 0 4px color-mix(in srgb, var(--brand) 16%, transparent);
+  --r-sm:8px; --r-md:12px; --r-lg:16px; --r-sheet:clamp(20px, 3vw, 28px); --r-full:999px;
+  --shadow-2:0 1px 2px color-mix(in srgb, var(--navy) 6%, transparent),0 18px 44px -14px color-mix(in srgb, var(--navy) 24%, transparent);
+  --col:760px; --sheet:1040px; --gutter:max(clamp(16px, 4vw, 32px), env(safe-area-inset-left, 0px));
+  --gap-top:12px; --gap-art:16px;
+  --ease:cubic-bezier(.22,1,.36,1); --ease-out:var(--ease); --ease-io:cubic-bezier(.65,0,.35,1); --ease-exit:cubic-bezier(.4,0,1,1); --spring:cubic-bezier(.34,1.4,.64,1);
+  --t-press:90ms; --t-comp:220ms;
+  --display:Figtree, Inter, system-ui, sans-serif; --body:Inter, system-ui, -apple-system, sans-serif;
+}
