@@ -564,6 +564,12 @@ main::after{background:radial-gradient(30% 46% at 22% 24%, color-mix(in srgb, va
 /* ---------- the app's own: the page base the prototype's viewer supplies, and states the prototype has no need for ---------- */
 :root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 body{margin:0}
+/* The fonts load without holding up the first paint. Until they arrive, Arial stands in, resized to Inter's and
+   Figtree's widths and heights (measured against the text of the pages), so lines don't re-wrap when they swap in. */
+@font-face{font-family:"Inter fallback";src:local("Arial"),local("ArialMT");font-weight:100 500;size-adjust:107%;ascent-override:90.65%;descent-override:22.43%;line-gap-override:0%}
+@font-face{font-family:"Inter fallback";src:local("Arial Bold"),local("Arial-BoldMT");font-weight:600 900;size-adjust:101.4%;ascent-override:95.66%;descent-override:23.67%;line-gap-override:0%}
+@font-face{font-family:"Figtree fallback";src:local("Arial Bold"),local("Arial-BoldMT");font-weight:100 900;size-adjust:95.9%;ascent-override:99.06%;descent-override:26.07%;line-gap-override:0%}
+:root{--display:Figtree, "Figtree fallback", Inter, system-ui, sans-serif; --body:Inter, "Inter fallback", system-ui, -apple-system, sans-serif}
 img{max-width:100%}
 label.ghost:focus-within,label.choose:focus-within{outline:2px solid var(--brand);outline-offset:2px}
 [hidden]:not([hidden="until-found" i]){display:none!important}
