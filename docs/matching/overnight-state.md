@@ -45,7 +45,7 @@ v2 (live locally and in prod): TEST 0.249, VALIDATE 0.218 (`baseline.json`). Old
   rule-based categoriser (`cats.py` in the scratchpad: no/short ad, agency, credential, stage, ranked, wrong level,
   ambiguous seniority, multi-role, same title other field, unusual title, adjacent good/poor ad fit), plus 30 random
   from Yours; niche profiles topped up from Yours and the 800 nearest titles.
-- 23:50 Labelled by 52 subagent batches (2,487 judgements). Blind relabel 325 jobs: 315 agree (96.9%);
+- 23:35 Labelled by 52 subagent batches (2,487 judgements). Blind relabel 325 jobs: 315 agree (96.9%);
   marketing_coordinator 88%, all on ruling d (plain "Marketing Manager" with no stated reports). Ruling d' written
   (matches how the frozen v4 labels read it) and applied to 10 marketing jobs: agreement 318/325 (97.8%).
   FINAL in `calibration/final.json` (520 jobs); pool in `labels.json` split `pool` (1,686 jobs) with `selected`,
@@ -57,11 +57,25 @@ v2 (live locally and in prod): TEST 0.249, VALIDATE 0.218 (`baseline.json`). Old
 | ---- | ---- | ----------- | ----------- | -------- |
 | 23:22 | 4 resume parses (gemini-3.1-flash-lite, 8,172 in / 2,530 out tokens) | 4 | 10,702 | 0.01 |
 | 23:24 | 13 profile embeddings + 8 new role titles (calibration users) | 21 texts | ~8,000 | <0.01 |
+| 23:50 | role summaries of every local job and the 13 profiles' roles (12,785 distinct texts, scratch table) | 12,785 texts | ~408,000 | 0.08 |
 
-Total so far: 0.02 (rounded up)
+Total so far: 0.10 (rounded up)
 
 ## TEST checks used: 0 of 5
 
 ## Rounds
 
-(none yet)
+CV = 5-fold over the pool (tune + validate + pool labels, 13 profiles), folds stratified by profile and label, mean
+of 3 seeds; loss is the mean over profiles of the pair loss on each held-out fold (off-list ranks below all). The
+Python simulator reproduces v2 exactly (TEST 0.2495 vs recorded 0.249). Category weights = share of the category in
+the 13 profiles' v2 Yours lists / share in training, clipped to 0.25-4.
+
+| round | change | CV | kept |
+| ----- | ------ | -- | ---- |
+| 0 | v2's 8 features refitted (pointwise logistic, category-weighted) | 0.2735 | baseline |
+| 0 | same, unweighted | 0.2588 | no: the brief asks for weighting; revisit |
+| 1 | + title_word_overlap (share of role words in the job title, max over roles) | 0.2432 | yes |
+| 1 | + skills_overlap / credentials_unmet / years_gap(+unknown) / field match / role_summary_match, one at a time | 0.27-0.32 | no (each worse or no better) |
+| 2 | pairwise ranking logistic (GOOD-BAD, GOOD-OKAY difference vectors), recalibrated | 0.302 | no: ignores list membership |
+| 3 | + level three or more above (entry profiles: senior jobs nearly all BAD) | 0.2396 | yes |
+| 4 | direct fit: smooth pair loss with off-list term (L-BFGS from the pointwise fit, L2 to it), lam 0.01 tau 0.25 | 0.2270 | yes |
