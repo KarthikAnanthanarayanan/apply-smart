@@ -12,7 +12,7 @@ import { dayMonth } from "../lib/format";
 import { firstName } from "../lib/jobText";
 import { stillMotion } from "../lib/motion";
 
-const FEED_HEADING: Record<Tab, string> = { yours: "Your jobs", more: "More roles", clicked: "Clicked jobs" };
+const FEED_HEADING: Record<Tab, string> = { yours: "Your jobs", more: "More roles", clicked: "Applied jobs" };
 const PHONE_MAX_PX = 420; // narrower than this, the search prompt is short so it never truncates
 const SKELETON_ROWS = 4;
 
@@ -149,8 +149,8 @@ function Empty({ props }: { props: Props }) {
   if (tab === "clicked")
     return (
       <div className="notice">
-        <h3>Nothing clicked yet</h3>
-        <p>Jobs you open with Apply land here, so you can keep track of where you’ve been.</p>
+        <h3>Nothing applied to yet</h3>
+        <p>Jobs you Apply to land here, so you can keep track of where you’ve been.</p>
       </div>
     );
   if (search.query.trim())

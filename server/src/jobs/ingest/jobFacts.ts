@@ -4,8 +4,8 @@ import { jobDescription } from "./jobDescription.js";
 
 // What a job's ad says about who can do it, read by regular expressions as the job is saved and kept in
 // raw_data.facts. Each fact is read only from a statement that makes it a requirement: a credential in a desirable
-// list, one they can still be "working towards" or "eligible for", or a citizenship line in an equal opportunity
-// statement is no fact. A fact the ad doesn't state is left out, so {} is an ad that states none.
+// list or one they can still be "working towards" or "eligible for" is no fact. A fact the ad doesn't state is left
+// out, so {} is an ad that states none.
 
 export const SENIORITIES = ["intern", "graduate", "entry", "mid", "senior", "lead", "exec"] as const;
 export type Seniority = (typeof SENIORITIES)[number];
@@ -46,7 +46,6 @@ export interface JobFacts {
   seniority?: Seniority;
   credentials?: Credential[];
   graduation?: GraduationWindow;
-  citizenship?: "citizen" | "citizen_or_pr";
 }
 
 // Facts as stored: anything unreadable, or a credential this code no longer knows, is dropped rather than failing.
@@ -67,14 +66,13 @@ const StoredFactsSchema = z.object({
     })
     .optional()
     .catch(undefined),
-  citizenship: z.enum(["citizen", "citizen_or_pr"]).optional().catch(undefined),
 });
 
 export function readJobFacts(stored: unknown): JobFacts {
   const parsed = StoredFactsSchema.safeParse(stored ?? {});
   if (!parsed.success) return {};
-  const { seniority, credentials, graduation, citizenship } = parsed.data;
-  return compact({ seniority, credentials: credentials?.length ? credentials : undefined, graduation, citizenship });
+  const { seniority, credentials, graduation } = parsed.data;
+  return compact({ seniority, credentials: credentials?.length ? credentials : undefined, graduation });
 }
 
 // The facts of a job with this title and stored board data.
@@ -86,7 +84,6 @@ export function jobFacts(title: string, raw: unknown): JobFacts {
     seniority: seniority(title, textSeniority(statements, graduation)),
     credentials: credentials.length > 0 ? credentials : undefined,
     graduation,
-    citizenship: citizenship(statements),
   });
 }
 
@@ -389,30 +386,4 @@ function graduationWindow(statements: Statement[]): GraduationWindow | undefined
 
 function wordNumber(text: string): number {
   return NUMBER_WORDS[text.toLowerCase()] ?? Number(text);
-}
-
-// ---- Citizenship ----
-
-const CITIZEN = /\baustralian(?: or [a-z ]{2,20}?)? citizens?(?:hip)?\b|\bcitizens? of australia\b|\baustralian citizenship\b/i;
-const PERMANENT_RESIDENT = /\bperman[ae]nt resid\w*/i;
-// Citizens, residents or anyone with the right visa: work rights, not citizenship.
-const ANY_WORK_RIGHTS =
-  /(?:\b(?:or|and those)\b(?:(?!perman[ae]nt resid)[^.]){0,60}?|,\s*(?:full |unrestricted |valid )?(?:australian )?)\b(?:visa|work(?:ing)? rights|right to work|authori[sz]ed to work|work authori[sz]ation)\b/i;
-// A line that is the requirement itself ("Australian citizen with a Baseline clearance"), wherever it's listed.
-const CITIZEN_LINE =
-  /^(?:(?:be|being|must be|you are|you're|you will be)\s+)?(?:an?\s+)?(?:australian citizens?(?:hip)?|citizens? of australia)\b/i;
-const CITIZEN_CUES =
-  /\b(must|required?|requires|requirement|essential|mandatory|only|eligib\w*|to apply|open to|restricted to|need to be|you('ll| will) need|have to be|necessary|condition)\b/i;
-
-function citizenship(statements: Statement[]): JobFacts["citizenship"] {
-  let found: JobFacts["citizenship"];
-  for (const statement of statements) {
-    const match = CITIZEN.exec(statement.text);
-    if (!match || ANY_WORK_RIGHTS.test(statement.text)) continue;
-    if (statement.side !== "requires" && !CITIZEN_CUES.test(statement.text) && !CITIZEN_LINE.test(statement.text)) continue;
-    if (!requires({ ...statement, side: "requires" }, match.index, true)) continue;
-    if (PERMANENT_RESIDENT.test(statement.text)) found = "citizen_or_pr";
-    else return "citizen";
-  }
-  return found;
 }

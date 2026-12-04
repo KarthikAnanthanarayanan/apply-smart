@@ -440,8 +440,8 @@ describe("shortlist SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, (
 
   it("returns each job's facts", async () => {
     await fourJobs();
-    await job("facts", title({ nurse: 0.95 }), null, { seniority: "senior", citizenship: "citizen" });
-    assert.deepEqual(byName(await shortlist(["nurse"])).get("facts")!.facts, { seniority: "senior", citizenship: "citizen" });
+    await job("facts", title({ nurse: 0.95 }), null, { seniority: "senior", credentials: ["ahpra"] });
+    assert.deepEqual(byName(await shortlist(["nurse"])).get("facts")!.facts, { seniority: "senior", credentials: ["ahpra"] });
   });
 
   it("gives a p of 0 or 1, not an error, however large the logit", async () => {

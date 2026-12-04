@@ -101,6 +101,7 @@ test("a visitor browses, signs in, adds a resume, gets scored matches, clicks Ap
   if ((await page.locator("article.job").count()) === 0) await page.getByRole("tab", { name: "More roles" }).click();
   const firstTitle = (await page.locator("article.job h3").first().textContent())!;
   const firstId = (await page.locator("article.job").first().getAttribute("data-id"))!;
+  // Apply opens the job's page in a new tab and moves the job to Applied.
   const applyFirst = async () => {
     const opened = page.context().waitForEvent("page");
     await page
@@ -111,20 +112,20 @@ test("a visitor browses, signs in, adds a resume, gets scored matches, clicks Ap
     await (await opened).close();
   };
   await applyFirst();
-  const toast = page.getByRole("status").filter({ hasText: "Saved to Clicked." });
+  const toast = page.getByRole("status").filter({ hasText: "Moved to Applied." });
   await expect(toast).toBeVisible();
   // By its id: other jobs can have the same title ("Electrician").
   await expect(page.locator(`article.job[data-id="${firstId}"]`)).toHaveCount(0);
   await toast.getByRole("button", { name: "Undo" }).click();
   await expect(page.locator("article.job").first()).toHaveAttribute("data-id", firstId);
   await applyFirst();
-  await page.getByRole("tab", { name: "Clicked" }).click();
+  await page.getByRole("tab", { name: "Applied" }).click();
   const clicked = page.locator("article.job").first();
   await expect(clicked).toHaveAttribute("data-id", firstId);
   await expect(clicked.locator("h3")).toHaveText(firstTitle);
-  await expect(clicked).toContainText(/Clicked on \d{1,2} [A-Z][a-z]{2}/);
+  await expect(clicked).toContainText(/Applied on \d{1,2} [A-Z][a-z]{2}/);
   await clicked.getByRole("button", { name: "Move back" }).click();
-  await expect(page.getByRole("heading", { name: "Nothing clicked yet" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Nothing applied to yet" })).toBeVisible();
 
   await page.getByRole("button", { name: /Account menu/ }).click();
   await page.getByRole("menuitem", { name: "Your profile" }).click();

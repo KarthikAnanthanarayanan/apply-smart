@@ -21,9 +21,9 @@ import type { FactCheck } from "./factChecks.js";
 // p = 1 / (1 + e^-(intercept + the sum of each weight times its feature)), the chance the job is a good match.
 // Its score is 100p, between MIN_SCORE and MAX_SCORE: no job is a sure thing or hopeless. A hard requirement then
 // scales it into the range below its cap, so capped jobs keep their order: a credential they don't show to
-// credentialCap, and a graduation window or citizenship they show they don't meet to windowCap or citizenshipCap
-// (score * cap / MAX_SCORE). Yours is the minYours jobs not applied to with the highest p, or every one with a p of 0.5
-// or more when there are more of them; the jobs the user applied to are graded too, and More roles has the rest.
+// credentialCap, and a graduation window they show they don't meet to windowCap (score * cap / MAX_SCORE). Yours is
+// the minYours jobs not applied to with the highest p, or every one with a p of 0.5 or more when there are more of
+// them; the jobs the user applied to are graded too, and More roles has the rest.
 // floor is only for a role the user removes: their matches stay when a remaining role's title is this similar.
 export const MIN_SCORE = 1;
 export const MAX_SCORE = 99;
@@ -66,7 +66,6 @@ export const DEFAULT_MATCH_FORMULA = {
   floor: 0.8,
   credentialCap: 40,
   windowCap: 35,
-  citizenshipCap: 35,
 };
 export type MatchFormula = typeof DEFAULT_MATCH_FORMULA;
 
@@ -78,7 +77,6 @@ const FormulaSchema = z
     floor: z.number().min(-1).max(1),
     credentialCap: z.number().min(0).max(100),
     windowCap: z.number().min(0).max(100),
-    citizenshipCap: z.number().min(0).max(100),
     trained: z.record(z.string(), z.unknown()), // what retraining recorded: when, on what, how it did
   })
   .partial()
@@ -109,10 +107,7 @@ export function matchScore(formula: MatchFormula, p: number, check: FactCheck): 
   let cap = MAX_SCORE;
   for (const unmet of check.unmet) {
     if (!unmet.caps) continue;
-    cap = Math.min(
-      cap,
-      unmet.kind === "credential" ? formula.credentialCap : unmet.kind === "graduation" ? formula.windowCap : formula.citizenshipCap,
-    );
+    cap = Math.min(cap, unmet.kind === "credential" ? formula.credentialCap : formula.windowCap);
   }
   return Math.round(clamp((clamp(100 * p) * cap) / MAX_SCORE));
 }

@@ -22,11 +22,11 @@ const JOB: Job = {
 
 const MATCH: Match = { ...JOB, matchScore: 82, blockers: [], scoredAt: "2026-12-01T00:00:00Z", appliedAt: null };
 
-function renderCard(locked: boolean, job: Job | Match = JOB) {
+function renderCard(locked: boolean, job: Job | Match = JOB, clickedOn: string | null = null) {
   return render(
     <JobCard
       job={job}
-      clickedOn={null}
+      clickedOn={clickedOn}
       arriving={false}
       leaving={false}
       onApply={vi.fn()}
@@ -64,6 +64,25 @@ describe("JobCard for a job without a score", () => {
 });
 
 describe("JobCard for a match", () => {
+  it("says Apply opens the job and moves it to Applied, for a match and a visitor's job", () => {
+    renderCard(false, MATCH);
+    expect(
+      screen.getByRole("link", {
+        name: /^Apply\s*to Data Analyst at Acme \(opens the employer’s site in a new tab and moves it to Applied\)$/,
+      }),
+    ).toBeTruthy();
+    renderCard(true);
+    expect(screen.getAllByRole("link", { name: /and moves it to Applied\)$/ })).toHaveLength(2);
+  });
+
+  it("on Applied, offers the job's page and says when it was applied to", () => {
+    renderCard(false, MATCH, "4 Dec");
+    expect(
+      screen.getByRole("link", { name: /^View job\s*for Data Analyst at Acme \(opens the employer’s site in a new tab\)$/ }),
+    ).toBeTruthy();
+    expect(screen.getByText("Applied on 4 Dec")).toBeTruthy();
+  });
+
   it("shows the score and the tags, and no notes", () => {
     const { container } = renderCard(false, MATCH);
     expect(screen.getByRole("img", { name: "Match score 82 out of 100" })).toBeTruthy();

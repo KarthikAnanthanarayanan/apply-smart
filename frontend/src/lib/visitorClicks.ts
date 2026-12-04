@@ -1,7 +1,7 @@
 import type { Job } from "../api/jobs";
 import { readStored, STORAGE_KEYS, writeStored } from "./storage";
 
-// A visitor's Clicked list lives on their device: each job they opened with Apply, and when.
+// A visitor's Applied list lives on their device: each job they moved there with Apply, and when.
 interface VisitorClick {
   at: string;
   job: Job;

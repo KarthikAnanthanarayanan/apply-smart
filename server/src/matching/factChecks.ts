@@ -13,7 +13,6 @@ export interface CandidateFacts {
   level: Level;
   credentials: Set<Credential>;
   graduationYear: number | null; // the latest year of a degree or diploma, finished or expected
-  citizenship: "citizen" | "permanent_resident" | "visa" | null; // null when the profile doesn't say
 }
 
 // Credentials a profile shows by naming them, or a role that needs them.
@@ -56,13 +55,6 @@ export function candidateFacts(details: ProfileDetails): CandidateFacts {
     level: details.level,
     credentials,
     graduationYear: years.length > 0 ? Math.max(...years) : null,
-    citizenship: /\baustralian citizen/i.test(text)
-      ? "citizen"
-      : /\bpermanent resid/i.test(text)
-        ? "permanent_resident"
-        : /\bvisa\b|\bwork(ing)? rights\b/i.test(text)
-          ? "visa"
-          : null,
   };
 }
 
@@ -77,10 +69,10 @@ export const SENIORITY_LEVELS: Record<Seniority, [number, number]> = {
   exec: [5, 5],
 };
 
-// A hard requirement the profile doesn't show it meets: shownUnmet when the profile shows it doesn't (a graduation
-// year outside the window, a visa when only citizens may apply), so it caps the score; otherwise only unknown.
+// A hard requirement the profile doesn't show it meets. caps: the profile shows it doesn't (a graduation year outside
+// the window, a credential it doesn't name), so it caps the score; otherwise it's only unknown.
 export interface Unmet {
-  kind: "graduation" | "citizenship" | "credential";
+  kind: "graduation" | "credential";
   blocker: string;
   caps: boolean;
 }
@@ -89,7 +81,7 @@ export interface FactCheck {
   // How the job's seniority sits with the profile's level: in its range, levels above it (1 or more), below it, or
   // unknown when the job states none.
   level: "fits" | "below" | number | null;
-  unmet: Unmet[]; // graduation, then citizenship, then credentials in CREDENTIALS order
+  unmet: Unmet[]; // graduation, then credentials in CREDENTIALS order
 }
 
 export function checkFacts(facts: JobFacts, candidate: CandidateFacts, now = new Date()): FactCheck {
@@ -97,18 +89,6 @@ export function checkFacts(facts: JobFacts, candidate: CandidateFacts, now = new
   if (facts.graduation) {
     const meets = meetsWindow(facts.graduation, candidate.graduationYear, now);
     if (meets !== true) unmet.push({ kind: "graduation", blocker: windowLabel(facts.graduation), caps: meets === false });
-  }
-  if (facts.citizenship) {
-    const meets =
-      candidate.citizenship === null
-        ? null
-        : candidate.citizenship === "citizen" || (facts.citizenship === "citizen_or_pr" && candidate.citizenship === "permanent_resident");
-    if (meets !== true)
-      unmet.push({
-        kind: "citizenship",
-        blocker: facts.citizenship === "citizen" ? "Australian citizens only" : "Australian citizens or permanent residents only",
-        caps: meets === false,
-      });
   }
   for (const key of facts.credentials ?? []) {
     const label = CREDENTIAL_BLOCKERS[key];

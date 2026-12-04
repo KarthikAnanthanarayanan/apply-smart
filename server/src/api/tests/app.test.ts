@@ -293,8 +293,8 @@ describe("GET /api/v1/matches", () => {
   ];
   let table = fresh();
   const asked: string[] = [];
-  // What the signed-in user's profile shows: a citizen with no White Card.
-  const CANDIDATE: CandidateFacts = { level: "entry", credentials: new Set(), graduationYear: null, citizenship: "citizen" };
+  // What the signed-in user's profile shows: no White Card. Job 1's citizenship was saved before it stopped counting.
+  const CANDIDATE: CandidateFacts = { level: "entry", credentials: new Set(), graduationYear: null };
   const load: LoadMatchRows = async ({ userId, view, limit, after }) => {
     asked.push(userId);
     const mine = table.filter((r) => r.user === userId && (view === "applied") === (r.applied_at !== null));

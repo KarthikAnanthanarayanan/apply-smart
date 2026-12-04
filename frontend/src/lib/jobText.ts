@@ -19,13 +19,6 @@ export function workModeLabel(value: string | null): string | null {
   return value ? (WORK_MODE[value] ?? null) : null;
 }
 
-// What the toast says once Apply opens the job: the employer's careers page, or a job site's listing of the role.
-export function appliedMessage(job: { company: string | null; listing: boolean }): string {
-  if (job.listing) return "Opened the job listing. Saved to Clicked.";
-  const company = job.company ? `${job.company}’s` : "the employer’s";
-  return `Opened ${company} careers page. Saved to Clicked.`;
-}
-
 // Whole days since the job was posted, never weeks: "Posted today", "Posted 1 day ago", "Posted 12 days ago".
 export function postedText(postedAt: string | null, now: number = Date.now()): string | null {
   if (!postedAt) return null;

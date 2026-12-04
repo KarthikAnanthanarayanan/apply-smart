@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, type KeyboardEvent } from "react";
 import { TABS, type Tab } from "./useJobList";
 
-const LABEL: Record<Tab, string> = { yours: "Yours", more: "More roles", clicked: "Clicked" };
+const LABEL: Record<Tab, string> = { yours: "Yours", more: "More roles", clicked: "Applied" };
 
 // Three equal tabs: the selected one sits on a white pill that only ever slides (a transform), never resizes.
 export function Tabs({ tab, onTab }: { tab: Tab; onTab: (tab: Tab) => void }) {

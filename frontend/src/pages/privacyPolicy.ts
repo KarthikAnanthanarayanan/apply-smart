@@ -7,7 +7,7 @@ export const PRIVACY_POLICY = `<article class="doc" aria-labelledby="pol-h">
   <section class="pol-sec" aria-labelledby="p-collect"><h2 id="p-collect">What we collect</h2><ul>
     <li><strong>Your resume</strong>, if you upload one (PDF or Word).</li>
     <li><strong>Your profile</strong>: your name, email, the roles you want, your level, education, experience and projects. We fill this in from your resume, and you can change any of it.</li>
-    <li><strong>Your activity</strong>: the jobs you open with Apply, so we can show them under Clicked.</li>
+    <li><strong>Your activity</strong>: the jobs you Apply to, so we can show them under Applied.</li>
     <li><strong>Technical details</strong>: basic information your browser sends, such as device type and IP address, kept in our service logs to keep the service secure and working.</li></ul>
     <p>We don’t ask for sensitive information such as health, ethnicity, religion, or citizenship or visa status, and we don’t use it in matching. If your resume contains any, consider removing it before you upload.</p></section>
   <section class="pol-sec" aria-labelledby="p-use"><h2 id="p-use">How we use it</h2><ul>

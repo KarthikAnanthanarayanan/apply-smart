@@ -8,7 +8,7 @@ export interface Match extends Job {
   appliedAt: string | null;
 }
 
-// Yours: every graded job not applied to, best first; Clicked: the ones applied to. More roles is fetchOtherJobs.
+// Yours: every graded job not applied to, best first; Applied: the ones applied to. More roles is fetchOtherJobs.
 export type MatchView = "open" | "yours" | "applied";
 
 export interface MatchCounts {

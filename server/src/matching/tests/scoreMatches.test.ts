@@ -262,9 +262,9 @@ describe("scoreMatches", () => {
       }),
     });
     await scoreMatches("u1", deps, { now: NOW });
-    // a: a clearance they don't show, scaled under the cap of 40 (40 * 90 / 99); d: a permanent resident where only
-    // citizens may apply, under 35; c: three levels above entry, which its p weighs.
-    assert.deepEqual(scores(calls.saved[0]!), { a: 36, d: 32, c: 90 });
+    // a: a clearance they don't show, scaled under the cap of 40 (40 * 90 / 99); d: a citizenship saved before it
+    // stopped counting, so no cap even for a permanent resident; c: three levels above entry, which its p weighs.
+    assert.deepEqual(scores(calls.saved[0]!), { a: 36, d: 90, c: 90 });
   });
 
   it("uses the formula's defaults when the setting can't be loaded", async () => {

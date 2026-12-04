@@ -511,7 +511,7 @@ export default function App() {
               error={jobs.current && !scoringHere ? list.error || null : null}
               retry={() => void loadPage(jobs.listKey, list.items.length ? list.nextCursor : null)}
               sentinel={sentinel}
-              onApply={(job) => void clicked.apply(job)}
+              onApply={clicked.apply}
               onMoveBack={(job) => void clicked.moveBack(job)}
               goProfile={() => go("profile")}
               goHow={() => go("how")}

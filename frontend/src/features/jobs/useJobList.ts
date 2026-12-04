@@ -13,7 +13,7 @@ const MATCH_VIEW: Record<Exclude<Tab, "more">, MatchView> = { yours: "yours", cl
 export interface ListState {
   key: string;
   items: (Job | Match)[];
-  clickedAt: Record<string, string>; // jobId to when Apply was clicked, for the Clicked tab
+  clickedAt: Record<string, string>; // jobId to when Apply was clicked, for the Applied tab
   nextCursor: string | null;
   counts: MatchCounts | null; // the user's matches in each tab, once a page of matches has loaded
   loading: boolean;
@@ -39,7 +39,7 @@ interface Options {
 
 const empty: Page = { items: [], clickedAt: {}, nextCursor: null, counts: null };
 
-// A visitor's More roles is the public feed, newest first, without the jobs they've clicked; their Clicked is kept on
+// A visitor's More roles is the public feed, newest first, without the jobs they've clicked; their Applied is kept on
 // their device; Yours needs a profile, so it has nothing to load.
 async function fetchPage(options: Options, cursor: string | null): Promise<Page> {
   const { ready, token, q, tab } = options;

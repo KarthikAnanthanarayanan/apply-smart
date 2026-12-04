@@ -13,7 +13,7 @@ import {
 } from "../matchFormula.js";
 
 const NONE: FactCheck = { level: null, unmet: [] };
-const unmet = (kind: "graduation" | "citizenship" | "credential", caps = true): FactCheck => ({
+const unmet = (kind: "graduation" | "credential", caps = true): FactCheck => ({
   level: null,
   unmet: [{ kind, blocker: "", caps }],
 });
@@ -86,10 +86,9 @@ describe("matchScore", () => {
     for (const level of ["fits", "below", 1, 3] as const) assert.equal(matchScore(DEFAULT_MATCH_FORMULA, 0.73, { level, unmet: [] }), 73);
   });
 
-  it("scales a capped job into the range below its cap: credential 40, graduation window 35, citizenship 35", () => {
+  it("scales a capped job into the range below its cap: credential 40, graduation window 35", () => {
     assert.equal(matchScore(DEFAULT_MATCH_FORMULA, 0.9, unmet("credential")), 36); // 90 * 40 / 99
     assert.equal(matchScore(DEFAULT_MATCH_FORMULA, 0.9, unmet("graduation")), 32); // 90 * 35 / 99
-    assert.equal(matchScore(DEFAULT_MATCH_FORMULA, 0.9, unmet("citizenship")), 32);
     assert.equal(matchScore(DEFAULT_MATCH_FORMULA, 1, unmet("credential")), 40);
     assert.equal(matchScore({ ...DEFAULT_MATCH_FORMULA, credentialCap: 60 }, 1, unmet("credential")), 60);
   });
@@ -99,11 +98,11 @@ describe("matchScore", () => {
       level: null,
       unmet: [
         { kind: "credential", blocker: "", caps: true },
-        { kind: "citizenship", blocker: "", caps: true },
+        { kind: "graduation", blocker: "", caps: true },
       ],
     };
     assert.equal(matchScore(DEFAULT_MATCH_FORMULA, 1, both), 35);
-    assert.equal(matchScore(DEFAULT_MATCH_FORMULA, 0.9, unmet("citizenship", false)), 90);
+    assert.equal(matchScore(DEFAULT_MATCH_FORMULA, 0.9, unmet("graduation", false)), 90);
   });
 
   it("keeps capped jobs in the order of their p", () => {

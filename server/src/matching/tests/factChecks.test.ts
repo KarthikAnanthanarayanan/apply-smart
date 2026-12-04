@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { readJobFacts } from "../../jobs/ingest/jobFacts.js";
 import { blockers, candidateFacts, checkFacts } from "../factChecks.js";
 import type { ProfileDetails } from "../profileText.js";
 
@@ -33,14 +34,11 @@ const ELECTRICIAN = candidateFacts(
 );
 
 describe("candidateFacts", () => {
-  it("reads credentials, the latest tertiary graduation year and citizenship", () => {
+  it("reads credentials and the latest tertiary graduation year", () => {
     assert.deepEqual([...NURSE.credentials], ["ahpra"]);
     assert.equal(NURSE.graduationYear, 2025);
-    assert.equal(NURSE.citizenship, "permanent_resident");
     assert.equal(STUDENT.graduationYear, 2027);
-    assert.equal(STUDENT.citizenship, "citizen");
     assert.deepEqual([...ELECTRICIAN.credentials], ["electrical_licence", "white_card", "driver_licence"]);
-    assert.equal(ELECTRICIAN.citizenship, null);
     assert.equal(ELECTRICIAN.graduationYear, null);
   });
 });
@@ -74,14 +72,10 @@ describe("checkFacts", () => {
     assert.equal(checkFacts({ graduation: { finalYear: true, recentYears: 2 } }, NURSE, DEC_2026).unmet.length, 0);
   });
 
-  it("caps citizenship only when the profile says they're not a citizen", () => {
-    assert.deepEqual(checkFacts({ citizenship: "citizen" }, NURSE, DEC_2026).unmet, [
-      { kind: "citizenship", blocker: "Australian citizens only", caps: true },
-    ]);
-    assert.deepEqual(checkFacts({ citizenship: "citizen_or_pr" }, NURSE, DEC_2026).unmet, []);
-    assert.deepEqual(checkFacts({ citizenship: "citizen_or_pr" }, ELECTRICIAN, DEC_2026).unmet, [
-      { kind: "citizenship", blocker: "Australian citizens or permanent residents only", caps: false },
-    ]);
+  it("never blocks on or caps citizenship, even a job saved with it for a profile on a visa", () => {
+    const onVisa = candidateFacts(details({ summary: "Graduate on a 485 visa with full working rights." }));
+    for (const citizenship of ["citizen", "citizen_or_pr"])
+      assert.deepEqual(checkFacts(readJobFacts({ citizenship }), onVisa, DEC_2026).unmet, []);
   });
 
   it("places the job's seniority against the profile's level", () => {
@@ -95,13 +89,13 @@ describe("checkFacts", () => {
 });
 
 describe("blockers", () => {
-  it("shows at most two, window first, then citizenship, then credentials", () => {
+  it("shows at most two, window first, then credentials", () => {
     const check = checkFacts(
-      { credentials: ["white_card"], citizenship: "citizen", graduation: { from: 2025, to: 2025 } },
+      { credentials: ["white_card", "police_check"], graduation: { from: 2025, to: 2025 } },
       candidateFacts(details()),
       DEC_2026,
     );
-    assert.deepEqual(blockers(check), ["For 2025 graduates", "Australian citizens only"]);
+    assert.deepEqual(blockers(check), ["For 2025 graduates", "Needs a White Card"]);
     assert.deepEqual(blockers(checkFacts({ seniority: "exec" }, STUDENT)), []);
   });
 });

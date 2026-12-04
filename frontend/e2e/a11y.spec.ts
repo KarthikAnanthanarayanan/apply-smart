@@ -52,9 +52,9 @@ test.describe("accessibility", () => {
       await expectNoViolations(page, "Jobs, Yours");
       await page.getByRole("tab", { name: "More roles" }).click();
       await page.locator("article.job").first().getByRole("link", { name: /Apply/ }).click();
-      await page.getByRole("tab", { name: "Clicked" }).click();
+      await page.getByRole("tab", { name: "Applied" }).click();
       await expect(page.locator("article.job")).toHaveCount(1);
-      await expectNoViolations(page, "Jobs, Clicked");
+      await expectNoViolations(page, "Jobs, Applied");
 
       await page.goto("/#how");
       await expectNoViolations(page, "How it works");
@@ -101,9 +101,9 @@ test.describe("accessibility", () => {
       await page.locator("article.job").first().getByRole("link", { name: /Apply/ }).click();
       await expect(page.locator(".toast")).toBeVisible();
       await expectNoViolations(page, "Jobs, with the Apply toast");
-      await page.getByRole("tab", { name: "Clicked" }).click();
+      await page.getByRole("tab", { name: "Applied" }).click();
       await expect(page.locator("article.job")).toHaveCount(1);
-      await expectNoViolations(page, "Jobs, Clicked");
+      await expectNoViolations(page, "Jobs, Applied");
 
       await nav(page).getByRole("button", { name: "How it works" }).click();
       await expect(page.getByText("scored for you")).toBeVisible();

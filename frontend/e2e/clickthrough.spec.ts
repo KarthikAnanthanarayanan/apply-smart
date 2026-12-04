@@ -54,34 +54,35 @@ test.describe("click-through", () => {
     await page.getByRole("button", { name: "Clear search" }).click();
     await expect(page.locator("article.job")).toHaveCount(JOBS.length);
 
-    // Yours and Clicked, and the pill moves
+    // Yours and Applied, and the pill moves
     await page.getByRole("tab", { name: "Yours" }).click();
     await expect(page.getByRole("heading", { name: "See which jobs are yours" })).toBeVisible();
     await expect(page.locator(".notice p")).toHaveText(
       "Add your profile and every job gets a match score, so the ones most likely to land you an interview rise to the top.",
     );
-    await page.getByRole("tab", { name: "Clicked" }).click();
-    await expect(page.getByRole("heading", { name: "Nothing clicked yet" })).toBeVisible();
+    await page.getByRole("tab", { name: "Applied" }).click();
+    await expect(page.getByRole("heading", { name: "Nothing applied to yet" })).toBeVisible();
     await page.getByRole("tab", { name: "More roles" }).click();
 
-    // Apply opens the employer's page, the card leaves, Undo brings it back
+    // Apply opens the employer's page in a new tab, the card flies to Applied, Undo brings it back
     const popup = context.waitForEvent("page");
     await card(page, "Data Engineering Intern").getByRole("link", { name: /Apply/ }).click();
     expect((await popup).url()).toBe(JOBS[1]!.applyUrl);
-    await expect(page.getByRole("status")).toContainText("Opened Kestrel Data’s careers page. Saved to Clicked.");
+    await (await popup).close();
+    await expect(page.getByRole("status")).toContainText("Moved to Applied.");
     await expect(card(page, "Data Engineering Intern")).toHaveCount(0);
     await page.getByRole("button", { name: "Undo" }).click();
     await expect(card(page, "Data Engineering Intern")).toHaveCount(1);
     await card(page, "Data Engineering Intern").getByRole("link", { name: /Apply/ }).click();
     await expect(card(page, "Data Engineering Intern")).toHaveCount(0);
-    await page.getByRole("tab", { name: "Clicked" }).click();
-    await expect(card(page, "Data Engineering Intern").getByText(/^Clicked on /)).toBeVisible();
+    await page.getByRole("tab", { name: "Applied" }).click();
+    await expect(card(page, "Data Engineering Intern").getByText(/^Applied on /)).toBeVisible();
     await page.reload();
-    await page.getByRole("tab", { name: "Clicked" }).click();
+    await page.getByRole("tab", { name: "Applied" }).click();
     await expect(card(page, "Data Engineering Intern")).toHaveCount(1); // kept on the device
     await card(page, "Data Engineering Intern").getByRole("button", { name: "Move back" }).click();
     await expect(page.getByRole("status")).toContainText("Moved back to your jobs.");
-    await expect(page.getByRole("heading", { name: "Nothing clicked yet" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Nothing applied to yet" })).toBeVisible();
 
     // Pages, both ways: header, buttons, browser Back and Forward
     await nav(page).getByRole("button", { name: "How it works" }).click();

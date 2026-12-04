@@ -96,16 +96,15 @@ const LEGAL = plain(`What you'll need
 - 3+ years' post-admission experience in commercial litigation`);
 
 describe("jobFacts", () => {
-  it("reads a tech graduate program's window and citizenship, not its equal opportunity line", () => {
+  it("reads a tech graduate program's window, and no citizenship or residency, which no longer counts", () => {
     assert.deepEqual(jobFacts("Graduate Software Engineer", TECH_GRADUATE), {
       seniority: "graduate",
       graduation: { from: 2025, to: 2026 },
-      citizenship: "citizen_or_pr",
     });
   });
 
-  it("requires citizenship but no clearance that can be obtained once hired", () => {
-    assert.deepEqual(jobFacts("Senior Software Engineer", TECH_DEFENCE), { seniority: "senior", citizenship: "citizen" });
+  it("requires no clearance that can be obtained once hired", () => {
+    assert.deepEqual(jobFacts("Senior Software Engineer", TECH_DEFENCE), { seniority: "senior" });
   });
 
   it("reads an internship's penultimate year and leaves out a licence that's only a bonus", () => {
@@ -154,11 +153,11 @@ describe("jobFacts", () => {
     assert.deepEqual(jobFacts("Maintenance Technician", TRADES_ALTERNATIVE), { credentials: ["white_card"] });
   });
 
-  it("reads a government role's citizenship, its APS level, and a must under a desirable heading", () => {
-    assert.deepEqual(jobFacts("APS 5 Policy Officer", GOVERNMENT), { seniority: "mid", citizenship: "citizen" });
+  it("reads a government role's APS level, and a must under a desirable heading", () => {
+    assert.deepEqual(jobFacts("APS 5 Policy Officer", GOVERNMENT), { seniority: "mid" });
   });
 
-  it("reads no citizenship when any work rights will do", () => {
+  it("reads a credential beside a work rights line", () => {
     assert.deepEqual(jobFacts("Bartender", HOSPITALITY), { seniority: "entry", credentials: ["rsa"] });
   });
 
@@ -221,10 +220,10 @@ describe("titleSeniority", () => {
 });
 
 describe("readJobFacts", () => {
-  it("keeps what it knows and drops what it doesn't", () => {
+  it("keeps what it knows and drops what it doesn't, a citizenship saved before it stopped counting included", () => {
     assert.deepEqual(
       readJobFacts({ seniority: "senior", credentials: ["ahpra", "pilot_licence"], graduation: { from: "soon" }, citizenship: "citizen" }),
-      { seniority: "senior", credentials: ["ahpra"], citizenship: "citizen" },
+      { seniority: "senior", credentials: ["ahpra"] },
     );
   });
 
