@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { ENDPOINT, fetchJobs, prospleCredentials, toJob, type Post, type ProspleDeps } from "../prosple.js";
 import { clearRobotsCache, type PoliteOptions } from "../../web/politeFetch.js";
+import { filterJobs } from "../../ingest/ingestJobs.js";
 
 // Shaped as Prosple's docs describe opportunitiesSearch's answer (their example blocks weren't readable).
 const fixture = (name: string) => readFileSync(new URL(`./fixtures/prosple/${name}.json`, import.meta.url), "utf8");
@@ -145,6 +146,18 @@ describe("prosple toJob", () => {
     assert.equal(job.metadata.workMode, "remote");
     assert.equal(job.metadata.postedAt, "2026-11-18T00:00:00.000Z");
     assert.equal(job.updatedAt, "2026-11-18T00:00:00.000Z");
+  });
+
+  it("keeps two employers' roles with the same title and place apart", () => {
+    const other = { ...graduate, id: "40999", parentEmployer: { title: "Brightdata" } };
+    const rows = filterJobs("prosple-company", [toJob(graduate, ORIGIN, NOW)!, toJob(other, ORIGIN, NOW)!], NOW);
+    assert.deepEqual(
+      rows.map((row) => [row.board_job_id, row.company_name]),
+      [
+        ["40211", "Acme Bank"],
+        ["40999", "Brightdata"],
+      ],
+    );
   });
 
   it("leaves out a role that has expired or closed for applications, or has no id or title", () => {
