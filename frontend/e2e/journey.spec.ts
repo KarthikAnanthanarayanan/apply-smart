@@ -124,7 +124,10 @@ test("a visitor browses, signs in, adds a resume, gets scored matches, clicks Ap
 
   await page.getByRole("button", { name: "Your profile" }).click();
   await expect(page.locator(".fbar")).toHaveCount(0);
-  await page.getByRole("radiogroup", { name: "Level" }).getByRole("radio", { name: "Lead" }).click();
+  // A level other than the one read from the resume (an electrician who supervises may already be Lead).
+  const level = page.getByRole("radiogroup", { name: "Level" });
+  const lead = level.getByRole("radio", { name: "Lead" });
+  await level.getByRole("radio", { name: (await lead.getAttribute("aria-checked")) === "true" ? "Senior" : "Lead" }).click();
   await page.getByRole("button", { name: "Save and rescore" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Saved. Your jobs have been rescored." })).toBeVisible();
 
