@@ -176,6 +176,7 @@ export default function App() {
   const resetSignedOut = useCallback(() => {
     setSaved(null);
     setResume(null);
+    setFinished(null);
     setReviewing(false);
     setDraftState(blankDraft);
     setOriginal(blankDraft);
