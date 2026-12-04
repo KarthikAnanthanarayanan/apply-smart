@@ -96,6 +96,7 @@ test("a visitor browses, signs in, adds a resume, gets scored matches, clicks Ap
 
   if ((await page.locator("article.job").count()) === 0) await page.getByRole("tab", { name: "More roles" }).click();
   const firstTitle = (await page.locator("article.job h3").first().textContent())!;
+  const firstId = (await page.locator("article.job").first().getAttribute("data-id"))!;
   const applyFirst = async () => {
     const opened = page.context().waitForEvent("page");
     await page
@@ -108,13 +109,14 @@ test("a visitor browses, signs in, adds a resume, gets scored matches, clicks Ap
   await applyFirst();
   const toast = page.getByRole("status").filter({ hasText: "Saved to Clicked." });
   await expect(toast).toBeVisible();
-  // Exact: another card's title can start with this one ("Research Officer - Assay Development").
-  await expect(page.locator("article.job").getByRole("heading", { level: 3, name: firstTitle, exact: true })).toHaveCount(0);
+  // By its id: other jobs can have the same title ("Electrician").
+  await expect(page.locator(`article.job[data-id="${firstId}"]`)).toHaveCount(0);
   await toast.getByRole("button", { name: "Undo" }).click();
-  await expect(page.locator("article.job h3").first()).toHaveText(firstTitle);
+  await expect(page.locator("article.job").first()).toHaveAttribute("data-id", firstId);
   await applyFirst();
   await page.getByRole("tab", { name: "Clicked" }).click();
   const clicked = page.locator("article.job").first();
+  await expect(clicked).toHaveAttribute("data-id", firstId);
   await expect(clicked.locator("h3")).toHaveText(firstTitle);
   await expect(clicked).toContainText(/Clicked on \d{1,2} [A-Z][a-z]{2}/);
   await clicked.getByRole("button", { name: "Move back" }).click();

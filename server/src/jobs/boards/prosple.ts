@@ -114,7 +114,8 @@ async function search(deps: ProspleDeps, siteId: string, after: string[] | null)
     headers: { "x-prosple-client-id": deps.credentials!.clientId, "x-prosple-client-secret": deps.credentials!.clientSecret },
   });
   if (!res.ok) {
-    const refused = res.status === 401 || res.status === 403;
+    // Prosple answers a missing or wrong id and secret with UNAUTHENTICATED ("Invalid Client Credentials."), as an HTTP 500.
+    const refused = res.status === 401 || res.status === 403 || /UNAUTHENTICATED|Invalid Client Credentials/i.test(res.errorBody ?? "");
     return { ok: false, reason: refused ? `Prosple refused our credentials (HTTP ${res.status})` : res.reason, status: res.status };
   }
   let body: unknown;

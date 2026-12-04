@@ -24,10 +24,12 @@ const FIRST_RETRY_MS = 2_000;
 const MAX_RETRY_WAIT_MS = 60_000;
 const MAX_REDIRECTS = 5;
 const MAX_BODY_BYTES = 5_000_000; // a page bigger than this isn't a job ad
+const MAX_ERROR_BYTES = 4_000;
 
 export type PoliteResult =
   | { ok: true; status: number; url: string; text: string; contentType: string }
-  | { ok: false; status?: number; reason: string; transient: boolean };
+  // errorBody: the start of a refused JSON request's answer (an API's own error), when there was one.
+  | { ok: false; status?: number; reason: string; transient: boolean; errorBody?: string };
 
 export interface PoliteOptions {
   timeoutMs?: number;
@@ -323,13 +325,15 @@ async function send(
     }
   }
   if (!res.ok) {
-    await res.body?.cancel();
+    const json = /json/i.test(res.headers.get("content-type") ?? "") && Number(res.headers.get("content-length") ?? 0) <= MAX_ERROR_BYTES;
+    const errorBody = json ? (await res.text().catch(() => "")).slice(0, MAX_ERROR_BYTES) : (await res.body?.cancel(), "");
     const transient = res.status === 429 || res.status >= 500;
     return {
       ok: false,
       status: res.status,
       reason: `HTTP ${res.status}`,
       transient,
+      ...(errorBody ? { errorBody } : {}),
       retryAfterMs: retryAfterHeaderMs(res.headers.get("retry-after")) ?? undefined,
     };
   }

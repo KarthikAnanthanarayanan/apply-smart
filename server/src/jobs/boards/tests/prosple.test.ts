@@ -92,6 +92,19 @@ describe("prosple fetchJobs", () => {
       status: 401,
     });
 
+    const invalid: Post = async () => ({
+      ok: false,
+      status: 500,
+      reason: "HTTP 500",
+      transient: true,
+      errorBody: '{"errors":[{"message":"Invalid Client Credentials.","extensions":{"code":"UNAUTHENTICATED"}}]}',
+    });
+    assert.deepEqual(await fetchJobs("6", deps(invalid).deps), {
+      ok: false,
+      reason: "Prosple refused our credentials (HTTP 500)",
+      status: 500,
+    });
+
     const errors: Post = async () => ok(JSON.stringify({ errors: [{ message: "Field limit exceeded" }], data: null }));
     assert.deepEqual(await fetchJobs("6", deps(errors).deps), { ok: false, reason: "Prosple: Field limit exceeded" });
 

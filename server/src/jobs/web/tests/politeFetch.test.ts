@@ -179,7 +179,7 @@ describe("politeGet under load", () => {
 });
 
 describe("hosts never requested", () => {
-  it("refuses private, local and literal addresses, and the list's own site, before sending anything", async () => {
+  it("refuses private, local and literal addresses before sending anything", async () => {
     const sent = serve(() => new Response("ok"));
     for (const url of [
       "http://localhost/",
@@ -198,6 +198,25 @@ describe("hosts never requested", () => {
     assert.equal(sent.length, 0);
     for (const host of ["careers.acme.com.au", "boards.greenhouse.io", "1password.com", "WWW.ACME.COM."])
       assert.ok(isPublicHost(host), host);
+  });
+
+  it("keeps the start of a refused JSON request's answer, and nothing of a refused page", async () => {
+    serve((url) =>
+      url.endsWith("/robots.txt")
+        ? new Response("")
+        : url.endsWith("/api")
+          ? new Response('{"errors":[{"message":"Invalid Client Credentials."}]}', {
+              status: 401,
+              headers: { "content-type": "application/json" },
+            })
+          : new Response("<h1>Forbidden</h1>", { status: 403, headers: { "content-type": "text/html" } }),
+    );
+    const api = await politeGet("https://api.example.com/api", { json: { query: "{ x }" }, retries: 0 });
+    assert.ok(!api.ok);
+    assert.equal(api.errorBody, '{"errors":[{"message":"Invalid Client Credentials."}]}');
+    const page = await politeGet("https://api.example.com/page", { retries: 0 });
+    assert.ok(!page.ok);
+    assert.equal(page.errorBody, undefined);
   });
 
   it("refuses a redirect to a private address", async () => {
