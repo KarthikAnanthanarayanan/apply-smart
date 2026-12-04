@@ -195,7 +195,11 @@ export function pickFill(
   if (stats.toFill <= 0 || fill.length === 0) return { jobs: [], exact: true };
   const scored = fill.map((job) => ({
     job,
-    score: unroundedScore(formula, { titleFit: job.title_fit, resumeFit: job.resume_fit }, checkFacts(readJobFacts(job.facts), candidate, now)),
+    score: unroundedScore(
+      formula,
+      { titleFit: job.title_fit, resumeFit: job.resume_fit },
+      checkFacts(readJobFacts(job.facts), candidate, now),
+    ),
   }));
   scored.sort((a, b) => Number(b.job.has_ad) - Number(a.job.has_ad) || b.score - a.score || (a.job.job_id < b.job.job_id ? 1 : -1));
   const picked = scored.slice(0, stats.toFill);

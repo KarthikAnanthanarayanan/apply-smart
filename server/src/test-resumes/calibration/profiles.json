@@ -3,19 +3,13 @@
     "key": "cs_student",
     "label": "CS student",
     "persona": "cs_student",
-    "roles": [
-      "Software Engineer",
-      "Frontend Developer"
-    ],
+    "roles": ["Software Engineer", "Frontend Developer"],
     "level": "entry",
     "profile": {
       "summary": "Third-year Computer Science student at UNSW (graduating November 2027) looking for a software engineering internship or graduate role. Australian citizen.",
       "level": "entry",
       "years_experience": 0,
-      "suggested_roles": [
-        "Software Engineer",
-        "Frontend Developer"
-      ],
+      "suggested_roles": ["Software Engineer", "Frontend Developer"],
       "skills": [
         "TypeScript",
         "JavaScript",
@@ -37,42 +31,27 @@
           "company": "Canva",
           "start": "Dec 2025",
           "end": "Feb 2026",
-          "highlights": [
-            "Built a React and TypeScript feature flag dashboard",
-            "Wrote Jest tests for the print-order service"
-          ]
+          "highlights": ["Built a React and TypeScript feature flag dashboard", "Wrote Jest tests for the print-order service"]
         },
         {
           "title": "Casual Crew Member",
           "company": "Boost Juice",
           "start": "Mar 2023",
           "end": "Nov 2025",
-          "highlights": [
-            "Served customers at peak"
-          ]
+          "highlights": ["Served customers at peak"]
         }
       ],
-      "education": [
-        "Bachelor of Computer Science, University of New South Wales (2027, expected)"
-      ],
+      "education": ["Bachelor of Computer Science, University of New South Wales (2027, expected)"],
       "projects": [
         {
           "name": "UniEats",
           "description": "Full-stack meal deal finder for UNSW students with 1,100 monthly users",
-          "tools": [
-            "Next.js",
-            "Node.js",
-            "PostgreSQL",
-            "Vercel"
-          ]
+          "tools": ["Next.js", "Node.js", "PostgreSQL", "Vercel"]
         },
         {
           "name": "BusTime Bot",
           "description": "Discord bot that posts live Sydney bus arrivals",
-          "tools": [
-            "Python",
-            "Redis"
-          ]
+          "tools": ["Python", "Redis"]
         }
       ]
     }
@@ -81,18 +60,13 @@
     "key": "data_analyst",
     "label": "Data analyst",
     "persona": null,
-    "roles": [
-      "Data Analyst"
-    ],
+    "roles": ["Data Analyst"],
     "level": "junior",
     "profile": {
       "summary": "Data analyst with two years in retail analytics, building SQL pipelines and Power BI dashboards.",
       "level": "junior",
       "years_experience": 2,
-      "suggested_roles": [
-        "Data Analyst",
-        "Business Intelligence Analyst"
-      ],
+      "suggested_roles": ["Data Analyst", "Business Intelligence Analyst"],
       "skills": [
         "SQL",
         "Python",
@@ -113,32 +87,22 @@
           "company": "Endeavour Group",
           "start": "Feb 2024",
           "end": null,
-          "highlights": [
-            "Built Power BI sales dashboards for 300 stores",
-            "Wrote dbt models in Snowflake for weekly trading reports"
-          ]
+          "highlights": ["Built Power BI sales dashboards for 300 stores", "Wrote dbt models in Snowflake for weekly trading reports"]
         },
         {
           "title": "Graduate Insights Analyst",
           "company": "Woolworths Group",
           "start": "Feb 2023",
           "end": "Jan 2024",
-          "highlights": [
-            "Analysed promotion uplift with Python and SQL"
-          ]
+          "highlights": ["Analysed promotion uplift with Python and SQL"]
         }
       ],
-      "education": [
-        "Bachelor of Science (Statistics), Monash University (2022)"
-      ],
+      "education": ["Bachelor of Science (Statistics), Monash University (2022)"],
       "projects": [
         {
           "name": "Churn model",
           "description": "Logistic regression model of loyalty-member churn",
-          "tools": [
-            "Python",
-            "scikit-learn"
-          ]
+          "tools": ["Python", "scikit-learn"]
         }
       ]
     }
@@ -147,19 +111,13 @@
     "key": "graduate_nurse",
     "label": "Graduate nurse",
     "persona": "graduate_nurse",
-    "roles": [
-      "Registered Nurse",
-      "Graduate Nurse"
-    ],
+    "roles": ["Registered Nurse", "Graduate Nurse"],
     "level": "entry",
     "profile": {
       "summary": "Newly registered nurse seeking a graduate nurse program in acute medical or surgical nursing. Australian permanent resident.",
       "level": "entry",
       "years_experience": 0,
-      "suggested_roles": [
-        "Graduate Nurse",
-        "Registered Nurse"
-      ],
+      "suggested_roles": ["Graduate Nurse", "Registered Nurse"],
       "skills": [
         "AHPRA registration",
         "patient assessment",
@@ -179,33 +137,24 @@
           "company": "Barwon Health",
           "start": "2025",
           "end": "2025",
-          "highlights": [
-            "Cared for 4-5 patients a shift under supervision"
-          ]
+          "highlights": ["Cared for 4-5 patients a shift under supervision"]
         },
         {
           "title": "Student Nurse (clinical placement), Surgical Ward",
           "company": "Epworth Geelong",
           "start": "2025",
           "end": "2025",
-          "highlights": [
-            "Post-operative observations and wound care"
-          ]
+          "highlights": ["Post-operative observations and wound care"]
         },
         {
           "title": "Personal Care Assistant",
           "company": "Bupa Aged Care",
           "start": "2023",
           "end": null,
-          "highlights": [
-            "Personal care and mobility support"
-          ]
+          "highlights": ["Personal care and mobility support"]
         }
       ],
-      "education": [
-        "Bachelor of Nursing, Deakin University (2025)",
-        "Basic Life Support and ALS2 certificates (2025)"
-      ],
+      "education": ["Bachelor of Nursing, Deakin University (2025)", "Basic Life Support and ALS2 certificates (2025)"],
       "projects": []
     }
   },
@@ -213,19 +162,13 @@
     "key": "electrician",
     "label": "Electrician",
     "persona": "electrician",
-    "roles": [
-      "Electrician",
-      "Leading Hand Electrician"
-    ],
+    "roles": ["Electrician", "Leading Hand Electrician"],
     "level": "senior",
     "profile": {
       "summary": "Licensed A-grade electrician with 8 years in commercial and industrial work, looking for a leading hand or senior electrician role.",
       "level": "senior",
       "years_experience": 8,
-      "suggested_roles": [
-        "Electrician",
-        "Leading Hand Electrician"
-      ],
+      "suggested_roles": ["Electrician", "Leading Hand Electrician"],
       "skills": [
         "QLD Electrical Licence (unrestricted)",
         "switchboard installation",
@@ -248,18 +191,14 @@
           "company": "Stowe Australia",
           "start": "2021",
           "end": null,
-          "highlights": [
-            "Lead a crew of 4 on commercial fit-outs"
-          ]
+          "highlights": ["Lead a crew of 4 on commercial fit-outs"]
         },
         {
           "title": "Electrician",
           "company": "Ipswich Electrical Services",
           "start": "2018",
           "end": "2021",
-          "highlights": [
-            "Domestic and light commercial installs"
-          ]
+          "highlights": ["Domestic and light commercial installs"]
         },
         {
           "title": "Apprentice Electrician",
@@ -269,9 +208,7 @@
           "highlights": []
         }
       ],
-      "education": [
-        "Certificate III in Electrotechnology Electrician (UEE30811), TAFE Queensland (2018)"
-      ],
+      "education": ["Certificate III in Electrotechnology Electrician (UEE30811), TAFE Queensland (2018)"],
       "projects": []
     }
   },
@@ -279,19 +216,13 @@
     "key": "accountant",
     "label": "Accountant",
     "persona": null,
-    "roles": [
-      "Accountant"
-    ],
+    "roles": ["Accountant"],
     "level": "mid",
     "profile": {
       "summary": "CPA-qualified accountant with five years in management and financial accounting.",
       "level": "mid",
       "years_experience": 5,
-      "suggested_roles": [
-        "Accountant",
-        "Management Accountant",
-        "Financial Accountant"
-      ],
+      "suggested_roles": ["Accountant", "Management Accountant", "Financial Accountant"],
       "skills": [
         "CPA",
         "month-end close",
@@ -314,24 +245,17 @@
           "company": "Bega Cheese",
           "start": "Mar 2023",
           "end": null,
-          "highlights": [
-            "Run month-end close and variance reporting"
-          ]
+          "highlights": ["Run month-end close and variance reporting"]
         },
         {
           "title": "Assistant Accountant",
           "company": "Pitcher Partners",
           "start": "Feb 2021",
           "end": "Feb 2023",
-          "highlights": [
-            "Prepared BAS and annual accounts for SME clients"
-          ]
+          "highlights": ["Prepared BAS and annual accounts for SME clients"]
         }
       ],
-      "education": [
-        "Bachelor of Commerce (Accounting), University of Wollongong (2020)",
-        "CPA Australia (2023)"
-      ],
+      "education": ["Bachelor of Commerce (Accounting), University of Wollongong (2020)", "CPA Australia (2023)"],
       "projects": []
     }
   },
@@ -339,18 +263,13 @@
     "key": "marketing_coordinator",
     "label": "Marketing coordinator",
     "persona": null,
-    "roles": [
-      "Marketing Coordinator"
-    ],
+    "roles": ["Marketing Coordinator"],
     "level": "junior",
     "profile": {
       "summary": "Marketing coordinator with two years running campaigns, social media and events.",
       "level": "junior",
       "years_experience": 2,
-      "suggested_roles": [
-        "Marketing Coordinator",
-        "Marketing Assistant"
-      ],
+      "suggested_roles": ["Marketing Coordinator", "Marketing Assistant"],
       "skills": [
         "campaign coordination",
         "social media marketing",
@@ -371,23 +290,17 @@
           "company": "Harvey Norman Commercial",
           "start": "Jan 2024",
           "end": null,
-          "highlights": [
-            "Coordinate campaigns across email and social"
-          ]
+          "highlights": ["Coordinate campaigns across email and social"]
         },
         {
           "title": "Marketing Assistant",
           "company": "RACV",
           "start": "Mar 2023",
           "end": "Dec 2023",
-          "highlights": [
-            "Scheduled social posts and helped run member events"
-          ]
+          "highlights": ["Scheduled social posts and helped run member events"]
         }
       ],
-      "education": [
-        "Bachelor of Business (Marketing), RMIT University (2022)"
-      ],
+      "education": ["Bachelor of Business (Marketing), RMIT University (2022)"],
       "projects": []
     }
   },
@@ -395,19 +308,13 @@
     "key": "two_roles",
     "label": "Civil engineer wanting two roles",
     "persona": "civil_engineer",
-    "roles": [
-      "Graduate Civil Engineer",
-      "Drafter"
-    ],
+    "roles": ["Graduate Civil Engineer", "Drafter"],
     "level": "entry",
     "profile": {
       "summary": "Final-year Civil Engineering student at the University of Queensland looking for a graduate civil engineer or drafting role.",
       "level": "entry",
       "years_experience": 0,
-      "suggested_roles": [
-        "Graduate Civil Engineer",
-        "Civil Engineer"
-      ],
+      "suggested_roles": ["Graduate Civil Engineer", "Civil Engineer"],
       "skills": [
         "AutoCAD",
         "Civil 3D",
@@ -428,18 +335,14 @@
           "company": "GHD",
           "start": "Nov 2025",
           "end": "Feb 2026",
-          "highlights": [
-            "Drafted stormwater drainage sections in Civil 3D"
-          ]
+          "highlights": ["Drafted stormwater drainage sections in Civil 3D"]
         },
         {
           "title": "Engineering Intern, Road Infrastructure",
           "company": "Logan City Council",
           "start": "Jun 2025",
           "end": "Jul 2025",
-          "highlights": [
-            "Designed a raised pedestrian crossing in AutoCAD"
-          ]
+          "highlights": ["Designed a raised pedestrian crossing in AutoCAD"]
         },
         {
           "title": "Casual Sales Assistant",
@@ -449,23 +352,17 @@
           "highlights": []
         }
       ],
-      "education": [
-        "Bachelor of Engineering (Honours) (Civil), The University of Queensland (2026, expected)"
-      ],
+      "education": ["Bachelor of Engineering (Honours) (Civil), The University of Queensland (2026, expected)"],
       "projects": [
         {
           "name": "Moggill Creek Pedestrian Bridge",
           "description": "Capstone design of a 32 m steel truss footbridge with flood immunity check",
-          "tools": [
-            "HEC-RAS"
-          ]
+          "tools": ["HEC-RAS"]
         },
         {
           "name": "12d Model road design",
           "description": "Alignment design of a 1.2 km rural road upgrade",
-          "tools": [
-            "12d Model"
-          ]
+          "tools": ["12d Model"]
         }
       ]
     }
@@ -474,18 +371,13 @@
     "key": "sonographer",
     "label": "Sonographer (rare role)",
     "persona": null,
-    "roles": [
-      "Sonographer"
-    ],
+    "roles": ["Sonographer"],
     "level": "mid",
     "profile": {
       "summary": "ASAR-accredited general sonographer with four years in private and public imaging.",
       "level": "mid",
       "years_experience": 4,
-      "suggested_roles": [
-        "Sonographer",
-        "Medical Sonographer"
-      ],
+      "suggested_roles": ["Sonographer", "Medical Sonographer"],
       "skills": [
         "general ultrasound",
         "obstetric ultrasound",
@@ -503,9 +395,7 @@
           "company": "I-MED Radiology",
           "start": "Feb 2023",
           "end": null,
-          "highlights": [
-            "General, obstetric and MSK scanning"
-          ]
+          "highlights": ["General, obstetric and MSK scanning"]
         },
         {
           "title": "Student Sonographer",
@@ -526,21 +416,13 @@
     "key": "three_roles",
     "label": "Analyst wanting three roles",
     "persona": null,
-    "roles": [
-      "Data Analyst",
-      "Business Analyst",
-      "Product Analyst"
-    ],
+    "roles": ["Data Analyst", "Business Analyst", "Product Analyst"],
     "level": "junior",
     "profile": {
       "summary": "Analyst with three years across business analysis and product analytics in fintech, looking for a data, business or product analyst role.",
       "level": "junior",
       "years_experience": 3,
-      "suggested_roles": [
-        "Business Analyst",
-        "Product Analyst",
-        "Data Analyst"
-      ],
+      "suggested_roles": ["Business Analyst", "Product Analyst", "Data Analyst"],
       "skills": [
         "SQL",
         "Python",
@@ -579,9 +461,7 @@
           ]
         }
       ],
-      "education": [
-        "Bachelor of Commerce (Business Analytics), University of Queensland (2022)"
-      ],
+      "education": ["Bachelor of Commerce (Business Analytics), University of Queensland (2022)"],
       "projects": []
     }
   }

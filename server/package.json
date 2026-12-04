@@ -12,6 +12,7 @@
     "discover:run": "tsx scripts/queueRun.ts discover",
     "scoring:run": "tsx scripts/queueRun.ts scoring",
     "regrade": "tsx scripts/regradePersonas.ts",
+    "calibrate:check": "APP_ENV=${APP_ENV:-local} tsx scripts/calibrateCheck.ts",
     "typecheck": "tsc --noEmit",
     "migrate": "tsx scripts/migrate.ts",
     "test": "APP_ENV=local tsx --test 'src/**/*.test.ts'",

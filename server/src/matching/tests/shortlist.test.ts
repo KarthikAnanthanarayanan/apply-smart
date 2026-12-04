@@ -122,7 +122,11 @@ describe("shortlist SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, (
     const below = Math.floor(pos);
     return sorted[below]! + (pos - below) * ((sorted[below + 1] ?? sorted[below]!) - sorted[below]!);
   };
-  const topMean = (values: number[]) => [...values].sort((a, b) => b - a).slice(0, 10).reduce((a, b) => a + b, 0) / Math.min(10, values.length);
+  const topMean = (values: number[]) =>
+    [...values]
+      .sort((a, b) => b - a)
+      .slice(0, 10)
+      .reduce((a, b) => a + b, 0) / Math.min(10, values.length);
   const resumeFit = (values: number[], value: number) => {
     const [low, high] = [percentile(values, 0.1), topMean(values)];
     return Math.min(1, Math.max(0, (value - low) / (high - low)));
@@ -199,7 +203,12 @@ describe("shortlist SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, (
     await job("far", title({ nurse: 0.2 }), null);
     await job("near", title({ nurse: 0.94 }), null);
     await job("best", title({ nurse: 0.95 }), null);
-    await q("insert into job_matches values ($1, $2, now()), ($1, $3, now()), ($1, $4, now())", [user, ids.get("far"), ids.get("near"), ids.get("best")]);
+    await q("insert into job_matches values ($1, $2, now()), ($1, $3, now()), ($1, $4, now())", [
+      user,
+      ids.get("far"),
+      ids.get("near"),
+      ids.get("best"),
+    ]);
     const jobs = byName(await shortlist(["nurse"]));
     close(jobs.get("far")!.resume_fit, 0.4);
     close(jobs.get("near")!.resume_fit, 0.4 + 0.2 * 0.95);
