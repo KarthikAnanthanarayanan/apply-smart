@@ -5,10 +5,9 @@ import { mockFetch } from "../../ai/llm/client/fakeGemini.js";
 import { saveRetryPacing } from "../../shared/retrySave.js";
 import type { ResumeProfile } from "../../resumes/profile.js";
 import { profileDetails, profileHash, profileText } from "../profileText.js";
-import { describeShortlist, pickFill, scoreMatches, scoringDeps } from "../scoreMatches.js";
-import type { FillCandidate, Shortlist, ShortlistArgs, ShortlistedJob } from "../shortlist.js";
-import { candidateFacts } from "../factChecks.js";
-import { readMatchFormula } from "../matchFormula.js";
+import { describeShortlist, scoreMatches, scoringDeps } from "../scoreMatches.js";
+import type { Shortlist, ShortlistArgs, ShortlistedJob } from "../shortlist.js";
+import { DEFAULT_MATCH_FORMULA } from "../matchFormula.js";
 import type { SavedMatch } from "../../../../database/queries/matches.js";
 
 process.env.GEMINI_API_KEY ||= "test-key";
@@ -18,7 +17,15 @@ const PROFILE = {
   wanted_roles: ["Registered Nurse", " midwife "],
   level: "entry",
   education: ["Bachelor of Nursing, Deakin University (2025)"],
-  experience: [{ title: "Assistant in Nursing", company: "Epworth", start: "2024", end: null, highlights: ["Cared for patients"] }],
+  experience: [
+    {
+      title: "Assistant in Nursing",
+      company: "Epworth",
+      start: "2024",
+      end: null,
+      highlights: ["Cared for patients"],
+    },
+  ],
   projects: [],
   profile_hash: null as string | null,
 };
@@ -33,50 +40,34 @@ const RESUME: ResumeProfile = {
   projects: [],
 };
 const HASH = profileHash(profileText(profileDetails({ ...PROFILE, level: "entry" }, RESUME)));
-// Weights and adjustments as the setting gives them, so the scores below don't move when the defaults are calibrated.
-const SETTING = {
-  margin: 0.05,
-  floor: 0.8,
-  titleWeight: 0.6,
-  resumeWeight: 0.4,
-  resumePct: 3,
-  topN: 40,
-  levelFits: 5,
-  levelOneAbove: -10,
-  levelTwoAbove: -25,
-  credentialCap: 40,
-  windowCap: 35,
-  citizenshipCap: 35,
-};
+// The model as the setting gives it: the run passes it to the shortlist SQL, which works out each job's p.
+const SETTING = { ...DEFAULT_MATCH_FORMULA, intercept: -20, weights: { ...DEFAULT_MATCH_FORMULA.weights, roleMatch: 22 }, minYours: 3 };
 
-const job = (job_id: string, over: Partial<ShortlistedJob> = {}): ShortlistedJob => ({
+const job = (job_id: string, p: number, over: Partial<ShortlistedJob> = {}): ShortlistedJob => ({
   job_id,
-  title_fit: 1,
-  resume_fit: 0.5,
-  by_title: true,
-  by_resume: false,
+  p,
+  role_match: 0.9,
+  role_match_gap: 0,
+  fit_z: 0,
+  has_ad: true,
+  level_gap: null,
+  in_yours: true,
   facts: {},
   ...over,
 });
-// a: the best nurse title; d: a midwife title halfway to its best, whose ad is the user's best; r: found by its ad
-// only.
-const JOBS = [
-  job("a"),
-  job("d", { title_fit: 0.5, resume_fit: 1, by_resume: true }),
-  job("r", { title_fit: 0, resume_fit: 0.8, by_title: false, by_resume: true }),
-];
+// a: the user's best job; d: a midwife title whose ad is their best; r: a weak one, still in Yours.
+const JOBS = [job("a", 0.9), job("d", 0.555, { role_match: 0.8, role_match_gap: -0.1, fit_z: 2.5 }), job("r", 0.2, { role_match: 0.3 })];
 const STATS: Shortlist["stats"] = {
   roles: [
-    { title: "registered nurse", best: 0.92, cutoff: 0.87 },
-    { title: "midwife", best: 0.84, cutoff: 0.8 },
+    { title: "registered nurse", best: 0.92 },
+    { title: "midwife", best: 0.84 },
   ],
   ads: 900,
-  resumePlaces: 27,
-  resumeLow: 0.55,
-  resumeHigh: 0.75,
-  toFill: 0,
+  resumeMean: 0.6,
+  resumeSd: 0.03,
+  likely: 2,
 };
-// As saved by an earlier run with this profile: a, d and r grade 79, 70 and 35 with SETTING.
+// As saved by an earlier run with this profile: a, d and r grade 90, 56 and 20.
 const saved = (job_id: string, match_score: number, over: Partial<SavedMatch> = {}): SavedMatch => ({
   job_id,
   match_score,
@@ -108,7 +99,7 @@ function fakes(over: Partial<typeof scoringDeps> = {}) {
     loadFormula: async () => SETTING,
     loadShortlist: async (args) => {
       calls.shortlistArgs.push(args);
-      return { stats: STATS, jobs: JOBS, fill: [], fillLimit: 0 };
+      return { stats: STATS, jobs: JOBS };
     },
     loadUserMatches: async () => [],
     saveShortlistSize: async (_userId, size) => {
@@ -130,30 +121,36 @@ function fakes(over: Partial<typeof scoringDeps> = {}) {
 const scores = (rows: Record<string, unknown>[]) => Object.fromEntries(rows.map((row) => [row.job_id, row.match_score]));
 
 describe("scoreMatches", () => {
-  it("grades every shortlisted job, saving score and time", async () => {
+  it("grades every job Yours lists, 100 times its p, saving score and time", async () => {
     const { deps, calls } = fakes();
     const result = await scoreMatches("u1", deps, { now: NOW });
     assert.deepEqual(result, { outcome: "scored", graded: 3, saved: 3, removed: 0, errors: [] });
     assert.deepEqual(calls.shortlist, [3]);
-    assert.deepEqual(calls.saved[0]![0], {
-      user_id: "u1",
-      job_id: "a",
-      match_score: 79, // 5 + 93 * (0.6 * 1 + 0.4 * 0.5)
-      scored_at: NOW.toISOString(),
-    });
-    // d: 5 + 93 * (0.6 * 0.5 + 0.4 * 1); r, found by its ad only: 5 + 93 * 0.4 * 0.8.
-    assert.deepEqual(scores(calls.saved[0]!), { a: 79, d: 70, r: 35 });
+    assert.deepEqual(calls.saved[0]![0], { user_id: "u1", job_id: "a", match_score: 90, scored_at: NOW.toISOString() });
+    assert.deepEqual(scores(calls.saved[0]!), { a: 90, d: 56, r: 20 });
   });
 
-  it("asks for the shortlist of the user's normalised roles, with the formula's cutoffs and resume route", async () => {
-    const { deps, calls } = fakes();
+  it("asks for the list of the user's normalised roles at their level, with the setting's model and minimum", async () => {
+    const { deps, calls } = fakes({ loadProfile: async () => ({ ...PROFILE, level: "mid" }) });
     await scoreMatches("u1", deps, { now: NOW });
     assert.equal(calls.shortlistArgs.length, 1);
-    const { userId, roles, useProfile, formula } = calls.shortlistArgs[0]!;
-    assert.deepEqual({ userId, roles, useProfile }, { userId: "u1", roles: ["registered nurse", "midwife"], useProfile: true });
+    const { userId, roles, useProfile, levelAt, formula } = calls.shortlistArgs[0]!;
     assert.deepEqual(
-      { margin: formula.margin, floor: formula.floor, resumePct: formula.resumePct, topN: formula.topN },
-      { margin: 0.05, floor: 0.8, resumePct: 3, topN: 40 },
+      { userId, roles, useProfile, levelAt },
+      {
+        userId: "u1",
+        roles: ["registered nurse", "midwife"],
+        useProfile: true,
+        levelAt: 2,
+      },
+    );
+    assert.deepEqual(
+      {
+        intercept: formula.intercept,
+        weights: formula.weights,
+        minYours: formula.minYours,
+      },
+      { intercept: -20, weights: SETTING.weights, minYours: 3 },
     );
   });
 
@@ -179,7 +176,7 @@ describe("scoreMatches", () => {
     assert.equal(calls.embeddedProfiles.length, 1);
   });
 
-  it("grades as if no job had an ad when the profile can't be embedded", async () => {
+  it("asks for the list without the profile's ad fits when the profile can't be embedded", async () => {
     const { deps, calls } = fakes({
       embedProfile: async () => {
         throw new Error("Gemini is down");
@@ -188,29 +185,29 @@ describe("scoreMatches", () => {
     const result = await scoreMatches("u1", deps, { now: NOW });
     assert.deepEqual(result.errors, ["embedding their profile failed: Gemini is down"]);
     assert.equal(calls.shortlistArgs[0]!.useProfile, false);
-    assert.deepEqual(scores(calls.saved[0]!), { a: 79, d: 70, r: 35 });
+    assert.deepEqual(scores(calls.saved[0]!), { a: 90, d: 56, r: 20 });
   });
 
-  it("saves only the matches new or graded differently, and deletes those off the shortlist the user didn't apply to", async () => {
+  it("saves only the matches new or graded differently, and deletes those off the list the user didn't apply to", async () => {
     const { deps, calls } = fakes({
       loadUserMatches: async () => [
-        saved("a", 79),
+        saved("a", 90),
         saved("d", 65), // graded differently
-        saved("r", 35),
+        saved("r", 20),
         saved("gone", 50),
         saved("applied", 50, { applied_at: "2026-12-01T00:00:00Z" }),
       ],
     });
     const result = await scoreMatches("u1", deps, { now: NOW });
     assert.deepEqual(result, { outcome: "scored", graded: 3, saved: 1, removed: 1, errors: [] });
-    assert.deepEqual(scores(calls.saved[0]!), { d: 70 });
+    assert.deepEqual(scores(calls.saved[0]!), { d: 56 });
     assert.deepEqual(calls.deleted, [["gone"]]);
   });
 
   it("saves nothing and deletes nothing when every match already has this run's grade", async () => {
     const { deps, calls } = fakes({
       loadProfile: async () => ({ ...PROFILE, profile_hash: HASH }),
-      loadUserMatches: async () => [saved("a", 79), saved("d", 70), saved("r", 35)],
+      loadUserMatches: async () => [saved("a", 90), saved("d", 56), saved("r", 20)],
     });
     const result = await scoreMatches("u1", deps, { now: NOW });
     assert.deepEqual(result, { outcome: "nothing new", graded: 3, saved: 0, removed: 0, errors: [] });
@@ -219,23 +216,21 @@ describe("scoreMatches", () => {
     assert.deepEqual(calls.shortlist, [3]);
   });
 
-  it("caps and moves scores by the job's facts against the profile", async () => {
+  it("caps scores by the job's facts against the profile, after p: a level is in p already", async () => {
     const { deps, calls } = fakes({
       loadShortlist: async () => ({
         stats: STATS,
         jobs: [
-          job("a", { facts: { credentials: ["security_clearance"] } }),
-          job("d", { facts: { citizenship: "citizen" } }),
-          job("c", { facts: { seniority: "senior" } }),
+          job("a", 0.9, { facts: { credentials: ["security_clearance"] } }),
+          job("d", 0.9, { facts: { citizenship: "citizen" } }),
+          job("c", 0.9, { facts: { seniority: "senior" }, level_gap: 3 }),
         ],
-        fill: [],
-        fillLimit: 0,
       }),
     });
     await scoreMatches("u1", deps, { now: NOW });
-    // Each grades 79.4 before its facts. a: a clearance they don't show, scaled under the cap of 40 (40 * 79.4 / 98);
-    // d: a permanent resident where only citizens may apply, scaled under 35; c: two levels above entry, 25 down.
-    assert.deepEqual(scores(calls.saved[0]!), { a: 32, d: 28, c: 54 });
+    // a: a clearance they don't show, scaled under the cap of 40 (40 * 90 / 99); d: a permanent resident where only
+    // citizens may apply, under 35; c: three levels above entry, which its p weighs.
+    assert.deepEqual(scores(calls.saved[0]!), { a: 36, d: 32, c: 90 });
   });
 
   it("uses the formula's defaults when the setting can't be loaded", async () => {
@@ -249,10 +244,13 @@ describe("scoreMatches", () => {
     assert.equal(calls.saved[0]!.length, 3);
   });
 
-  it("follows the match_formula setting's weights", async () => {
-    const { deps, calls } = fakes({ loadFormula: async () => ({ ...SETTING, titleWeight: 0, resumeWeight: 1 }) });
+  it("follows the match_formula setting's caps", async () => {
+    const { deps, calls } = fakes({
+      loadFormula: async () => ({ ...SETTING, credentialCap: 60 }),
+      loadShortlist: async () => ({ stats: STATS, jobs: [job("a", 0.99, { facts: { credentials: ["security_clearance"] } })] }),
+    });
     await scoreMatches("u1", deps, { now: NOW });
-    assert.deepEqual(scores(calls.saved[0]!), { a: 52, d: 98, r: 79 });
+    assert.deepEqual(scores(calls.saved[0]!), { a: 60 });
   });
 
   it("saves and deletes nothing when the shortlist can't be loaded, and reports the error", async () => {
@@ -295,98 +293,20 @@ describe("scoreMatches", () => {
 });
 
 describe("describeShortlist", () => {
-  it("names each role's best and cutoff, the resume anchors and how each route filled the list", () => {
-    const applied = job("x", { by_title: false, by_resume: false });
+  it("counts the jobs listed, in Yours and at a p of 0.5, and names each role's best and the user's ads", () => {
+    const applied = job("x", 0.1, { in_yours: false });
     assert.equal(
-      describeShortlist({ stats: STATS, jobs: [...JOBS, applied], fill: [], fillLimit: 0 }, 2),
-      '6 shortlisted (2 by title, 1 by resume only, 2 to reach the minimum, 1 applied); "registered nurse" best 0.920 cutoff 0.870, ' +
-        '"midwife" best 0.840 cutoff 0.800; 900 ads, resume fits from 0.550 to 0.750',
+      describeShortlist({ stats: STATS, jobs: [...JOBS, applied] }),
+      '4 listed (3 in Yours, 2 with p >= 0.5, 1 applied to); "registered nurse" best 0.920, "midwife" best 0.840; ' +
+        "900 ads, resume similarity mean 0.600 sd 0.030",
     );
     assert.equal(
-      describeShortlist(
-        {
-          stats: { ...STATS, roles: [{ title: "astronaut", best: null, cutoff: null }], ads: 0, resumeLow: null, resumeHigh: null },
-          jobs: [],
-          fill: [],
-          fillLimit: 0,
-        },
-        0,
-      ),
-      '0 shortlisted (0 by title, 0 by resume only, 0 to reach the minimum, 0 applied); "astronaut" best none cutoff none; ' +
-        "0 ads, resume fits from none to none",
+      describeShortlist({
+        stats: { ...STATS, roles: [{ title: "astronaut", best: null }], ads: 0, resumeMean: null, resumeSd: null, likely: 0 },
+        jobs: [],
+      }),
+      '0 listed (0 in Yours, 0 with p >= 0.5, 0 applied to); "astronaut" best none; 0 ads, resume similarity mean none sd none',
     );
-  });
-});
-
-const candidate = (job_id: string, base: number, over: Partial<FillCandidate> = {}): FillCandidate => ({
-  ...job(job_id, { by_title: false, title_fit: 0, resume_fit: (base - 5) / 93 / 0.4 }),
-  has_ad: true,
-  base,
-  ...over,
-});
-
-describe("pickFill", () => {
-  const formula = readMatchFormula(SETTING);
-  const facts = candidateFacts(profileDetails({ ...PROFILE, level: "entry" }, RESUME));
-  const list = (fill: FillCandidate[], toFill: number, fillLimit: number): Shortlist => ({
-    stats: { ...STATS, toFill },
-    jobs: JOBS,
-    fill,
-    fillLimit,
-  });
-
-  it("takes the best candidates by final score, a capped or senior job below those its facts don't pull down", () => {
-    const fill = [
-      candidate("capped", 60, { facts: { credentials: ["security_clearance"] } }),
-      candidate("senior", 58, { facts: { seniority: "senior" } }),
-      candidate("plain", 50),
-      candidate("low", 40),
-    ];
-    const picked = pickFill(list(fill, 2, 6), formula, facts, NOW);
-    assert.deepEqual(
-      picked.jobs.map((j) => j.job_id),
-      ["plain", "low"],
-    );
-    assert.equal(picked.exact, true, "every other open job was loaded");
-  });
-
-  it("takes jobs with ads before jobs without", () => {
-    const fill = [candidate("ad", 30), candidate("noad", 80, { has_ad: false })];
-    assert.deepEqual(
-      pickFill(list(fill, 1, 2), formula, facts, NOW).jobs.map((j) => j.job_id),
-      ["ad"],
-    );
-  });
-
-  it("isn't sure of its picks when a job past the candidates could still score higher", () => {
-    const fill = [candidate("a", 60), candidate("b", 58, { facts: { seniority: "senior" } })];
-    assert.equal(pickFill(list(fill, 2, 2), formula, facts, NOW).exact, false, "b scores 33; one past it could score 58 + 5");
-    assert.equal(pickFill(list([candidate("a", 60), candidate("b", 40)], 1, 2), formula, facts, NOW).exact, true, "60 > 40 + 5");
-  });
-
-  it("takes nothing when the routes fill the minimum", () => {
-    assert.deepEqual(pickFill(list([], 0, 0), formula, facts, NOW), { jobs: [], exact: true });
-  });
-});
-
-describe("scoreMatches with the minimum shortlist", () => {
-  it("fills the list from the candidates, loading more when it can't be sure of its picks", async () => {
-    const pools: number[] = [];
-    const { deps, calls } = fakes({
-      loadShortlist: async (args) => {
-        pools.push(args.fillPool!);
-        const fill =
-          args.fillPool! > 250
-            ? [candidate("f1", 60), candidate("f2", 50, { facts: { seniority: "senior" } }), candidate("f3", 45), candidate("f4", 10)]
-            : [candidate("f1", 60), candidate("f2", 50, { facts: { seniority: "senior" } })];
-        return { stats: { ...STATS, toFill: 2 }, jobs: JOBS, fill, fillLimit: fill.length }; // more open jobs past these
-      },
-    });
-    const result = await scoreMatches("u1", deps, { now: NOW });
-    assert.deepEqual(pools, [250, 2000], "the first pool's picks could be beaten, the second's can't");
-    assert.equal(result.graded, 5);
-    assert.deepEqual(calls.shortlist, [5]);
-    assert.deepEqual(Object.keys(scores(calls.saved[0]!)).sort(), ["a", "d", "f1", "f3", "r"]);
   });
 });
 

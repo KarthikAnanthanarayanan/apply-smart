@@ -1,7 +1,7 @@
 # Matching calibration: working state
 
 Re-read this after any context compaction. It records where the calibration of the match formula stands, so work
-can resume without redoing anything. Last updated 2026-12-04 (start of the "finish the matching" brief, rounds 3-10).
+can resume without redoing anything. Last updated 2026-12-04 (matching v2 built, verified locally and shipping).
 
 ## The formula being implemented (brief of 2026-12-04)
 
@@ -114,21 +114,43 @@ adjustments and caps exported from the local database), `personas-users.json` (l
 - Local check: 931 server and 67 frontend tests pass, typecheck and Prettier clean; a scoring run 73-122 ms median vs
   950-1,626 ms before; the cs_student persona's Yours lists 435, sorted 96 down to 5.
 
-## Matching v2 (brief of 2026-12-04): a learned logistic regression, after v1 ships
+## Matching v2 (brief of 2026-12-04): a learned logistic regression, shipped after v1
 
-Features: role_match (max over roles of similarity to the job title with stage and seniority words removed),
-role_match_gap (minus the person's best), fit_z (resume similarity standardised per person over ads; 0 with no ad),
-has_ad, level_gap one-hot (<= -1, 0, +1, >= +2, unknown). L2 logistic regression fitted on TUNE (GOOD 1, BAD 0; OKAY
-excluded vs weight 0.5), strength chosen on VALIDATE, optional role_match x level_gap. score = round(100p), 1-99, caps
-after. Yours: every open job scored, at least 250. Weights in the `match_formula` row, scored in SQL. Ship only if
-better than v1 on TEST (one look); otherwise keep v1 and say why. `npm run matching:retrain` refits from labels and
-user signals (Apply 1; Undo isn't recorded, so no 0s from users yet).
+- Job titles are embedded without stage and seniority words (`baseTitle`: graduate, junior, intern, senior, lead,
+  grade 2, a "2027 graduate program", ...); roles (custom_titles) are embedded as typed.
+- Features, worked out per person in SQL (`shortlist.ts`): role_match (the job's base title's best similarity to any
+  role), role_match_gap (minus the person's best), fit_z (the ad's similarity to the profile as a z-score over the
+  person's ads, population sd; 0 with no ad or no current profile embedding), has_ad, and the level gap one-hot
+  (below, fits, one above, two or more above; unknown the reference). p = logistic of intercept + weights.
+- Fitted on TUNE (GOOD 1, BAD 0, OKAY as half of each), L2 on standardised features, the penalty chosen on VALIDATE.
+  Best per variant on VALIDATE: OKAY at 0.5 0.2181 vs excluded 0.2296; with role_match x level 0.2234 (not kept);
+  stripped both sides 0.2616; the whole title, unstripped, 0.2119 (slightly better, but the brief defines role_match on
+  the stripped title, so not used). lambda 0.01-0.1 tie; 0.1 kept.
+- Weights (the defaults in `matchFormula.ts` and the `match_formula` row): intercept -23.24, roleMatch 25.73,
+  roleMatchGap -0.76, fitZ 0.74, hasAd -2.01, levelBelow -0.06, levelFits 0.06, levelOneAbove -0.08,
+  levelTwoAbove -1.19. Score = round(100p) in 1-99, then the caps (credential 40, window 35, citizenship 35) scale it.
+- Yours = of the jobs not applied to, the top max(250, every p >= 0.5) by p; More roles keeps the rest. Applied jobs
+  are graded too but take no place in Yours.
+- The SQL reads a job's stored facts (its level) only for jobs that could make Yours: the 1.5 x 250 best without the
+  level first, then any job whose logit without its level, plus the largest level weight, reaches the 250th best of
+  those (or 0). A unit test checks this gives exactly the Yours of scoring every job.
+- Pair loss (real code path, `npm run calibrate:check`, recorded as v2 in `baseline.json`): VALIDATE 0.218 vs v1
+  0.330, old 0.343; TEST 0.249 vs v1 0.258, old 0.281. A boosted-tree benchmark (same features) scored TEST 0.2445 but
+  VALIDATE 0.2775: it overfits, so the logistic model is kept. Q1, Q8, D1 pass; S1 (entry-level: a GOOD graduate job
+  above the plain same title) passes where it has pairs (cs_student TEST).
+- Known blind spots: marketing_coordinator misses loosely titled GOOD jobs (TEST loss 1.03: "Athlete Marketing
+  Specialist", "Native and Social Campaign Manager"); the electrician's other-trade Leading Hand jobs still rank high;
+  sonographer has only 3 jobs at p >= 0.5.
+- `npm run matching:retrain [-- --save] [--force] [--no-signals]`: refits from the TUNE labels and every job users
+  applied to (1s; an undone apply isn't recorded, so there are no 0s from users), picks the penalty on VALIDATE,
+  reports it beside the live model, and saves only with --save and when it isn't worse on VALIDATE. With the labels
+  alone it gives back the shipped weights.
 
-The "small follow-up" (strip title words, tune the +5, entry-level check) is folded into v2.
+## Shipped to prod (2026-12-04)
 
-## Next steps
-
-1. Prod: back up, copy job-side rows and the `match_formula` row, re-embed real users' profiles, remove what's gone,
-   rescore everyone, verify.
-2. Push v1 to main, message the waiting sessions.
-3. Matching v2 as above.
+- Backup `database/backups/prod-20261204-2152.dump` (+ auth users), row counts checked against live.
+- Prod jobs matched local in every column but the title embedding; 3,346 jobs' base-title embeddings copied by id,
+  and the `match_formula` row set to v2, in one transaction checked by fingerprint (applied matches kept: 3).
+- Both real users rescored: Yours 250 each, sorted, through the API and the UI.
+- Prod shortlist SQL, warm, alternated on one user: v1 median 1,345 ms, v2 1,316 ms (cold runs after the backup were
+  much slower for both). Locally a run is 92-150 ms.

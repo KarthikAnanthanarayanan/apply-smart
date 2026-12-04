@@ -1,17 +1,28 @@
-import { randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { supabase } from "../../database/client.js";
-import { createProfileIfMissing } from "../../database/queries/profiles.js";
-import { saveParsedProfile } from "../../database/queries/resumes.js";
-import { geminiClient } from "../src/ai/llm/client/client.js";
-import { databaseStore, deleteAccount } from "../src/account/deleteAccount.js";
+import { getSetting, MATCH_FORMULA } from "../../database/queries/settings.js";
+import { baseTitle } from "../src/jobs/ingest/baseTitle.js";
 import { listMatches } from "../src/matching/listMatches.js";
+import { readMatchFormula } from "../src/matching/matchFormula.js";
 import { scoreMatches, scoringDeps } from "../src/matching/scoreMatches.js";
 import type { Shortlist } from "../src/matching/shortlist.js";
-import { confirmProfile, roleTitles } from "../src/resumes/confirmProfile.js";
-import { ResumeProfileSchema } from "../src/resumes/profile.js";
+import { roleTitles } from "../src/resumes/confirmProfile.js";
 import { queryInParallel } from "../src/shared/database.js";
+import {
+  BASELINE,
+  BASELINE_FILE,
+  CALIBRATION_PROFILES,
+  createUser,
+  deleteUsers,
+  generations,
+  INF,
+  LABELS,
+  pairs,
+  positions,
+  type CalibrationProfile,
+  type Label,
+  type PairScores,
+} from "./calibration.js";
 
 // Reruns every calibration check against the jobs open now, without tuning anything: for each labelled profile in
 // server/src/test-resumes/calibration it creates a throwaway user with that profile's parsed resume, scores them with
@@ -23,27 +34,6 @@ import { queryInParallel } from "../src/shared/database.js";
 //   npm run calibrate:check [-- --split validate,test] [--record <name>] [--out <file>] [profile key ...]
 // Q1 (beats the old formula overall on test), Q8 and D1 must pass: the exit code is 1 when one doesn't. Every other
 // check is reported only. The logic checks L1-L5 are unit tests (npm test).
-const CALIBRATION_DIR = path.resolve(import.meta.dirname, "../src/test-resumes/calibration");
-
-type Label = "GOOD" | "OKAY" | "BAD";
-interface LabelledJob {
-  id: string;
-  title: string;
-  company: string;
-  label: Label;
-  split: string;
-}
-interface Labels {
-  profiles: Record<string, { level: string; roles: string[]; jobs: LabelledJob[] }>;
-}
-interface CalibrationProfile {
-  key: string;
-  label: string;
-  roles: string[];
-  level: string;
-  profile: unknown;
-}
-
 const args = process.argv.slice(2);
 const option = (name: string) => {
   const at = args.indexOf(name);
@@ -54,36 +44,13 @@ const record = option("--record");
 const out =
   option("--out") ??
   path.resolve(import.meta.dirname, `../data/calibration/${new Date().toISOString().slice(0, 16).replace(/:/g, "")}.json`);
-const LABELS = JSON.parse(readFileSync(path.join(CALIBRATION_DIR, "labels.json"), "utf8")) as Labels;
-interface PairScores {
-  goodOverBad: number;
-  goodOverOkay: number;
-  loss: number;
-}
-interface Baseline {
-  about: string;
-  measured: string;
-  formulas: Record<string, Record<string, { loss: number; profiles: Record<string, PairScores> }>>;
-}
-const BASELINE_FILE = path.join(CALIBRATION_DIR, "baseline.json");
-const BASELINE = JSON.parse(readFileSync(BASELINE_FILE, "utf8")) as Baseline;
-const PROFILES = (JSON.parse(readFileSync(path.join(CALIBRATION_DIR, "profiles.json"), "utf8")) as CalibrationProfile[]).filter(
-  (p) => args.length === 0 || args.includes(p.key),
-);
+const PROFILES = CALIBRATION_PROFILES.filter((p) => args.length === 0 || args.includes(p.key));
 
-let generated = 0;
-const ai = geminiClient();
-const generate = ai.models.generateContent.bind(ai.models);
-ai.models.generateContent = (async (params: Parameters<typeof generate>[0]) => {
-  generated++;
-  return generate(params);
-}) as typeof ai.models.generateContent;
-
-const INF = Number.MAX_SAFE_INTEGER;
-const MIN_YOURS = 250;
 const SENIOR_TITLE = /\b(senior|snr|sr\.?|lead|leading|principal|staff|manager|head of|director|chief|supervisor)\b/i;
 const VARIANT_WORDS =
   /\b(graduate|grad|junior|jnr|intern|internship|associate|entry|trainee|cadet|apprentice|full.?stack|front.?end|back.?end)\b/i;
+const STAGE_TITLE =
+  /\b(graduates?|grads?|junior|jnr|jr|interns?|internships?|trainees?|traineeships?|entry[- ]level|cadets?|apprentices?|apprenticeships?)\b/i;
 const BANDS: [number, number][] = [
   [0, 20],
   [20, 50],
@@ -109,41 +76,7 @@ interface Ranked {
   jobs: Map<string, Job>;
   best: number[];
   yours: { id: string; score: number }[];
-  filled: Set<string>; // jobs the minimum shortlist added
-}
-
-async function query<T>(run: PromiseLike<{ data: unknown; error: { message: string } | null }>): Promise<T> {
-  const { data, error } = await run;
-  if (error) throw new Error(error.message);
-  return data as T;
-}
-
-async function createUser(p: CalibrationProfile): Promise<string> {
-  const { data, error } = await supabase.auth.admin.createUser({
-    email: `calibration-${p.key}-${randomUUID().slice(0, 8)}@example.com`,
-    email_confirm: true,
-  });
-  if (error) throw error;
-  const userId = data.user.id;
-  await createProfileIfMissing(userId);
-  const parsed = ResumeProfileSchema.parse(p.profile);
-  const resume = await query<{ id: string }>(
-    supabase
-      .from("resumes")
-      .insert({ user_id: userId, file_path: `${userId}/calibration.txt`, file_hash: randomUUID() })
-      .select("id")
-      .single(),
-  );
-  if (!(await saveParsedProfile(resume.id, parsed))) throw new Error(`saving ${p.key}'s resume failed`);
-  const confirmed = await confirmProfile({ queue: async () => {}, lastRunFailed: async () => false }, userId, {
-    wanted_roles: p.roles,
-    level: p.level,
-    education: parsed.education,
-    experience: parsed.experience,
-    projects: parsed.projects,
-  });
-  if (!confirmed.ok) throw new Error(`confirming ${p.key} failed: ${confirmed.reason}`);
-  return userId;
+  likely: number; // open jobs with a p of 0.5 or more
 }
 
 async function rank(p: CalibrationProfile, userId: string): Promise<Ranked> {
@@ -153,7 +86,6 @@ async function rank(p: CalibrationProfile, userId: string): Promise<Ranked> {
     loadShortlist: async (shortlistArgs) => (shortlist = await scoringDeps.loadShortlist(shortlistArgs)),
   });
   if (result.errors.length > 0 || !shortlist) throw new Error(`scoring ${p.key} failed: ${result.errors.join("; ")}`);
-  const routes = new Set(shortlist.jobs.map((job) => job.job_id));
 
   const yours: { id: string; score: number }[] = [];
   for (let cursor: string | undefined; ; ) {
@@ -175,55 +107,7 @@ async function rank(p: CalibrationProfile, userId: string): Promise<Ranked> {
   );
   const jobs = new Map(rows.map((row) => [row.id, row]));
   const best = roles.map((_, i) => Math.max(...rows.map((row) => row.t[i] ?? -1)));
-  return {
-    key: p.key,
-    level: p.level,
-    roles,
-    jobs,
-    best,
-    yours,
-    filled: new Set(yours.map((y) => y.id).filter((id) => !routes.has(id))),
-  };
-}
-
-// Positions in a list ordered by score, then job id descending as list_matches orders a run's matches; jobs with the
-// same score share the first one's position.
-function positions(list: { id: string; score: number }[]): Map<string, number> {
-  const pos = new Map<string, number>();
-  const firstOf = new Map<number, number>();
-  list.forEach((item, i) => {
-    if (!firstOf.has(item.score)) firstOf.set(item.score, i);
-    pos.set(item.id, firstOf.get(item.score)!);
-  });
-  return pos;
-}
-
-// The share of GOOD-BAD and GOOD-OKAY pairs whose GOOD ranks higher, and the loss calibration minimised: a job off the
-// list ranks below every listed one, two off it or two with the same score tie (half right), and a wrong pair whose
-// GOOD is off the list counts twice.
-function pairs(labelled: LabelledJob[], pos: Map<string, number>): PairScores {
-  const at = (id: string) => pos.get(id) ?? INF;
-  const result = { goodOverBad: 1, goodOverOkay: 1, loss: 0 };
-  for (const [other, key] of [
-    ["BAD", "goodOverBad"],
-    ["OKAY", "goodOverOkay"],
-  ] as const) {
-    let right = 0;
-    let wrong = 0;
-    let n = 0;
-    for (const good of labelled.filter((job) => job.label === "GOOD"))
-      for (const job of labelled.filter((j) => j.label === other)) {
-        n++;
-        const c = at(good.id) < at(job.id) ? 1 : at(good.id) === at(job.id) ? 0.5 : 0;
-        right += c;
-        wrong += (1 - c) * (at(good.id) === INF ? 2 : 1);
-      }
-    if (n > 0) {
-      result[key] = right / n;
-      result.loss += wrong / n;
-    }
-  }
-  return result;
+  return { key: p.key, level: p.level, roles, jobs, best, yours, likely: shortlist.stats.likely };
 }
 
 const median = (values: number[]) => {
@@ -235,9 +119,16 @@ const median = (values: number[]) => {
 const pct = (x: number) => `${Math.round(100 * x)}%`;
 
 const MUST_PASS = new Set(["Q1", "Q8", "D1"]);
-const CHECKS = ["Q1", "Q8", "D1", "R1", "R2", "R3", "Q2", "Q3", "Q4", "Q5", "Q6", "Q7", "Q9", "D2", "D3", "D4", "D5"];
+const CHECKS = ["Q1", "Q8", "D1", "R1", "R2", "R3", "Q2", "Q3", "Q4", "Q5", "Q6", "Q7", "Q9", "D2", "D3", "D4", "D5", "S1"];
 
-function checkSplit(ranked: Ranked[], split: string[]) {
+// A stripped title up to its first bracket or separator: "software engineer (sydney)" is "software engineer".
+function coreTitle(title: string): string {
+  const base = baseTitle(title.toLowerCase().replace(/\s+/g, " ").trim());
+  const core = base.split(/\s*[([|,–—]|\s+-\s+|\s+for\s+|\s+at\s+/)[0]!.trim();
+  return core.replace(/^(for|an?)\s+/, "") || base;
+}
+
+function checkSplit(ranked: Ranked[], split: string[], minYours: number) {
   const fails: Record<string, string[]> = Object.fromEntries(CHECKS.map((c) => [c, []]));
   const profiles: Record<string, ProfileResult> = {};
   let newLoss = 0;
@@ -257,9 +148,7 @@ function checkSplit(ranked: Ranked[], split: string[]) {
     const rankOf = (id: string) => order.get(id) ?? INF;
 
     // Q8, D1
-    if (r.yours.length < Math.min(MIN_YOURS, r.jobs.size)) fails.Q8!.push(`${r.key}: Yours lists ${r.yours.length}`);
-    const filledTop = ids.slice(0, 20).filter((id) => r.filled.has(id));
-    if (filledTop.length) fails.Q8!.push(`${r.key}: jobs added for the minimum in the top 20: ${filledTop.map(name).join("; ")}`);
+    if (r.yours.length < Math.min(minYours, r.jobs.size)) fails.Q8!.push(`${r.key}: Yours lists ${r.yours.length}`);
     if (scores.some((s) => s <= 0 || s >= 100)) fails.D1!.push(r.key);
 
     // R1
@@ -285,9 +174,9 @@ function checkSplit(ranked: Ranked[], split: string[]) {
     const badAbove = top50.filter((id, i) => i < lastGood && label.get(id)!.label === "BAD");
     if (badAbove.length) fails.R2!.push(`${r.key}: ${badAbove.map((id) => `${name(id)} #${rankOf(id) + 1}`).join("; ")}`);
     // R3
-    const lowestStrong = Math.max(-1, ...ids.flatMap((id, i) => (!r.filled.has(id) && scores[i]! >= 40 ? [i] : [])));
-    const weakHigh = ids.filter((id, i) => (r.filled.has(id) || scores[i]! < 40) && i < lowestStrong);
-    if (weakHigh.length) fails.R3!.push(`${r.key}: ${weakHigh.length} added or under-40 jobs above a listed 40+ job`);
+    const lowestStrong = Math.max(-1, ...ids.flatMap((id, i) => (scores[i]! >= 40 ? [i] : [])));
+    const weakHigh = ids.filter((id, i) => scores[i]! < 40 && i < lowestStrong);
+    if (weakHigh.length) fails.R3!.push(`${r.key}: ${weakHigh.length} under-40 jobs above a listed 40+ job`);
     // Q2
     const nonBad = all.filter((job) => job.label !== "BAD").length;
     if (nonBad < 10) {
@@ -386,10 +275,30 @@ function checkSplit(ranked: Ranked[], split: string[]) {
     const histogram = Array.from({ length: 10 }, (_, b) => scores.filter((s) => Math.min(9, Math.floor(s / 10)) === b).length);
     if (Math.max(...histogram) > 0.5 * scores.length || histogram.filter((n) => n > 0).length < 4)
       fails.D5!.push(`${r.key}: ${histogram.join(" ")}`);
+    // S1: for an entry-level profile, a GOOD graduate, junior or trainee job ranks above each open job with the same
+    // title and no stage or seniority word ("Graduate Software Engineer" above "Software Engineer")
+    let stage = { right: 0, n: 0 };
+    if (r.level === "entry") {
+      const plain = new Map<string, string[]>();
+      for (const job of r.jobs.values()) {
+        const t = job.title.toLowerCase().replace(/\s+/g, " ").trim();
+        if (baseTitle(t) === t) plain.set(coreTitle(t), [...(plain.get(coreTitle(t)) ?? []), job.id]);
+      }
+      const below: string[] = [];
+      for (const good of goods.filter((g) => STAGE_TITLE.test(r.jobs.get(g.id)!.title)))
+        for (const other of plain.get(coreTitle(r.jobs.get(good.id)!.title)) ?? []) {
+          const [g, o] = [pos.get(good.id) ?? INF, pos.get(other) ?? INF];
+          const c = g < o ? 1 : g === o ? 0.5 : 0;
+          stage = { right: stage.right + c, n: stage.n + 1 };
+          if (c < 1) below.push(`${name(good.id)} not above ${name(other)}`);
+        }
+      if (below.length)
+        fails.S1!.push(`${r.key}: ${pct(stage.right / stage.n)} of ${stage.n} pairs right, e.g. ${below.slice(0, 3).join("; ")}`);
+    }
 
     profiles[r.key] = {
       yours: r.yours.length,
-      filled: r.filled.size,
+      likely: r.likely,
       labelled: labelled.length,
       pairs: now,
       bands,
@@ -401,6 +310,7 @@ function checkSplit(ranked: Ranked[], split: string[]) {
       ],
       histogram,
       medians: med,
+      stage: stage.n ? stage.right / stage.n : null,
     };
   }
   newLoss /= ranked.length;
@@ -411,7 +321,7 @@ function checkSplit(ranked: Ranked[], split: string[]) {
 
 interface ProfileResult {
   yours: number;
-  filled: number;
+  likely: number;
   labelled: number;
   pairs: PairScores;
   bands: { n: number; GOOD: number; OKAY: number; BAD: number }[];
@@ -419,6 +329,7 @@ interface ProfileResult {
   strongModerateWeak: number[];
   histogram: number[];
   medians: Record<Label, number | null>;
+  stage: number | null; // S1's share of pairs right
 }
 
 function print(split: string, result: ReturnType<typeof checkSplit>) {
@@ -436,7 +347,7 @@ function print(split: string, result: ReturnType<typeof checkSplit>) {
       return o ? [`${name} ${pct(o.goodOverBad)} ${pct(o.goodOverOkay)}`] : [];
     });
     console.log(
-      `  ${key.padEnd(22)} Yours ${p.yours} (${p.filled} added) | GOOD>BAD ${pct(p.pairs.goodOverBad)} GOOD>OKAY ${pct(p.pairs.goodOverOkay)}` +
+      `  ${key.padEnd(22)} Yours ${p.yours} (${p.likely} with p >= 0.5) | GOOD>BAD ${pct(p.pairs.goodOverBad)} GOOD>OKAY ${pct(p.pairs.goodOverOkay)}` +
         (others.length ? ` (${others.join("; ")})` : "") +
         ` | 60+/40-59/<40 ${p.strongModerateWeak.join("/")} | top 20 ${p.literalTop20}`,
     );
@@ -453,6 +364,7 @@ function print(split: string, result: ReturnType<typeof checkSplit>) {
 
 async function main() {
   mkdirSync(path.dirname(out), { recursive: true });
+  const { minYours } = readMatchFormula(await getSetting(MATCH_FORMULA));
   const created: string[] = [];
   const ranked: Ranked[] = [];
   try {
@@ -462,10 +374,10 @@ async function main() {
       ranked.push(await rank(p, userId));
       console.log(`${p.key}: Yours lists ${ranked.at(-1)!.yours.length}`);
     }
-    if (generated > 0) throw new Error(`the check made ${generated} Gemini generation requests`);
+    if (generations() > 0) throw new Error(`the check made ${generations()} Gemini generation requests`);
     const results: Record<string, ReturnType<typeof checkSplit>> = {};
     for (const split of splits) {
-      results[split] = checkSplit(ranked, [split]);
+      results[split] = checkSplit(ranked, [split], minYours);
       print(split, results[split]!);
     }
     writeFileSync(out, JSON.stringify(results, null, 1));
@@ -491,9 +403,7 @@ async function main() {
       process.exitCode = 1;
     }
   } finally {
-    const store = databaseStore(async () => {});
-    for (const id of created) await deleteAccount(id, store);
-    console.log(`deleted ${created.length} calibration users`);
+    await deleteUsers(created);
   }
 }
 

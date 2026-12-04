@@ -1,194 +1,221 @@
-import { MAX_SCORE, MIN_SCORE, type MatchFormula } from "./matchFormula.js";
+import { SENIORITY_LEVELS } from "./factChecks.js";
+import { FEATURES, type MatchFormula } from "./matchFormula.js";
 
-// The user's shortlist and each job's fits, worked out in one statement against the database (matchFormula.ts has the
-// formula): no vector leaves it, and each role's best and cutoff and the anchors of the user's resume fits are worked
-// out once a run. Every open job is read once, its title compared with each of the user's roles and its ad with their
-// profile: there's no vector index, and the bests and anchors need every job anyway. Sent as SQL from here rather than
-// kept as a database function.
-
-// Titles within this of the floor at best: every title at the floor or above has a titleFit of 1.
-export const NARROW_SPREAD = 0.01;
-// Resume anchors closer than this: every ad has a resumeFit of 0.5.
-export const NARROW_RESUME = 0.005;
+// Every open job's features and chance of being a good match for one user (matchFormula.ts has the model), worked out
+// in one statement against the database, and the jobs that make their Yours list. No vector leaves it. Every open job
+// is read once, its title compared with each of the user's roles and its ad with their profile: there's no vector
+// index, and the user's best title and the mean and spread of their ads need every job anyway. Sent as SQL from here
+// rather than kept as a database function.
 
 export interface ShortlistArgs {
   userId: string;
   roles: string[]; // normalised, as custom_titles keys them
-  useProfile: boolean; // false while the profile's embedding is for text it no longer has: graded as if no job had an ad
-  formula: Pick<MatchFormula, "margin" | "floor" | "resumePct" | "topN" | "titleWeight" | "resumeWeight" | "minShortlist">;
-  fillPool?: number; // fill candidates past the places to fill, for the scores to choose among (default FILL_POOL)
+  useProfile: boolean; // false while the profile's embedding is for text it no longer has: every fitZ is 0
+  levelAt: number; // the user's level as an index of LEVELS
+  formula: Pick<MatchFormula, "intercept" | "weights" | "minYours">;
 }
-
-export const FILL_POOL = 250;
 
 export interface RoleStats {
   title: string;
-  best: number | null; // null when the role has no embedding
-  cutoff: number | null;
+  best: number | null; // its best job title's similarity; null when the role has no embedding
 }
 
 export interface ShortlistStats {
   roles: RoleStats[];
   ads: number; // open jobs with an ad
-  resumePlaces: number; // jobs the resume route takes
-  resumeLow: number | null; // the 10th percentile of the user's resume similarities: a resumeFit of 0
-  resumeHigh: number | null; // the mean of their top 10: a resumeFit of 1
-  toFill: number; // places the minimum shortlist still needs after both routes
+  resumeMean: number | null; // the mean of the user's resume similarities over every ad: a fitZ of 0
+  resumeSd: number | null; // their standard deviation: a fitZ of 1 above the mean
+  likely: number; // open jobs not applied to with a p of 0.5 or more
 }
 
-export interface ShortlistedJob {
+export interface ScoredJob {
   job_id: string;
-  title_fit: number;
-  resume_fit: number;
-  by_title: boolean;
-  by_resume: boolean;
+  p: number;
+  role_match: number;
+  role_match_gap: number;
+  fit_z: number;
+  has_ad: boolean;
+  level_gap: number | null; // levels above the user's (-1 below it), null when the job states none
   facts: unknown;
 }
 
-// An open job neither route found, which may fill a place the minimum shortlist needs.
-export interface FillCandidate extends ShortlistedJob {
-  has_ad: boolean;
-  base: number; // its score before the level adjustment and caps
+export interface ShortlistedJob extends ScoredJob {
+  in_yours: boolean; // false for a job the user applied to: graded, but taking no place in Yours
 }
 
 export interface Shortlist {
   stats: ShortlistStats;
-  jobs: ShortlistedJob[]; // both routes' jobs, and the jobs the user applied to that neither found
-  // When toFill > 0: the best toFill + fillPool other open jobs not applied to, by base score, those with ads first.
-  fill: FillCandidate[];
-  fillLimit: number; // how many fill could hold: fewer means there are no more
+  jobs: ShortlistedJob[]; // Yours, and the jobs the user applied to
 }
 
 export interface Queryable {
   query: <R extends object>(text: string, values: unknown[]) => Promise<{ rows: R[] }>;
 }
 
-// $1 user, $2 margin, $3 floor, $4 resume percent, $5 top N, $6 use the profile, $7 title weight, $8 resume weight,
-// $9 minimum shortlist, $10 fill pool
-const FIRST_ROLE = 11;
+// $1 user, $2 use the profile, $3 minimum Yours, $4 the user's level, $5 intercept, then the weights in FEATURES order
+const FIRST_ROLE = 6 + FEATURES.length;
+const LOGIT_LIMIT = 50; // past this p is 0 or 1 to float precision, and e^x can't overflow
+// Jobs read first, as a multiple of minYours: enough that a level weighing them down rarely sets the bound, so few are
+// read after (measured against the calibration profiles: 1 read up to 1,700 in all, 1.5 at most 560).
+const FIRST_READ = 1.5;
 
-export function shortlistSql(roleCount: number): string {
+const weight = (feature: (typeof FEATURES)[number]) => `params.w_${feature}`;
+
+// A job's levels above the user's (-1 below it, null stating none), from its seniority: SENIORITY_LEVELS in SQL.
+function levelGapSql(seniority: string): string {
+  const ranges = Object.entries(SENIORITY_LEVELS).map(
+    ([name, [low, high]]) =>
+      `when '${name}' then case when params.level_at < ${low} then ${low} - params.level_at when params.level_at > ${high} then -1 else 0 end`,
+  );
+  return `(case ${seniority} ${ranges.join(" ")} end)`;
+}
+
+// What a job's level adds to its logit.
+function levelTermSql(gap: string): string {
+  const flag = (condition: string) => `coalesce((${condition})::int, 0)`;
+  return (
+    `${weight("levelBelow")} * ${flag(`${gap} < 0`)} + ${weight("levelFits")} * ${flag(`${gap} = 0`)}` +
+    ` + ${weight("levelOneAbove")} * ${flag(`${gap} = 1`)} + ${weight("levelTwoAbove")} * ${flag(`${gap} >= 2`)}`
+  );
+}
+
+const LEVEL_WEIGHTS = `0, ${weight("levelBelow")}, ${weight("levelFits")}, ${weight("levelOneAbove")}, ${weight("levelTwoAbove")}`;
+
+// The statements' common part: params, applied, own (the user's bests and ads), then scored: open jobs with their
+// features, facts and p. A job's level is in its facts, which means reading its stored ad, so with onlyContenders only
+// the jobs that could make Yours or reach a p of 0.5 are read and scored, with those the user applied to. Without its
+// level a job's logit is its partial; its level moves that by at most the largest level weight up (raise). The jobs
+// not applied to with the best partials, FIRST_READ times minYours of them, are read first: the minYours-th best logit
+// among them is no higher than the minYours-th best of all those not applied to, so a job whose partial plus the raise
+// is below that and below 0 is surely neither in Yours nor at a p of 0.5.
+function scoredCtes(roleCount: number, onlyContenders: boolean): string {
   const roles = Array.from({ length: roleCount }, (_, i) => i);
   const each = (make: (i: number) => string, join = ",\n") => roles.map(make).join(join);
-  const any = (make: (i: number) => string, none: string, join: string) => (roleCount === 0 ? none : each(make, join));
   const comma = roleCount > 0 ? "," : "";
-  const job = (alias: string) =>
-    `json_build_object('job_id', ${alias}.id, 'title_fit', ${alias}.title_fit, 'resume_fit', ${alias}.resume_fit,
-       'by_title', ${alias}.by_title, 'by_resume', ${alias}.by_resume,
-       'facts', (select j.raw_data->'facts' from jobs j where j.id = ${alias}.id)`;
+  const factsOf = (id: string) => `(select j.raw_data->'facts' from jobs j where j.id = ${id})`;
+  const contenders = onlyContenders
+    ? `first as materialized (
+  select f.id, f.partial, ${factsOf("f.id")} as facts
+  from featured f where f.id not in (select id from applied)
+  order by f.partial desc limit (select ceil(${FIRST_READ} * greatest(min_yours, 1))::int from params)
+),
+bound as materialized (
+  select least(0.0, coalesce(
+           (select t.partial + ${levelTermSql(levelGapSql("(t.facts->>'seniority')"))} as logit from first t
+            order by logit desc offset greatest(params.min_yours, 1) - 1 limit 1),
+           '-infinity'::float8)) as below,
+         greatest(${LEVEL_WEIGHTS}) as raise
+  from params
+),
+facts as materialized (
+  select f.id, coalesce(t.facts, ${factsOf("f.id")}) as facts
+  from featured f cross join bound b left join first t on t.id = f.id
+  where f.partial + b.raise >= b.below or f.id in (select id from applied)
+),`
+    : `facts as materialized (
+  select f.id, ${factsOf("f.id")} as facts from featured f
+),`;
   return `
 with params as (
-  select $1::uuid as user_id, $2::float8 as margin, $3::float8 as floor, $4::float8 as resume_pct, $5::int as top_n,
-         $6::boolean as use_profile, $7::float8 as title_weight, $8::float8 as resume_weight, $9::int as min_shortlist,
-         $10::int as fill_pool
+  select $1::uuid as user_id, $2::boolean as use_profile, $3::int as min_yours, $4::int as level_at, $5::float8 as intercept,
+         ${FEATURES.map((feature, i) => `$${6 + i}::float8 as w_${feature}`).join(", ")}
+),
+applied as (
+  select m.job_id as id from job_matches m, params where m.user_id = params.user_id and m.applied_at is not null
 ),
 sims as materialized (
-  select j.id,
+  select j.id, j.content_embedding is not null as has_ad,
          ${each((i) => `1 - (j.title_embedding <=> (select c.embedding from custom_titles c where c.title = $${FIRST_ROLE + i})) as t${i}`)}${comma}
          1 - (j.content_embedding <=> (select p.profile_embedding from profiles p, params where p.id = params.user_id and params.use_profile)) as resume
   from jobs j
   where j.title_embedding is not null
 ),
+matched as (
+  select s.*, ${roleCount === 0 ? "0.0::float8" : `coalesce(greatest(${each((i) => `s.t${i}`, ", ")}), 0.0)`} as role_match from sims s
+),
 own as (
-  select count(s.resume)::int as ads,
-         percentile_cont(0.1) within group (order by s.resume) as resume_low,
-         (select avg(t.resume) from (select s2.resume from sims s2 where s2.resume is not null order by s2.resume desc limit 10) t) as resume_high${comma}
-         ${each((i) => `max(s.t${i}) as best${i}`)}
-  from sims s
+  select count(m.resume)::int as ads, avg(m.resume) as resume_mean, stddev_pop(m.resume) as resume_sd, max(m.role_match) as best${comma}
+         ${each((i) => `max(m.t${i}) as best${i}`)}
+  from matched m
 ),
-stats as (
-  select o.ads, o.resume_low, o.resume_high,
-         least(ceil(params.resume_pct / 100 * o.ads), params.top_n)::int as resume_places,
-         ${roleCount === 0 ? "null::float8" : `greatest(${each((i) => `o.best${i}`, ", ")})`} as best_any${comma}
-         ${each((i) => `o.best${i}, case when o.best${i} is not null then greatest(o.best${i} - params.margin, params.floor) end as cutoff${i}`)}
-  from own o, params
+featured as materialized (
+  select f.*, params.intercept + ${weight("roleMatch")} * f.role_match + ${weight("roleMatchGap")} * f.role_match_gap
+              + ${weight("fitZ")} * f.fit_z + ${weight("hasAd")} * f.has_ad::int as partial
+  from (
+    select m.id, m.has_ad, m.role_match, m.role_match - o.best as role_match_gap,
+           case when m.resume is null or not (o.resume_sd > 0) then 0.0 else (m.resume - o.resume_mean) / o.resume_sd end as fit_z
+    from matched m cross join own o
+  ) f cross join params
 ),
-resume_top as (
-  select s.id from sims s where s.resume is not null order by s.resume desc, s.id limit (select resume_places from stats)
+${contenders}
+levelled as (
+  select f.*, x.facts, ${levelGapSql("(x.facts->>'seniority')")} as level_gap
+  from facts x join featured f on f.id = x.id cross join params
 ),
-applied as (
-  select m.job_id as id from job_matches m, params where m.user_id = params.user_id and m.applied_at is not null
-),
-fits as (
-  select s.*,
-         (${any((i) => `s.t${i} >= st.cutoff${i}`, "false", " or ")}) is true as by_title,
-         s.id in (select id from resume_top) as by_resume,
-         s.id in (select id from applied) as applied${comma}
-         ${each(
-           (i) =>
-             `case when st.best_any is null or s.t${i} is null then 0.0
-                   when st.best_any - params.floor < ${NARROW_SPREAD} then case when s.t${i} >= params.floor then 1.0 else 0.0 end
-                   else least(1.0, greatest(0.0, (s.t${i} - params.floor) / (st.best_any - params.floor))) end as fit${i}`,
-         )}
-  from sims s cross join stats st cross join params
-),
-titled as (
-  select f.*, coalesce(greatest(${any((i) => `f.fit${i}`, "0.0", ", ")}), 0.0) as title_fit
-  from fits f
-),
-graded as (
-  select t.id, t.by_title, t.by_resume, t.applied, t.title_fit, t.resume is not null as has_ad,
-         case when t.resume is null then 0.4 + 0.2 * t.title_fit
-              when not (st.resume_high - st.resume_low >= ${NARROW_RESUME}) then 0.5
-              else least(1.0, greatest(0.0, (t.resume - st.resume_low) / (st.resume_high - st.resume_low))) end as resume_fit
-  from titled t cross join stats st
-),
-listed as (
-  select g.* from graded g where g.by_title or g.by_resume or g.applied
-),
-need as (
-  select greatest(0, params.min_shortlist - (select count(*) from listed l where not l.applied))::int as to_fill from params
-),
-fill as (
-  select g.*, ${MIN_SCORE} + ${MAX_SCORE - MIN_SCORE} * (params.title_weight * g.title_fit + params.resume_weight * g.resume_fit) as base
-  from graded g cross join params
-  where not (g.by_title or g.by_resume or g.applied) and (select to_fill from need) > 0
-  order by g.has_ad desc, base desc, g.id desc
-  limit (select to_fill from need) + (select fill_pool from params)
-)
-select json_build_object(
-         'ads', st.ads,
-         'resumePlaces', st.resume_places,
-         'resumeLow', st.resume_low,
-         'resumeHigh', st.resume_high,
-         'toFill', (select to_fill from need),
-         'fillLimit', (select to_fill from need) + (select fill_pool from params),
-         'best', json_build_array(${any((i) => `st.best${i}`, "", ", ")}),
-         'cutoff', json_build_array(${any((i) => `st.cutoff${i}`, "", ", ")})
-       ) as stats,
-       coalesce((select json_agg(${job("l")}) order by l.id) from listed l), '[]'::json) as jobs,
-       coalesce((select json_agg(${job("f")}, 'has_ad', f.has_ad, 'base', f.base) order by f.has_ad desc, f.base desc, f.id desc) from fill f), '[]'::json) as fill
-from stats st`;
+scored as (
+  select l.*, 1 / (1 + exp(-least(${LOGIT_LIMIT}, greatest(-${LOGIT_LIMIT}, l.partial + ${levelTermSql("l.level_gap")})))) as p
+  from levelled l cross join params
+)`;
 }
 
-// The user's shortlist with each job's fits, what they were worked out from, and the candidates for any places the
-// minimum shortlist still needs.
-export async function loadShortlist(
-  db: Queryable,
-  { userId, roles, useProfile, formula, fillPool = FILL_POOL }: ShortlistArgs,
-): Promise<Shortlist> {
-  const { rows } = await db.query<{
-    stats: Omit<ShortlistStats, "roles"> & { best: (number | null)[]; cutoff: (number | null)[]; fillLimit: number };
-    jobs: ShortlistedJob[];
-    fill: FillCandidate[];
-  }>(shortlistSql(roles.length), [
+const JOB_FIELDS = (alias: string) =>
+  `'job_id', ${alias}.id, 'p', ${alias}.p, 'role_match', ${alias}.role_match, 'role_match_gap', ${alias}.role_match_gap,
+   'fit_z', ${alias}.fit_z, 'has_ad', ${alias}.has_ad, 'level_gap', ${alias}.level_gap, 'facts', ${alias}.facts`;
+
+export function shortlistSql(roleCount: number): string {
+  const roles = Array.from({ length: roleCount }, (_, i) => i);
+  return `${scoredCtes(roleCount, true)},
+likely as (
+  select count(*)::int as n from scored where p >= 0.5 and id not in (select id from applied)
+),
+yours as (
+  select s.id from scored s where s.id not in (select id from applied)
+  order by s.p desc, s.id desc limit greatest((select min_yours from params), (select n from likely))
+),
+listed as (
+  select s.*, s.id in (select id from yours) as in_yours
+  from scored s
+  where s.id in (select id from yours) or s.id in (select id from applied)
+)
+select json_build_object(
+         'ads', o.ads,
+         'resumeMean', o.resume_mean,
+         'resumeSd', o.resume_sd,
+         'likely', (select n from likely),
+         'best', json_build_array(${roles.map((i) => `o.best${i}`).join(", ")})
+       ) as stats,
+       coalesce((select json_agg(json_build_object(${JOB_FIELDS("l")}, 'in_yours', l.in_yours) order by l.id) from listed l), '[]'::json) as jobs
+from own o`;
+}
+
+function values({ userId, roles, useProfile, levelAt, formula }: ShortlistArgs): unknown[] {
+  return [
     userId,
-    formula.margin,
-    formula.floor,
-    formula.resumePct,
-    formula.topN,
     useProfile,
-    formula.titleWeight,
-    formula.resumeWeight,
-    formula.minShortlist,
-    fillPool,
+    formula.minYours,
+    levelAt,
+    formula.intercept,
+    ...FEATURES.map((feature) => formula.weights[feature]),
     ...roles,
-  ]);
-  const { best, cutoff, fillLimit, ...stats } = rows[0]!.stats;
-  return {
-    stats: { ...stats, roles: roles.map((title, i) => ({ title, best: best[i] ?? null, cutoff: cutoff[i] ?? null })) },
-    jobs: rows[0]!.jobs,
-    fill: rows[0]!.fill,
-    fillLimit,
-  };
+  ];
+}
+
+// The user's Yours list and the jobs they applied to, each with its features and p, and what they were worked out from.
+export async function loadShortlist(db: Queryable, args: ShortlistArgs): Promise<Shortlist> {
+  const { rows } = await db.query<{
+    stats: Omit<ShortlistStats, "roles"> & { best: (number | null)[] };
+    jobs: ShortlistedJob[];
+  }>(shortlistSql(args.roles.length), values(args));
+  const { best, ...stats } = rows[0]!.stats;
+  return { stats: { ...stats, roles: args.roles.map((title, i) => ({ title, best: best[i] ?? null })) }, jobs: rows[0]!.jobs };
+}
+
+// Every open job with its features and p for the user, for retraining the model and checking it.
+export async function loadFeatures(db: Queryable, args: ShortlistArgs): Promise<ScoredJob[]> {
+  const { rows } = await db.query<ScoredJob>(
+    `${scoredCtes(args.roles.length, false)}
+     select s.id as job_id, s.p, s.role_match, s.role_match_gap, s.fit_z, s.has_ad, s.level_gap, s.facts from scored s`,
+    values(args),
+  );
+  return rows;
 }

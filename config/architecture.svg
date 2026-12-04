@@ -173,7 +173,7 @@ text { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvet
 <text x="1105.0" y="1005" class="s">trigger · same title or ad</text>
 <rect x="771" y="950" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
 <text x="866.0" y="983" class="t">Embed new</text>
-<text x="866.0" y="1005" class="s">titles · ads · embedding-2</text>
+<text x="866.0" y="1005" class="s">base titles · ads</text>
 <rect x="533" y="950" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
 <text x="628.0" y="983" class="t">Close old jobs</text>
 <text x="628.0" y="1005" class="s">gone from the board</text>
@@ -206,23 +206,23 @@ text { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvet
 <text x="151.0" y="1335" class="t">Embed profile</text>
 <text x="151.0" y="1357" class="s">skills · history · if new</text>
 <rect x="294" y="1302" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
-<text x="389.0" y="1335" class="t">Shortlist</text>
-<text x="389.0" y="1357" class="s">near best title · top ads</text>
+<text x="389.0" y="1335" class="t">Role match</text>
+<text x="389.0" y="1357" class="s">nearest role · in Postgres</text>
 <rect x="533" y="1302" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
-<text x="628.0" y="1335" class="t">Grade all</text>
-<text x="628.0" y="1357" class="s">every shortlisted job</text>
+<text x="628.0" y="1335" class="t">Ad fit</text>
+<text x="628.0" y="1357" class="s">z-score among their ads</text>
 <rect x="771" y="1302" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
-<text x="866.0" y="1335" class="t">Title fit</text>
-<text x="866.0" y="1357" class="s">floor to best · in Postgres</text>
+<text x="866.0" y="1335" class="t">Level</text>
+<text x="866.0" y="1357" class="s">below · fits · 1 or 2+ up</text>
 <rect x="1010" y="1302" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
-<text x="1105.0" y="1335" class="t">Resume fit</text>
-<text x="1105.0" y="1357" class="s">percentiles · in Postgres</text>
+<text x="1105.0" y="1335" class="t">Logistic model</text>
+<text x="1105.0" y="1357" class="s">p · match_formula weights</text>
 <rect x="1248" y="1302" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
-<text x="1343.0" y="1335" class="t">Weigh</text>
-<text x="1343.0" y="1357" class="s">match_formula setting</text>
+<text x="1343.0" y="1335" class="t">Yours</text>
+<text x="1343.0" y="1357" class="s">top 250 · or all p ≥ 0.5</text>
 <rect x="1487" y="1302" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
-<text x="1582.0" y="1335" class="t">Level · caps</text>
-<text x="1582.0" y="1357" class="s">seniority · hard needs</text>
+<text x="1582.0" y="1335" class="t">Score · caps</text>
+<text x="1582.0" y="1357" class="s">100 × p · hard needs</text>
 <rect x="1726" y="1302" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
 <text x="1821.0" y="1335" class="t">Save changes</text>
 <text x="1821.0" y="1357" class="s">drop the rest · no AI</text>
@@ -236,6 +236,8 @@ text { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvet
 <path d="M1105.0,1202 L1105.0,1252.0 L151.0,1252.0 L151.0,1302" class="a"/>
 <text x="628.0" y="1245.0" class="l" style="text-anchor:middle">every active user</text>
 <path d="M294,460.0 L28,460.0 L28,1340.0 L56,1340.0" class="a"/>
+<path d="M1343.0,1478 L1343.0,1428.0 L1105.0,1428.0 L1105.0,1378" class="a" style="stroke-dasharray:5 4"/>
+<text x="1224.0" y="1421.0" class="l" style="text-anchor:middle">matching:retrain · applies + labels</text>
 <text x="56" y="1456" class="h">WHAT USERS SEE</text>
 <rect x="1726" y="1478" width="190" height="76" rx="9" fill="#FDF4D3" stroke="#E7BE45" stroke-width="1.5"/>
 <text x="1821.0" y="1511" class="t">Live matches</text>

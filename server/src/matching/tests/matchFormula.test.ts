@@ -3,155 +3,116 @@ import { describe, it } from "node:test";
 import type { FactCheck } from "../factChecks.js";
 import {
   DEFAULT_MATCH_FORMULA,
+  FEATURES,
   MAX_SCORE,
   MIN_SCORE,
   matchScore,
+  probability,
   readMatchFormula,
-  unroundedScore,
-  type MatchFormula,
+  type Feature,
 } from "../matchFormula.js";
 
-// Fixed weights and adjustments, so the cases below don't move when the formula is calibrated again.
-const FORMULA: MatchFormula = {
-  ...DEFAULT_MATCH_FORMULA,
-  titleWeight: 0.6,
-  resumeWeight: 0.4,
-  levelFits: 5,
-  levelOneAbove: -10,
-  levelTwoAbove: -25,
-  credentialCap: 40,
-  windowCap: 35,
-  citizenshipCap: 35,
-};
 const NONE: FactCheck = { level: null, unmet: [] };
-const score = (titleFit: number, resumeFit: number, check: FactCheck = NONE, formula = FORMULA) =>
-  matchScore(formula, { titleFit, resumeFit }, check);
 const unmet = (kind: "graduation" | "citizenship" | "credential", caps = true): FactCheck => ({
   level: null,
   unmet: [{ kind, blocker: "", caps }],
 });
-const CHECKS: FactCheck[] = [
-  NONE,
-  { level: "fits", unmet: [] },
-  { level: "below", unmet: [] },
-  { level: 1, unmet: [] },
-  { level: 2, unmet: [] },
-  { level: 4, unmet: [] },
-  unmet("credential"),
-  unmet("graduation"),
-  unmet("citizenship"),
-  unmet("citizenship", false),
-  { level: "fits", unmet: [{ kind: "credential", blocker: "", caps: true }] },
-];
-const STEPS = Array.from({ length: 21 }, (_, i) => i / 20);
+const zero = Object.fromEntries(FEATURES.map((feature) => [feature, 0])) as Record<Feature, number>;
+const STEPS = Array.from({ length: 101 }, (_, i) => i / 100);
+
+describe("readMatchFormula", () => {
+  it("is the defaults without a setting", () => {
+    assert.equal(readMatchFormula(null), DEFAULT_MATCH_FORMULA);
+    assert.equal(readMatchFormula(undefined), DEFAULT_MATCH_FORMULA);
+  });
+
+  it("takes the setting's values over the defaults, and what retraining recorded isn't part of the formula", () => {
+    const weights = { ...zero, roleMatch: 10 };
+    const formula = readMatchFormula({ intercept: -5, weights, minYours: 300, trained: { at: "2026-12-04", validate: 0.2 } });
+    assert.deepEqual(formula, { ...DEFAULT_MATCH_FORMULA, intercept: -5, weights, minYours: 300 });
+  });
+
+  it("ignores a setting that isn't a valid override, such as the formula before the model, or weights missing one", () => {
+    const warn = console.warn;
+    const warned: unknown[] = [];
+    console.warn = (...args: unknown[]) => warned.push(args);
+    try {
+      assert.equal(readMatchFormula({ margin: 0.1, floor: 0.8, titleWeight: 0.6, resumeWeight: 0.4 }), DEFAULT_MATCH_FORMULA);
+      const { fitZ: _, ...missing } = DEFAULT_MATCH_FORMULA.weights;
+      assert.equal(readMatchFormula({ weights: missing }), DEFAULT_MATCH_FORMULA);
+      assert.equal(readMatchFormula({ minYours: -1 }), DEFAULT_MATCH_FORMULA);
+    } finally {
+      console.warn = warn;
+    }
+    assert.equal(warned.length, 3);
+  });
+
+  it("reads its own defaults back as they are", () => {
+    assert.deepEqual(readMatchFormula(JSON.parse(JSON.stringify(DEFAULT_MATCH_FORMULA))), DEFAULT_MATCH_FORMULA);
+  });
+});
+
+describe("probability", () => {
+  const formula = { intercept: -2, weights: { ...zero, roleMatch: 4, fitZ: 1, levelTwoAbove: -3 } };
+
+  it("is the logistic of the intercept plus each weight times its feature", () => {
+    assert.equal(probability(formula, zero), 1 / (1 + Math.exp(2)));
+    assert.equal(probability(formula, { ...zero, roleMatch: 0.5 }), 0.5);
+    const p = probability(formula, { ...zero, roleMatch: 1, fitZ: 0.5, levelTwoAbove: 1 });
+    assert.ok(Math.abs(p - 1 / (1 + Math.exp(-(-2 + 4 + 0.5 - 3)))) < 1e-12);
+  });
+
+  it("rises with a feature whose weight is positive and falls with one whose weight is negative", () => {
+    const at = (features: Partial<Record<Feature, number>>) => probability(formula, { ...zero, ...features });
+    assert.ok(at({ roleMatch: 0.9 }) > at({ roleMatch: 0.8 }));
+    assert.ok(at({ roleMatch: 0.9, levelTwoAbove: 1 }) < at({ roleMatch: 0.9 }));
+  });
+});
 
 describe("matchScore", () => {
-  it("stretches the weighted titleFit and resumeFit from 5 to 98", () => {
-    assert.equal(score(1, 1), 98);
-    assert.equal(score(0, 0), 5);
-    assert.equal(score(1, 0), 61); // 5 + 93 * 0.6
-    assert.equal(score(0.5, 0.5), 52); // 51.5
-    assert.equal(score(0.75, 0.25), 56); // 5 + 93 * 0.55
+  it("is 100p, rounded, never 0 or 100", () => {
+    assert.equal(matchScore(DEFAULT_MATCH_FORMULA, 0.73, NONE), 73);
+    assert.equal(matchScore(DEFAULT_MATCH_FORMULA, 0.734, NONE), 73);
+    assert.equal(matchScore(DEFAULT_MATCH_FORMULA, 0, NONE), MIN_SCORE);
+    assert.equal(matchScore(DEFAULT_MATCH_FORMULA, 0.004, NONE), MIN_SCORE);
+    assert.equal(matchScore(DEFAULT_MATCH_FORMULA, 1, NONE), MAX_SCORE);
+    for (const p of STEPS) {
+      const score = matchScore(DEFAULT_MATCH_FORMULA, p, NONE);
+      assert.ok(score >= MIN_SCORE && score <= MAX_SCORE, `${p}: ${score}`);
+    }
   });
 
-  it("grades a job only its ad found on its resumeFit alone", () => {
-    assert.equal(score(0, 1), 42); // 5 + 93 * 0.4
-    assert.equal(score(0, 0.5), 24);
+  it("isn't moved by the job's level: that's in p already", () => {
+    for (const level of ["fits", "below", 1, 3] as const) assert.equal(matchScore(DEFAULT_MATCH_FORMULA, 0.73, { level, unmet: [] }), 73);
   });
 
-  it("follows the weights the formula is given", () => {
-    const resumeHeavy = { ...FORMULA, titleWeight: 0.3, resumeWeight: 0.7 };
-    assert.equal(score(1, 0, NONE, resumeHeavy), 33); // 5 + 93 * 0.3
-    assert.equal(score(0, 1, NONE, resumeHeavy), 70);
+  it("scales a capped job into the range below its cap: credential 40, graduation window 35, citizenship 35", () => {
+    assert.equal(matchScore(DEFAULT_MATCH_FORMULA, 0.9, unmet("credential")), 36); // 90 * 40 / 99
+    assert.equal(matchScore(DEFAULT_MATCH_FORMULA, 0.9, unmet("graduation")), 32); // 90 * 35 / 99
+    assert.equal(matchScore(DEFAULT_MATCH_FORMULA, 0.9, unmet("citizenship")), 32);
+    assert.equal(matchScore(DEFAULT_MATCH_FORMULA, 1, unmet("credential")), 40);
+    assert.equal(matchScore({ ...DEFAULT_MATCH_FORMULA, credentialCap: 60 }, 1, unmet("credential")), 60);
   });
 
-  it("L4: moves the score by the job's seniority after the blend", () => {
-    assert.equal(score(0.5, 0.5, { level: "fits", unmet: [] }), 57); // 51.5 + 5
-    assert.equal(score(0.5, 0.5, { level: 1, unmet: [] }), 42); // 51.5 - 10
-    assert.equal(score(0.5, 0.5, { level: 2, unmet: [] }), 27);
-    assert.equal(score(0.5, 0.5, { level: 3, unmet: [] }), 27);
-    assert.equal(score(0.5, 0.5, { level: "below", unmet: [] }), 52);
-  });
-
-  it("L4: caps the score for a missing credential, and for a window or citizenship they show they don't meet", () => {
-    assert.equal(score(1, 1, unmet("credential")), 40);
-    assert.equal(score(1, 1, unmet("graduation")), 35);
-    assert.equal(score(1, 1, unmet("citizenship")), 35);
-    assert.equal(score(1, 1, unmet("citizenship", false)), 98);
-    assert.equal(score(0.5, 0.5, unmet("credential")), 21, "scaled under the cap: 40 * 51.5 / 98");
-    assert.equal(score(0.2, 0.2, unmet("credential")), 10, "40 * 23.6 / 98");
-    assert.equal(score(1, 1, { level: "fits", unmet: [{ kind: "credential", blocker: "", caps: true }] }), 40, "after the level");
+  it("caps at the lowest of several, and not for a requirement only unknown", () => {
     const both: FactCheck = {
       level: null,
       unmet: [
         { kind: "credential", blocker: "", caps: true },
-        { kind: "graduation", blocker: "", caps: true },
+        { kind: "citizenship", blocker: "", caps: true },
       ],
     };
-    assert.equal(score(1, 1, both), 35, "the lowest cap");
+    assert.equal(matchScore(DEFAULT_MATCH_FORMULA, 1, both), 35);
+    assert.equal(matchScore(DEFAULT_MATCH_FORMULA, 0.9, unmet("citizenship", false)), 90);
   });
 
-  it("L4: keeps capped jobs in the order their scores before the cap give, above the lowest score", () => {
-    for (const kind of ["credential", "graduation", "citizenship"] as const) {
-      let last = -1;
-      for (const t of STEPS.filter((step) => step >= 0.1)) {
-        const raw = unroundedScore(FORMULA, { titleFit: t, resumeFit: t }, unmet(kind));
-        assert.ok(raw > last, `${kind} ${t}`);
-        last = raw;
-      }
+  it("keeps capped jobs in the order of their p", () => {
+    for (const check of [NONE, unmet("credential"), unmet("graduation")]) {
+      const scores = STEPS.map((p) => matchScore(DEFAULT_MATCH_FORMULA, p, check));
+      assert.ok(
+        scores.every((s, i) => i === 0 || s >= scores[i - 1]!),
+        scores.join(" "),
+      );
     }
-  });
-
-  it("L5: keeps every score between 5 and 98, never 0 or 100", () => {
-    assert.equal(score(1, 1, { level: "fits", unmet: [] }), MAX_SCORE);
-    assert.equal(score(0, 0, { level: 4, unmet: [] }), MIN_SCORE);
-    assert.equal(score(0.1, 0.1, { level: 2, unmet: [] }), MIN_SCORE);
-    const formulas = [FORMULA, { ...FORMULA, titleWeight: 1, resumeWeight: 0 }, { ...FORMULA, titleWeight: 0, resumeWeight: 1 }];
-    const caps = { ...FORMULA, credentialCap: 0, windowCap: 100, citizenshipCap: 3 };
-    for (const formula of [...formulas, caps])
-      for (const check of CHECKS)
-        for (const t of STEPS)
-          for (const r of STEPS) {
-            const s = score(t, r, check, formula);
-            assert.ok(s >= MIN_SCORE && s <= MAX_SCORE && Number.isInteger(s), `${t} ${r} ${JSON.stringify(check)}: ${s}`);
-          }
-  });
-
-  it("L1: never lowers a score when the titleFit or resumeFit rises, all else equal", () => {
-    for (const check of CHECKS)
-      for (const t of STEPS)
-        for (const r of STEPS) {
-          const here = score(t, r, check);
-          if (t < 1) assert.ok(score(t + 0.05, r, check) >= here, `title ${t} ${r}`);
-          if (r < 1) assert.ok(score(t, r + 0.05, check) >= here, `resume ${t} ${r}`);
-        }
-  });
-});
-
-describe("readMatchFormula", () => {
-  it("takes the setting's values over the defaults", () => {
-    const setting = { margin: 0.05, floor: 0.8, titleWeight: 0.7, resumeWeight: 0.3, resumePct: 5, topN: 100 };
-    assert.deepEqual(readMatchFormula(setting), { ...DEFAULT_MATCH_FORMULA, ...setting });
-    assert.equal(readMatchFormula(null), DEFAULT_MATCH_FORMULA);
-  });
-
-  it("uses the defaults for a setting that isn't a valid override, or whose weights don't add up to 1", () => {
-    const warn = console.warn;
-    console.warn = () => {};
-    try {
-      assert.equal(readMatchFormula({ titleWieght: 0.5 }), DEFAULT_MATCH_FORMULA);
-      assert.equal(readMatchFormula({ profileWeight: 0.5 }), DEFAULT_MATCH_FORMULA, "the old formula's weight");
-      assert.equal(readMatchFormula({ ceiling: 0.9 }), DEFAULT_MATCH_FORMULA, "the old formula's ceiling");
-      assert.equal(readMatchFormula({ titleWeight: 0.7, resumeWeight: 0.4 }), DEFAULT_MATCH_FORMULA);
-      assert.equal(readMatchFormula({ topN: 2.5 }), DEFAULT_MATCH_FORMULA);
-      assert.equal(readMatchFormula({ resumePct: 0 }), DEFAULT_MATCH_FORMULA);
-      assert.equal(readMatchFormula("0.6"), DEFAULT_MATCH_FORMULA);
-    } finally {
-      console.warn = warn;
-    }
-  });
-
-  it("has default weights that add up to 1", () => {
-    assert.ok(Math.abs(DEFAULT_MATCH_FORMULA.titleWeight + DEFAULT_MATCH_FORMULA.resumeWeight - 1) < 1e-9);
   });
 });

@@ -67,7 +67,7 @@ export function candidateFacts(details: ProfileDetails): CandidateFacts {
 }
 
 // A job's seniority as a range of profile levels (entry, junior, mid, senior, lead, executive as 0 to 5).
-const SENIORITY_LEVELS: Record<Seniority, [number, number]> = {
+export const SENIORITY_LEVELS: Record<Seniority, [number, number]> = {
   intern: [0, 0],
   graduate: [0, 0],
   entry: [0, 1],

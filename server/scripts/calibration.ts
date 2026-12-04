@@ -1,0 +1,142 @@
+import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { supabase } from "../../database/client.js";
+import { createProfileIfMissing } from "../../database/queries/profiles.js";
+import { saveParsedProfile } from "../../database/queries/resumes.js";
+import { geminiClient } from "../src/ai/llm/client/client.js";
+import { databaseStore, deleteAccount } from "../src/account/deleteAccount.js";
+import { confirmProfile } from "../src/resumes/confirmProfile.js";
+import { ResumeProfileSchema } from "../src/resumes/profile.js";
+
+// What calibrate:check and matching:retrain share: the labelled calibration profiles (server/src/test-resumes/
+// calibration), throwaway users made from them, and the pair loss each ordering is judged by.
+export const CALIBRATION_DIR = path.resolve(import.meta.dirname, "../src/test-resumes/calibration");
+
+export type Label = "GOOD" | "OKAY" | "BAD";
+export interface LabelledJob {
+  id: string;
+  title: string;
+  company: string;
+  label: Label;
+  split: string;
+}
+interface Labels {
+  profiles: Record<string, { level: string; roles: string[]; jobs: LabelledJob[] }>;
+}
+export interface CalibrationProfile {
+  key: string;
+  label: string;
+  roles: string[];
+  level: string;
+  profile: unknown;
+}
+export interface PairScores {
+  goodOverBad: number;
+  goodOverOkay: number;
+  loss: number;
+}
+export interface Baseline {
+  about: string;
+  measured: string;
+  formulas: Record<string, Record<string, { loss: number; profiles: Record<string, PairScores> }>>;
+}
+
+export const LABELS = JSON.parse(readFileSync(path.join(CALIBRATION_DIR, "labels.json"), "utf8")) as Labels;
+export const CALIBRATION_PROFILES = JSON.parse(readFileSync(path.join(CALIBRATION_DIR, "profiles.json"), "utf8")) as CalibrationProfile[];
+export const BASELINE_FILE = path.join(CALIBRATION_DIR, "baseline.json");
+export const BASELINE = JSON.parse(readFileSync(BASELINE_FILE, "utf8")) as Baseline;
+
+// Gemini text generation requests made since the script started: the checks may embed, never generate.
+let generated = 0;
+const ai = geminiClient();
+const generate = ai.models.generateContent.bind(ai.models);
+ai.models.generateContent = (async (params: Parameters<typeof generate>[0]) => {
+  generated++;
+  return generate(params);
+}) as typeof ai.models.generateContent;
+export const generations = () => generated;
+
+async function query<T>(run: PromiseLike<{ data: unknown; error: { message: string } | null }>): Promise<T> {
+  const { data, error } = await run;
+  if (error) throw new Error(error.message);
+  return data as T;
+}
+
+// A user with the profile's parsed resume, roles and level, confirmed as the profile page confirms one (which embeds
+// any new role title), without queueing a scoring run.
+export async function createUser(p: CalibrationProfile): Promise<string> {
+  const { data, error } = await supabase.auth.admin.createUser({
+    email: `calibration-${p.key}-${randomUUID().slice(0, 8)}@example.com`,
+    email_confirm: true,
+  });
+  if (error) throw error;
+  const userId = data.user.id;
+  await createProfileIfMissing(userId);
+  const parsed = ResumeProfileSchema.parse(p.profile);
+  const resume = await query<{ id: string }>(
+    supabase
+      .from("resumes")
+      .insert({ user_id: userId, file_path: `${userId}/calibration.txt`, file_hash: randomUUID() })
+      .select("id")
+      .single(),
+  );
+  if (!(await saveParsedProfile(resume.id, parsed))) throw new Error(`saving ${p.key}'s resume failed`);
+  const confirmed = await confirmProfile({ queue: async () => {}, lastRunFailed: async () => false }, userId, {
+    wanted_roles: p.roles,
+    level: p.level,
+    education: parsed.education,
+    experience: parsed.experience,
+    projects: parsed.projects,
+  });
+  if (!confirmed.ok) throw new Error(`confirming ${p.key} failed: ${confirmed.reason}`);
+  return userId;
+}
+
+export async function deleteUsers(ids: string[]): Promise<void> {
+  const store = databaseStore(async () => {});
+  for (const id of ids) await deleteAccount(id, store);
+  console.log(`deleted ${ids.length} calibration users`);
+}
+
+export const INF = Number.MAX_SAFE_INTEGER;
+
+// Positions in a list ordered by score, then job id descending as list_matches orders a run's matches; jobs with the
+// same score share the first one's position.
+export function positions(list: { id: string; score: number }[]): Map<string, number> {
+  const pos = new Map<string, number>();
+  const firstOf = new Map<number, number>();
+  list.forEach((item, i) => {
+    if (!firstOf.has(item.score)) firstOf.set(item.score, i);
+    pos.set(item.id, firstOf.get(item.score)!);
+  });
+  return pos;
+}
+
+// The share of GOOD-BAD and GOOD-OKAY pairs whose GOOD ranks higher, and the loss calibration minimises (the wrong
+// share of each kind of pair, summed): a job off the list ranks below every listed one, two off it or two with the
+// same score tie (half right), and a wrong pair whose GOOD is off the list counts twice.
+export function pairs(labelled: LabelledJob[], pos: Map<string, number>): PairScores {
+  const at = (id: string) => pos.get(id) ?? INF;
+  const result = { goodOverBad: 1, goodOverOkay: 1, loss: 0 };
+  for (const [other, key] of [
+    ["BAD", "goodOverBad"],
+    ["OKAY", "goodOverOkay"],
+  ] as const) {
+    let right = 0;
+    let wrong = 0;
+    let n = 0;
+    for (const good of labelled.filter((job) => job.label === "GOOD"))
+      for (const job of labelled.filter((j) => j.label === other)) {
+        n++;
+        const c = at(good.id) < at(job.id) ? 1 : at(good.id) === at(job.id) ? 0.5 : 0;
+        right += c;
+        wrong += (1 - c) * (at(good.id) === INF ? 2 : 1);
+      }
+    if (n > 0) {
+      result[key] = right / n;
+      result.loss += wrong / n;
+    }
+  }
+  return result;
+}

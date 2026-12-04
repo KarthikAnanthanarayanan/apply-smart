@@ -7,6 +7,7 @@ import {
   saveCustomTitles,
   saveJobTitleEmbeddings,
 } from "../../../../database/queries/titles.js";
+import { baseTitle } from "../../jobs/ingest/baseTitle.js";
 import { contentText } from "../../jobs/ingest/jobContent.js";
 import { embedBatchSize, embedContent } from "../llm/client/embed.js";
 import { GeminiDailyQuotaError } from "../llm/client/errors.js";
@@ -47,11 +48,7 @@ async function embedInBatches<T>(
 }
 
 // custom_titles and Gemini, passed in so tests can run without them.
-export const titleEmbeddingDeps = {
-  loadCustomTitles,
-  saveCustomTitles,
-  embed: embedContent as (texts: string[]) => Promise<number[][]>,
-};
+export const titleEmbeddingDeps = { loadCustomTitles, saveCustomTitles, embed: embedContent as (texts: string[]) => Promise<number[][]> };
 
 // The distinct normalised titles, and those of them custom_titles doesn't have yet.
 export async function titlesToEmbed(
@@ -75,6 +72,11 @@ export async function embedTitles(titles: string[], deps = titleEmbeddingDeps): 
   );
 }
 
+// The text a job's normalised title is embedded as: without its stage and seniority words.
+export function jobTitleText(title: string): string {
+  return similarityText(baseTitle(title));
+}
+
 // Jobs and Gemini, passed in so tests can run without them.
 export const jobTitleEmbeddingDeps = {
   loadUnembeddedJobTitles,
@@ -84,7 +86,8 @@ export const jobTitleEmbeddingDeps = {
 
 // Embeds the normalised titles of jobs still without an embedding, of these titles or of every job, once each, and
 // gives each title's embedding to all its jobs. A job stored with a title another job has took that one's as it was
-// saved, so its title isn't embedded again.
+// saved, so its title isn't embedded again. A title is embedded without its stage and seniority words (baseTitle), so
+// a role matches a job of any level the same; its level counts apart.
 export async function embedJobTitles(
   titles: string[] | null = null,
   deps = jobTitleEmbeddingDeps,
@@ -95,7 +98,7 @@ export async function embedJobTitles(
   let jobs = 0;
   const result = await embedInBatches(
     missing,
-    similarityText,
+    jobTitleText,
     async (batch, vectors) => {
       jobs += await deps.saveJobTitleEmbeddings(batch.map((title, i) => ({ title, embedding: toVector(vectors[i]!) })));
     },

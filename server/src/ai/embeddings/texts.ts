@@ -6,8 +6,8 @@ export function toVector(values: number[]): string {
 // gemini-embedding-2 takes no task type: the task is a prefix on the text instead (ai.google.dev/gemini-api/docs/embeddings,
 // "Task types with Embeddings 2"). Each prefix below stands for the task type gemini-embedding-001 would be given.
 
-// SEMANTIC_SIMILARITY, the same on both sides: job titles (jobs.title_embedding) and the titles users want
-// (custom_titles), each a normalised title.
+// SEMANTIC_SIMILARITY, the same on both sides: job titles (jobs.title_embedding, without stage and seniority words:
+// baseTitle) and the titles users want (custom_titles), each a normalised title.
 //   "task: sentence similarity | query: senior backend engineer"
 export function similarityText(title: string): string {
   return `task: sentence similarity | query: ${title}`;

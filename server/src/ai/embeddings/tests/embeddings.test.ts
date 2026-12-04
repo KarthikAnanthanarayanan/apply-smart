@@ -122,6 +122,13 @@ describe("embedJobTitles", () => {
     assert.equal(all.missing, 1);
   });
 
+  it("embeds a job's title without its stage and seniority words, so it's compared with roles at any level", async () => {
+    const { jobs, asked, deps } = fakeJobs([{ title: "Graduate Software Engineer" }, { title: "Senior Chef (Sydney)" }]);
+    await embedJobTitles(null, deps);
+    assert.deepEqual(asked, [["task: sentence similarity | query: software engineer", "task: sentence similarity | query: chef (sydney)"]]);
+    assert.ok(jobs.every((job) => job.embedding));
+  });
+
   it("makes no call for no titles", async () => {
     const { asked, deps } = fakeJobs([{ title: "Chef" }]);
     assert.equal((await embedJobTitles([], deps)).missing, 0);
