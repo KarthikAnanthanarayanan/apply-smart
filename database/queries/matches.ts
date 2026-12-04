@@ -21,7 +21,8 @@ export interface MatchRow {
   is_fresh: boolean;
 }
 
-// open: every match not applied to; yours: those scoring 60 or more; more: the rest; applied: the user's Clicked list.
+// open and yours: every match not applied to, whatever its score; applied: the user's Clicked list. ("more" lists no
+// matches: More roles is the feed's other jobs.)
 export type MatchView = "open" | "yours" | "more" | "applied";
 
 // Where a page starts: after this open match (best score first) or applied one (most recently applied first).
@@ -112,7 +113,8 @@ export async function countMatches(userId: string): Promise<number> {
   return count ?? 0;
 }
 
-// How many of the user's matches each list holds: Yours (60 or more), More roles (the rest) and Clicked (applied).
+// How many jobs each list holds: Yours (every match not applied to), More roles (the feed's jobs not graded for the
+// user) and Clicked (applied).
 export async function countMatchViews(userId: string): Promise<{ yours: number; more: number; applied: number }> {
   const { data, error } = await supabase.rpc("match_view_counts", { p_user_id: userId }).single();
   if (error) throw new Error(`Could not count matches: ${error.message}`);
