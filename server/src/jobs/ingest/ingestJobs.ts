@@ -40,7 +40,7 @@ export interface Company {
 
 interface JobRow {
   company_id: string;
-  company_name?: string | null; // copied from companies so jobs.search can include it, or the employer Prosple names
+  company_name?: string | null; // copied from companies so the keyword filter can match it, or the employer Prosple names
   board_job_id: string;
   duplicate_key: string;
   title: string;
@@ -387,7 +387,7 @@ async function rekeyStoredJobs(companyId: string, rows: JobRow[], storedJobs: St
 }
 
 // The rows that differ from what was saved last time, each with its content_hash set. Saving an unchanged job would
-// rewrite it and its jobs.search, GIN and HNSW index entries for nothing.
+// rewrite it and its index entries for nothing.
 export function rowsToSave(rows: JobRow[], stored: StoredJobs): JobRow[] {
   return rows.filter((row) => {
     const { content_hash: _, ...content } = row;
