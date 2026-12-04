@@ -5,26 +5,19 @@ import { supabase } from "../../database/client.js";
 import { createProfileIfMissing } from "../../database/queries/profiles.js";
 import { saveParsedProfile } from "../../database/queries/resumes.js";
 import { geminiClient } from "../src/ai/llm/client/client.js";
-import { studyStage } from "../src/ai/prompts/jobScoring.js";
 import { readProfile } from "../src/resumes/parseResume.js";
 import { confirmProfile } from "../src/resumes/confirmProfile.js";
-import { groupByScoringKey, scoreMatches, scoringDeps, type Candidate } from "../src/matching/scoreMatches.js";
-import { scoringKey } from "../src/matching/scoringKey.js";
-import { selectCandidates } from "../src/matching/selectCandidates.js";
-import { checkProblem, isCompleteSentence, MET_REQUIREMENT } from "../src/matching/noteRules.js";
-import { scoringDescription } from "../src/jobs/ingest/adSections.js";
-import { jobDescription } from "../src/jobs/ingest/jobDescription.js";
-import { jobLocation } from "../src/jobs/location/jobLocation.js";
+import { scoreMatches } from "../src/matching/scoreMatches.js";
+import { listMatches } from "../src/matching/listMatches.js";
 import { deleteAccount, databaseStore } from "../src/account/deleteAccount.js";
 
 // Regrades the test personas in server/src/test-resumes/personas against the live jobs, as throwaway users: parses
-// and confirms each resume, scores until every scoring key in their candidate pool is scored (a batch that times out
-// or meets a busy Gemini is tried again on the next pass), and reports the Gemini requests each persona used. The users
-// are deleted at the end.
-//   npm run regrade [-- persona_key ...] [--cap <scoring requests>] [--out <file>]
-// Results, with every card and its ad, go to server/data/regrade/ (or --out) for review.
+// and confirms each resume, runs scoring once, and prints the persona's best matches with their scores and blockers.
+// Parsing is the only Gemini generation request; scoring embeds the profile and any new title, and a run that asks
+// Gemini to generate anything fails the regrade. The users are deleted at the end.
+//   npm run regrade [-- persona_key ...] [--top <matches shown>] [--out <file>]
+// Results, with every persona's top matches, go to server/data/regrade/ (or --out) for review.
 const PERSONAS_DIR = path.resolve(import.meta.dirname, "../src/test-resumes/personas");
-const MAX_PASSES = 4; // scoring runs to fill a pool before the persona is reported incomplete
 
 interface Persona {
   key: string;
@@ -38,62 +31,34 @@ const option = (name: string) => {
   const at = args.indexOf(name);
   return at === -1 ? undefined : args.splice(at, 2)[1];
 };
-const cap = Number(option("--cap") ?? Infinity);
+const top = Number(option("--top") ?? 15);
 const out =
   option("--out") ?? path.resolve(import.meta.dirname, `../data/regrade/${new Date().toISOString().slice(0, 16).replace(/:/g, "")}.json`);
 const personas = (JSON.parse(readFileSync(path.join(PERSONAS_DIR, "personas.json"), "utf8")) as Persona[]).filter(
   (p) => args.length === 0 || args.includes(p.key),
 );
 
-// Counts every Gemini generation request by phase ("<persona>:parse", "<persona>:score:2"), stopping scoring at the cap.
+// Counts Gemini requests by kind and phase ("generate cs_student:parse", "embed cs_student:score").
 let phase = "setup";
-let scoringRequests = 0;
 const requests: Record<string, number> = {};
 const ai = geminiClient();
+const count = (kind: string) => (requests[`${kind} ${phase}`] = (requests[`${kind} ${phase}`] ?? 0) + 1);
 const generate = ai.models.generateContent.bind(ai.models);
 ai.models.generateContent = (async (params: Parameters<typeof generate>[0]) => {
-  if (phase.includes(":score")) {
-    if (scoringRequests >= cap) throw new Error(`the regrade's cap of ${cap} scoring requests is reached`);
-    scoringRequests++;
-  }
-  requests[phase] = (requests[phase] ?? 0) + 1;
+  count("generate");
   return generate(params);
 }) as typeof ai.models.generateContent;
-const used = (prefix: string) => Object.entries(requests).reduce((sum, [name, count]) => (name.startsWith(prefix) ? sum + count : sum), 0);
+const embed = ai.models.embedContent.bind(ai.models);
+ai.models.embedContent = (async (params: Parameters<typeof embed>[0]) => {
+  count("embed");
+  return embed(params);
+}) as typeof ai.models.embedContent;
+const used = (kind: string, persona: string, step: string) => requests[`${kind} ${persona}:${step}`] ?? 0;
 
 async function query<T>(run: PromiseLike<{ data: unknown; error: { message: string } | null }>): Promise<T> {
   const { data, error } = await run;
   if (error) throw new Error(error.message);
   return data as T;
-}
-
-type MatchRow = { job_id: string; match_score: number; gemini_reasons: string[]; gemini_checks: string[] };
-const matchRows = (userId: string) =>
-  query<MatchRow[]>(
-    supabase.from("job_matches").select("job_id, match_score, gemini_reasons, gemini_checks").eq("user_id", userId).order("job_id"),
-  );
-
-type JobRow = {
-  id: string;
-  title: string;
-  city: string | null;
-  state: string | null;
-  work_mode: string | null;
-  raw_data: unknown;
-  companies: { name: string; job_board: string };
-};
-async function jobsById(ids: string[]): Promise<Map<string, JobRow>> {
-  const jobs = new Map<string, JobRow>();
-  for (let start = 0; start < ids.length; start += 100) {
-    const rows = await query<JobRow[]>(
-      supabase
-        .from("jobs")
-        .select("id, title, city, state, work_mode, raw_data, companies(name, job_board)")
-        .in("id", ids.slice(start, start + 100)),
-    );
-    for (const row of rows) jobs.set(row.id, row);
-  }
-  return jobs;
 }
 
 async function regrade(persona: Persona, created: string[]) {
@@ -123,89 +88,38 @@ async function regrade(persona: Persona, created: string[]) {
   });
   if (!confirmed.ok) throw new Error(`confirming ${persona.key} failed: ${confirmed.reason}`);
 
-  // The first pass's candidates fix the pool; later passes only fill in its keys that weren't scored.
-  const pool = new Map<string, Candidate[]>();
-  const poolIds = new Set<string>();
-  const firstPass = new Map<string, (Candidate & { similarity: number })[]>();
-  const deps = {
-    ...scoringDeps,
-    loadTitleCandidates: async (...params: Parameters<typeof scoringDeps.loadTitleCandidates>) => {
-      const found = (await scoringDeps.loadTitleCandidates(...params)) as (Candidate & { similarity: number })[];
-      if (pool.size > 0) return found.filter((job) => poolIds.has(job.id));
-      firstPass.set(params[1], found);
-      return found;
-    },
-  };
-  // The jobs the first pass picked from what its titles found, as scoreMatches picks them.
-  const fixPool = () => {
-    if (pool.size > 0) return;
-    for (const [key, group] of groupByScoringKey(selectCandidates(firstPass).jobs)) {
-      pool.set(key, group);
-      for (const job of group) poolIds.add(job.id);
-    }
-  };
-  const keyOf = new Map<string, string>();
-  const scoredKeys = async () => {
-    const rows = await matchRows(userId);
-    return new Set(rows.map((row) => keyOf.get(row.job_id)).filter(Boolean));
-  };
+  phase = `${persona.key}:score`;
+  const started = Date.now();
+  const result = await scoreMatches(userId);
+  const seconds = (Date.now() - started) / 1000;
+  const generated = used("generate", persona.key, "score");
+  if (generated > 0) throw new Error(`scoring ${persona.key} made ${generated} Gemini generation requests`);
 
-  const passes = [];
-  for (let pass = 1; pass <= MAX_PASSES; pass++) {
-    phase = `${persona.key}:score:${pass}`;
-    const result = await scoreMatches(userId, deps);
-    fixPool();
-    for (const [key, group] of pool) for (const job of group) keyOf.set(job.id, key);
-    const scored = (await scoredKeys()).size;
-    passes.push({ ...result, requests: used(phase), scoredKeys: scored });
-    console.log(`${persona.label} pass ${pass}: ${JSON.stringify(result)}, ${used(phase)} requests, ${scored}/${pool.size} keys scored`);
-    if (pool.size === 0 || scored >= pool.size || result.outcome === "generation used up" || scoringRequests >= cap) break;
-  }
-  const rows = await matchRows(userId);
+  const page = await listMatches(userId, { view: "yours", limit: String(Math.min(top, 100)) });
+  if (!page.ok) throw new Error(`listing ${persona.key}'s matches failed: ${page.reason}`);
+  const matches = page.matches.map((match) => ({
+    score: match.matchScore,
+    title: match.title,
+    company: match.company,
+    location: match.location,
+    blockers: match.blockers,
+    jobId: match.jobId,
+  }));
+  const { shortlist_size: shortlist } = await query<{ shortlist_size: number | null }>(
+    supabase.from("profiles").select("shortlist_size").eq("id", userId).single(),
+  );
 
-  const jobs = await jobsById(rows.map((row) => row.job_id));
-  const cards = rows.map((row) => {
-    const job = jobs.get(row.job_id)!;
-    return {
-      id: row.job_id,
-      key: keyOf.get(row.job_id) ?? scoringKey({ ...job, company_name: job.companies.name }),
-      t: job.title,
-      c: job.companies.name,
-      l: jobLocation(job.city, job.state, job.work_mode === "remote"),
-      s: row.match_score,
-      m: row.gemini_reasons,
-      k: row.gemini_checks,
-      src: job.companies.job_board,
-      ad: `${job.title}\n${scoringDescription(job.raw_data)}`,
-      full: jobDescription(job.raw_data, Infinity),
-    };
-  });
-  const scoredKeyCount = new Set(cards.map((card) => card.key)).size;
-  const notes = cards.flatMap((card) => [...card.m, ...card.k]);
-  const summary = {
-    postings: poolIds.size,
-    keys: pool.size,
-    scoredKeys: scoredKeyCount,
-    cards: cards.length,
-    complete: scoredKeyCount >= pool.size,
-    requests: used(`${persona.key}:`),
-    scoringRequests: used(`${persona.key}:score`),
-    distinctScores: new Set(cards.map((card) => card.s)).size,
-    fragments: notes.filter((note) => !isCompleteSentence(note)).length,
-    checksTheyMeet: cards.flatMap((card) => card.k).filter((check) => checkProblem(check) === MET_REQUIREMENT).length,
-    missingMatchOrCheck: cards.filter((card) => card.m.length === 0 || card.k.length === 0).length,
-  };
-  console.log(`${persona.label}: ${JSON.stringify(summary)}`);
-  return {
-    ...persona,
-    resume,
-    study: studyStage(resume.education),
-    parseRequests: used(`${persona.key}:parse`),
-    confirmRequests: used(`${persona.key}:confirm`),
-    passes,
-    summary,
-    cards,
-  };
+  console.log(
+    `\n${persona.label} (${persona.roles.join(", ")}; ${persona.level}): ${result.outcome}, ${result.graded} graded of a shortlist of ` +
+      `${shortlist ?? 0} in ${seconds.toFixed(1)}s, ${used("embed", persona.key, "score")} embedding requests` +
+      (result.errors.length > 0 ? `, errors: ${result.errors.join("; ")}` : ""),
+  );
+  for (const match of matches)
+    console.log(
+      `  ${String(match.score).padStart(3)}  ${match.title} — ${match.company ?? "?"}${match.location ? `, ${match.location}` : ""}` +
+        (match.blockers.length > 0 ? `  [${match.blockers.join("; ")}]` : ""),
+    );
+  return { ...persona, resume, result, shortlist, seconds, counts: page.counts, matches };
 }
 
 async function main() {
@@ -223,15 +137,15 @@ async function main() {
         failed.push({ key: persona.key, reason: String(err), phase });
         process.exitCode = 1;
       }
-      writeFileSync(out, JSON.stringify({ requests, scoringRequests, personas: results, failed }, null, 1));
+      writeFileSync(out, JSON.stringify({ requests, personas: results, failed }, null, 1));
     }
   } finally {
     phase = "cleanup";
     const store = databaseStore(async () => {});
     for (const id of created) await deleteAccount(id, store);
     const left = await query<{ user_id: string }[]>(supabase.from("job_matches").select("user_id").in("user_id", created));
-    console.log(`deleted ${created.length} users, ${left.length} matches left behind; requests ${JSON.stringify(requests)}`);
-    writeFileSync(out, JSON.stringify({ requests, scoringRequests, personas: results, failed }, null, 1));
+    console.log(`\ndeleted ${created.length} users, ${left.length} matches left behind; requests ${JSON.stringify(requests)}`);
+    writeFileSync(out, JSON.stringify({ requests, personas: results, failed }, null, 1));
     console.log(`results in ${out}`);
   }
 }
