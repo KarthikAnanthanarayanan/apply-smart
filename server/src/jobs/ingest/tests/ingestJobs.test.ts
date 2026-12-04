@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { AtsJob } from "../../boards/shared/http.js";
-import { companyHost, filterJobs, rowsToSave, syncCompanyName, withHostLock, withoutOwnPostings } from "../ingestJobs.js";
+import { companyHost, fillFromAd, filterJobs, rowsToSave, syncCompanyName, withHostLock, withoutOwnPostings } from "../ingestJobs.js";
 import { postingKey } from "../../../../../database/queries/jobs.js";
 
 const NOW = Date.parse("2026-11-29T00:00:00Z");
@@ -245,6 +245,19 @@ describe("filterJobs", () => {
       rows.map((row) => row.raw_data),
       [{ title: "Nurse", description: "<p>stored</p>" }, { title: "Nurse", description: "<p>fresh</p>" }, { title: "Nurse" }],
     );
+  });
+});
+
+describe("fillFromAd", () => {
+  it("fills what the board left empty from an ad fetched after its list, and keeps what it gave", () => {
+    const row = {
+      raw_data: { description: "A permanent full-time position with hybrid working arrangements." },
+      work_mode: null as string | null,
+      employment_type: "graduate" as string | null,
+    };
+    fillFromAd(row);
+    assert.equal(row.work_mode, "hybrid");
+    assert.equal(row.employment_type, "graduate");
   });
 });
 

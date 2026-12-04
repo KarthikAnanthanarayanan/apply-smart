@@ -24,6 +24,7 @@ import { embedJobContents, embedJobTitles } from "../../ai/embeddings/embeddings
 import { storedRaw, withReadFacts } from "./jobContent.js";
 import { renamedTo } from "../companyNames.js";
 import { saysApplicationsClosed } from "./notAnOpening.js";
+import { adMetadata } from "../metadata.js";
 import { numberSettings } from "../../shared/env.js";
 import { leaveToProsple, removeEmployerCopies } from "./prospleDuplicates.js";
 
@@ -159,7 +160,10 @@ async function ingestOneCompany(company: Company, lastAttempt: boolean): Promise
   if (statusError) errors.push(`${label}: recording the fetch failed: ${statusError}`);
 
   // Fetch nested descritpions for any that don't have one yet
-  if (hasSeparateDescriptions(company.job_board)) await fillDescriptions(company, company.job_board, rows);
+  if (hasSeparateDescriptions(company.job_board)) {
+    await fillDescriptions(company, company.job_board, rows);
+    for (const row of rows) fillFromAd(row);
+  }
   rows = rows.filter((row) => !saysApplicationsClosed(row.raw_data));
 
   // Rekey jobs that changed time
@@ -278,6 +282,15 @@ async function countFailedNight(companyId: string): Promise<string | null> {
   } catch (err) {
     return errorMessage(err);
   }
+}
+
+// The fetcher read the job's metadata before its ad was fetched: what the ad says outright fills what the board's fields
+// and title left empty.
+export function fillFromAd(row: Pick<JobRow, "raw_data" | "work_mode" | "employment_type">): void {
+  if (row.work_mode !== null && row.employment_type !== null) return;
+  const ad = adMetadata(row.raw_data);
+  row.work_mode ??= ad.workMode;
+  row.employment_type ??= ad.employmentType;
 }
 
 async function fillDescriptions(company: Company, board: DescriptionBoard, rows: JobRow[]): Promise<void> {

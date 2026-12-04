@@ -3,8 +3,8 @@ import type { JobBoard } from "./boards/shared/http.js";
 import { jobDescription } from "./ingest/jobDescription.js";
 
 // A job's work mode, job type and posting date, from its board's own fields (raw_data), else what its ad says outright.
-// Every fetcher and the backfill call jobMetadata, so a stored job and a backfilled one agree. Unknown stays null:
-// nothing is guessed, and the UI hides a tag without a value.
+// Every fetcher and the backfill call jobMetadata, and ingest reads an ad fetched after its list with adMetadata, so a
+// stored job and a backfilled one agree. Unknown stays null: nothing is guessed, and the UI hides a tag without a value.
 
 const WORK_MODES = ["on_site", "hybrid", "remote"] as const;
 const EMPLOYMENT_TYPES = ["internship", "graduate", "full_time", "part_time", "contract", "casual"] as const;
@@ -47,6 +47,12 @@ export function jobMetadata(board: JobBoard, raw: unknown, context: MetadataCont
     employmentType: employmentFromTitle(context.title) ?? fields.employment ?? employmentFromAd(adText()),
     postedAt: validPostedAt(fields.posted, now),
   };
+}
+
+// What a job's ad says outright of its work mode and job type.
+export function adMetadata(raw: unknown): Pick<JobMetadata, "workMode" | "employmentType"> {
+  const words = spaced(jobDescription(raw, Infinity)) ?? "";
+  return { workMode: workModeFromAd(words), employmentType: employmentFromAd(words) };
 }
 
 // What a fetcher puts on its job: the metadata.
