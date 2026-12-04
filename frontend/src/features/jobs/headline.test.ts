@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { headlineLines, headlineState } from "./headline";
 
-const base = { ready: true, scoring: false, name: "Liam Nguyen", totalJobs: 12486, graded: 0, yours: 0 };
+const base = { ready: true, scoring: false, totalJobs: 12486, graded: 0 };
 
 describe("headlineLines", () => {
-  it("gives a visitor the four lines about the job market", () => {
+  it("gives a visitor four lines that end on their next role", () => {
     expect(headlineLines({ ...base, ready: false })).toEqual([
+      "Straight from Aus employers",
       "The best side of the job market",
-      "Grad roles, ranked for you",
-      "Internships worth your time",
-      "Jobs straight from employers",
+      "Shortlisted for you",
+      "Your next role starts here",
     ]);
   });
 
@@ -25,18 +25,14 @@ describe("headlineLines", () => {
     expect(headlineLines({ ...base, scoring: true })[3]).toBe("Finding your first matches");
   });
 
-  it("greets a user by first name once their jobs are ranked, and does without it", () => {
-    expect(headlineLines({ ...base, yours: 42 })).toEqual([
-      "Liam, your jobs are ranked and ready",
-      "42 jobs worth applying to",
-      "New roles land every night",
+  it("starts and ends on the shortlist being ready once scoring is done", () => {
+    expect(headlineLines(base)).toEqual([
+      "Your shortlist is ready",
+      "Every Australian job",
+      "Every Australian internship",
+      "Jobs shortlisted for you",
+      "Your shortlist is ready",
     ]);
-    expect(headlineLines({ ...base, name: "", yours: 1 })).toEqual([
-      "Your jobs are ranked and ready",
-      "1 job worth applying to",
-      "New roles land every night",
-    ]);
-    expect(headlineLines({ ...base, yours: 0 })).toEqual(["Liam, your jobs are ranked and ready", "New roles land every night"]);
   });
 });
 

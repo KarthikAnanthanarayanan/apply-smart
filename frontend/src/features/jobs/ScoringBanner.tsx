@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { TickIcon } from "../../components/Icons";
 
 const SAY_EVERY = 5; // jobs between screen reader updates
@@ -15,15 +15,19 @@ export interface ScoringRun {
 function doneText(shortlist: number, inYours: number): { msg: string; num: string | null } {
   if (!shortlist) return { msg: "Scoring finished. Widen the roles on your profile to see more matches.", num: null };
   return {
-    msg: `All ${number(shortlist)} ${shortlist === 1 ? "job" : "jobs"} ranked, best match first`,
+    msg: "Your shortlist is ready, best match first",
     num: `${number(inYours)} in Yours`,
   };
 }
 
-// Under the signed-in headline while a scoring run goes: a pulsing dot, the count and a progress bar. When the run
-// finishes it turns green with the totals, then fades. Screen readers hear the count every few jobs, not every one.
+// Under the signed-in headline while a scoring run goes: a pulsing dot, the count and a progress bar that grows from
+// where it was. When the run finishes it turns green with the jobs in Yours, then fades. Screen readers hear the count
+// every few jobs, not every one.
 export function ScoringBanner({ run }: { run: ScoringRun }) {
   const { running, graded, shortlist, finished } = run;
+  const share = shortlist ? Math.min(1, graded / shortlist) : 0;
+  const [bar, setBar] = useState({ from: share, to: share });
+  if (share !== bar.to) setBar({ from: Math.min(bar.to, share), to: share });
   const bucket = Math.floor(graded / SAY_EVERY);
   const [said, setSaid] = useState({ bucket, text: "Scoring your matches" });
   if (running && bucket !== said.bucket) {
@@ -32,7 +36,6 @@ export function ScoringBanner({ run }: { run: ScoringRun }) {
 
   if (!running && finished === null) return null;
   const done = running ? null : doneText(shortlist, finished ?? 0);
-  const pct = shortlist ? Math.min(100, Math.round((graded / shortlist) * 100)) : 0;
   // One element from start to finish, so its status region is in place before the totals are announced.
   return (
     <div className="scan" data-state={done ? "done" : "busy"}>
@@ -55,7 +58,7 @@ export function ScoringBanner({ run }: { run: ScoringRun }) {
       </div>
       {!done && (
         <div className="scan-bar" aria-hidden="true">
-          <i style={{ width: `${pct}%` }} />
+          <i key={bar.to} style={{ "--a": bar.from.toFixed(3), "--b": bar.to.toFixed(3) } as CSSProperties} />
         </div>
       )}
       <span className="sr" role="status">

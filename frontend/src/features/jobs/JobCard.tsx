@@ -13,43 +13,30 @@ export function isMatch(job: Job | Match): job is Match {
 interface Props {
   job: Job | Match;
   clickedOn: string | null; // "4 Dec": the day Apply was clicked, on the Clicked tab
-  arriving: boolean; // just scored: flies in from further right with a flash
+  arriving: boolean; // just scored: rises from further down with a flash
   leaving: boolean; // sliding out
   onApply: (job: Job | Match, event: MouseEvent<HTMLAnchorElement>) => void;
   onMoveBack: (job: Job | Match) => void;
   onAddProfile: () => void; // a visitor's locked score
-  locked: boolean; // a visitor's card: its score waits for a profile; a user's ungraded job shows no score at all
+  locked: boolean; // a visitor's row: its score waits for a profile; a user's ungraded job shows no score at all
 }
 
 function LockedScore({ title, onClick }: { title: string; onClick: () => void }) {
   return (
     <button type="button" className="lock" aria-label={`See your match score for ${title}. Add your profile to see it.`} onClick={onClick}>
-      <span
-        style={{
-          position: "relative",
-          width: 56,
-          height: 56,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          color: "var(--brand)",
-        }}
-      >
-        <svg width="56" height="56" viewBox="0 0 72 72" aria-hidden="true" style={{ position: "absolute", inset: 0 }}>
-          <circle
-            cx="36"
-            cy="36"
-            r="30"
-            fill="none"
-            style={{ stroke: "var(--line)" }}
-            strokeWidth="7"
-            strokeDasharray="4 7"
-            strokeLinecap="round"
-          />
-        </svg>
-        <TargetIcon />
-      </span>
-      <small>Your match</small>
+      <svg className="lock-ring" viewBox="0 0 72 72" aria-hidden="true">
+        <circle
+          cx="36"
+          cy="36"
+          r="30"
+          fill="none"
+          style={{ stroke: "var(--line-strong)" }}
+          strokeWidth="5"
+          strokeDasharray="3 8"
+          strokeLinecap="round"
+        />
+      </svg>
+      <TargetIcon />
     </button>
   );
 }
@@ -58,7 +45,7 @@ export function JobCard({ job, clickedOn, arriving, leaving, onApply, onMoveBack
   const ref = useRef<HTMLElement>(null);
   const match = isMatch(job) ? job : null;
   const { phase, shownScore } = useCardMotion(ref, `${match ? "s" : "v"}:${job.jobId}`, match?.matchScore ?? null);
-  const company = job.company ?? "";
+  const company = job.company?.trim() ?? "";
   const tags = [
     { text: employmentLabel(job.employmentType), colour: "blue" },
     { text: workModeLabel(job.workMode), colour: "teal" },
@@ -77,14 +64,18 @@ export function JobCard({ job, clickedOn, arriving, leaving, onApply, onMoveBack
         )}
         <div className="jt">
           <h3>{job.title}</h3>
-          <p className="co">
-            <i aria-hidden="true">{(company[0] ?? "?").toUpperCase()}</i>
-            <span>
-              {company && <b>{company}</b>}
-              {company && job.location && " · "}
-              {job.location}
-            </span>
-          </p>
+          {(company || job.location) && (
+            <p className="co">
+              {company && (
+                <>
+                  <i aria-hidden="true">{company[0]!.toUpperCase()}</i>
+                  <b>{company}</b>
+                </>
+              )}
+              {company && job.location && <span className="sr">, </span>}
+              {job.location && <span>{job.location}</span>}
+            </p>
+          )}
           {(tags.length > 0 || blockers.length > 0) && (
             <p className="meta">
               {tags.map((tag) => (

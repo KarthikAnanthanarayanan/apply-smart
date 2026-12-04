@@ -1,14 +1,16 @@
+import type { CSSProperties } from "react";
 import { ringStyle } from "../../lib/jobText";
 
 const CIRCUMFERENCE = 188.5;
 
+// A graded job's score: a 52px ring that draws to the score as its row comes in, the number counting up beside it.
 export function ScoreRing({ score, shown }: { score: number; shown: number | null }) {
-  const { colour, opacity, tile } = ringStyle(score);
+  const { colour, opacity } = ringStyle(score);
   const offset = (CIRCUMFERENCE * (1 - score / 100)).toFixed(1);
   return (
-    <div className="tile" style={{ background: tile }}>
+    <div className="tile">
       <span className="ring">
-        <svg width="58" height="58" viewBox="0 0 72 72" role="img" aria-label={`Match score ${score} out of 100`}>
+        <svg viewBox="0 0 72 72" role="img" aria-label={`Match score ${score} out of 100`}>
           <circle cx="36" cy="36" r="30" fill="none" style={{ stroke: "var(--line)" }} strokeWidth="8" />
           <circle
             className="arc"
@@ -16,7 +18,7 @@ export function ScoreRing({ score, shown }: { score: number; shown: number | nul
             cy="36"
             r="30"
             fill="none"
-            style={{ stroke: colour, strokeOpacity: opacity }}
+            style={{ stroke: colour, strokeOpacity: opacity, "--off": offset } as CSSProperties}
             strokeWidth="8"
             strokeLinecap="round"
             strokeDasharray={`${CIRCUMFERENCE} ${CIRCUMFERENCE}`}

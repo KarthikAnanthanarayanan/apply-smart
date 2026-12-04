@@ -37,11 +37,10 @@ export function postedText(postedAt: string | null, now: number = Date.now()): s
 }
 
 // The score ring: brand from 75, slate below, and faded under 50.
-export function ringStyle(score: number): { colour: string; opacity: number; tile: string } {
+export function ringStyle(score: number): { colour: string; opacity: number } {
   return {
     colour: score >= 75 ? "var(--brand)" : "var(--slate)",
     opacity: score < 50 ? 0.4 : 1,
-    tile: score >= 75 ? "var(--tint)" : "var(--wash)",
   };
 }
 

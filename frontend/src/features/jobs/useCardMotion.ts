@@ -1,8 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { stillMotion } from "../../lib/motion";
 
-const COUNT_MS = 600;
-const STAGGER_MS = 70;
+const COUNT_MS = 900;
+const COUNT_AFTER_MS = 120; // the arc starts drawing first
+const STAGGER_MS = 45;
+const MAX_STAGGERED = 7;
 
 // Cards already shown once, so a re-render doesn't play them again. Cleared when the scores change.
 const seen = new Set<string>();
@@ -26,7 +28,7 @@ function watch(el: Element, onSeen: Watch): () => void {
       for (const entry of entries) {
         if (!entry.isIntersecting) continue;
         observer?.unobserve(entry.target);
-        watched.get(entry.target)?.(entry, Math.min(order++, 4));
+        watched.get(entry.target)?.(entry, Math.min(order++, MAX_STAGGERED));
         watched.delete(entry.target);
       }
     },
@@ -42,7 +44,7 @@ function watch(el: Element, onSeen: Watch): () => void {
 
 type Phase = "waiting" | "in" | "instant";
 
-// A card slides in from the side the first time it scrolls into view, a few at a time, and its score counts up.
+// A row rises in the first time it scrolls into view, a few at a time, and its score counts up.
 export function useCardMotion(ref: RefObject<HTMLElement | null>, key: string, score: number | null) {
   const [phase, setPhase] = useState<Phase>(() => (stillMotion() || seen.has(key) ? "instant" : "waiting"));
   const [shownScore, setShownScore] = useState<number | null>(phase === "waiting" && score !== null ? 0 : score);
@@ -58,8 +60,8 @@ export function useCardMotion(ref: RefObject<HTMLElement | null>, key: string, s
         if (score === null) return;
         const start = performance.now();
         const step = (now: number) => {
-          const k = Math.min(1, (now - start) / COUNT_MS);
-          setShownScore(Math.round(score * (1 - Math.pow(1 - k, 3))));
+          const k = Math.min(1, Math.max(0, (now - start - COUNT_AFTER_MS) / COUNT_MS));
+          setShownScore(Math.round(score * (1 - Math.pow(1 - k, 4))));
           if (k < 1) raf.current = requestAnimationFrame(step);
         };
         raf.current = requestAnimationFrame(step);

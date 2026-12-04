@@ -10,12 +10,20 @@ describe("ScoringBanner", () => {
     expect(container.innerHTML).toBe("");
   });
 
-  it("counts the jobs scored out of the shortlist, with a progress bar", () => {
+  it("counts the jobs scored out of the shortlist, with a bar that grows from where it was", () => {
     const { container } = render(<ScoringBanner run={{ ...running, graded: 2 }} />);
     expect(container.querySelector(".scan")?.getAttribute("data-state")).toBe("busy");
     expect(container.querySelector(".scan-msg")?.textContent).toBe("Scoring your matches");
     expect(container.querySelector(".scan-num")?.textContent).toBe("2 of 8");
-    expect(container.querySelector<HTMLElement>(".scan-bar i")?.style.width).toBe("25%");
+    expect(container.querySelector<HTMLElement>(".scan-bar i")?.style.getPropertyValue("--b")).toBe("0.250");
+  });
+
+  it("grows the bar from the share scored before", () => {
+    const { container, rerender } = render(<ScoringBanner run={{ ...running, graded: 2 }} />);
+    rerender(<ScoringBanner run={{ ...running, graded: 6 }} />);
+    const bar = container.querySelector<HTMLElement>(".scan-bar i")!;
+    expect(bar.style.getPropertyValue("--a")).toBe("0.250");
+    expect(bar.style.getPropertyValue("--b")).toBe("0.750");
   });
 
   it("tells screen readers the count every five jobs, not every one", () => {
@@ -35,11 +43,11 @@ describe("ScoringBanner", () => {
     const status = screen.getByRole("status");
     rerender(<ScoringBanner run={{ running: false, graded: 8, shortlist: 8, finished: 6 }} />);
     expect(container.querySelector(".scan")?.getAttribute("data-state")).toBe("done");
-    expect(container.querySelector(".scan-msg")?.textContent).toBe("All 8 jobs ranked, best match first");
+    expect(container.querySelector(".scan-msg")?.textContent).toBe("Your shortlist is ready, best match first");
     expect(container.querySelector(".scan-num")?.textContent).toBe("6 in Yours");
     expect(container.querySelector(".scan-bar")).toBeNull();
     expect(screen.getByRole("status")).toBe(status);
-    expect(status.textContent).toBe("All 8 jobs ranked, best match first. 6 in Yours.");
+    expect(status.textContent).toBe("Your shortlist is ready, best match first. 6 in Yours.");
   });
 
   it("says to widen the roles when nothing was shortlisted", () => {
