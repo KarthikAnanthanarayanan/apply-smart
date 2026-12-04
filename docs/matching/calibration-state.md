@@ -66,9 +66,36 @@ sonographer, three_roles (Data / Business / Product Analyst, junior).
 - The student's profile embedding sits near student programs ("Teach Kids Coding").
 - Exact "Business Analyst" titles whose ads are finance work rank above real data analyst jobs.
 
+## Round 3 (2026-12-04): stopped on Q1
+
+Done:
+- Title-word seniority in `server/src/jobs/ingest/jobFacts.ts` (uncommitted, tests not yet updated): a title's level
+  stands unless the ad states a lower one (years asked cap at senior, so never below lead/exec); a manager title with
+  no level word is the ad's level, mid without one. Moves 1,383 unlevelled managers to mid, 145 senior to mid, 64 lead
+  to mid, 8 senior and 5 lead to entry, 7 exec to mid.
+- Simulator of the brief's exact formula (`sim3.py`) and checks (`calib3.py`), pair-order objective: share of
+  GOOD-BAD and GOOD-OKAY pairs with the GOOD ranked higher; off the shortlist ranks below everything, two jobs off it
+  or two with the same score tie (half); a wrong pair whose GOOD is missed costs twice.
+
+Result: Q1 (must pass) fails for the electrician at every setting on TUNE (best electrician-only 0.256 vs old
+0.186; jointly tuned 0.32). On VALIDATE at 0.1/0.8/0.4/2/250 it also fails for cs_student (0.478 vs 0.026, one
+GOOD of 4 missed: "AI/ML Full Stack Engineer", Accenture, title 0.86 below the 0.9 cutoff) and graduate_nurse
+(0.314 vs 0.295).
+
+Cause: titleFit divides by each role's own best title. "Leading Hand Electrician"'s best open title is a bare
+"Leading Hand" (0.944), so every leading hand in another trade (boilermaker, quarry, waste, driver; all correctly
+BAD) gets a titleFit of 0.6-1.0, above real electrician jobs whose titles are slightly off ("Maintenance
+Electrician" 0.941 -> 0.61, "Underground Electrician" 0.911 -> 0.40). The old formula ranks by raw similarity and
+saturates at 100, so those electricians sat at the top.
+
+Variants measured (TUNE, electrician loss at the jointly best setting / electrician-only best, old 0.186):
+- as specified (per-role best): 0.32 / 0.256
+- one denominator, the person's best role: 0.27 / 0.200
+- raw similarity, (title - FLOOR) / (1 - FLOOR): 0.28 / 0.200
+
 ## Scratch (session scratchpad, not durable)
 
-`sim2.py` (numpy formula), `calib2.py` (checks), `features-*.json` (per-profile title/resume similarities, level
+`sim3.py` (numpy formula, OPT title_norm role/person/raw), `calib3.py` (checks), `tune4.py` (Q1-constrained tuning), `features-*.json` (per-profile title/resume similarities, level
 adjustments and caps exported from the local database), `personas-users.json` (local test users per persona).
 
 ## Next steps
