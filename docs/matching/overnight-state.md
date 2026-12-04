@@ -61,8 +61,9 @@ v2 (live locally and in prod): TEST 0.249, VALIDATE 0.218 (`baseline.json`). Old
 | 00:15 | backfill run by mistake without `--from`: 1,600 local job summaries embedded again before it was stopped (same vectors) | 1,600 texts | ~51,000 | 0.01 |
 
 | 00:40-01:00 | retrain and check runs (13 throwaway profiles embedded each run, 6 runs), e2e journey (1 resume parse, its profile and role summaries) | ~90 texts + 1 parse | ~60,000 | 0.02 |
+| 01:25-02:00 | TEST check 3, prod rescore (new role summaries), both FINAL runs (13 throwaway profiles each) | ~120 texts | ~35,000 | 0.01 |
 
-Total so far: 0.13 (rounded up)
+Total: about 0.14 (well under the 4.00 cap). No Gemini calls after the FINAL runs.
 
 ## TEST checks used: 3 of 5
 
@@ -133,3 +134,22 @@ fit lam 0.01 tau 0.25, category-weighted. years_gap is not used, so jobFacts kee
   scratchpad). Both prod users rescored: their saved matches equal the local copies' exactly (same jobs, same
   scores). Prod scoring now median 854 ms a user (v2 before 1,203 ms, worst 8.5 s).
 - README diagram (config/architecture.svg) updated: title signals, summaries, level 3+ up, 12 weights, retrain.
+- Main pushed to origin through f7f5441.
+
+## Step 6: FINAL (run once)
+
+- Categories added to FINAL's 520 jobs with the same categoriser as the pool, for per-category results.
+- `calibrate:check --split final`: **v3 0.241, v2 0.309** (via `--formula` with v2's weights in the 12-weight form)
+  over the 7 profiles with FINAL pairs (the other 6 have no GOOD job in FINAL). Recorded as `final` under v2 and v3
+  in `baseline.json`. FINAL is clearly worse than TEST (0.241 vs 0.158) but v3 still beats v2 on FINAL by 0.068;
+  v2 also drops (0.309 vs 0.249). Worst: graduate_mechanical_engineer 0.778 (v2 1.049), three_roles 0.350 (v2
+  0.200, worse), hospitality_supervisor 0.350 (v2 0.424). v3 equal or better than v2 in every FINAL category.
+
+## Finish
+
+- Clean-up: tonight's 13 local calibration users deleted (the 9 older ones left), local scratch table
+  `overnight_summary_embeddings` dropped (all 16,233 local jobs keep their summary embedding), temp scripts and e2e
+  output removed, local API and worker stopped. Prod backup kept in `database/backups/prod-20261205-0100.dump`.
+- Final checks on main: server 974 tests pass, frontend 67 pass, both typechecks and Prettier clean.
+- Prod re-checked: `match_formula` is v3, 16,233/16,233 jobs have a summary embedding.
+- Morning report: `overnight-report.md`. Done.
