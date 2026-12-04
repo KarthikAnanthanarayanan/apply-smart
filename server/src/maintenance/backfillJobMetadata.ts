@@ -5,9 +5,11 @@ import { jobMetadata, type JobMetadata } from "../jobs/metadata.js";
 import { requireEnv } from "../shared/env.js";
 
 // Fills jobs.work_mode, employment_type and posted_at from each job's raw_data with the module ingest uses, in batches.
-// Only empty values are filled unless --force is given, so it can be run again at any time. With --dry-run nothing is written, and each board's counts are printed.
+// Only empty values are filled, so it can be run again at any time: a saved job keeps only its ad's text of its board
+// data, so a value the board's own fields gave can't be read again. With --dry-run nothing is written, and each board's
+// counts are printed.
 //   npm run backfill:metadata -- --dry-run
-//   npm run backfill:metadata [-- --force]
+//   npm run backfill:metadata
 
 const BATCH_SIZE = 500;
 const COLUMNS = ["work_mode", "employment_type", "posted_at"] as const;
@@ -30,7 +32,7 @@ export interface Plan {
   changed: Column[];
 }
 
-export function planUpdate(job: StoredJob, force: boolean, now: number): Plan {
+export function planUpdate(job: StoredJob, now: number): Plan {
   const derived: JobMetadata = jobMetadata(job.job_board, job.raw_data, { title: job.title, lastUpdated: job.last_updated, now });
   const fresh: Record<Column, string | null> = {
     work_mode: derived.workMode,
@@ -41,7 +43,7 @@ export function planUpdate(job: StoredJob, force: boolean, now: number): Plan {
   const changed: Column[] = [];
   for (const column of COLUMNS) {
     const stored = column === "posted_at" ? isoText(job.posted_at) : job[column];
-    if (stored !== null && !force) values[column] = stored;
+    if (stored !== null) values[column] = stored;
     else if (fresh[column] !== stored) changed.push(column);
   }
   return { values, changed };
@@ -53,7 +55,7 @@ interface BoardCounts {
   empty: Record<Column, number>; // rows left without one
 }
 
-export async function backfillJobMetadata(client: pg.Client, { dryRun, force }: { dryRun: boolean; force: boolean }) {
+export async function backfillJobMetadata(client: pg.Client, { dryRun }: { dryRun: boolean }) {
   const counts = new Map<string, BoardCounts>();
   const now = Date.now();
   let after = "00000000-0000-0000-0000-000000000000";
@@ -61,10 +63,10 @@ export async function backfillJobMetadata(client: pg.Client, { dryRun, force }: 
     const { rows } = await client.query<StoredJob>(
       `select j.id, c.job_board, j.title, j.raw_data, j.last_updated, j.work_mode, j.employment_type, j.posted_at
        from jobs j join companies c on c.id = j.company_id
-       where j.id > $1 and ($2 or j.work_mode is null or j.employment_type is null or j.posted_at is null)
+       where j.id > $1 and (j.work_mode is null or j.employment_type is null or j.posted_at is null)
        order by j.id
-       limit $3`,
-      [after, force, BATCH_SIZE],
+       limit $2`,
+      [after, BATCH_SIZE],
     );
     if (rows.length === 0) break;
     after = rows.at(-1)!.id;
@@ -73,7 +75,7 @@ export async function backfillJobMetadata(client: pg.Client, { dryRun, force }: 
     for (const row of rows) {
       // pg returns timestamptz as Date
       const job = { ...row, last_updated: isoText(row.last_updated)!, posted_at: isoText(row.posted_at) };
-      const plan = planUpdate(job, force, now);
+      const plan = planUpdate(job, now);
       const board = counts.get(job.job_board) ?? { scanned: 0, set: zero(), empty: zero() };
       board.scanned++;
       for (const column of COLUMNS) {
@@ -130,16 +132,15 @@ export function countsTable(counts: Map<string, BoardCounts>): string {
 
 async function main(): Promise<void> {
   const args = new Set(process.argv.slice(2));
-  const unknown = [...args].filter((arg) => arg !== "--dry-run" && arg !== "--force");
-  if (unknown.length > 0) throw new Error(`Unknown option ${unknown.join(", ")}. Use --dry-run and/or --force.`);
+  const unknown = [...args].filter((arg) => arg !== "--dry-run");
+  if (unknown.length > 0) throw new Error(`Unknown option ${unknown.join(", ")}. Use --dry-run.`);
   const dryRun = args.has("--dry-run");
-  const force = args.has("--force");
   const [databaseUrl] = requireEnv("DATABASE_URL");
   const client = new pg.Client({ connectionString: databaseUrl });
   await client.connect();
   try {
-    const counts = await backfillJobMetadata(client, { dryRun, force });
-    console.log(`${dryRun ? "Dry run: nothing written. " : ""}${force ? "Every value re-derived." : "Only empty values filled."}`);
+    const counts = await backfillJobMetadata(client, { dryRun });
+    console.log(`${dryRun ? "Dry run: nothing written. " : ""}Only empty values filled.`);
     console.log(countsTable(counts));
   } finally {
     await client.end();

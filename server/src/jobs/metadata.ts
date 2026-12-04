@@ -1,9 +1,10 @@
 import { DAY_MS } from "../shared/time.js";
 import type { JobBoard } from "./boards/shared/http.js";
+import { jobDescription } from "./ingest/jobDescription.js";
 
-// A job's work mode, job type and posting date, from its board's own fields (raw_data). Every fetcher and the backfill
-// call jobMetadata, so a stored job and a backfilled one agree. Unknown stays null: nothing is guessed, and the UI
-// hides a tag without a value.
+// A job's work mode, job type and posting date, from its board's own fields (raw_data), else what its ad says outright.
+// Every fetcher and the backfill call jobMetadata, so a stored job and a backfilled one agree. Unknown stays null:
+// nothing is guessed, and the UI hides a tag without a value.
 
 const WORK_MODES = ["on_site", "hybrid", "remote"] as const;
 const EMPLOYMENT_TYPES = ["internship", "graduate", "full_time", "part_time", "contract", "casual"] as const;
@@ -39,9 +40,11 @@ const EARLIEST_POSTING = Date.parse("2000-01-01T00:00:00Z");
 export function jobMetadata(board: JobBoard, raw: unknown, context: MetadataContext): JobMetadata {
   const now = context.now ?? Date.now();
   const fields = boardFields(board, isRecord(raw) ? raw : {}, context, now);
+  let ad: string | undefined;
+  const adText = () => (ad ??= spaced(jobDescription(raw, Infinity)) ?? "");
   return {
-    workMode: fields.workMode ?? workModeFromLocation(fields.locationText),
-    employmentType: employmentFromTitle(context.title) ?? fields.employment,
+    workMode: fields.workMode ?? workModeFromLocation(fields.locationText) ?? workModeFromAd(adText()),
+    employmentType: employmentFromTitle(context.title) ?? fields.employment ?? employmentFromAd(adText()),
     postedAt: validPostedAt(fields.posted, now),
   };
 }
@@ -219,6 +222,28 @@ export function workModeFromText(value: unknown): WorkMode | null {
   if (/\bhybrid\b/.test(words)) found.add("hybrid");
   if (/\bremote\b|\btelecommute\b|\bwork from home\b|\bwfh\b/.test(words)) found.add("remote");
   return found.size === 1 ? [...found][0]! : null;
+}
+
+// An ad's own words for its job type: "a permanent full-time position", "a 12 month fixed-term contract", "this is a
+// casual role". An ad naming two ("full time or part time roles") names none.
+const AD_EMPLOYMENT = /\b(full time|part time|casual|fixed term|temporary)( permanent)? (position|role|opportunity|contract)s?\b/g;
+const AD_EITHER = /\b(full time|part time|casual) (or|and) (full time|part time|casual)\b/;
+
+export function employmentFromAd(words: string): EmploymentType | null {
+  if (AD_EITHER.test(words)) return null;
+  return single([...words.matchAll(AD_EMPLOYMENT)].map((match) => employmentFromText(match[0])));
+}
+
+// An ad's own words for where its job is worked: "our hybrid working model", "this role is fully remote". An ad offering
+// both ("fully remote or hybrid") says neither; "remote area" and other places called remote aren't a work mode.
+const AD_HYBRID = /\bhybrid (work|working|role|position|arrangement|model|environment)\b/;
+const AD_REMOTE = /\b(fully|100%) remote\b|(?<!\bnot (a |an )?)\bremote (role|position)\b/;
+
+export function workModeFromAd(words: string): WorkMode | null {
+  const hybrid = AD_HYBRID.test(words);
+  const remote = AD_REMOTE.test(words);
+  if (hybrid === remote) return null;
+  return hybrid ? "hybrid" : "remote";
 }
 
 // Location text names a mode only when it says hybrid or remote ("Remote - Australia", "Hybrid - Sydney").

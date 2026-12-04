@@ -21,7 +21,7 @@ import { PAGE_INTERVAL_MS, webUrlOrNull, type AtsJob, type FetchJobsResult, type
 import { errorMessage } from "../../shared/errors.js";
 import { normaliseTitle } from "../../../../database/queries/titles.js";
 import { embedJobContents, embedJobTitles } from "../../ai/embeddings/embeddings.js";
-import { withReadFacts } from "./jobContent.js";
+import { storedRaw, withReadFacts } from "./jobContent.js";
 import { renamedTo } from "../companyNames.js";
 import { saysApplicationsClosed } from "./notAnOpening.js";
 import { numberSettings } from "../../shared/env.js";
@@ -168,7 +168,8 @@ async function ingestOneCompany(company: Company, lastAttempt: boolean): Promise
 
   const changed = rowsToSave(rows, stored);
   // Read after hashing, so an unchanged job doesn't look changed: what's read from it is the same as when it was saved.
-  for (const row of changed) row.raw_data = withReadFacts(row.title, row.raw_data);
+  // The hash covers every board field, so a change to one that isn't kept still saves the job again.
+  for (const row of changed) row.raw_data = storedRaw(withReadFacts(row.title, row.raw_data));
   for (let start = 0; start < changed.length; start += SAVE_BATCH_SIZE) {
     if (start > 0 && numberSettings.ingestSavePauseMs() > 0) await sleep(numberSettings.ingestSavePauseMs());
     const saveError = await saveBatch(changed.slice(start, start + SAVE_BATCH_SIZE));

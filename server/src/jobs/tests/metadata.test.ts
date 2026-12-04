@@ -104,6 +104,30 @@ describe("jobMetadata fallbacks", () => {
     assert.equal(at("not a date"), null);
   });
 
+  it("reads the job type or work mode an ad states outright when the board's fields don't", () => {
+    const ad = (description: string, raw: Record<string, unknown> = {}) =>
+      jobMetadata("workday", { ...raw, description }, { title: "Technician" });
+    assert.equal(ad("<p>This is a permanent full-time position.</p>").employmentType, "full_time");
+    assert.equal(ad("Please note this role is a 12 month fixed-term contract.").employmentType, "contract");
+    assert.equal(ad("Full-time, fixed-term position until December 2027.").employmentType, "contract");
+    assert.equal(ad("A permanent part-time opportunity is available.").employmentType, "part_time");
+    assert.equal(ad("<li>Casual role, flexible hours</li>").employmentType, "casual");
+    assert.equal(ad("We have full time or part time roles available.").employmentType, null);
+    assert.equal(ad("We offer full-time support to our clients.").employmentType, null);
+    assert.equal(ad("Join our hybrid working model, 3 days in the office.").workMode, "hybrid");
+    assert.equal(ad("This is a fully remote position based anywhere in Australia.").workMode, "remote");
+    assert.equal(ad("Work fully office-based, fully remote, or hybrid working: your choice.").workMode, null);
+    assert.equal(ad("A remote area nursing position in the Kimberley.").workMode, null);
+    assert.equal(ad("This is not a remote role.").workMode, null);
+  });
+
+  it("takes the board's fields and the title over what the ad says", () => {
+    const onSite = jobMetadata("ashby", { workplaceType: "OnSite", descriptionPlain: "Our hybrid working model" }, { title: "Engineer" });
+    assert.equal(onSite.workMode, "on_site");
+    const graduate = jobMetadata("workday", { description: "A permanent full-time position" }, { title: "Graduate Engineer" });
+    assert.equal(graduate.employmentType, "graduate");
+  });
+
   it("returns nulls for a raw_data that isn't an object", () => {
     assert.deepEqual(jobMetadata("ashby", null, { title: "Engineer" }), { workMode: null, employmentType: null, postedAt: null });
   });

@@ -20,7 +20,7 @@ function stored(overrides: Partial<StoredJob> = {}): StoredJob {
 
 describe("planUpdate", () => {
   it("fills empty values from raw_data", () => {
-    assert.deepEqual(planUpdate(stored(), false, NOW), {
+    assert.deepEqual(planUpdate(stored(), NOW), {
       values: { work_mode: "hybrid", employment_type: "full_time", posted_at: "2026-11-27T03:24:50.929Z" },
       changed: ["work_mode", "employment_type", "posted_at"],
     });
@@ -28,16 +28,15 @@ describe("planUpdate", () => {
 
   it("keeps values already there, so a second run changes nothing", () => {
     const filled = stored({ work_mode: "on_site", employment_type: "full_time", posted_at: "2026-11-27T03:24:50.929Z" });
-    assert.deepEqual(planUpdate(filled, false, NOW), {
+    assert.deepEqual(planUpdate(filled, NOW), {
       values: { work_mode: "on_site", employment_type: "full_time", posted_at: "2026-11-27T03:24:50.929Z" },
       changed: [],
     });
   });
 
-  it("re-derives every value with force", () => {
-    const plan = planUpdate(stored({ work_mode: "on_site" }), true, NOW);
-    assert.equal(plan.values.work_mode, "hybrid");
-    assert.ok(plan.changed.includes("work_mode"));
+  it("reads what the ad says when the board's fields aren't kept", () => {
+    const kept = stored({ job_board: "workday", raw_data: { description: "<p>This is a permanent full-time position.</p>" } });
+    assert.equal(planUpdate(kept, NOW).values.employment_type, "full_time");
   });
 });
 
