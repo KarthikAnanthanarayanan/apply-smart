@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { queryText } from "../ai/embeddings/texts.js";
 import { LEVELS, type ResumeProfile } from "../resumes/profile.js";
 
 // A saved profile as scoring and the matches list read it. The education, experience and projects are the ones the user
@@ -75,9 +76,10 @@ export function profileText(details: ProfileDetails): string {
     .join("\n");
 }
 
-// Saved as profiles.profile_hash with the embedding of the text, and on each match graded with it.
+// Saved as profiles.profile_hash with the embedding of the text, and on each match graded with it. Of the text as it's
+// embedded, task prefix included, so a profile embedded for another task is embedded again.
 export function profileHash(text: string): string {
-  return createHash("sha256").update(text).digest("hex");
+  return createHash("sha256").update(queryText(text)).digest("hex");
 }
 
 function cut(text: string, max: number): string {

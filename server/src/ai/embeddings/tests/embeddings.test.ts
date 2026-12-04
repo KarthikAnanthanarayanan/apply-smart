@@ -49,7 +49,7 @@ describe("embedTitles", () => {
   it("embeds one title once whatever its case or spacing", async () => {
     const { store, asked, deps } = fakeCache();
     await embedTitles(["Data Analyst", "  data   ANALYST", "data\tanalyst "], deps);
-    assert.deepEqual(asked, [["task: search result | query: data analyst"]]);
+    assert.deepEqual(asked, [["task: sentence similarity | query: data analyst"]]);
     assert.deepEqual([...store.keys()], ["data analyst"]);
   });
 
@@ -64,7 +64,7 @@ describe("embedTitles", () => {
     const { asked, deps } = fakeCache(["registered nurse"]);
     await embedTitles(["Registered Nurse", "Graduate Nurse", "Clinical Nurse"], deps);
     assert.equal(asked.length, 1);
-    assert.deepEqual(asked[0], ["task: search result | query: graduate nurse", "task: search result | query: clinical nurse"]);
+    assert.deepEqual(asked[0], ["task: sentence similarity | query: graduate nurse", "task: sentence similarity | query: clinical nurse"]);
   });
 });
 
@@ -114,11 +114,11 @@ describe("embedJobTitles", () => {
       { title: "Baker" },
     ]);
     const result = await embedJobTitles(["Chef", " chef"], deps);
-    assert.deepEqual(asked, [["task: search result | query: chef"]]);
+    assert.deepEqual(asked, [["task: sentence similarity | query: chef"]]);
     assert.equal(result.jobs, 2);
     assert.equal(jobs[3]!.embedding, undefined);
     const all = await embedJobTitles(null, deps);
-    assert.deepEqual(asked[1], ["task: search result | query: baker"]);
+    assert.deepEqual(asked[1], ["task: sentence similarity | query: baker"]);
     assert.equal(all.missing, 1);
   });
 
@@ -163,7 +163,7 @@ function fakeContents(
           keyed.set(job.key, {
             content_key: job.key,
             title: job.title,
-            raw_data: job.text === undefined ? {} : { descriptionPlain: job.text },
+            raw_data: job.text === undefined ? { ad: null } : { ad: job.text },
           });
       return [...keyed.values()].sort((a, b) => (a.content_key < b.content_key ? -1 : 1)).slice(0, limit);
     },

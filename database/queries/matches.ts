@@ -1,5 +1,6 @@
 import { supabase } from "../client.js";
 import type { JobFilterArgs } from "./feed.js";
+import { inList, inListBatches } from "./inList.js";
 import { allPages } from "./pages.js";
 
 export interface MatchRow {
@@ -53,19 +54,6 @@ export async function loadMatchRows({
   return data as MatchRow[];
 }
 
-// Every job at least cutoff similar to one of the user's titles, and at least its least nearest, nearest first, each
-// saying whether the user has a match for it.
-export async function loadTitleCandidates(
-  userId: string,
-  title: string,
-  cutoff: number,
-  least: number,
-): Promise<{ id: string; similarity: number; graded: boolean }[]> {
-  return allPages<{ id: string; similarity: number; graded: boolean }>("title candidates", (from, to) =>
-    supabase.rpc("title_candidates", { p_user_id: userId, p_title: title, p_cutoff: cutoff, p_least: least }).range(from, to),
-  );
-}
-
 // Deletes the user's matches a removed title found, keeping applied ones and moving any a remaining title reaches at
 // least cutoff similar to that title, in one statement. How many went.
 export async function removeTitleMatches(userId: string, removed: string[], remaining: string[], cutoff: number): Promise<number> {
@@ -85,27 +73,37 @@ export async function saveMatches(rows: object[]): Promise<string | null> {
   return error ? error.message : null;
 }
 
-// The jobs of the user's matches graded with a profile other than the one hashed to hash, applied ones included.
-export async function loadStaleMatches(userId: string, hash: string): Promise<string[]> {
-  return allPages<string>("stale matches", (from, to) =>
-    supabase.rpc("stale_matches", { p_user_id: userId, p_hash: hash }).range(from, to),
+// Each of the user's matches as their last scoring run saved it, applied ones included.
+export interface SavedMatch {
+  job_id: string;
+  match_score: number;
+  matched_title: string | null;
+  profile_hash: string | null;
+  applied_at: string | null;
+}
+
+export async function loadUserMatches(userId: string): Promise<SavedMatch[]> {
+  return allPages<SavedMatch>("matches", (from, to) =>
+    supabase
+      .from("job_matches")
+      .select("job_id, match_score, matched_title, profile_hash, applied_at")
+      .eq("user_id", userId)
+      .order("job_id")
+      .range(from, to),
   );
 }
 
-// What grading each of these jobs for the user needs, as match_fits works it out: a job without a title embedding is
-// left out.
-export interface MatchFit {
-  job_id: string;
-  title_fit: number; // cosine similarity of the job's title to the nearest of the user's titles
-  matched_title: string; // that title, normalised
-  profile_fit: number | null; // of the job's content to the user's profile, null while either has no embedding
-  facts: unknown;
-}
-
-export async function loadMatchFits(userId: string, jobIds: string[]): Promise<MatchFit[]> {
-  const { data, error } = await supabase.rpc("match_fits", { p_user_id: userId, p_job_ids: jobIds });
-  if (error) throw new Error(`Could not load match fits: ${error.message}`);
-  return data as MatchFit[];
+// Deletes the user's matches for these jobs, leaving any they applied to.
+export async function deleteUnappliedMatches(userId: string, jobIds: string[]): Promise<void> {
+  for (const batch of inListBatches(jobIds)) {
+    const { error } = await supabase
+      .from("job_matches")
+      .delete()
+      .eq("user_id", userId)
+      .is("applied_at", null)
+      .filter("job_id", "in", inList(batch));
+    if (error) throw new Error(`Could not delete matches: ${error.message}`);
+  }
 }
 
 export async function countMatches(userId: string): Promise<number> {

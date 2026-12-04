@@ -78,7 +78,7 @@ describe("oracle fetchJobs", () => {
 });
 
 describe("oracle fetchDescription", () => {
-  it("joins the ad's description, responsibilities and qualifications", async () => {
+  it("joins the ad's description, responsibilities and qualifications, the last two under their own headings", async () => {
     let asked = "";
     const get: Get = async (url) => {
       asked = url;
@@ -88,13 +88,20 @@ describe("oracle fetchDescription", () => {
         url,
         contentType: "application/json",
         text: JSON.stringify({
-          items: [{ ExternalDescriptionStr: "<p>Join Westpac.</p>", ExternalQualificationsStr: "<ul><li>A degree</li></ul>" }],
+          items: [
+            {
+              ExternalDescriptionStr: "<p>Join Westpac.</p>",
+              ExternalResponsibilitiesStr: "<ul><li>Lend</li></ul>",
+              ExternalQualificationsStr: "<ul><li>A degree</li></ul>",
+            },
+          ],
         }),
       };
     };
     assert.deepEqual(await fetchDescription("ebuu.fa.ap1/CX", "72523", get), {
       ok: true,
-      description: "<p>Join Westpac.</p>\n<ul><li>A degree</li></ul>",
+      description:
+        "<p>Join Westpac.</p>\n<h3>Responsibilities</h3><ul><li>Lend</li></ul>\n<h3>Qualifications</h3><ul><li>A degree</li></ul>",
     });
     assert.match(asked, /finder=ById;Id=%2272523%22,siteNumber=CX$/);
   });

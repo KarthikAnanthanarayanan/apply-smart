@@ -88,7 +88,8 @@ export function toJob(requisition: Record<string, unknown>, pod: string, site: s
   };
 }
 
-// The ad: its description, responsibilities and qualifications, from the job's detail record.
+// The ad: its description, responsibilities and qualifications, from the job's detail record, each of the last two
+// under its own heading so the ad's reader knows them for what the job involves and requires.
 export async function fetchDescription(companyBoardId: string, id: string, get: Get = politeGet): Promise<FetchDescriptionResult> {
   const board = BOARD_ID.exec(companyBoardId);
   if (!board || !/^\d+$/.test(id)) return { ok: false, reason: "not an Oracle Recruiting job" };
@@ -97,8 +98,16 @@ export async function fetchDescription(companyBoardId: string, id: string, get: 
   if (!res.ok) return res;
   const detail = isRecord(res.data) ? records(res.data.items)[0] : undefined;
   if (!detail) return { ok: false, reason: "job not found", status: 404 };
-  const parts = [detail.ExternalDescriptionStr, detail.ExternalResponsibilitiesStr, detail.ExternalQualificationsStr]
-    .map(stringOrNull)
-    .filter((part): part is string => part !== null);
+  const parts = (
+    [
+      [null, detail.ExternalDescriptionStr],
+      ["Responsibilities", detail.ExternalResponsibilitiesStr],
+      ["Qualifications", detail.ExternalQualificationsStr],
+    ] as const
+  ).flatMap(([heading, value]) => {
+    const text = stringOrNull(value);
+    if (text === null) return [];
+    return [heading ? `<h3>${heading}</h3>${text}` : text];
+  });
   return { ok: true, description: parts.join("\n") || null };
 }

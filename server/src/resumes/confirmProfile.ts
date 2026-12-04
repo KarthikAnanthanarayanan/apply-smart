@@ -3,7 +3,8 @@ import { loadProfileForScoring, saveProfile } from "../../../database/queries/pr
 import { ConfirmedProfileSchema, type ConfirmedProfile, type ResumeProfile } from "./profile.js";
 import { loadCustomTitles, normaliseTitle } from "../../../database/queries/titles.js";
 import { embedTitles } from "../ai/embeddings/embeddings.js";
-import { MATCH_CUTOFF } from "../matching/selectCandidates.js";
+import { getSetting, MATCH_FORMULA } from "../../../database/queries/settings.js";
+import { readMatchFormula } from "../matching/matchFormula.js";
 import { errorMessage, validationMessage } from "../shared/errors.js";
 import { loadLatestResumeProfile } from "./resumes.js";
 
@@ -56,16 +57,18 @@ export async function confirmProfile(
   // They're cleared before the profile is saved as well as after: if saving or the clearing after it failed, a
   // retried confirm would find the profile already saved, see no change and leave them. The clearing after removes
   // any a scoring run for the old profile saved meanwhile.
-  if (removed.length > 0) await store.removeTitleMatches(userId, removed, remaining, MATCH_CUTOFF);
+  // A match a remaining role's title reaches at the formula's floor moves to that role; the run queued below grades it.
+  const floor = removed.length > 0 ? await store.loadFloor() : 0;
+  if (removed.length > 0) await store.removeTitleMatches(userId, removed, remaining, floor);
   await store.saveProfile(userId, confirmed);
-  if (removed.length > 0) await store.removeTitleMatches(userId, removed, remaining, MATCH_CUTOFF);
+  if (removed.length > 0) await store.removeTitleMatches(userId, removed, remaining, floor);
   const unmappedRoles = confirmed.wanted_roles.filter((role) => !embedded.has(normaliseTitle(role)));
 
-  // A run grades only the jobs on the user's shortlist that are new to them, so one after an added role grades the
-  // role's jobs. One after changed details embeds the new profile and grades again every match graded with the old
-  // one: it takes seconds and calls no AI but the embedding, so it starts straight away. A run that last failed is
-  // tried again on any save.
-  if (firstConfirm || added.length > 0 || detailsChanged || previous.last_scoring_ok !== true) await queueScoring(userId);
+  // A run grades the user's whole shortlist again: after an added or removed role (each job's titleFit is the best
+  // across their roles), and after changed details, whose new profile it embeds first. It takes seconds and calls no
+  // AI but that embedding, so it starts straight away. A run that last failed is tried again on any save.
+  const rolesChanged = added.length > 0 || removed.length > 0;
+  if (firstConfirm || rolesChanged || detailsChanged || previous.last_scoring_ok !== true) await queueScoring(userId);
   return { ok: true, unmappedRoles, errors };
 }
 
@@ -100,6 +103,7 @@ export interface ProfileStore {
   loadParsedResume: (userId: string) => Promise<Pick<ResumeProfile, "education" | "experience" | "projects"> | null>;
   saveProfile: (userId: string, profile: ConfirmedProfile) => Promise<void>;
   removeTitleMatches: (userId: string, removed: string[], remaining: string[], cutoff: number) => Promise<unknown>;
+  loadFloor: () => Promise<number>; // the match formula's floor
   embedTitles: (titles: string[], errors: string[]) => Promise<Set<string>>; // the titles embedded once it's done
 }
 
@@ -108,6 +112,7 @@ const profileStore: ProfileStore = {
   loadParsedResume: loadLatestResumeProfile,
   saveProfile,
   removeTitleMatches,
+  loadFloor: async () => readMatchFormula(await getSetting<unknown>(MATCH_FORMULA)).floor,
   embedTitles: embedAndCheck,
 };
 

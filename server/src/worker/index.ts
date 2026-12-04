@@ -39,6 +39,7 @@ import {
 } from "./queues.js";
 import type { JobBoard } from "../jobs/boards/shared/http.js";
 import { checkSettings, numberSettings } from "../shared/env.js";
+import { closeDatabasePool } from "../shared/database.js";
 import { startMonitoring, stopMonitoring } from "../shared/monitoring.js";
 
 const INSERT_BATCH_SIZE = 500; // messages per pg-boss insert
@@ -208,6 +209,7 @@ async function shutdown(signal: NodeJS.Signals): Promise<void> {
     console.error("pg-boss did not stop cleanly:", err);
     process.exitCode = 1;
   }
+  await closeDatabasePool().catch((err) => console.error("The database pool did not close cleanly:", err));
   await stopMonitoring();
 }
 

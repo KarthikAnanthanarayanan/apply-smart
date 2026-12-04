@@ -3,22 +3,24 @@ export function toVector(values: number[]): string {
   return `[${values.join(",")}]`;
 }
 
-// PATH 2: Custom titles (job titles and user roles) are embedded:
-// -> new title, not yet in custom_titles (a user's role) or on a job with the same normalised title
-//      "Senior Backend Engineer" -> normalised -> "senior backend engineer"
-// -> titleText
-//      "task: search result | query: senior backend engineer"
-// -> embedding model
-//      vector -> saved in custom_titles.embedding or jobs.title_embedding (once ever)
+// gemini-embedding-2 takes no task type: the task is a prefix on the text instead (ai.google.dev/gemini-api/docs/embeddings,
+// "Task types with Embeddings 2"). Each prefix below stands for the task type gemini-embedding-001 would be given.
 
-// "task: search result | query: senior backend engineer"
+// SEMANTIC_SIMILARITY, the same on both sides: job titles (jobs.title_embedding) and the titles users want
+// (custom_titles), each a normalised title.
+//   "task: sentence similarity | query: senior backend engineer"
+export function similarityText(title: string): string {
+  return `task: sentence similarity | query: ${title}`;
+}
+
+// RETRIEVAL_QUERY: a profile (profiles.profile_embedding), the query that finds the ads of the jobs it suits.
+//   "task: search result | query: Level: entry ..."
 export function queryText(query: string): string {
   return `task: search result | query: ${query}`;
 }
 
-// A job's content and a profile are embedded as a document and the query that finds it: a profile is closest to the
-// ads of the jobs it suits.
-// "title: Graduate Nurse | text: About the role ..."
+// RETRIEVAL_DOCUMENT: a job's ad (jobs.content_embedding), its title with its cleaned ad.
+//   "title: Graduate Nurse | text: About the role ..."
 export function documentText(title: string, text: string): string {
   return `title: ${title} | text: ${text}`;
 }

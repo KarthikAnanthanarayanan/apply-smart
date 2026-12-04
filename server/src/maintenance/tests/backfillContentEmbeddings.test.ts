@@ -1,36 +1,73 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { embeddingPlan, readBatch, type StoredJob } from "../backfillContentEmbeddings.js";
-import { withReadFacts } from "../../jobs/ingest/jobContent.js";
+import { cleanCompany, embeddingPlan, type StoredJob } from "../backfillContentEmbeddings.js";
+import { storedRaw, withReadFacts } from "../../jobs/ingest/jobContent.js";
 
-const AD = { descriptionPlain: "You must hold a current driver licence." };
+const PITCH = "We are a family business that has delivered for local shops for thirty years, and we are growing fast.";
+// A driver's ad, its lines numbered so each job's differs, with the pitch every one of the company's ads has.
+const ad = (n: number) => ({
+  descriptionPlain: [
+    "What you'll do",
+    `Run ${n}: deliver parcels across the inner west, loading the van each morning and keeping the delivery log up to date.`,
+    `Run ${n}: collect returns from local shops in the afternoon and bring them back to the depot before it closes.`,
+    "What you'll need",
+    `Run ${n}: you must hold a current driver licence and be comfortable lifting parcels of up to 20 kg all day.`,
+    PITCH,
+  ].join("\n"),
+});
 
-function stored(overrides: Partial<StoredJob> = {}): StoredJob {
-  return { id: "1", title: "Delivery Driver", raw_data: AD, has_facts: false, embedded: false, ...overrides };
+function stored(id: string, raw: unknown, over: Partial<StoredJob> = {}): StoredJob {
+  return { id, title: "Delivery Driver", company_name: "Acme Couriers", raw_data: raw, hash: `h${id}`, embedded: false, ...over };
 }
 
-describe("readBatch", () => {
-  it("reads the facts and content key of each job without facts, as ingest saves them", () => {
-    const { facts, content_key } = withReadFacts("Delivery Driver", AD);
-    const batch = readBatch([stored(), stored({ id: "2", has_facts: true, raw_data: withReadFacts("Delivery Driver", AD) })]);
-    assert.deepEqual(batch.updates, [{ id: "1", read: { facts, content_key } }]);
+describe("cleanCompany", () => {
+  it("cleans each job without a cleaned ad as ingest saves it, leaving out the paragraphs the company repeats", () => {
+    const rows = [stored("1", ad(1)), stored("2", ad(2)), stored("3", ad(3))];
+    const cleaned = cleanCompany(rows, "Acme Couriers", false);
+    assert.equal(cleaned.updates.length, 3);
+    const first = cleaned.updates[0]!;
+    assert.equal(first.hash, "h1");
+    assert.doesNotMatch(first.raw.ad as string, /family business/);
+    assert.match(first.raw.ad as string, /Run 1/);
+    assert.deepEqual(Object.keys(first.raw).sort(), ["ad", "content_key", "descriptionPlain", "facts"]);
+    assert.equal(cleaned.contents.size, 3);
   });
 
-  it("counts each content still to embed once, however many jobs share it, and the jobs with nothing to embed", () => {
-    const batch = readBatch([
-      stored(),
-      stored({ id: "2" }),
-      stored({ id: "3", title: "Courier" }),
-      stored({ id: "4", raw_data: {} }),
-      stored({ id: "5", embedded: true }),
-      stored({ id: "6", raw_data: null }),
-    ]);
-    assert.equal(batch.contents.size, 2);
-    assert.equal(batch.unembedded, 4);
-    assert.equal(batch.noContent, 1);
-    const { facts, content_key } = withReadFacts("Delivery Driver", AD);
-    assert.deepEqual(batch.updates.at(-1), { id: "5", read: { facts, content_key } });
-    assert.equal(batch.updates.length, 5, "a job whose board data isn't an object is skipped");
+  it("keeps a paragraph only two of the company's ads have", () => {
+    const cleaned = cleanCompany([stored("1", ad(1)), stored("2", ad(2))], "Acme Couriers", false);
+    assert.match(cleaned.updates[0]!.raw.ad as string, /family business/);
+  });
+
+  it("skips a job already cleaned unless every job is asked for, and saves none whose data doesn't change", () => {
+    const done = storedRaw(withReadFacts("Delivery Driver", ad(1)));
+    const rows = [stored("1", done, { embedded: true }), stored("2", ad(2))];
+    assert.deepEqual(
+      cleanCompany(rows, "Acme Couriers", false).updates.map((update) => update.id),
+      ["2"],
+    );
+    const all = cleanCompany(rows, "Acme Couriers", true);
+    assert.deepEqual(
+      all.updates.map((update) => update.id),
+      ["2"],
+    );
+    assert.equal(all.contents.size, 1, "the cleaned job keeps its key and its embedding");
+  });
+
+  it("counts a job cleaned to no ad, which has no content to embed", () => {
+    const cleaned = cleanCompany([stored("1", { descriptionPlain: "Drivers wanted." })], "Acme Couriers", false);
+    assert.equal(cleaned.noAd, 1);
+    assert.equal(cleaned.updates[0]!.raw.ad, null);
+    assert.equal(cleaned.contents.size, 0);
+  });
+
+  it("finds an employer's repeated paragraphs among its own ads only", () => {
+    const rows = [stored("1", ad(1)), stored("2", ad(2), { company_name: "Other Co" }), stored("3", ad(3), { company_name: "Other Co" })];
+    const cleaned = cleanCompany(rows, "Acme Couriers", false);
+    assert.ok(cleaned.updates.every((update) => /family business/.test(update.raw.ad as string)));
+  });
+
+  it("skips a job whose board data isn't an object", () => {
+    assert.deepEqual(cleanCompany([stored("1", null)], "Acme Couriers", true).updates, []);
   });
 });
 

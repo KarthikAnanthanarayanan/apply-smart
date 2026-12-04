@@ -101,6 +101,7 @@ describe("confirmProfile", () => {
           return keptBy ? [{ ...m, title: keptBy }] : [];
         });
       },
+      loadFloor: async () => 0.8,
       embedTitles: async (titles) => {
         db.embedded.push(titles);
         return new Set(titles.filter((title) => title !== "astronaut"));
@@ -156,7 +157,7 @@ describe("confirmProfile", () => {
     }
   });
 
-  it("keeps every match, embeds an added role and queues a run for it, which grades only jobs without a match", async () => {
+  it("keeps every match, embeds an added role and queues a run for it", async () => {
     const { db, store, queued, queue } = fakeStore();
     db.matches = [{ job: "j1", title: "accountant", applied: false }];
     await confirmProfile(queue, "u1", { ...ACCOUNTANT, wanted_roles: ["Accountant", "Bookkeeper"] }, store);
@@ -167,7 +168,7 @@ describe("confirmProfile", () => {
     assert.equal(db.profile!.profile_hash, "h");
   });
 
-  it("deletes only a removed role's matches, keeping applied ones and moving those a remaining role reaches, without queueing", async () => {
+  it("deletes only a removed role's matches, keeping applied ones and moving those a remaining role reaches at the floor, then queues a run", async () => {
     const { db, store, queued, queue } = fakeStore({
       ...SAVED,
       wanted_roles: ["Accountant", "Nurse", "Auditor"],
@@ -181,8 +182,8 @@ describe("confirmProfile", () => {
       { job: "accountant", title: "accountant", applied: false },
     ];
     await confirmProfile(queue, "u1", { ...ACCOUNTANT, wanted_roles: ["Accountant"] }, store);
-    assert.deepEqual(queued, []);
-    assert.deepEqual(db.removals[0], { removed: ["nurse", "auditor"], remaining: ["accountant"], cutoff: 0.75 });
+    assert.deepEqual(queued, [{ userId: "u1" }]);
+    assert.deepEqual(db.removals[0], { removed: ["nurse", "auditor"], remaining: ["accountant"], cutoff: 0.8 });
     assert.deepEqual(
       db.matches.map((m) => [m.job, m.title]),
       [
@@ -222,7 +223,7 @@ describe("confirmProfile", () => {
     assert.equal(order.filter((step) => step === "queue").length, 1);
   });
 
-  it("queues a run for a role removed and added back, whose jobs have no match left to skip", async () => {
+  it("queues a run for a role removed, and again when it's added back", async () => {
     const { db, store, queued, queue } = fakeStore({
       ...SAVED,
       wanted_roles: ["Accountant", "Nurse"],
@@ -232,9 +233,9 @@ describe("confirmProfile", () => {
     db.matches = [{ job: "nurse", title: "nurse", applied: false }];
     await confirmProfile(queue, "u1", ACCOUNTANT, store);
     assert.deepEqual(db.matches, []);
-    assert.deepEqual(queued, []);
-    await confirmProfile(queue, "u1", { ...ACCOUNTANT, wanted_roles: ["Accountant", "Nurse"] }, store);
     assert.deepEqual(queued, [{ userId: "u1" }]);
+    await confirmProfile(queue, "u1", { ...ACCOUNTANT, wanted_roles: ["Accountant", "Nurse"] }, store);
+    assert.deepEqual(queued, [{ userId: "u1" }, { userId: "u1" }]);
   });
 
   it("removes a removed role's matches that a scoring run saved while the profile was being saved", async () => {

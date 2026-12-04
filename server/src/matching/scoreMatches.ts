@@ -1,5 +1,5 @@
 import { loadExistingJobIds } from "../../../database/queries/jobs.js";
-import { loadMatchFits, loadStaleMatches, loadTitleCandidates, saveMatches, type MatchFit } from "../../../database/queries/matches.js";
+import { deleteUnappliedMatches, loadUserMatches, saveMatches, type SavedMatch } from "../../../database/queries/matches.js";
 import {
   loadProfileForScoring,
   recordScoringOutcome,
@@ -11,21 +11,22 @@ import { embedProfile, embedTitles } from "../ai/embeddings/embeddings.js";
 import { readJobFacts } from "../jobs/ingest/jobFacts.js";
 import { roleTitles } from "../resumes/confirmProfile.js";
 import { loadLatestResumeProfile } from "../resumes/resumes.js";
+import { queryInParallel } from "../shared/database.js";
 import { errorMessage } from "../shared/errors.js";
 import { retrySave, saveFailed } from "../shared/retrySave.js";
 import { candidateFacts, checkFacts, type CandidateFacts } from "./factChecks.js";
 import { matchScore, readMatchFormula, type MatchFormula } from "./matchFormula.js";
 import { profileDetails, profileHash, profileText, ScoringProfileSchema } from "./profileText.js";
-import { describeSelection, MATCH_CUTOFF, MIN_CANDIDATES, selectCandidates, type FoundJob } from "./selectCandidates.js";
+import { loadShortlist, type Shortlist, type ShortlistArgs, type ShortlistedJob } from "./shortlist.js";
 
-const GRADE_BATCH_SIZE = 500; // jobs whose fits are loaded, and matches saved, at once
+const SAVE_BATCH_SIZE = 500; // matches saved at once
 
 // A match as saved to job_matches. applied_at is left as it is.
 interface MatchRow {
   user_id: string;
   job_id: string;
   match_score: number;
-  matched_title: string;
+  matched_title: string | null;
   profile_hash: string | null;
   scored_at: string;
 }
@@ -38,29 +39,32 @@ export const scoringDeps = {
   embedProfile: (text: string) => embedProfile(text),
   saveProfileEmbedding,
   embedTitles: (titles: string[]) => embedTitles(titles),
-  loadTitleCandidates,
-  loadStaleMatches,
-  loadMatchFits,
   loadFormula: () => getSetting<unknown>(MATCH_FORMULA),
+  loadShortlist: (args: ShortlistArgs) => loadShortlist({ query: queryInParallel }, args),
+  loadUserMatches,
   saveShortlistSize,
   saveMatches,
+  deleteUnappliedMatches,
   loadExistingJobIds,
   recordScoringOutcome,
 };
 
 // How a run ended, for the log: "nothing to score" is a user without a confirmed profile, "nothing new" one whose
-// shortlist is all graded with their current profile.
+// matches already have the grades this run gives them.
 type ScoringOutcome = "scored" | "nothing to score" | "nothing new";
 
 interface ScoringResult {
   outcome: ScoringOutcome;
-  graded: number;
+  graded: number; // jobs on the shortlist, each graded
+  saved: number; // matches new or graded differently, saved
+  removed: number; // matches no longer on the shortlist, deleted
   errors: string[];
 }
 
-// Grades the user's shortlisted jobs that are new to them, and re-grades their matches graded with a profile they've
-// since changed, saving them to job_matches, which Realtime pushes to their feed. Then records whether the run finished
-// without errors, so their next save can try again if it didn't.
+// Grades every job on the user's shortlist (shortlist.ts), and the jobs they applied to, with the formula's
+// percentiles and cutoffs as they stand now, and saves to job_matches (which Realtime pushes to their feed) each match
+// that's new or graded differently. Matches no longer on the shortlist go, unless they applied. Then records whether
+// the run finished without errors, so their next save can try again if it didn't.
 export async function scoreMatches(userId: string, deps = scoringDeps, { now = new Date() }: { now?: Date } = {}): Promise<ScoringResult> {
   let result: ScoringResult | undefined;
   try {
@@ -74,87 +78,104 @@ export async function scoreMatches(userId: string, deps = scoringDeps, { now = n
 
 async function runScoring(userId: string, deps: typeof scoringDeps, now: Date): Promise<ScoringResult> {
   const errors: string[] = [];
-  const profile = ScoringProfileSchema.safeParse(await deps.loadProfile(userId));
+  const done = (outcome: ScoringOutcome, graded = 0, saved = 0, removed = 0) => ({ outcome, graded, saved, removed, errors });
+  const [loaded, parsed, formula] = await Promise.all([
+    deps.loadProfile(userId),
+    deps.loadLatestResumeProfile(userId).catch((err) => {
+      errors.push(`loading their resume failed: ${errorMessage(err)}`);
+      return null;
+    }),
+    deps.loadFormula().then(readMatchFormula, (err) => {
+      errors.push(`loading the formula failed: ${errorMessage(err)}`);
+      return readMatchFormula(null);
+    }),
+  ]);
+  const profile = ScoringProfileSchema.safeParse(loaded);
   if (!profile.success) {
     console.log(`user ${userId}: no confirmed profile, nothing to score`);
-    return { outcome: "nothing to score", graded: 0, errors };
-  }
-  let parsed = null;
-  try {
-    parsed = await deps.loadLatestResumeProfile(userId);
-  } catch (err) {
-    errors.push(`loading their resume failed: ${errorMessage(err)}`);
+    return done("nothing to score");
   }
   const details = profileDetails(profile.data, parsed);
-  const hash = await embeddedProfileHash(userId, profileText(details), profile.data.profile_hash, errors, deps);
-
-  // Each title is embedded when the profile is saved, so this is normally a lookup only.
   const titles = roleTitles(profile.data.wanted_roles);
+  // Each title is embedded when the profile is saved, so this is normally a lookup only.
+  const [hash] = await Promise.all([
+    embeddedProfileHash(userId, profileText(details), profile.data.profile_hash, errors, deps),
+    deps.embedTitles(titles).then(
+      (embedded) => errors.push(...embedded.errors.map((error) => `embedding their titles failed: ${error}`)),
+      (err) => errors.push(`embedding their titles failed: ${errorMessage(err)}`),
+    ),
+  ]);
+
+  let shortlist: Shortlist;
+  let saved: Map<string, SavedMatch>;
   try {
-    const embedded = await deps.embedTitles(titles);
-    errors.push(...embedded.errors.map((error) => `embedding their titles failed: ${error}`));
+    // Without the profile's embedding of its current text, no job's ad counts: they're graded as if none had one.
+    [shortlist, saved] = await Promise.all([
+      deps.loadShortlist({ userId, roles: titles, useProfile: hash !== null, formula }),
+      deps.loadUserMatches(userId).then((matches) => new Map(matches.map((match) => [match.job_id, match]))),
+    ]);
   } catch (err) {
-    errors.push(`embedding their titles failed: ${errorMessage(err)}`);
+    errors.push(`loading their shortlist failed: ${errorMessage(err)}`);
+    return done("scored");
   }
-  const found = new Map<string, FoundJob[]>();
-  await Promise.all(
-    titles.map(async (title) => {
-      try {
-        found.set(title, await deps.loadTitleCandidates(userId, title, MATCH_CUTOFF, MIN_CANDIDATES));
-      } catch (err) {
-        errors.push(`loading the jobs for "${title}" failed: ${errorMessage(err)}`);
-      }
-    }),
-  );
-  // Map order is the titles' order, whichever loaded first.
-  const selection = selectCandidates(new Map(titles.flatMap((title) => (found.has(title) ? [[title, found.get(title)!]] : []))));
-  // Without the profile's embedding, matches graded with the one before it keep their grades until it's made.
-  let stale: string[] = [];
-  if (hash !== null) {
-    try {
-      stale = await deps.loadStaleMatches(userId, hash);
-    } catch (err) {
-      errors.push(`loading stale matches failed: ${errorMessage(err)}`);
-    }
-  }
-  const toGrade = [...new Set([...selection.jobs.filter((job) => !job.graded).map((job) => job.id), ...stale])];
   try {
-    await deps.saveShortlistSize(userId, toGrade.length);
+    await deps.saveShortlistSize(userId, shortlist.jobs.length);
   } catch (err) {
     errors.push(errorMessage(err));
   }
-  const summary = `${selection.jobs.length} shortlisted (${describeSelection(selection)}), ${stale.length} stale`;
-  if (toGrade.length === 0) {
-    console.log(`user ${userId}: nothing new to grade, ${summary}`);
-    return { outcome: "nothing new", graded: 0, errors };
+
+  const rows = gradedRows(userId, shortlist.jobs, formula, candidateFacts(details), hash, now);
+  const changed = rows.filter((row) => {
+    const match = saved.get(row.job_id);
+    return (
+      !match ||
+      match.match_score !== row.match_score ||
+      match.matched_title !== row.matched_title ||
+      match.profile_hash !== row.profile_hash
+    );
+  });
+  const listed = new Set(rows.map((row) => row.job_id));
+  const gone = [...saved.values()].filter((match) => match.applied_at === null && !listed.has(match.job_id)).map((match) => match.job_id);
+  const summary = `${describeShortlist(shortlist)}; ${changed.length} new or changed, ${gone.length} off the shortlist`;
+  if (changed.length === 0 && gone.length === 0) {
+    console.log(`user ${userId}: nothing new, ${summary}`);
+    return done("nothing new", rows.length);
   }
 
-  const formula = readMatchFormula(
-    await deps.loadFormula().catch((err) => {
-      errors.push(`loading the formula failed: ${errorMessage(err)}`);
-      return null;
-    }),
-  );
-  const candidate = candidateFacts(details);
-  let graded = 0;
-  for (let start = 0; start < toGrade.length; start += GRADE_BATCH_SIZE) {
-    const batch = toGrade.slice(start, start + GRADE_BATCH_SIZE);
+  let savedCount = 0;
+  for (let start = 0; start < changed.length; start += SAVE_BATCH_SIZE) {
+    const { saved: count, error } = await saveExisting(changed.slice(start, start + SAVE_BATCH_SIZE), deps);
+    if (error) errors.push(`saving matches ${start + 1}-${Math.min(start + SAVE_BATCH_SIZE, changed.length)} failed: ${error}`);
+    savedCount += count;
+  }
+  let removed = 0;
+  if (gone.length > 0) {
     try {
-      const rows = gradedRows(userId, await deps.loadMatchFits(userId, batch), formula, candidate, hash, now);
-      const { saved, error } = await saveExisting(rows, deps);
-      if (error) errors.push(`saving matches ${start + 1}-${start + batch.length} failed: ${error}`);
-      graded += saved;
+      await deps.deleteUnappliedMatches(userId, gone);
+      removed = gone.length;
     } catch (err) {
-      errors.push(`grading matches ${start + 1}-${start + batch.length} failed: ${errorMessage(err)}`);
+      errors.push(`deleting matches off the shortlist failed: ${errorMessage(err)}`);
     }
   }
-  console.log(`user ${userId}: graded ${graded}/${toGrade.length}, ${summary}`);
-  return { outcome: "scored", graded, errors };
+  console.log(`user ${userId}: saved ${savedCount}/${changed.length}, removed ${removed}, ${summary}`);
+  return done("scored", rows.length, savedCount, removed);
 }
 
-// The hash of the profile text its saved embedding was made from, embedding it first when it's new. Null when it
-// couldn't be embedded: the run then grades new jobs on their titles alone, saved with no hash so the next run grades
-// them again.
+// One line for a run's log: each role's best title and cutoff, the percentiles, and how each route filled the list.
+export function describeShortlist({ stats, jobs }: Shortlist): string {
+  const n = (value: number | null) => (value === null ? "none" : value.toFixed(3));
+  const roles = stats.roles.map((role) => `"${role.title}" best ${n(role.best)} cutoff ${n(role.cutoff)}`).join(", ");
+  const byTitle = jobs.filter((job) => job.by_title).length;
+  const byResume = jobs.filter((job) => job.by_resume && !job.by_title).length;
+  return (
+    `${jobs.length} shortlisted (${byTitle} by title, ${byResume} by resume only, ${jobs.length - byTitle - byResume} applied); ` +
+    `${roles || "no roles"}; resume low ${n(stats.low)} mid ${n(stats.mid)} high ${n(stats.high)} over ${stats.ads} ads` +
+    (stats.pooled ? " (every user's)" : "")
+  );
+}
+
+// The profile's hash when its saved embedding is of its current text, embedding it first when it's new. Null when it
+// couldn't be embedded.
 async function embeddedProfileHash(
   userId: string,
   text: string,
@@ -175,23 +196,22 @@ async function embeddedProfileHash(
 
 export function gradedRows(
   userId: string,
-  fits: MatchFit[],
+  jobs: ShortlistedJob[],
   formula: MatchFormula,
   candidate: CandidateFacts,
   hash: string | null,
   now: Date,
 ): MatchRow[] {
   const scoredAt = now.toISOString();
-  return fits.map((fit) => ({
+  return jobs.map((job) => ({
     user_id: userId,
-    job_id: fit.job_id,
-    // A job graded before its user's profile was embedded is graded on its title alone, like one whose ad has none.
+    job_id: job.job_id,
     match_score: matchScore(
       formula,
-      { titleFit: fit.title_fit, profileFit: hash === null ? null : fit.profile_fit },
-      checkFacts(readJobFacts(fit.facts), candidate, now),
+      { titleFit: job.title_fit, resumeFit: job.resume_fit },
+      checkFacts(readJobFacts(job.facts), candidate, now),
     ),
-    matched_title: fit.matched_title,
+    matched_title: job.matched_title,
     profile_hash: hash,
     scored_at: scoredAt,
   }));

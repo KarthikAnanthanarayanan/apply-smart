@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-import { headingSide, pickSides, scoringDescription } from "../adSections.js";
+import { cleanAd, headingSide, MAX_AD_CHARS, MIN_AD_CHARS, paragraphKey, repeatedParagraphs } from "../adSections.js";
 
 // Real ads as their boards sent them, one each from Workday, JobAdder, Greenhouse and BambooHR.
 const ADS = JSON.parse(readFileSync(new URL("./fixtures/ads.json", import.meta.url), "utf8")) as {
@@ -9,7 +9,7 @@ const ADS = JSON.parse(readFileSync(new URL("./fixtures/ads.json", import.meta.u
   title: string;
   raw: unknown;
 }[];
-const ad = (board: string) => scoringDescription(ADS.find((a) => a.board === board)!.raw);
+const ad = (board: string) => cleanAd(ADS.find((a) => a.board === board)!.raw) ?? "";
 
 // True when every part appears in the text, in the order given.
 function inOrder(text: string, parts: string[]): boolean {
@@ -22,9 +22,16 @@ function inOrder(text: string, parts: string[]): boolean {
   return true;
 }
 
-describe("scoringDescription on real ads", () => {
+// A paragraph of about 120 characters about the subject.
+const para = (subject: string) => `${subject}: ${"this sentence is here to make the paragraph long enough to count. ".repeat(2).trim()}`;
+const plain = (...lines: string[]) => ({ descriptionPlain: lines.join("\n") });
+
+describe("cleanAd on real ads", () => {
   for (const { board } of ADS)
-    it(`keeps a ${board} ad within the limit`, () => assert.ok(ad(board).length <= 1_500, `${ad(board).length}`));
+    it(`keeps a ${board} ad's vital parts, within the limit`, () => {
+      const text = ad(board);
+      assert.ok(text.length >= MIN_AD_CHARS && text.length <= MAX_AD_CHARS, `${text.length}`);
+    });
 
   it("keeps a Workday ad's duties and its requirements, in order, without the employer's pitch", () => {
     const text = ad("workday");
@@ -48,7 +55,8 @@ describe("scoringDescription on real ads", () => {
 
   it("keeps a BambooHR ad's opportunity and requirements, without why to join or how to apply", () => {
     const text = ad("bamboohr");
-    assert.ok(inOrder(text, ["About the Opportunity", "About You", "Certificate III in Veterinary Nursing"]), text);
+    // Its "About You" heading goes: the next line, "To be successful in this role, you will have:", is a heading too.
+    assert.ok(inOrder(text, ["About the Opportunity", "To be successful in this role", "Certificate III in Veterinary Nursing"]), text);
     assert.doesNotMatch(text, /Why Join Apiam|Apply Now|cover letter/);
   });
 
@@ -59,59 +67,119 @@ describe("scoringDescription on real ads", () => {
   });
 });
 
-describe("pickSides", () => {
-  const lines = (prefix: string, count: number) => Array.from({ length: count }, (_, i) => `${prefix} line ${i} ${"x".repeat(40)}`);
-
-  it("splits the limit evenly when both sides are long, keeping each side's first lines", () => {
-    const text = ["Opening line", "Responsibilities", ...lines("duty", 40), "Requirements", ...lines("need", 40)].join("\n");
-    const out = pickSides(text, 1_000);
-    const duties = out.split("\n").filter((l) => l.startsWith("duty")).length;
-    const needs = out.split("\n").filter((l) => l.startsWith("need")).length;
-    assert.ok(out.length <= 1_000);
-    assert.ok(Math.abs(duties - needs) <= 1, `${duties} duties, ${needs} needs`);
-    assert.match(out, /duty line 0 .*\n[\s\S]*Requirements\nneed line 0 /);
+describe("cleanAd", () => {
+  it("keeps the sections about the role, its responsibilities, requirements, qualifications, skills, experience and the applicant", () => {
+    const sections = ["About the role", "Responsibilities", "Requirements", "Qualifications", "Skills", "Experience", "About you"];
+    const text = cleanAd(plain(...sections.flatMap((heading) => [heading, para(heading)])));
+    assert.ok(text);
+    for (const heading of sections) assert.ok(text.includes(`${heading}\n${para(heading)}`), heading);
   });
 
-  it("gives the space a short side doesn't use to the other side", () => {
-    const text = ["Responsibilities", ...lines("duty", 40), "Requirements", "- A current driver's licence"].join("\n");
-    const out = pickSides(text, 1_000);
-    assert.match(out, /A current driver's licence/);
-    assert.ok(out.split("\n").filter((l) => l.startsWith("duty")).length > 15);
-  });
-
-  it("fills space left over with the opening, kept in its place before the sections", () => {
-    const text = ["We build bridges.", "About the role", "You will design culverts.", "About you", "- A civil engineering degree"].join(
-      "\n",
+  it("removes the sections about the company, benefits, perks, values, culture, equal opportunity and how to apply", () => {
+    const boilerplate = ["About us", "Benefits", "Perks", "Our values", "Our culture", "Equal opportunity", "How to apply"];
+    const text = cleanAd(
+      plain(
+        "About the role",
+        para("Duties"),
+        "Requirements",
+        para("Needs"),
+        para("More needs"),
+        ...boilerplate.flatMap((heading) => [heading, para(heading)]),
+      ),
     );
-    assert.equal(pickSides(text, 1_000), text);
+    assert.ok(text);
+    for (const heading of boilerplate) assert.ok(!text.includes(para(heading)), heading);
+    assert.equal(text, ["About the role", para("Duties"), "Requirements", para("Needs"), para("More needs")].join("\n"));
   });
 
-  it("drops boilerplate sections and EEO lines first", () => {
-    const text = [
-      "About Us",
-      "We are a great company.",
-      "The Role",
-      "Design drainage.",
-      "We are an equal opportunity employer and welcome everyone.",
-      "Benefits",
-      "Free lunch.",
-      "Requirements",
-      "- 12d Model",
-      "How to apply",
-      "Send your CV.",
-    ].join("\n");
-    assert.equal(pickSides(text, 1_000), "The Role\nDesign drainage.\nRequirements\n- 12d Model");
+  it("removes equal opportunity, salary packaging and how-to-apply sentences wherever they are", () => {
+    const text = cleanAd(
+      plain(
+        "Responsibilities",
+        para("Duties"),
+        "We are an equal opportunity employer and welcome everyone.",
+        "Access to salary packaging of up to $15,900 a year.",
+        para("More duties"),
+        "Requirements",
+        para("Needs"),
+        "Click apply now to submit your application.",
+      ),
+    );
+    assert.equal(text, ["Responsibilities", para("Duties"), para("More duties"), "Requirements", para("Needs")].join("\n"));
   });
 
-  it("keeps an ad with no headings to its opening, cut to the limit", () => {
-    const text = lines("para", 50).join("\n");
-    const out = pickSides(text, 500);
-    assert.ok(out.length <= 500);
-    assert.ok(out.startsWith("para line 0 "));
+  it("removes paragraphs the company repeats in other ads", () => {
+    const repeated = new Set([paragraphKey(para("Our mission"))]);
+    const raw = plain("About the role", para("Our mission"), para("Duties"), "About you", para("Needs"), para("More needs"));
+    assert.equal(cleanAd(raw, repeated), ["About the role", para("Duties"), "About you", para("Needs"), para("More needs")].join("\n"));
   });
 
-  it("returns a short ad unchanged", () => {
-    assert.equal(pickSides("Just one line about the job.", 1_000), "Just one line about the job.");
+  it("under 300 characters of vital parts, keeps the whole ad without boilerplate or repeated paragraphs", () => {
+    const repeated = new Set([paragraphKey(para("Same everywhere"))]);
+    // Unheaded paragraphs: none of it is a vital section.
+    const raw = plain(para("Intro"), para("Work"), para("Shifts"), para("Same everywhere"), "Benefits", para("Free lunch"));
+    assert.equal(cleanAd(raw, repeated), [para("Intro"), para("Work"), para("Shifts")].join("\n"));
+  });
+
+  it("keeps the repeated paragraphs when the ad without them is under 300 characters", () => {
+    const repeated = new Set([paragraphKey(para("Template duties")), paragraphKey(para("Template needs"))]);
+    const raw = plain(para("Intro"), para("Template duties"), para("Template needs"), "How to apply", para("Send a CV"));
+    assert.equal(cleanAd(raw, repeated), [para("Intro"), para("Template duties"), para("Template needs")].join("\n"));
+  });
+
+  it("is null when the ad without boilerplate is still under 300 characters: the job has no ad", () => {
+    assert.equal(cleanAd(plain("About the role", para("Duties"), "About us", para("Us"), para("More of us"))), null);
+    assert.equal(cleanAd(plain("Barista wanted.")), null);
+    assert.equal(cleanAd({}), null);
+    assert.equal(cleanAd(null), null);
+  });
+
+  it("keeps an ad of exactly 300 characters and drops one of 299", () => {
+    const at = (n: number) => plain("x".repeat(n));
+    assert.equal(cleanAd(at(MIN_AD_CHARS))?.length, MIN_AD_CHARS);
+    assert.equal(cleanAd(at(MIN_AD_CHARS - 1)), null);
+  });
+
+  it("cuts a long ad at its last whole line within 6,000 characters", () => {
+    const lines = Array.from({ length: 200 }, (_, i) => `${i}: ${"word ".repeat(10).trim()}`);
+    const text = cleanAd(plain("Responsibilities", ...lines))!;
+    assert.ok(text.length <= MAX_AD_CHARS, `${text.length}`);
+    assert.ok(text.endsWith("\n…"));
+    const kept = text.split("\n").slice(1, -1);
+    assert.deepEqual(kept, lines.slice(0, kept.length));
+  });
+
+  it("drops a heading left with nothing under it", () => {
+    const text = cleanAd(plain("About the role", "Responsibilities", para("Duties"), para("More"), para("And more")));
+    assert.equal(text, ["Responsibilities", para("Duties"), para("More"), para("And more")].join("\n"));
+  });
+
+  it("reads a Lever ad's lists as their own sections, a list with an unknown heading as the job's", () => {
+    const raw = {
+      descriptionPlain: `Who we are\n${para("Company")}`,
+      lists: [
+        { text: "What you'll do", content: `<li>${para("Duty")}</li>` },
+        { text: "Tools", content: `<li>${para("Tool")}</li>` },
+        { text: "Benefits", content: `<li>${para("Perk")}</li>` },
+      ],
+      additionalPlain: "We are an equal opportunity employer.",
+    };
+    assert.equal(cleanAd(raw), ["What you'll do", `- ${para("Duty")}`, "Tools", `- ${para("Tool")}`].join("\n"));
+  });
+});
+
+describe("repeatedParagraphs", () => {
+  it("finds the paragraphs in 3 or more of a company's ads, not counting an ad listed twice or headings", () => {
+    const ad = (own: string) => plain("About us", para("Mission"), "The role", para(own));
+    const twice = repeatedParagraphs([ad("A"), ad("B"), ad("B")]);
+    assert.equal(twice.size, 0);
+    const three = repeatedParagraphs([ad("A"), ad("B"), ad("C")]);
+    assert.deepEqual([...three], [paragraphKey(para("Mission"))]);
+  });
+
+  it("compares paragraphs by their words, whatever their case or punctuation", () => {
+    const found = repeatedParagraphs([plain("Join our team!"), plain("join our team"), plain("JOIN OUR TEAM.")]);
+    assert.deepEqual([...found], ["join our team"]);
   });
 });
 
@@ -131,7 +199,7 @@ describe("headingSide", () => {
       "Eligibility",
     ])
       assert.equal(headingSide(heading), "requires", heading);
-    for (const heading of ["About Us", "Benefits", "How to apply", "Why join us?", "Equal Opportunity Employer"])
+    for (const heading of ["About Us", "Benefits", "How to apply", "Why join us?", "Equal Opportunity Employer", "Our values"])
       assert.equal(headingSide(heading), "boilerplate", heading);
   });
 

@@ -22,6 +22,7 @@ import { errorMessage } from "../../shared/errors.js";
 import { normaliseTitle } from "../../../../database/queries/titles.js";
 import { embedJobContents, embedJobTitles } from "../../ai/embeddings/embeddings.js";
 import { storedRaw, withReadFacts } from "./jobContent.js";
+import { repeatedParagraphs } from "./adSections.js";
 import { renamedTo } from "../companyNames.js";
 import { saysApplicationsClosed } from "./notAnOpening.js";
 import { adMetadata } from "../metadata.js";
@@ -96,12 +97,18 @@ export async function withHostLock<T>(host: string, fn: () => Promise<T>): Promi
   }
 }
 
-// ingests jobs for a company in a given job board
-export function ingestCompany(company: Company, lastAttempt = true): Promise<string[]> {
-  return withHostLock(companyHost(company.job_board, company.company_board_id), () => ingestOneCompany(company, lastAttempt));
+// refetchAds: fetch again the ad of every job on a board whose ads are fetched one by one, instead of keeping the one
+// saved: for reading every ad afresh after a change to how ads are read.
+export interface IngestOptions {
+  refetchAds?: boolean;
 }
 
-async function ingestOneCompany(company: Company, lastAttempt: boolean): Promise<string[]> {
+// ingests jobs for a company in a given job board
+export function ingestCompany(company: Company, lastAttempt = true, options: IngestOptions = {}): Promise<string[]> {
+  return withHostLock(companyHost(company.job_board, company.company_board_id), () => ingestOneCompany(company, lastAttempt, options));
+}
+
+async function ingestOneCompany(company: Company, lastAttempt: boolean, { refetchAds = false }: IngestOptions): Promise<string[]> {
   const label = `${company.job_board}/${company.company_board_id}`;
   const errors: string[] = [];
 
@@ -132,7 +139,9 @@ async function ingestOneCompany(company: Company, lastAttempt: boolean): Promise
   const storedDates = new Map([...stored].map(([id, job]) => [id, job.lastUpdated]));
   // A posting date read on an earlier night, for a board that no longer gives it exactly (Workday's "30+ Days Ago").
   const storedPostedAt = new Map([...stored].flatMap(([id, job]) => (job.postedAt ? [[id, job.postedAt] as const] : [])));
-  const storedDescriptions = new Map([...stored].flatMap(([id, job]) => (job.description ? [[id, job.description] as const] : [])));
+  const storedDescriptions = new Map(
+    refetchAds ? [] : [...stored].flatMap(([id, job]) => (job.description ? [[id, job.description] as const] : [])),
+  );
 
   // Filter old jobs
   let rows = filterJobs(company.id, fetched.jobs, Date.parse(ingestedAt), storedDates, storedDescriptions, storedPostedAt);
@@ -172,8 +181,10 @@ async function ingestOneCompany(company: Company, lastAttempt: boolean): Promise
 
   const changed = rowsToSave(rows, stored);
   // Read after hashing, so an unchanged job doesn't look changed: what's read from it is the same as when it was saved.
-  // The hash covers every board field, so a change to one that isn't kept still saves the job again.
-  for (const row of changed) row.raw_data = storedRaw(withReadFacts(row.title, row.raw_data));
+  // The hash covers every board field, so a change to one that isn't kept still saves the job again. A job's cleaned
+  // ad leaves out the paragraphs its employer repeats across the ads fetched now.
+  const repeated = repeatedByEmployer(rows, name);
+  for (const row of changed) row.raw_data = storedRaw(withReadFacts(row.title, row.raw_data, repeated.get(employerKey(row, name))));
   for (let start = 0; start < changed.length; start += SAVE_BATCH_SIZE) {
     if (start > 0 && numberSettings.ingestSavePauseMs() > 0) await sleep(numberSettings.ingestSavePauseMs());
     const saveError = await saveBatch(changed.slice(start, start + SAVE_BATCH_SIZE));
@@ -201,6 +212,23 @@ async function ingestOneCompany(company: Company, lastAttempt: boolean): Promise
 }
 
 // HELPERS
+
+// Whose ad a job is, for the paragraphs an employer repeats across its ads: the employer a Prosple role names, else the
+// company's own.
+export function employerKey(row: Pick<JobRow, "company_name">, companyName: string): string {
+  return (row.company_name ?? companyName).trim().toLowerCase();
+}
+
+// The paragraphs each employer repeats across these ads (repeatedParagraphs).
+export function repeatedByEmployer(rows: Pick<JobRow, "company_name" | "raw_data">[], companyName: string): Map<string, Set<string>> {
+  const ads = new Map<string, unknown[]>();
+  for (const row of rows) {
+    const key = employerKey(row, companyName);
+    if (!ads.has(key)) ads.set(key, []);
+    ads.get(key)!.push(row.raw_data);
+  }
+  return new Map([...ads].map(([key, raws]) => [key, repeatedParagraphs(raws)]));
+}
 
 // Embeds the titles of the saved jobs that no other job had, once each. A job whose title another job has took that
 // one's embedding as it was saved, at no cost. A title that fails here is embedded by the nightly embed-job-titles

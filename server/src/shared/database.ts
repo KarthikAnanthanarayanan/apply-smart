@@ -1,0 +1,35 @@
+import "../../../database/env.js";
+import pg from "pg";
+import { requireEnv } from "./env.js";
+
+// A direct connection to the database (DATABASE_URL), for the statements Supabase's API can't send: the shortlist
+// SQL. Opened on first use; idle connections don't keep a script running.
+let pool: pg.Pool | undefined;
+
+export function databasePool(): pg.Pool {
+  pool ??= new pg.Pool({ connectionString: requireEnv("DATABASE_URL")[0], max: 2, allowExitOnIdle: true });
+  return pool;
+}
+
+// Runs one statement with the planner told parallel workers cost nothing to start, so it reads a big table with every
+// worker the database allows instead of judging the table too small.
+export async function queryInParallel<R extends object>(text: string, values: unknown[]): Promise<{ rows: R[] }> {
+  const client = await databasePool().connect();
+  try {
+    await client.query("begin; set local parallel_setup_cost = 0; set local parallel_tuple_cost = 0");
+    const result = await client.query<R>(text, values);
+    await client.query("commit");
+    return result;
+  } catch (err) {
+    await client.query("rollback").catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function closeDatabasePool(): Promise<void> {
+  const open = pool;
+  pool = undefined;
+  await open?.end();
+}

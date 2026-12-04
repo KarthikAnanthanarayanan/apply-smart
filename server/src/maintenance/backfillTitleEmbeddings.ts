@@ -1,7 +1,7 @@
 import "../../../database/env.js";
 import pg from "pg";
 import { embedJobTitles, embedTitles, jobTitleEmbeddingDeps, titleEmbeddingDeps, titlesToEmbed } from "../ai/embeddings/embeddings.js";
-import { queryText } from "../ai/embeddings/texts.js";
+import { similarityText } from "../ai/embeddings/texts.js";
 import { embedBatchSize } from "../ai/llm/client/embed.js";
 import { numberSettings, requireEnv } from "../shared/env.js";
 
@@ -20,7 +20,7 @@ const SAMPLE = 15; // titles to embed printed by a dry run
 // What embedding these titles costs: the batched requests, the minutes at the per-minute limit, and the price at
 // roughly four characters a token.
 export function backfillPlan(titles: string[], perMinute: number, perRequest: number) {
-  const tokens = titles.reduce((sum, title) => sum + Math.ceil(queryText(title).length / 4), 0);
+  const tokens = titles.reduce((sum, title) => sum + Math.ceil(similarityText(title).length / 4), 0);
   return {
     titles: titles.length,
     batches: Math.ceil(titles.length / perRequest),

@@ -10,7 +10,7 @@ import {
 import { contentText } from "../../jobs/ingest/jobContent.js";
 import { embedBatchSize, embedContent } from "../llm/client/embed.js";
 import { GeminiDailyQuotaError } from "../llm/client/errors.js";
-import { queryText, toVector } from "./texts.js";
+import { queryText, similarityText, toVector } from "./texts.js";
 import { errorMessage } from "../../shared/errors.js";
 
 interface EmbedResult {
@@ -68,7 +68,7 @@ export async function titlesToEmbed(
 export async function embedTitles(titles: string[], deps = titleEmbeddingDeps): Promise<EmbedResult> {
   return embedInBatches(
     (await titlesToEmbed(titles, deps)).missing,
-    queryText,
+    similarityText,
     (batch, vectors) => deps.saveCustomTitles(batch.map((title, i) => ({ title, embedding: toVector(vectors[i]!) }))),
     "titles",
     deps.embed,
@@ -95,7 +95,7 @@ export async function embedJobTitles(
   let jobs = 0;
   const result = await embedInBatches(
     missing,
-    queryText,
+    similarityText,
     async (batch, vectors) => {
       jobs += await deps.saveJobTitleEmbeddings(batch.map((title, i) => ({ title, embedding: toVector(vectors[i]!) })));
     },
