@@ -464,5 +464,280 @@
       "education": ["Bachelor of Commerce (Business Analytics), University of Queensland (2022)"],
       "projects": []
     }
+  },
+  {
+    "key": "hospitality_supervisor",
+    "label": "Hospitality supervisor",
+    "persona": null,
+    "resume": "resumes/hospitality_supervisor.txt",
+    "roles": ["Hospitality Supervisor", "Assistant Venue Manager"],
+    "level": "senior",
+    "profile": {
+      "summary": "Hospitality supervisor with six years of experience in high-volume restaurants and bars. Strongest at team leadership and operational efficiency, having cut overtime by 15% through strategic rostering in Deputy.",
+      "level": "senior",
+      "years_experience": 6,
+      "suggested_roles": ["Hospitality Supervisor", "Assistant Venue Manager", "Bar Manager", "Restaurant Manager"],
+      "skills": [
+        "Rostering",
+        "Deputy",
+        "Lightspeed POS",
+        "Square POS",
+        "Stock control",
+        "Stock ordering",
+        "Cash handling",
+        "Banking",
+        "Team leadership",
+        "Staff training",
+        "Customer complaints",
+        "Functions and events",
+        "Barista coffee",
+        "Wine knowledge",
+        "WSET Level 2",
+        "NSW RSA",
+        "NSW RCG",
+        "Approved Manager Licence",
+        "Food Safety Supervisor certificate",
+        "First Aid (HLTAID011)"
+      ],
+      "experience": [
+        {
+          "title": "Floor Supervisor",
+          "company": "The Grounds Collective",
+          "start": "2022",
+          "end": null,
+          "highlights": [
+            "Run the floor for lunch and dinner services of up to 450 covers with a team of 12 to 18 casual staff",
+            "Write weekly rosters in Deputy against a labour budget of 24% of sales; cut overtime by 15% in 2024",
+            "Train new staff in service standards, POS (Lightspeed) and responsible service",
+            "Handle complaints and incidents, keep the incident register and liquor licence compliance up to date"
+          ]
+        },
+        {
+          "title": "Bar Supervisor",
+          "company": "Merivale (Ivy precinct)",
+          "start": "2020",
+          "end": "2022",
+          "highlights": [
+            "Supervised a bar team of 8 across Friday and Saturday nights and private functions up to 300 guests",
+            "Stock ordering, weekly stocktakes and cellar management",
+            "Ran the cocktail menu change each season"
+          ]
+        },
+        {
+          "title": "Waitress then Senior Waitress",
+          "company": "Fratelli Fresh",
+          "start": "2018",
+          "end": "2020",
+          "highlights": ["Fine and casual dining service", "Wine service", "Function set-up"]
+        }
+      ],
+      "education": ["Certificate IV in Hospitality Management (SIT40521), TAFE NSW (2021)"],
+      "projects": []
+    }
+  },
+  {
+    "key": "high_school_teacher",
+    "label": "High school teacher",
+    "persona": null,
+    "resume": "resumes/high_school_teacher.txt",
+    "roles": ["Secondary Teacher", "Mathematics Teacher"],
+    "level": "mid",
+    "profile": {
+      "summary": "Secondary teacher with three years of experience delivering Mathematics and Science curricula in NSW public schools. Strongest at improving student outcomes, evidenced by achieving HSC results 8% above the state mean in 2025.",
+      "level": "mid",
+      "years_experience": 3,
+      "suggested_roles": ["Mathematics Teacher", "Science Teacher", "Secondary Teacher"],
+      "skills": [
+        "HSC Mathematics Advanced and Standard",
+        "Stage 4-5 Science",
+        "Differentiated instruction",
+        "Classroom management (PBL)",
+        "Data-informed teaching",
+        "Student wellbeing",
+        "Google Classroom",
+        "Desmos",
+        "GeoGebra",
+        "Sentral",
+        "NESA accreditation",
+        "NSW Working With Children Check",
+        "Anaphylaxis and CPR training",
+        "Child Protection training"
+      ],
+      "experience": [
+        {
+          "title": "Mathematics Teacher",
+          "company": "Cumberland High School",
+          "start": "2023",
+          "end": null,
+          "highlights": [
+            "Teach 5 classes a year across Years 7-12, including Year 12 Mathematics Advanced",
+            "Achieved HSC results 8% above the state mean in 2025",
+            "Coordinate the Year 9 numeracy intervention program with the learning support team",
+            "Write programs and assessments to the NESA syllabus using Google Classroom, Desmos and Sentral"
+          ]
+        },
+        {
+          "title": "Casual Teacher",
+          "company": "NSW Department of Education",
+          "start": "2022",
+          "end": "2023",
+          "highlights": ["Day-to-day and block casual teaching in mathematics, science and general secondary classes at 6 schools"]
+        },
+        {
+          "title": "Professional Experience placements (Practicum)",
+          "company": "Granville Boys High and Northmead CAPA High",
+          "start": "2020",
+          "end": "2022",
+          "highlights": ["Completed professional experience placements as part of teaching qualification"]
+        }
+      ],
+      "education": [
+        "Master of Teaching (Secondary), Western Sydney University (2022)",
+        "Bachelor of Science (Mathematics), Macquarie University (2019)"
+      ],
+      "projects": [
+        {
+          "name": "Maths Olympiad Club",
+          "description": "Run the school maths olympiad club to support student engagement in mathematics.",
+          "tools": ["Mathematics curriculum"]
+        }
+      ]
+    }
+  },
+  {
+    "key": "graduate_mechanical_engineer",
+    "label": "Graduate mechanical engineer",
+    "persona": null,
+    "resume": "resumes/graduate_mechanical_engineer.txt",
+    "roles": ["Mechanical Engineer", "Building Services Engineer"],
+    "level": "entry",
+    "profile": {
+      "summary": "Mechanical engineering graduate with honours and internship experience in HVAC design. Strongest at CFD optimisation and technical design, demonstrated by an 11% pressure drop reduction in a heat exchanger thesis project.",
+      "level": "entry",
+      "years_experience": 0,
+      "suggested_roles": ["Mechanical Engineer", "Building Services Engineer", "Manufacturing Engineer"],
+      "skills": [
+        "SolidWorks",
+        "CSWA certified",
+        "AutoCAD",
+        "Revit MEP",
+        "ANSYS Fluent",
+        "ANSYS Mechanical",
+        "MATLAB",
+        "Python",
+        "FEA",
+        "CFD",
+        "GD&T",
+        "HVAC heat load calculations",
+        "technical drawing",
+        "Microsoft Excel",
+        "Victorian driver licence"
+      ],
+      "experience": [
+        {
+          "title": "Mechanical Engineering Intern",
+          "company": "AECOM",
+          "start": "2024-11",
+          "end": "2025-02",
+          "highlights": [
+            "Performed heat load calculations and duct sizing for a 6-storey office building using Camfil and AutoCAD MEP",
+            "Prepared equipment schedules and marked up drawings in Revit"
+          ]
+        },
+        {
+          "title": "Engineering Workshop Assistant",
+          "company": "Monash University",
+          "start": "2023",
+          "end": "2025",
+          "highlights": ["Supported student projects on the lathe, mill and 3D printers", "Ran safety inductions"]
+        },
+        {
+          "title": "Retail Team Member",
+          "company": "Bunnings Warehouse",
+          "start": "2020",
+          "end": "2023",
+          "highlights": []
+        }
+      ],
+      "education": ["Bachelor of Engineering (Honours), Mechanical Engineering, Monash University (2025)"],
+      "projects": [
+        {
+          "name": "CFD optimisation of a compact plate-fin heat exchanger",
+          "description": "Final-year thesis project achieving 11% lower pressure drop.",
+          "tools": ["ANSYS Fluent"]
+        },
+        {
+          "name": "Monash Motorsport Powertrain team",
+          "description": "Designed and FEA-tested a cooling system bracket.",
+          "tools": ["SolidWorks Simulation"]
+        },
+        {
+          "name": "Automated pallet conveyor",
+          "description": "Team design project involving PLC logic and mechanical design.",
+          "tools": ["SolidWorks", "MATLAB"]
+        }
+      ]
+    }
+  },
+  {
+    "key": "junior_graphic_designer",
+    "label": "Junior graphic designer",
+    "persona": null,
+    "resume": "resumes/junior_graphic_designer.txt",
+    "roles": ["Graphic Designer", "Brand Designer"],
+    "level": "junior",
+    "profile": {
+      "summary": "Graphic designer with 18 months of agency experience in brand identity, social content and print collateral. Strongest at developing comprehensive brand systems, including logos, palettes and guidelines for multi-venue hospitality groups.",
+      "level": "junior",
+      "years_experience": 2,
+      "suggested_roles": ["Graphic Designer", "Brand Designer", "Digital Designer"],
+      "skills": [
+        "Adobe InDesign",
+        "Illustrator",
+        "Photoshop",
+        "After Effects",
+        "Premiere Pro",
+        "Figma",
+        "Canva",
+        "brand identity",
+        "typography",
+        "layout",
+        "packaging design",
+        "print production and prepress",
+        "social media content",
+        "basic HTML/CSS",
+        "Open QLD driver licence"
+      ],
+      "experience": [
+        {
+          "title": "Junior Graphic Designer",
+          "company": "Paper Plane Creative",
+          "start": "2024-06",
+          "end": null,
+          "highlights": [
+            "Design social media assets, EDMs, display ads and print collateral for 15+ clients across retail, property and hospitality",
+            "Built the brand identity (logo, palette, type system and guidelines) for a Gold Coast cafe group of 4 venues",
+            "Prepare print-ready artwork and liaise with printers; resize and adapt campaigns across formats",
+            "Animate social posts and short reels in After Effects and Premiere Pro"
+          ]
+        },
+        {
+          "title": "Design Intern",
+          "company": "Brisbane Festival",
+          "start": "2023-07",
+          "end": "2023-11",
+          "highlights": ["Designed event signage, programs and wayfinding under the senior designer"]
+        },
+        {
+          "title": "Freelance Designer",
+          "company": null,
+          "start": "2022",
+          "end": null,
+          "highlights": ["Logos, menus and packaging for small local businesses"]
+        }
+      ],
+      "education": ["Bachelor of Design (Visual Communication), Queensland University of Technology (2023)"],
+      "projects": []
+    }
   }
 ]

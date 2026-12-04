@@ -36,13 +36,29 @@ v2 (live locally and in prod): TEST 0.249, VALIDATE 0.218 (`baseline.json`). Old
 ## Progress
 
 - 23:18 started. Local Supabase up (16,233 jobs, 15,789 with ads).
+- 23:22 4 new resumes written (`calibration/resumes/`), parsed once with the app's parser (4 Gemini calls), added to
+  `profiles.json` (hospitality_supervisor senior, high_school_teacher mid, graduate_mechanical_engineer entry,
+  junior_graphic_designer junior). Throwaway users for all 13 profiles kept locally until the end of the night (ids
+  in the scratchpad `users-*.json`; delete them before finishing).
+- 23:25 Samples drawn (seeded): FINAL 40 per profile like the original labels (20 from Yours or the 300 nearest
+  titles, 10 from ranks 300-5,000, 10 deeper); pool about 120-140 per profile, about 10 per category 1-12 from a
+  rule-based categoriser (`cats.py` in the scratchpad: no/short ad, agency, credential, stage, ranked, wrong level,
+  ambiguous seniority, multi-role, same title other field, unusual title, adjacent good/poor ad fit), plus 30 random
+  from Yours; niche profiles topped up from Yours and the 800 nearest titles.
+- 23:50 Labelled by 52 subagent batches (2,487 judgements). Blind relabel 325 jobs: 315 agree (96.9%);
+  marketing_coordinator 88%, all on ruling d (plain "Marketing Manager" with no stated reports). Ruling d' written
+  (matches how the frozen v4 labels read it) and applied to 10 marketing jobs: agreement 318/325 (97.8%).
+  FINAL in `calibration/final.json` (520 jobs); pool in `labels.json` split `pool` (1,686 jobs) with `selected`,
+  `category`, `category_name`; rules addendum (4 new professions) and d' appended to the rules.
 
 ## Gemini spend ledger (US$)
 
 | when | what | calls/texts | est. tokens | est. US$ |
 | ---- | ---- | ----------- | ----------- | -------- |
+| 23:22 | 4 resume parses (gemini-3.1-flash-lite, 8,172 in / 2,530 out tokens) | 4 | 10,702 | 0.01 |
+| 23:24 | 13 profile embeddings + 8 new role titles (calibration users) | 21 texts | ~8,000 | <0.01 |
 
-Total so far: 0.00
+Total so far: 0.02 (rounded up)
 
 ## TEST checks used: 0 of 5
 
