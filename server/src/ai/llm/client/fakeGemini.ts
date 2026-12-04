@@ -86,8 +86,6 @@ export function requestPurpose(url: string, body: GeminiRequestBody): string {
   const schema = body.generationConfig?.responseJsonSchema;
   const props = schema?.properties ?? schema?.items?.properties ?? {};
   if ("suggested_roles" in props) return "resume parse";
-  if ("score" in props) return "scoring batch";
-  if ("text" in props && "note" in props) return "note rewrite";
   return "generation";
 }
 
@@ -190,7 +188,7 @@ export function mockAnswer(body: GeminiRequestBody): unknown {
   const text = requestText(body);
   const context: AnswerContext = { text, system: (body.systemInstruction?.parts ?? []).map((p) => p.text ?? "").join("\n") };
   if (schema.type === "array") {
-    const count = Number(text.match(/(?:return exactly|Score all) (\d+)/i)?.[1] ?? 1);
+    const count = Number(text.match(/return exactly (\d+)/i)?.[1] ?? 1);
     return Array.from({ length: count }, (_, i) => valueFor(schema.items ?? {}, { ...context, index: i }, ""));
   }
   return valueFor(schema, context, "");
@@ -200,7 +198,6 @@ interface AnswerContext {
   text: string;
   system: string;
   index?: number;
-  parent?: string; // the key of the object this value is in
 }
 
 function valueFor(schema: JsonSchema, context: AnswerContext, key: string): unknown {
@@ -216,9 +213,7 @@ function valueFor(schema: JsonSchema, context: AnswerContext, key: string): unkn
   const type = Array.isArray(schema.type) ? schema.type.find((t) => t !== "null") : schema.type;
   switch (type) {
     case "object":
-      return Object.fromEntries(
-        Object.entries(schema.properties ?? {}).map(([name, prop]) => [name, valueFor(prop, { ...context, parent: key }, name)]),
-      );
+      return Object.fromEntries(Object.entries(schema.properties ?? {}).map(([name, prop]) => [name, valueFor(prop, context, name)]));
     case "array": {
       const length = Math.min(Math.max(schema.minItems ?? 0, 1), schema.maxItems ?? 1);
       return Array.from({ length }, (_, i) => valueFor(schema.items ?? {}, { ...context, index: context.index ?? i }, key));
@@ -244,8 +239,7 @@ const LEVEL_ORDER = ["entry", "junior", "mid", "senior", "lead", "executive"] as
 
 // Answers for the fields whose value the app reads, so a mock run behaves like a real one.
 function semanticValue(schema: JsonSchema, context: AnswerContext, key: string): unknown {
-  const { text, index = 0 } = context;
-  const job = scoringJob(text, index);
+  const { text } = context;
   switch (key) {
     case "suggested_roles": {
       const stated = text
@@ -277,41 +271,7 @@ function semanticValue(schema: JsonSchema, context: AnswerContext, key: string):
     case "experience":
     case "projects":
       return [];
-    case "job":
-    case "note":
-      if (schema.type === "integer") return index;
-      if (context.parent === "checks")
-        return `The ${job?.title ?? "role"} ad lists a certificate as desirable, and your resume only partly shows it (item ${index + 1}).`;
-      return job
-        ? `${job.title} at ${job.company} lists duties that your resume covers in several roles, number ${index + 1} in this batch.`
-        : `Your resume shows work that this ad lists among its main duties, number ${index + 1}.`;
-    case "score":
-      return job ? scoreFor(job, context.system) : 50;
-    case "text":
-      return `The ad lists duties your resume covers in earlier roles, rewritten as note ${index + 1}.`;
-    case "meets_requirement":
-      return false;
-    case "resume_shows":
-      // Every fifth job's check says they meet it, which the run holds back and asks to have rewritten, as with Gemini.
-      return index % 5 === 4 ? "yes" : "partly";
     default:
       return undefined;
   }
-}
-
-function scoringJob(text: string, index: number): { title: string; company: string; wants: string } | null {
-  const line = text.match(new RegExp(`^Job ${index}: (.+) at (.+)$`, "m"));
-  if (!line) return null;
-  const wants = text.slice(line.index).match(/^They want: (.+)$/m)?.[1] ?? "";
-  return { title: line[1]!, company: line[2]!, wants };
-}
-
-// Higher when the job's title shares words with the role it was found for, so the feed's order means something.
-function scoreFor(job: { title: string; wants: string }, system: string): number {
-  const words = (s: string) => new Set(s.toLowerCase().match(/[a-z]+/g) ?? []);
-  const title = words(job.title);
-  const wanted = words(job.wants);
-  const shared = [...title].filter((w) => wanted.has(w)).length;
-  const overlap = title.size === 0 ? 0 : shared / title.size;
-  return Math.min(100, Math.round(30 + overlap * 50 + (hash(`${job.title}|${system.length}`) % 20)));
 }

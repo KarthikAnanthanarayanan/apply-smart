@@ -90,10 +90,11 @@ describe("a job two companies' boards share", { skip: !DATABASE_URL && "DATABASE
     await night(["a", "b"]);
     const [row] = await sharedRows();
     assert.ok(row);
-    await client.query(
-      "insert into job_matches (user_id, job_id, match_score, gemini_reasons, gemini_checks) values ($1, $3, 80, '{}', '{}'), ($2, $3, 60, '{}', '{}')",
-      [users[0], users[1], row.id],
-    );
+    await client.query("insert into job_matches (user_id, job_id, match_score) values ($1, $3, 80), ($2, $3, 60)", [
+      users[0],
+      users[1],
+      row.id,
+    ]);
 
     for (const order of [
       ["b", "a"],

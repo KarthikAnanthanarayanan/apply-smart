@@ -53,18 +53,6 @@ describe("mock Gemini", () => {
     assert.equal(first.candidate_name, null);
   });
 
-  it("scores every job in a batch, one item per job number", () => {
-    const schema = z.array(z.object({ job: z.number().int(), score: z.number().int().min(0).max(100) }));
-    const contents =
-      "Job 0: Nurse at A\nThey want: Nurse\nx\n\n---\n\nJob 1: Chef at B\nThey want: Nurse\ny\n\nScore all 2 jobs: return exactly 2 items";
-    const answer = mockAnswer(generateBody(contents, schema)) as { job: number; score: number }[];
-    assert.deepEqual(
-      answer.map((a) => a.job),
-      [0, 1],
-    );
-    assert.ok(answer[0]!.score > answer[1]!.score, "the job whose title matches the wanted role scores higher");
-  });
-
   it("embeds each text as a unit vector, identical texts identically and shared words closer", async () => {
     const res = await mockFetch(EMBED, post(embedBody(["software engineer", "software engineer", "pastry chef"])));
     const [a, b, c] = (await res.json()).embeddings.map((e: { values: number[] }) => e.values) as number[][];

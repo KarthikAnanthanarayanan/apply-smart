@@ -31,8 +31,6 @@ export const numberSettings = {
   geminiRequestTimeoutMs: () => readPositiveInt("GEMINI_REQUEST_TIMEOUT_MS") ?? 120_000,
   geminiGenerateRequestsPerMinute: () => readPositiveInt("GEMINI_GENERATE_REQUESTS_PER_MINUTE") ?? 300,
   geminiEmbedTextsPerMinute: () => readPositiveInt("GEMINI_EMBED_TEXTS_PER_MINUTE") ?? 1_000,
-  // Gemini scoring requests one user's run sends at once.
-  scoringConcurrency: () => readPositiveInt("SCORING_CONCURRENCY") ?? 4,
   ingestLimit: () => readPositiveInt("INGEST_LIMIT"),
   // A pause between batches of saved jobs, for a one-off run that mustn't crowd a small database (unset: none).
   ingestSavePauseMs: () => readPositiveInt("INGEST_SAVE_PAUSE_MS") ?? 0,
