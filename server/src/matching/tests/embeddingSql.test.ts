@@ -161,64 +161,38 @@ describe("embedding matching SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't 
     assert.equal((await q("select count(*)::int as n from title_candidates($1, $2, 0, 10)", [user, `unembedded ${tag}`])).rows[0].n, 0);
   });
 
-  it("deletes only a removed title's matches, keeping applied ones and moving those a remaining title reaches", async () => {
+  it("deletes only the matches nearest a removed title, keeping applied ones and those a remaining title reaches", async () => {
     const removed = `removed ${tag}`;
     const kept = `kept ${tag}`;
-    await custom(removed, at(1));
-    await custom(kept, at(0.0001, 3)); // nearly orthogonal to removed, along axis 3
-    const reachedEmbedding = (() => {
+    // A unit vector with these components, by axis.
+    const vector = (parts: Record<number, number>) => {
       const values = new Array<number>(768).fill(0);
-      values[3] = 0.9;
-      values[4] = Math.sqrt(1 - 0.81);
+      for (const [axis, value] of Object.entries(parts)) values[Number(axis)] = value;
       return `[${values.join(",")}]`;
-    })();
-    const reached = await job(`reached ${tag}`, reachedEmbedding);
-    const alone = await job(`alone ${tag}`, at(0.9, 5));
+    };
+    // A user of its own: the earlier tests' matches are nearest titles like these.
+    const owner = randomUUID();
+    await q("insert into auth.users (id, email) values ($1, $2)", [owner, `${owner}@example.test`]);
+    await q("insert into profiles (id) values ($1)", [owner]);
+    await custom(removed, at(1));
+    await custom(kept, at(0.5, 3));
+    const reached = await job(`reached ${tag}`, at(0.9, 3)); // 0.9 to removed, 0.83 to kept
+    const alone = await job(`alone ${tag}`, at(0.9, 5)); // 0.9 to removed, 0.45 to kept
     const applied = await job(`applied ${tag}`, at(0.9, 6));
-    const otherTitle = await job(`other ${tag}`, at(0.9, 7));
+    const otherTitle = await job(`other ${tag}`, vector({ 3: 0.6, 9: 0.8 })); // 0 to removed, 0.52 to kept
     await q(
-      `insert into job_matches (user_id, job_id, match_score, matched_title, applied_at) values
-       ($1, $2, 70, $6, null), ($1, $3, 70, $6, null), ($1, $4, 70, $6, now()), ($1, $5, 70, $7, null)`,
-      [user, reached, alone, applied, otherTitle, removed, kept],
+      `insert into job_matches (user_id, job_id, match_score, applied_at) values
+       ($1, $2, 70, null), ($1, $3, 70, null), ($1, $4, 70, now()), ($1, $5, 70, null)`,
+      [owner, reached, alone, applied, otherTitle],
     );
 
-    const { rows } = await q("select remove_title_matches($1, $2, $3, 0.75) as n", [user, [removed], [kept]]);
+    const { rows } = await q("select remove_title_matches($1, $2, $3, 0.75) as n", [owner, [removed], [kept]]);
     assert.equal(rows[0].n, 1);
-    const left = new Map(
-      (await q("select job_id, matched_title from job_matches where user_id = $1", [user])).rows.map((row) => [
-        row.job_id,
-        row.matched_title,
-      ]),
-    );
-    assert.equal(left.has(alone), false, "a job only the removed title found is deleted");
-    assert.equal(left.get(reached), kept, "a job a remaining title reaches moves to it");
-    assert.equal(left.get(applied), removed, "an applied job stays in Clicked");
-    assert.equal(left.get(otherTitle), kept, "another title's match is untouched");
-  });
-
-  it("fills a match's title from its user's nearest", async () => {
-    await q("update profiles set wanted_roles = $2 where id = $1", [other, ["Fill Near", "Fill Far"]]);
-    await custom("fill near", at(1));
-    await custom("fill far", at(0.1, 8));
-    const id = await job(`fill job ${tag}`, at(0.9, 2));
-    await q("insert into job_matches (user_id, job_id, match_score, matched_title) values ($1, $2, 60, null)", [other, id]);
-    assert.ok((await q("select fill_matched_titles() as n")).rows[0].n >= 1);
-    assert.equal(
-      (await q("select matched_title from job_matches where user_id = $1 and job_id = $2", [other, id])).rows[0].matched_title,
-      "fill near",
-    );
-  });
-
-  it("lists the matches graded with another profile hash as stale, applied ones included", async (t) => {
-    if (!migrated) return t.skip("migration 0070 isn't applied");
-    const ids = [await job(`stale a ${tag}`), await job(`stale b ${tag}`), await job(`stale c ${tag}`)];
-    await q(
-      `insert into job_matches (user_id, job_id, match_score, profile_hash, applied_at) values
-       ($1, $2, 60, 'old', null), ($1, $3, 60, null, now()), ($1, $4, 60, 'new', null)`,
-      [other, ...ids],
-    );
-    const stale = (await q("select stale_matches($1, 'new') as id", [other])).rows.map((row) => row.id);
-    assert.deepEqual(stale.filter((id) => ids.includes(id)).sort(), [ids[0], ids[1]].sort());
+    const left = new Set((await q("select job_id from job_matches where user_id = $1", [owner])).rows.map((row) => row.job_id));
+    assert.equal(left.has(alone), false, "a job nearest the removed title that no remaining title reaches is deleted");
+    assert.ok(left.has(reached), "a job a remaining title reaches at the cutoff stays");
+    assert.ok(left.has(applied), "an applied job stays in Clicked");
+    assert.ok(left.has(otherTitle), "a job nearest a remaining title stays, however far");
   });
 
   it("works out each job's title fit, nearest title, profile fit and facts for a user", async (t) => {

@@ -6,7 +6,7 @@ import { allPages } from "./pages.js";
 // separators U+001C to U+001F and U+0085, so both sides give a title the same key.
 const SPACES = /[\t\n\v\f\r\x1c-\x1f \x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+/g;
 
-// A title as custom_titles, job_matches.matched_title and every lookup key it: lower case, trimmed, each run of
+// A title as custom_titles and every lookup key it: lower case, trimmed, each run of
 // whitespace one space. normalise_title (migration 0063) does the same in the database:
 // lower(regexp_replace(trim(title), '\s+', ' ', 'g')), whose trim takes off spaces only.
 export function normaliseTitle(title: string): string {

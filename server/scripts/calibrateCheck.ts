@@ -135,7 +135,7 @@ async function createUser(p: CalibrationProfile): Promise<string> {
       .single(),
   );
   if (!(await saveParsedProfile(resume.id, parsed))) throw new Error(`saving ${p.key}'s resume failed`);
-  const confirmed = await confirmProfile(async () => {}, userId, {
+  const confirmed = await confirmProfile({ queue: async () => {}, lastRunFailed: async () => false }, userId, {
     wanted_roles: p.roles,
     level: p.level,
     education: parsed.education,

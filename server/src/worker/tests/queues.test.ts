@@ -11,6 +11,7 @@ import {
   SCHEDULE_TIME_ZONE,
   WEEKLY_DISCOVERY_CRON,
   isScoring,
+  lastScoringFailed,
   queueMatchScoring,
   queueEmbeddingIfSyncsDone,
   runStep,
@@ -166,6 +167,20 @@ describe("queueMatchScoring", { skip: !process.env.DATABASE_URL && "DATABASE_URL
     assert.equal(await isScoring(boss, "u2", queue), true);
     await boss.getDb().executeSql("update pgboss.job set state = 'completed' where id = $1", [id]);
     assert.equal(await isScoring(boss, "u2", queue), false);
+  });
+
+  it("says a user's last run failed only while their newest job is the failed one", async () => {
+    const setState = (jobId: string | null, state: string) =>
+      boss.getDb().executeSql("update pgboss.job set state = $2::pgboss.job_state where id = $1", [jobId, state]);
+    assert.equal(await lastScoringFailed(boss, "u5", queue), false, "no run yet");
+    const first = await boss.send(queue, { userId: "u5" }, { singletonKey: "user:u5" });
+    await setState(first, "failed");
+    assert.equal(await lastScoringFailed(boss, "u5", queue), true);
+    assert.equal(await lastScoringFailed(boss, "u6", queue), false, "another user's failure");
+    const second = await boss.send(queue, { userId: "u5" }, { singletonKey: "user:u5" });
+    assert.equal(await lastScoringFailed(boss, "u5", queue), false, "a run queued after it");
+    await setState(second, "completed");
+    assert.equal(await lastScoringFailed(boss, "u5", queue), false, "a run that finished after it");
   });
 });
 

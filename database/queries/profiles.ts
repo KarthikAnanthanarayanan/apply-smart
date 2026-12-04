@@ -25,11 +25,11 @@ export async function loadProfile(userId: string): Promise<unknown> {
   return data;
 }
 
-// The profile with the hash of the text its embedding was made from, and whether its last scoring run finished.
+// The profile with the hash of the text its embedding was made from.
 export async function loadProfileForScoring(userId: string): Promise<unknown> {
   const { data, error } = await supabase
     .from("profiles")
-    .select("wanted_roles, level, education, experience, projects, profile_hash, last_scoring_ok")
+    .select("wanted_roles, level, education, experience, projects, profile_hash")
     .eq("id", userId)
     .maybeSingle();
   if (error) throw new Error(`Could not load profile: ${error.message}`);
@@ -60,12 +60,6 @@ export async function saveProfile(userId: string, profile: Record<string, unknow
     .from("profiles")
     .upsert({ id: userId, ...profile, last_active_at: new Date().toISOString() }, { onConflict: "id" });
   if (error) throw new Error(`Could not save profile: ${error.message}`);
-}
-
-// Whether the user's last scoring run finished without errors.
-export async function recordScoringOutcome(userId: string, ok: boolean): Promise<void> {
-  const { error } = await supabase.from("profiles").update({ last_scoring_ok: ok }).eq("id", userId);
-  if (error) throw new Error(`Could not record the scoring outcome: ${error.message}`);
 }
 
 // Users with a confirmed profile, with when each last used the API. Scoring reads the profile's details, so a profile

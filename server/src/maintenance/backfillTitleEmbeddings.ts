@@ -6,10 +6,9 @@ import { embedBatchSize } from "../ai/llm/client/embed.js";
 import { numberSettings, requireEnv } from "../shared/env.js";
 
 // Embeds every job title no job has an embedding for yet, once each, giving it to all the jobs with that title; adds
-// every title users want that custom_titles doesn't have; then gives each match scored before matched_title existed
-// its user's nearest title. Embeddings go in batched requests, retried with backoff when Gemini is busy. Safe to run
-// again or after it stops: what's done is skipped. It works on the database DATABASE_URL names, so it can run against
-// a local copy first. With --dry-run nothing is embedded or written.
+// every title users want that custom_titles doesn't have. Embeddings go in batched requests, retried with backoff when
+// Gemini is busy. Safe to run again or after it stops: what's done is skipped. It works on the database DATABASE_URL
+// names, so it can run against a local copy first. With --dry-run nothing is embedded or written.
 //   npm run backfill:title-embeddings -- --dry-run
 //   npm run backfill:title-embeddings
 
@@ -106,8 +105,6 @@ async function main(): Promise<void> {
     const errors = [...jobs.errors, ...users.errors];
     if (jobs.quotaReached || users.quotaReached) console.log("Gemini's daily quota ran out: run this again once it resets for the rest.");
     for (const error of errors) console.error(error);
-    const matched = await client.query<{ n: number }>("select fill_matched_titles() as n");
-    console.log(`Gave ${matched.rows[0]!.n} matches the title nearest their job's`);
     const left = await client.query<{ n: number }>("select count(*)::int as n from jobs where title_embedding is null");
     console.log(`Jobs still without a title embedding: ${left.rows[0]!.n}`);
     if (errors.length > 0) process.exitCode = 1;

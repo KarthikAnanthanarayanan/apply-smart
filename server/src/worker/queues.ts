@@ -5,6 +5,7 @@ import type { ParseResumeData } from "../resumes/resumes.js";
 import {
   countUnfinishedJobs,
   countUnfinishedUserJobs,
+  newestUserJobFailed,
   deleteQueuedJobsForUser,
   raiseQueuedPriority,
 } from "../../../database/queries/pgboss.js";
@@ -195,6 +196,11 @@ export function scoringKey(userId: string): string {
 
 export async function isScoring(boss: Pick<PgBoss, "getDb">, userId: string, queue = SCORE_MATCHES): Promise<boolean> {
   return (await countUnfinishedUserJobs(boss.getDb(), [queue], userId)) > 0;
+}
+
+// Whether the user's last scoring run failed: it threw on its last attempt, as a run that hit any error does.
+export async function lastScoringFailed(boss: Pick<PgBoss, "getDb">, userId: string, queue = SCORE_MATCHES): Promise<boolean> {
+  return newestUserJobFailed(boss.getDb(), queue, userId);
 }
 
 // Jobs already running find the user's rows gone and do nothing.

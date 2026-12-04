@@ -10,7 +10,6 @@ const PROFILE = {
     { title: "Software Engineering Intern", company: "Atlassian", start: "Nov 2025", end: "Feb 2026", highlights: ["Built a Jira plugin"] },
   ],
   projects: [{ name: "UniEats", description: "A food ordering app for campus cafes, email me at jo@example.com", tools: ["Next.js"] }],
-  last_scoring_ok: null,
 };
 const RESUME = {
   summary: "Jo Citizen, a computer science student.",

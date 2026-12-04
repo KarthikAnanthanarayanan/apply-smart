@@ -12,25 +12,33 @@ describe("applied history", { skip: !DATABASE_URL && "DATABASE_URL isn't set" },
   const client = new pg.Client({ connectionString: DATABASE_URL });
   const user = randomUUID();
   const other = randomUUID();
+  const removedRole = `removed role ${user.slice(0, 8)}`;
   let jobs: string[] = [];
 
   before(async () => {
     await client.connect();
-    jobs = (await client.query<{ id: string }>("select id from jobs order by id limit 3")).rows.map((r) => r.id);
+    jobs = (await client.query<{ id: string }>("select id from jobs where title_embedding is not null order by id limit 3")).rows.map(
+      (r) => r.id,
+    );
+    // The removed role is the user's only title, so it's the nearest every job's title.
+    await client.query("insert into custom_titles (title, embedding) select $1, title_embedding from jobs where id = $2", [
+      removedRole,
+      jobs[0],
+    ]);
     for (const id of [user, other]) {
       await client.query("insert into auth.users (id, email) values ($1, $2)", [id, `${id}@example.test`]);
       await client.query("insert into profiles (id) values ($1)", [id]);
     }
     await client.query(
-      `insert into job_matches (user_id, job_id, match_score, applied_at, matched_title) values
-       ($1, $2, 90, now(), 'removed role'), ($1, $3, 80, null, 'removed role'), ($1, $4, 70, null, 'removed role'),
-       ($5, $3, 60, null, 'removed role')`,
+      `insert into job_matches (user_id, job_id, match_score, applied_at) values
+       ($1, $2, 90, now()), ($1, $3, 80, null), ($1, $4, 70, null), ($5, $3, 60, null)`,
       [user, jobs[0], jobs[1], jobs[2], other],
     );
   });
 
   after(async () => {
     await client.query("delete from auth.users where id = any($1)", [[user, other]]);
+    await client.query("delete from custom_titles where title = $1", [removedRole]);
     await client.end();
   });
 
@@ -41,7 +49,7 @@ describe("applied history", { skip: !DATABASE_URL && "DATABASE_URL isn't set" },
       return { yours, applied };
     };
     assert.deepEqual(await views(user), { yours: 2, applied: 1 });
-    assert.equal(await removeTitleMatches(user, ["removed role"], [], 0.75), 2);
+    assert.equal(await removeTitleMatches(user, [removedRole], [], 0.75), 2);
     const left = await client.query<{ job_id: string; applied_at: Date | null }>(
       "select job_id, applied_at from job_matches where user_id = $1",
       [user],

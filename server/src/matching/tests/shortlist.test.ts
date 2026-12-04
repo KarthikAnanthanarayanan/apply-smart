@@ -153,7 +153,6 @@ describe("shortlist SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, (
     close(jobs.get("n2")!.title_fit, 0.875); // (0.925 - 0.75) / (0.95 - 0.75)
     close(jobs.get("n3")!.title_fit, 0.7525);
     close(jobs.get("m2")!.title_fit, 0.8);
-    assert.equal(jobs.get("n1")!.matched_title, "nurse");
   });
 
   it("adds the user's top resume percent of jobs by their ad, at most topN, whatever their title", async () => {
@@ -165,7 +164,6 @@ describe("shortlist SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, (
     for (const name of ["r1", "r2", "r3"]) {
       assert.ok(jobs.get(name)!.by_resume && !jobs.get(name)!.by_title, name);
       assert.equal(jobs.get(name)!.title_fit, 0, `${name}: its title is under the floor`);
-      assert.equal(jobs.get(name)!.matched_title, "nurse", `${name}: the role nearest its title`);
     }
     assert.ok(!jobs.has("r4"));
     assert.deepEqual([...jobs.keys()].sort(), ["m2", "n1", "n2", "n3", "r1", "r2", "r3"]);
@@ -258,11 +256,8 @@ describe("shortlist SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, (
     const jobs = byName(list);
     assert.ok(jobs.has("m1") && jobs.has("n1"));
     close(jobs.get("m1")!.title_fit, 0.55, "(0.86 - 0.75) / (0.95 - 0.75): midwife's best isn't lifted to 1");
-    assert.equal(jobs.get("m1")!.matched_title, "midwife");
     close(jobs.get("m2")!.title_fit, 0.8, "nurse's (0.91 - 0.75) / 0.2 over midwife's 0.5");
-    assert.equal(jobs.get("m2")!.matched_title, "nurse");
     close(jobs.get("n1")!.title_fit, 1);
-    assert.equal(jobs.get("n1")!.matched_title, "nurse");
     assertScoresInRange(list);
   });
 
@@ -305,7 +300,7 @@ describe("shortlist SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, (
     const list = await shortlist([]);
     assert.deepEqual(list.stats.roles, []);
     assert.equal(list.jobs.length, 3);
-    assert.ok(list.jobs.every((j) => j.by_resume && j.matched_title === null && j.title_fit === 0));
+    assert.ok(list.jobs.every((j) => j.by_resume && j.title_fit === 0));
     assertScoresInRange(list);
   });
 

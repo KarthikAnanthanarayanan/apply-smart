@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { validationMessage } from "../../shared/errors.js";
-import { confirmProfile, matchedFieldsChanged, type ProfileStore } from "../confirmProfile.js";
+import { confirmProfile, matchedFieldsChanged, type ProfileStore, type ScoringQueue } from "../confirmProfile.js";
 import { ConfirmedProfileSchema } from "../profile.js";
 
 const PROFILE = { wanted_roles: ["Software Engineer", "Backend Engineer"], level: "mid" as const };
@@ -72,7 +72,8 @@ describe("confirmProfile", () => {
   // reaches says which of the user's titles are at least the cut-off similar to a job's title: the "auditor" job's
   // title is close enough to "accountant" too.
   // failRemoveAfterSave: the first removal once the new profile is saved fails, as a request to Supabase can.
-  function fakeStore(saved: object | null = { ...SAVED, profile_hash: "h", last_scoring_ok: true }, failRemoveAfterSave = false) {
+  // lastRunFailed: the user's newest scoring job failed.
+  function fakeStore(saved: object | null = { ...SAVED, profile_hash: "h" }, failRemoveAfterSave = false, lastRunFailed = false) {
     const reaches: Record<string, string[]> = { auditor: ["auditor", "accountant"] };
     const db = {
       profile: saved as Record<string, unknown> | null,
@@ -108,7 +109,7 @@ describe("confirmProfile", () => {
       },
     };
     const queued: { userId: string }[] = [];
-    const queue = async (userId: string) => void queued.push({ userId });
+    const queue: ScoringQueue = { queue: async (userId) => void queued.push({ userId }), lastRunFailed: async () => lastRunFailed };
     return { db, store, queued, queue };
   }
 
@@ -149,12 +150,10 @@ describe("confirmProfile", () => {
     assert.equal(db.profile!.profile_hash, "h");
   });
 
-  it("queues scoring on a save with no change when the last run didn't finish", async () => {
-    for (const lastScoringOk of [false, null]) {
-      const { store, queued, queue } = fakeStore({ ...SAVED, profile_hash: "h", last_scoring_ok: lastScoringOk });
-      await confirmProfile(queue, "u1", ACCOUNTANT, store);
-      assert.deepEqual(queued, [{ userId: "u1" }]);
-    }
+  it("queues scoring on a save with no change when the last run failed", async () => {
+    const { store, queued, queue } = fakeStore(undefined, false, true);
+    await confirmProfile(queue, "u1", ACCOUNTANT, store);
+    assert.deepEqual(queued, [{ userId: "u1" }]);
   });
 
   it("keeps every match, embeds an added role and queues a run for it", async () => {
@@ -173,7 +172,6 @@ describe("confirmProfile", () => {
       ...SAVED,
       wanted_roles: ["Accountant", "Nurse", "Auditor"],
       profile_hash: "h",
-      last_scoring_ok: true,
     });
     db.matches = [
       { job: "nurse", title: "nurse", applied: false },
@@ -199,7 +197,6 @@ describe("confirmProfile", () => {
       ...SAVED,
       wanted_roles: ["Accountant", "Nurse"],
       profile_hash: "h",
-      last_scoring_ok: true,
     });
     db.matches = [{ job: "nurse", title: "nurse", applied: false }];
     const order: string[] = [];
@@ -209,9 +206,12 @@ describe("confirmProfile", () => {
       return remove(...args);
     };
     await confirmProfile(
-      async (userId) => {
-        order.push("queue");
-        await queue(userId);
+      {
+        ...queue,
+        queue: async (userId) => {
+          order.push("queue");
+          await queue.queue(userId);
+        },
       },
       "u1",
       { ...ACCOUNTANT, wanted_roles: ["Accountant", "Midwife"] },
@@ -228,7 +228,6 @@ describe("confirmProfile", () => {
       ...SAVED,
       wanted_roles: ["Accountant", "Nurse"],
       profile_hash: "h",
-      last_scoring_ok: true,
     });
     db.matches = [{ job: "nurse", title: "nurse", applied: false }];
     await confirmProfile(queue, "u1", ACCOUNTANT, store);
@@ -239,7 +238,7 @@ describe("confirmProfile", () => {
   });
 
   it("removes a removed role's matches that a scoring run saved while the profile was being saved", async () => {
-    const { db, store, queue } = fakeStore({ ...SAVED, wanted_roles: ["Accountant", "Nurse"], profile_hash: "h", last_scoring_ok: true });
+    const { db, store, queue } = fakeStore({ ...SAVED, wanted_roles: ["Accountant", "Nurse"], profile_hash: "h" });
     const save = store.saveProfile;
     store.saveProfile = async (userId, profile) => {
       db.matches.push({ job: "nurse", title: "nurse", applied: false });
@@ -250,10 +249,7 @@ describe("confirmProfile", () => {
   });
 
   it("leaves no removed role's matches when a confirm failed after saving the profile and is tried again", async () => {
-    const { db, store, queue } = fakeStore(
-      { ...SAVED, wanted_roles: ["Accountant", "Nurse"], profile_hash: "h", last_scoring_ok: true },
-      true,
-    );
+    const { db, store, queue } = fakeStore({ ...SAVED, wanted_roles: ["Accountant", "Nurse"], profile_hash: "h" }, true);
     db.matches = [{ job: "nurse", title: "nurse", applied: false }];
     await assert.rejects(confirmProfile(queue, "u1", ACCOUNTANT, store), /503/);
     // The retry finds the role already removed, so it sees nothing to remove.

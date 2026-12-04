@@ -35,3 +35,13 @@ export async function countUnfinishedUserJobs(db: BossDb, queues: string[], user
   );
   return (rows[0] as { count: number }).count;
 }
+
+// Whether the user's newest job in the queue failed its last attempt. False when they have none (pg-boss deletes
+// finished jobs after a week).
+export async function newestUserJobFailed(db: BossDb, queue: string, userId: string): Promise<boolean> {
+  const { rows } = await db.executeSql(
+    `select state from pgboss.job where name = $1 and data->>'userId' = $2 order by created_on desc limit 1`,
+    [queue, userId],
+  );
+  return (rows[0] as { state: string } | undefined)?.state === "failed";
+}

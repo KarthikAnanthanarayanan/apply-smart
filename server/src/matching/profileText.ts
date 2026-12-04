@@ -32,7 +32,6 @@ export const ScoringProfileSchema = z.object({
     .string()
     .nullish()
     .transform((value) => value ?? null),
-  last_scoring_ok: z.boolean().nullish(),
 });
 export type ScoringProfile = z.infer<typeof ScoringProfileSchema>;
 
@@ -76,8 +75,8 @@ export function profileText(details: ProfileDetails): string {
     .join("\n");
 }
 
-// Saved as profiles.profile_hash with the embedding of the text, and on each match graded with it. Of the text as it's
-// embedded, task prefix included, so a profile embedded for another task is embedded again.
+// Saved as profiles.profile_hash with the embedding of the text. Of the text as it's embedded, task prefix included,
+// so a profile embedded for another task is embedded again.
 export function profileHash(text: string): string {
   return createHash("sha256").update(queryText(text)).digest("hex");
 }

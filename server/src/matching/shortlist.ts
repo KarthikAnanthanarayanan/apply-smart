@@ -40,7 +40,6 @@ export interface ShortlistedJob {
   job_id: string;
   title_fit: number;
   resume_fit: number;
-  matched_title: string | null; // the role nearest its title
   by_title: boolean;
   by_resume: boolean;
   facts: unknown;
@@ -75,7 +74,7 @@ export function shortlistSql(roleCount: number): string {
   const comma = roleCount > 0 ? "," : "";
   const job = (alias: string) =>
     `json_build_object('job_id', ${alias}.id, 'title_fit', ${alias}.title_fit, 'resume_fit', ${alias}.resume_fit,
-       'matched_title', ${alias}.matched_title, 'by_title', ${alias}.by_title, 'by_resume', ${alias}.by_resume,
+       'by_title', ${alias}.by_title, 'by_resume', ${alias}.by_resume,
        'facts', (select j.raw_data->'facts' from jobs j where j.id = ${alias}.id)`;
   return `
 with params as (
@@ -124,18 +123,11 @@ fits as (
   from sims s cross join stats st cross join params
 ),
 titled as (
-  select f.*,
-         coalesce(greatest(${any((i) => `f.fit${i}`, "0.0", ", ")}), 0.0) as title_fit,
-         ${
-           roleCount === 0
-             ? "null::text"
-             : `(select r.title from (values ${each((i) => `(f.fit${i}, f.t${i}, $${FIRST_ROLE + i}::text)`, ", ")}) as r(fit, sim, title)
-             order by r.fit desc, r.sim desc nulls last, r.title limit 1)`
-         } as matched_title
+  select f.*, coalesce(greatest(${any((i) => `f.fit${i}`, "0.0", ", ")}), 0.0) as title_fit
   from fits f
 ),
 graded as (
-  select t.id, t.by_title, t.by_resume, t.applied, t.title_fit, t.matched_title, t.resume is not null as has_ad,
+  select t.id, t.by_title, t.by_resume, t.applied, t.title_fit, t.resume is not null as has_ad,
          case when t.resume is null then 0.4 + 0.2 * t.title_fit
               when not (st.resume_high - st.resume_low >= ${NARROW_RESUME}) then 0.5
               else least(1.0, greatest(0.0, (t.resume - st.resume_low) / (st.resume_high - st.resume_low))) end as resume_fit

@@ -21,7 +21,6 @@ const PROFILE = {
   experience: [{ title: "Assistant in Nursing", company: "Epworth", start: "2024", end: null, highlights: ["Cared for patients"] }],
   projects: [],
   profile_hash: null as string | null,
-  last_scoring_ok: true,
 };
 const RESUME: ResumeProfile = {
   summary: "Graduate nurse, Australian permanent resident.",
@@ -54,17 +53,16 @@ const job = (job_id: string, over: Partial<ShortlistedJob> = {}): ShortlistedJob
   job_id,
   title_fit: 1,
   resume_fit: 0.5,
-  matched_title: "registered nurse",
   by_title: true,
   by_resume: false,
   facts: {},
   ...over,
 });
 // a: the best nurse title; d: a midwife title halfway to its best, whose ad is the user's best; r: found by its ad
-// only, matched to the role nearest its title.
+// only.
 const JOBS = [
   job("a"),
-  job("d", { title_fit: 0.5, resume_fit: 1, matched_title: "midwife", by_resume: true }),
+  job("d", { title_fit: 0.5, resume_fit: 1, by_resume: true }),
   job("r", { title_fit: 0, resume_fit: 0.8, by_title: false, by_resume: true }),
 ];
 const STATS: Shortlist["stats"] = {
@@ -82,8 +80,6 @@ const STATS: Shortlist["stats"] = {
 const saved = (job_id: string, match_score: number, over: Partial<SavedMatch> = {}): SavedMatch => ({
   job_id,
   match_score,
-  matched_title: "registered nurse",
-  profile_hash: HASH,
   applied_at: null,
   ...over,
 });
@@ -97,7 +93,6 @@ function fakes(over: Partial<typeof scoringDeps> = {}) {
     saved: [] as Record<string, unknown>[][],
     deleted: [] as string[][],
     shortlist: [] as number[],
-    outcomes: [] as boolean[],
   };
   const deps: typeof scoringDeps = {
     loadProfile: async () => PROFILE,
@@ -127,9 +122,6 @@ function fakes(over: Partial<typeof scoringDeps> = {}) {
       calls.deleted.push(ids);
     },
     loadExistingJobIds: async (ids) => new Set(ids),
-    recordScoringOutcome: async (_userId, ok) => {
-      calls.outcomes.push(ok);
-    },
     ...over,
   };
   return { deps, calls };
@@ -138,7 +130,7 @@ function fakes(over: Partial<typeof scoringDeps> = {}) {
 const scores = (rows: Record<string, unknown>[]) => Object.fromEntries(rows.map((row) => [row.job_id, row.match_score]));
 
 describe("scoreMatches", () => {
-  it("grades every shortlisted job, saving score, title, profile hash and time", async () => {
+  it("grades every shortlisted job, saving score and time", async () => {
     const { deps, calls } = fakes();
     const result = await scoreMatches("u1", deps, { now: NOW });
     assert.deepEqual(result, { outcome: "scored", graded: 3, saved: 3, removed: 0, errors: [] });
@@ -147,13 +139,10 @@ describe("scoreMatches", () => {
       user_id: "u1",
       job_id: "a",
       match_score: 79, // 5 + 93 * (0.6 * 1 + 0.4 * 0.5)
-      matched_title: "registered nurse",
-      profile_hash: HASH,
       scored_at: NOW.toISOString(),
     });
     // d: 5 + 93 * (0.6 * 0.5 + 0.4 * 1); r, found by its ad only: 5 + 93 * 0.4 * 0.8.
     assert.deepEqual(scores(calls.saved[0]!), { a: 79, d: 70, r: 35 });
-    assert.deepEqual(calls.outcomes, [true]);
   });
 
   it("asks for the shortlist of the user's normalised roles, with the formula's cutoffs and resume route", async () => {
@@ -190,7 +179,7 @@ describe("scoreMatches", () => {
     assert.equal(calls.embeddedProfiles.length, 1);
   });
 
-  it("grades as if no job had an ad, saved with no hash, when the profile can't be embedded", async () => {
+  it("grades as if no job had an ad when the profile can't be embedded", async () => {
     const { deps, calls } = fakes({
       embedProfile: async () => {
         throw new Error("Gemini is down");
@@ -199,37 +188,35 @@ describe("scoreMatches", () => {
     const result = await scoreMatches("u1", deps, { now: NOW });
     assert.deepEqual(result.errors, ["embedding their profile failed: Gemini is down"]);
     assert.equal(calls.shortlistArgs[0]!.useProfile, false);
-    assert.equal(calls.saved[0]![0]!.profile_hash, null);
-    assert.deepEqual(calls.outcomes, [false]);
+    assert.deepEqual(scores(calls.saved[0]!), { a: 79, d: 70, r: 35 });
   });
 
   it("saves only the matches new or graded differently, and deletes those off the shortlist the user didn't apply to", async () => {
     const { deps, calls } = fakes({
       loadUserMatches: async () => [
         saved("a", 79),
-        saved("d", 65, { matched_title: "midwife" }), // graded differently
-        saved("r", 35, { profile_hash: "old" }), // graded with another profile
+        saved("d", 65), // graded differently
+        saved("r", 35),
         saved("gone", 50),
         saved("applied", 50, { applied_at: "2026-12-01T00:00:00Z" }),
       ],
     });
     const result = await scoreMatches("u1", deps, { now: NOW });
-    assert.deepEqual(result, { outcome: "scored", graded: 3, saved: 2, removed: 1, errors: [] });
-    assert.deepEqual(scores(calls.saved[0]!), { d: 70, r: 35 });
+    assert.deepEqual(result, { outcome: "scored", graded: 3, saved: 1, removed: 1, errors: [] });
+    assert.deepEqual(scores(calls.saved[0]!), { d: 70 });
     assert.deepEqual(calls.deleted, [["gone"]]);
   });
 
   it("saves nothing and deletes nothing when every match already has this run's grade", async () => {
     const { deps, calls } = fakes({
       loadProfile: async () => ({ ...PROFILE, profile_hash: HASH }),
-      loadUserMatches: async () => [saved("a", 79), saved("d", 70, { matched_title: "midwife" }), saved("r", 35)],
+      loadUserMatches: async () => [saved("a", 79), saved("d", 70), saved("r", 35)],
     });
     const result = await scoreMatches("u1", deps, { now: NOW });
     assert.deepEqual(result, { outcome: "nothing new", graded: 3, saved: 0, removed: 0, errors: [] });
     assert.deepEqual(calls.saved, []);
     assert.deepEqual(calls.deleted, []);
     assert.deepEqual(calls.shortlist, [3]);
-    assert.deepEqual(calls.outcomes, [true]);
   });
 
   it("caps and moves scores by the job's facts against the profile", async () => {
@@ -268,7 +255,7 @@ describe("scoreMatches", () => {
     assert.deepEqual(scores(calls.saved[0]!), { a: 52, d: 98, r: 79 });
   });
 
-  it("saves and deletes nothing when the shortlist can't be loaded, and counts the run as not finished", async () => {
+  it("saves and deletes nothing when the shortlist can't be loaded, and reports the error", async () => {
     const { deps, calls } = fakes({
       loadShortlist: async () => {
         throw new Error("connection refused");
@@ -279,14 +266,12 @@ describe("scoreMatches", () => {
     assert.deepEqual(result.errors, ["loading their shortlist failed: connection refused"]);
     assert.deepEqual(calls.saved, []);
     assert.deepEqual(calls.deleted, []);
-    assert.deepEqual(calls.outcomes, [false]);
   });
 
-  it("scores nothing without a confirmed profile, and counts the run as not finished", async () => {
+  it("scores nothing without a confirmed profile", async () => {
     const { deps, calls } = fakes({ loadProfile: async () => null });
     assert.equal((await scoreMatches("u1", deps, { now: NOW })).outcome, "nothing to score");
     assert.deepEqual(calls.shortlistArgs, []);
-    assert.deepEqual(calls.outcomes, [false]);
   });
 
   it("leaves out jobs deleted while it graded", async () => {

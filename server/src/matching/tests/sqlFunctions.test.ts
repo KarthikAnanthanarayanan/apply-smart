@@ -226,35 +226,22 @@ describe("matching SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn't 
     }
   });
 
-  it("lists matches graded with another profile hash as stale, applied ones included, and re-grading in place keeps applied_at", async (t) => {
-    const migrated =
-      (await client.query("select 1 from information_schema.columns where table_name = 'jobs' and column_name = 'content_embedding'"))
-        .rowCount === 1;
-    if (!migrated) return t.skip("migration 0070 isn't applied");
-    await client.query("savepoint stale");
+  it("keeps applied_at when a match is graded again in place", async () => {
+    await client.query("savepoint regrade");
     try {
-      const stale = async (hash: string | null) =>
-        (await client.query<{ id: string }>("select stale_matches($1, $2) as id", [alice, hash])).rows.map((row) => row.id);
-      assert.deepEqual(await stale(null), [], "matches from before hashes count as current for a profile without one");
-
-      await client.query("update job_matches set profile_hash = 'after' where user_id = $1 and job_id = $2", [alice, jobs.unknown]);
       await client.query("update job_matches set applied_at = now() where user_id = $1 and job_id = $2", [alice, jobs.remote]);
-      assert.deepEqual(await stale("after"), [jobs.inState, jobs.remote].sort());
-
-      // Re-grading in place keeps applied_at and takes the row off the stale list.
       await client.query(
-        `insert into job_matches (user_id, job_id, match_score, profile_hash) values ($1, $2, 64, 'after'), ($1, $3, 64, 'after')
-         on conflict (user_id, job_id) do update set match_score = excluded.match_score, profile_hash = excluded.profile_hash`,
+        `insert into job_matches (user_id, job_id, match_score) values ($1, $2, 64), ($1, $3, 64)
+         on conflict (user_id, job_id) do update set match_score = excluded.match_score`,
         [alice, jobs.inState, jobs.remote],
       );
-      assert.deepEqual(await stale("after"), []);
-      const { rows } = await client.query("select applied_at is not null as applied from job_matches where user_id = $1 and job_id = $2", [
-        alice,
-        jobs.remote,
-      ]);
-      assert.deepEqual(rows, [{ applied: true }]);
+      const { rows } = await client.query(
+        "select match_score, applied_at is not null as applied from job_matches where user_id = $1 and job_id = $2",
+        [alice, jobs.remote],
+      );
+      assert.deepEqual(rows, [{ match_score: 64, applied: true }]);
     } finally {
-      await client.query("rollback to savepoint stale");
+      await client.query("rollback to savepoint regrade");
     }
   });
 });

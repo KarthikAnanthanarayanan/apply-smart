@@ -1,11 +1,6 @@
 import { loadExistingJobIds } from "../../../database/queries/jobs.js";
 import { deleteUnappliedMatches, loadUserMatches, saveMatches, type SavedMatch } from "../../../database/queries/matches.js";
-import {
-  loadProfileForScoring,
-  recordScoringOutcome,
-  saveProfileEmbedding,
-  saveShortlistSize,
-} from "../../../database/queries/profiles.js";
+import { loadProfileForScoring, saveProfileEmbedding, saveShortlistSize } from "../../../database/queries/profiles.js";
 import { getSetting, MATCH_FORMULA } from "../../../database/queries/settings.js";
 import { embedProfile, embedTitles } from "../ai/embeddings/embeddings.js";
 import { readJobFacts } from "../jobs/ingest/jobFacts.js";
@@ -27,8 +22,6 @@ interface MatchRow {
   user_id: string;
   job_id: string;
   match_score: number;
-  matched_title: string | null;
-  profile_hash: string | null;
   scored_at: string;
 }
 
@@ -47,7 +40,6 @@ export const scoringDeps = {
   saveMatches,
   deleteUnappliedMatches,
   loadExistingJobIds,
-  recordScoringOutcome,
 };
 
 // How a run ended, for the log: "nothing to score" is a user without a confirmed profile, "nothing new" one whose
@@ -64,20 +56,9 @@ interface ScoringResult {
 
 // Grades every job on the user's shortlist (shortlist.ts), and the jobs they applied to, with the roles' best titles
 // and the ads' ranks as they stand now, and saves to job_matches (which Realtime pushes to their feed) each match
-// that's new or graded differently. Matches no longer on the shortlist go, unless they applied. Then records whether
-// the run finished without errors, so their next save can try again if it didn't.
+// that's new or graded differently. Matches no longer on the shortlist go, unless they applied. A run with errors
+// fails its queue job (worker/index.ts), so their next save tries again.
 export async function scoreMatches(userId: string, deps = scoringDeps, { now = new Date() }: { now?: Date } = {}): Promise<ScoringResult> {
-  let result: ScoringResult | undefined;
-  try {
-    result = await runScoring(userId, deps, now);
-    return result;
-  } finally {
-    const ok = result !== undefined && result.outcome !== "nothing to score" && result.errors.length === 0;
-    await deps.recordScoringOutcome(userId, ok).catch((err) => console.error(`user ${userId}: ${errorMessage(err)}`));
-  }
-}
-
-async function runScoring(userId: string, deps: typeof scoringDeps, now: Date): Promise<ScoringResult> {
   const errors: string[] = [];
   const done = (outcome: ScoringOutcome, graded = 0, saved = 0, removed = 0) => ({ outcome, graded, saved, removed, errors });
   const [loaded, parsed, formula] = await Promise.all([
@@ -135,15 +116,10 @@ async function runScoring(userId: string, deps: typeof scoringDeps, now: Date): 
     errors.push(errorMessage(err));
   }
 
-  const rows = gradedRows(userId, listedJobs, formula, candidate, hash, now);
+  const rows = gradedRows(userId, listedJobs, formula, candidate, now);
   const changed = rows.filter((row) => {
     const match = saved.get(row.job_id);
-    return (
-      !match ||
-      match.match_score !== row.match_score ||
-      match.matched_title !== row.matched_title ||
-      match.profile_hash !== row.profile_hash
-    );
+    return !match || match.match_score !== row.match_score;
   });
   const listed = new Set(rows.map((row) => row.job_id));
   const gone = [...saved.values()].filter((match) => match.applied_at === null && !listed.has(match.job_id)).map((match) => match.job_id);
@@ -237,7 +213,6 @@ export function gradedRows(
   jobs: ShortlistedJob[],
   formula: MatchFormula,
   candidate: CandidateFacts,
-  hash: string | null,
   now: Date,
 ): MatchRow[] {
   const scoredAt = now.toISOString();
@@ -249,8 +224,6 @@ export function gradedRows(
       { titleFit: job.title_fit, resumeFit: job.resume_fit },
       checkFacts(readJobFacts(job.facts), candidate, now),
     ),
-    matched_title: job.matched_title,
-    profile_hash: hash,
     scored_at: scoredAt,
   }));
 }

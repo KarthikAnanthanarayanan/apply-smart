@@ -55,8 +55,8 @@ export async function loadMatchRows({
   return data as MatchRow[];
 }
 
-// Deletes the user's matches a removed title found, keeping applied ones and moving any a remaining title reaches at
-// least cutoff similar to that title, in one statement. How many went.
+// Deletes the user's matches whose job title is nearest a removed title, keeping applied ones and any a remaining title
+// reaches at least cutoff similar, in one statement. How many went.
 export async function removeTitleMatches(userId: string, removed: string[], remaining: string[], cutoff: number): Promise<number> {
   const { data, error } = await supabase.rpc("remove_title_matches", {
     p_user_id: userId,
@@ -78,19 +78,12 @@ export async function saveMatches(rows: object[]): Promise<string | null> {
 export interface SavedMatch {
   job_id: string;
   match_score: number;
-  matched_title: string | null;
-  profile_hash: string | null;
   applied_at: string | null;
 }
 
 export async function loadUserMatches(userId: string): Promise<SavedMatch[]> {
   return allPages<SavedMatch>("matches", (from, to) =>
-    supabase
-      .from("job_matches")
-      .select("job_id, match_score, matched_title, profile_hash, applied_at")
-      .eq("user_id", userId)
-      .order("job_id")
-      .range(from, to),
+    supabase.from("job_matches").select("job_id, match_score, applied_at").eq("user_id", userId).order("job_id").range(from, to),
   );
 }
 

@@ -82,7 +82,7 @@ async function regrade(persona: Persona, created: string[]) {
   );
   await saveParsedProfile(resumeRow.id, resume);
   phase = `${persona.key}:confirm`;
-  const confirmed = await confirmProfile(async () => {}, userId, {
+  const confirmed = await confirmProfile({ queue: async () => {}, lastRunFailed: async () => false }, userId, {
     wanted_roles: persona.roles,
     level: persona.level,
   });

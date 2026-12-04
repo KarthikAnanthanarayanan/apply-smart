@@ -17,12 +17,15 @@ type MatchedFields = Pick<ConfirmedProfile, "wanted_roles" | "level"> & {
   projects?: unknown[] | null;
 };
 
-// The saved profile a confirm compares with: null for a user who has never saved one.
-type SavedProfile = MatchedFields & { last_scoring_ok?: boolean | null };
+// The user's scoring runs, through pg-boss.
+export interface ScoringQueue {
+  queue: (userId: string) => Promise<void>;
+  lastRunFailed: (userId: string) => Promise<boolean>; // their newest run failed its last attempt
+}
 
 // Saves what the user confirmed, embeds the titles custom_titles doesn't have yet and queues 1 message in SCORE_MATCHES per userId
 export async function confirmProfile(
-  queueScoring: (userId: string) => Promise<void>,
+  scoring: ScoringQueue,
   userId: string,
   input: unknown,
   store: ProfileStore = profileStore,
@@ -42,7 +45,7 @@ export async function confirmProfile(
     confirmed.projects ??= resume?.projects ?? [];
   }
 
-  const previous = (await store.loadMatchedFields(userId)) as SavedProfile | null;
+  const previous = (await store.loadMatchedFields(userId)) as MatchedFields | null;
   const firstConfirm = !previous || !previous.level || (previous.wanted_roles ?? []).length === 0;
   const { added, removed } = firstConfirm ? { added: [], removed: [] } : roleChanges(previous.wanted_roles, confirmed.wanted_roles);
   const remaining = roleTitles(confirmed.wanted_roles);
@@ -68,7 +71,7 @@ export async function confirmProfile(
   // across their roles), and after changed details, whose new profile it embeds first. It takes seconds and calls no
   // AI but that embedding, so it starts straight away. A run that last failed is tried again on any save.
   const rolesChanged = added.length > 0 || removed.length > 0;
-  if (firstConfirm || rolesChanged || detailsChanged || previous.last_scoring_ok !== true) await queueScoring(userId);
+  if (firstConfirm || rolesChanged || detailsChanged || (await scoring.lastRunFailed(userId))) await scoring.queue(userId);
   return { ok: true, unmappedRoles, errors };
 }
 
