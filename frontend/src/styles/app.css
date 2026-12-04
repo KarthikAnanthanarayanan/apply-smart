@@ -571,6 +571,7 @@ body{margin:0}
 @font-face{font-family:"Figtree fallback";src:local("Arial Bold"),local("Arial-BoldMT");font-weight:100 900;size-adjust:95.9%;ascent-override:99.06%;descent-override:26.07%;line-gap-override:0%}
 :root{--display:Figtree, "Figtree fallback", Inter, system-ui, sans-serif; --body:Inter, "Inter fallback", system-ui, -apple-system, sans-serif}
 img{max-width:100%}
+.jt h3,.pcard strong,.pj-p{overflow-wrap:anywhere}
 label.ghost:focus-within,label.choose:focus-within{outline:2px solid var(--brand);outline-offset:2px}
 /* hit areas: the controls the design draws under 44px still take a 44px tap, with nothing drawn differently */
 .brand,.link{position:relative}

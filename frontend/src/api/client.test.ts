@@ -27,7 +27,7 @@ describe("request", () => {
       "fetch",
       vi.fn(async () => Promise.reject(new TypeError("offline"))),
     );
-    await expect(request("/stats")).rejects.toMatchObject({ status: 0, message: expect.stringContaining("couldn't reach") });
+    await expect(request("/stats")).rejects.toMatchObject({ status: 0, message: expect.stringContaining("couldn’t reach") });
   });
 
   it("turns anything thrown into a message", () => {
