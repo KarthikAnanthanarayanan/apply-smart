@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { FactCheck } from "../factChecks.js";
-import { DEFAULT_MATCH_FORMULA, MAX_SCORE, MIN_SCORE, matchScore, readMatchFormula, type MatchFormula } from "../matchFormula.js";
+import { DEFAULT_MATCH_FORMULA, MAX_SCORE, MIN_SCORE, matchScore, readMatchFormula, unroundedScore, type MatchFormula } from "../matchFormula.js";
 
 // Fixed weights and adjustments, so the cases below don't move when the formula is calibrated again.
 const FORMULA: MatchFormula = {
@@ -70,8 +70,22 @@ describe("matchScore", () => {
     assert.equal(score(1, 1, unmet("graduation")), 35);
     assert.equal(score(1, 1, unmet("citizenship")), 35);
     assert.equal(score(1, 1, unmet("citizenship", false)), 98);
-    assert.equal(score(0.2, 0.2, unmet("credential")), 24, "under the cap, it's left as it is");
+    assert.equal(score(0.5, 0.5, unmet("credential")), 21, "scaled under the cap: 40 * 51.5 / 98");
+    assert.equal(score(0.2, 0.2, unmet("credential")), 10, "40 * 23.6 / 98");
     assert.equal(score(1, 1, { level: "fits", unmet: [{ kind: "credential", blocker: "", caps: true }] }), 40, "after the level");
+    const both: FactCheck = { level: null, unmet: [{ kind: "credential", blocker: "", caps: true }, { kind: "graduation", blocker: "", caps: true }] };
+    assert.equal(score(1, 1, both), 35, "the lowest cap");
+  });
+
+  it("L4: keeps capped jobs in the order their scores before the cap give, above the lowest score", () => {
+    for (const kind of ["credential", "graduation", "citizenship"] as const) {
+      let last = -1;
+      for (const t of STEPS.filter((step) => step >= 0.1)) {
+        const raw = unroundedScore(FORMULA, { titleFit: t, resumeFit: t }, unmet(kind));
+        assert.ok(raw > last, `${kind} ${t}`);
+        last = raw;
+      }
+    }
   });
 
   it("L5: keeps every score between 5 and 98, never 0 or 100", () => {

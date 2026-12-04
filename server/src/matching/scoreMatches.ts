@@ -15,11 +15,12 @@ import { queryInParallel } from "../shared/database.js";
 import { errorMessage } from "../shared/errors.js";
 import { retrySave, saveFailed } from "../shared/retrySave.js";
 import { candidateFacts, checkFacts, type CandidateFacts } from "./factChecks.js";
-import { matchScore, readMatchFormula, type MatchFormula } from "./matchFormula.js";
+import { largestRaise, matchScore, readMatchFormula, unroundedScore, type MatchFormula } from "./matchFormula.js";
 import { profileDetails, profileHash, profileText, ScoringProfileSchema } from "./profileText.js";
-import { loadShortlist, type Shortlist, type ShortlistArgs, type ShortlistedJob } from "./shortlist.js";
+import { FILL_POOL, loadShortlist, type FillCandidate, type Shortlist, type ShortlistArgs, type ShortlistedJob } from "./shortlist.js";
 
 const SAVE_BATCH_SIZE = 500; // matches saved at once
+const FILL_ATTEMPTS = 3; // shortlist loads with a larger fill pool, each 8 times the last, before taking the best found
 
 // A match as saved to job_matches. applied_at is left as it is.
 interface MatchRow {
@@ -106,25 +107,35 @@ async function runScoring(userId: string, deps: typeof scoringDeps, now: Date): 
     ),
   ]);
 
+  const candidate = candidateFacts(details);
   let shortlist: Shortlist;
+  let filled: ShortlistedJob[];
   let saved: Map<string, SavedMatch>;
   try {
     // Without the profile's embedding of its current text, no job's ad counts: they're graded as if none had one.
+    const load = (fillPool: number) => deps.loadShortlist({ userId, roles: titles, useProfile: hash !== null, formula, fillPool });
     [shortlist, saved] = await Promise.all([
-      deps.loadShortlist({ userId, roles: titles, useProfile: hash !== null, formula }),
+      load(FILL_POOL),
       deps.loadUserMatches(userId).then((matches) => new Map(matches.map((match) => [match.job_id, match]))),
     ]);
+    let picked = pickFill(shortlist, formula, candidate, now);
+    for (let attempt = 1, pool = FILL_POOL * 8; !picked.exact && attempt < FILL_ATTEMPTS; attempt++, pool *= 8) {
+      shortlist = await load(pool);
+      picked = pickFill(shortlist, formula, candidate, now);
+    }
+    filled = picked.jobs;
   } catch (err) {
     errors.push(`loading their shortlist failed: ${errorMessage(err)}`);
     return done("scored");
   }
+  const listedJobs = [...shortlist.jobs, ...filled];
   try {
-    await deps.saveShortlistSize(userId, shortlist.jobs.length);
+    await deps.saveShortlistSize(userId, listedJobs.length);
   } catch (err) {
     errors.push(errorMessage(err));
   }
 
-  const rows = gradedRows(userId, shortlist.jobs, formula, candidateFacts(details), hash, now);
+  const rows = gradedRows(userId, listedJobs, formula, candidate, hash, now);
   const changed = rows.filter((row) => {
     const match = saved.get(row.job_id);
     return (
@@ -136,7 +147,7 @@ async function runScoring(userId: string, deps: typeof scoringDeps, now: Date): 
   });
   const listed = new Set(rows.map((row) => row.job_id));
   const gone = [...saved.values()].filter((match) => match.applied_at === null && !listed.has(match.job_id)).map((match) => match.job_id);
-  const summary = `${describeShortlist(shortlist)}; ${changed.length} new or changed, ${gone.length} off the shortlist`;
+  const summary = `${describeShortlist(shortlist, filled.length)}; ${changed.length} new or changed, ${gone.length} off the shortlist`;
   if (changed.length === 0 && gone.length === 0) {
     console.log(`user ${userId}: nothing new, ${summary}`);
     return done("nothing new", rows.length);
@@ -161,17 +172,40 @@ async function runScoring(userId: string, deps: typeof scoringDeps, now: Date): 
   return done("scored", rows.length, savedCount, removed);
 }
 
-// One line for a run's log: each role's best title and cutoff, the ads ranked, and how each route filled the list.
-export function describeShortlist({ stats, jobs }: Shortlist): string {
+// One line for a run's log: each role's best title and cutoff, the resume anchors, and how each route filled the list.
+export function describeShortlist({ stats, jobs }: Shortlist, filled: number): string {
   const n = (value: number | null) => (value === null ? "none" : value.toFixed(3));
   const roles = stats.roles.map((role) => `"${role.title}" best ${n(role.best)} cutoff ${n(role.cutoff)}`).join(", ");
   const byTitle = jobs.filter((job) => job.by_title).length;
   const byResume = jobs.filter((job) => job.by_resume && !job.by_title).length;
   return (
-    `${jobs.length} shortlisted (${byTitle} by title, ${byResume} by resume only, ${jobs.length - byTitle - byResume} applied); ` +
-    `${roles || "no roles"}; ${stats.ads} ads ranked` +
-    (stats.pooled ? " among every user's" : "")
+    `${jobs.length + filled} shortlisted (${byTitle} by title, ${byResume} by resume only, ${filled} to reach the minimum, ` +
+    `${jobs.length - byTitle - byResume} applied); ${roles || "no roles"}; ${stats.ads} ads, resume fits from ${n(stats.resumeLow)} to ${n(stats.resumeHigh)}`
   );
+}
+
+// The open jobs that fill the places the minimum shortlist still needs: the best by score, those with ads first, and
+// whether they're surely the best (false when a job past the candidates loaded could still score higher).
+export function pickFill(
+  { stats, fill, fillLimit }: Shortlist,
+  formula: MatchFormula,
+  candidate: CandidateFacts,
+  now: Date,
+): { jobs: FillCandidate[]; exact: boolean } {
+  if (stats.toFill <= 0 || fill.length === 0) return { jobs: [], exact: true };
+  const scored = fill.map((job) => ({
+    job,
+    score: unroundedScore(formula, { titleFit: job.title_fit, resumeFit: job.resume_fit }, checkFacts(readJobFacts(job.facts), candidate, now)),
+  }));
+  scored.sort((a, b) => Number(b.job.has_ad) - Number(a.job.has_ad) || b.score - a.score || (a.job.job_id < b.job.job_id ? 1 : -1));
+  const picked = scored.slice(0, stats.toFill);
+  const last = fill.at(-1)!;
+  const worst = picked.at(-1)!;
+  const exact =
+    fill.length < fillLimit ||
+    (worst.job.has_ad && !last.has_ad) ||
+    (worst.job.has_ad === last.has_ad && worst.score > last.base + largestRaise(formula));
+  return { jobs: picked.map((p) => p.job), exact };
 }
 
 // The profile's hash when its saved embedding is of its current text, embedding it first when it's new. Null when it

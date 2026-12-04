@@ -5,8 +5,10 @@ import { mockFetch } from "../../ai/llm/client/fakeGemini.js";
 import { saveRetryPacing } from "../../shared/retrySave.js";
 import type { ResumeProfile } from "../../resumes/profile.js";
 import { profileDetails, profileHash, profileText } from "../profileText.js";
-import { describeShortlist, scoreMatches, scoringDeps } from "../scoreMatches.js";
-import type { Shortlist, ShortlistArgs, ShortlistedJob } from "../shortlist.js";
+import { describeShortlist, pickFill, scoreMatches, scoringDeps } from "../scoreMatches.js";
+import type { FillCandidate, Shortlist, ShortlistArgs, ShortlistedJob } from "../shortlist.js";
+import { candidateFacts } from "../factChecks.js";
+import { readMatchFormula } from "../matchFormula.js";
 import type { SavedMatch } from "../../../../database/queries/matches.js";
 
 process.env.GEMINI_API_KEY ||= "test-key";
@@ -71,8 +73,10 @@ const STATS: Shortlist["stats"] = {
     { title: "midwife", best: 0.84, cutoff: 0.8 },
   ],
   ads: 900,
-  pooled: false,
   resumePlaces: 27,
+  resumeLow: 0.55,
+  resumeHigh: 0.75,
+  toFill: 0,
 };
 // As saved by an earlier run with this profile: a, d and r grade 79, 70 and 35 with SETTING.
 const saved = (job_id: string, match_score: number, over: Partial<SavedMatch> = {}): SavedMatch => ({
@@ -109,7 +113,7 @@ function fakes(over: Partial<typeof scoringDeps> = {}) {
     loadFormula: async () => SETTING,
     loadShortlist: async (args) => {
       calls.shortlistArgs.push(args);
-      return { stats: STATS, jobs: JOBS };
+      return { stats: STATS, jobs: JOBS, fill: [], fillLimit: 0 };
     },
     loadUserMatches: async () => [],
     saveShortlistSize: async (_userId, size) => {
@@ -237,12 +241,14 @@ describe("scoreMatches", () => {
           job("d", { facts: { citizenship: "citizen" } }),
           job("c", { facts: { seniority: "senior" } }),
         ],
+        fill: [],
+        fillLimit: 0,
       }),
     });
     await scoreMatches("u1", deps, { now: NOW });
-    // a: a clearance they don't show, capped at 40; d: a permanent resident where only citizens may apply, capped at
-    // 35; c: two levels above entry, 25 down from 79.4.
-    assert.deepEqual(scores(calls.saved[0]!), { a: 40, d: 35, c: 54 });
+    // Each grades 79.4 before its facts. a: a clearance they don't show, scaled under the cap of 40 (40 * 79.4 / 98);
+    // d: a permanent resident where only citizens may apply, scaled under 35; c: two levels above entry, 25 down.
+    assert.deepEqual(scores(calls.saved[0]!), { a: 32, d: 28, c: 54 });
   });
 
   it("uses the formula's defaults when the setting can't be loaded", async () => {
@@ -304,25 +310,98 @@ describe("scoreMatches", () => {
 });
 
 describe("describeShortlist", () => {
-  it("names each role's best and cutoff, the ads ranked and how each route filled the list", () => {
+  it("names each role's best and cutoff, the resume anchors and how each route filled the list", () => {
     const applied = job("x", { by_title: false, by_resume: false });
     assert.equal(
-      describeShortlist({ stats: STATS, jobs: [...JOBS, applied] }),
-      '4 shortlisted (2 by title, 1 by resume only, 1 applied); "registered nurse" best 0.920 cutoff 0.870, ' +
-        '"midwife" best 0.840 cutoff 0.800; 900 ads ranked',
+      describeShortlist({ stats: STATS, jobs: [...JOBS, applied], fill: [], fillLimit: 0 }, 2),
+      '6 shortlisted (2 by title, 1 by resume only, 2 to reach the minimum, 1 applied); "registered nurse" best 0.920 cutoff 0.870, ' +
+        '"midwife" best 0.840 cutoff 0.800; 900 ads, resume fits from 0.550 to 0.750',
     );
     assert.equal(
-      describeShortlist({
-        stats: {
-          ...STATS,
-          roles: [{ title: "astronaut", best: null, cutoff: null }],
-          pooled: true,
-          ads: 12,
+      describeShortlist(
+        {
+          stats: { ...STATS, roles: [{ title: "astronaut", best: null, cutoff: null }], ads: 0, resumeLow: null, resumeHigh: null },
+          jobs: [],
+          fill: [],
+          fillLimit: 0,
         },
-        jobs: [],
-      }),
-      '0 shortlisted (0 by title, 0 by resume only, 0 applied); "astronaut" best none cutoff none; ' + "12 ads ranked among every user's",
+        0,
+      ),
+      '0 shortlisted (0 by title, 0 by resume only, 0 to reach the minimum, 0 applied); "astronaut" best none cutoff none; ' +
+        "0 ads, resume fits from none to none",
     );
+  });
+});
+
+const candidate = (job_id: string, base: number, over: Partial<FillCandidate> = {}): FillCandidate => ({
+  ...job(job_id, { by_title: false, title_fit: 0, resume_fit: (base - 5) / 93 / 0.4 }),
+  has_ad: true,
+  base,
+  ...over,
+});
+
+describe("pickFill", () => {
+  const formula = readMatchFormula(SETTING);
+  const facts = candidateFacts(profileDetails({ ...PROFILE, level: "entry" }, RESUME));
+  const list = (fill: FillCandidate[], toFill: number, fillLimit: number): Shortlist => ({
+    stats: { ...STATS, toFill },
+    jobs: JOBS,
+    fill,
+    fillLimit,
+  });
+
+  it("takes the best candidates by final score, a capped or senior job below those its facts don't pull down", () => {
+    const fill = [
+      candidate("capped", 60, { facts: { credentials: ["security_clearance"] } }),
+      candidate("senior", 58, { facts: { seniority: "senior" } }),
+      candidate("plain", 50),
+      candidate("low", 40),
+    ];
+    const picked = pickFill(list(fill, 2, 6), formula, facts, NOW);
+    assert.deepEqual(
+      picked.jobs.map((j) => j.job_id),
+      ["plain", "low"],
+    );
+    assert.equal(picked.exact, true, "every other open job was loaded");
+  });
+
+  it("takes jobs with ads before jobs without", () => {
+    const fill = [candidate("ad", 30), candidate("noad", 80, { has_ad: false })];
+    assert.deepEqual(
+      pickFill(list(fill, 1, 2), formula, facts, NOW).jobs.map((j) => j.job_id),
+      ["ad"],
+    );
+  });
+
+  it("isn't sure of its picks when a job past the candidates could still score higher", () => {
+    const fill = [candidate("a", 60), candidate("b", 58, { facts: { seniority: "senior" } })];
+    assert.equal(pickFill(list(fill, 2, 2), formula, facts, NOW).exact, false, "b scores 33; one past it could score 58 + 5");
+    assert.equal(pickFill(list([candidate("a", 60), candidate("b", 40)], 1, 2), formula, facts, NOW).exact, true, "60 > 40 + 5");
+  });
+
+  it("takes nothing when the routes fill the minimum", () => {
+    assert.deepEqual(pickFill(list([], 0, 0), formula, facts, NOW), { jobs: [], exact: true });
+  });
+});
+
+describe("scoreMatches with the minimum shortlist", () => {
+  it("fills the list from the candidates, loading more when it can't be sure of its picks", async () => {
+    const pools: number[] = [];
+    const { deps, calls } = fakes({
+      loadShortlist: async (args) => {
+        pools.push(args.fillPool!);
+        const fill =
+          args.fillPool! > 250
+            ? [candidate("f1", 60), candidate("f2", 50, { facts: { seniority: "senior" } }), candidate("f3", 45), candidate("f4", 10)]
+            : [candidate("f1", 60), candidate("f2", 50, { facts: { seniority: "senior" } })];
+        return { stats: { ...STATS, toFill: 2 }, jobs: JOBS, fill, fillLimit: fill.length }; // more open jobs past these
+      },
+    });
+    const result = await scoreMatches("u1", deps, { now: NOW });
+    assert.deepEqual(pools, [250, 2000], "the first pool's picks could be beaten, the second's can't");
+    assert.equal(result.graded, 5);
+    assert.deepEqual(calls.shortlist, [5]);
+    assert.deepEqual(Object.keys(scores(calls.saved[0]!)).sort(), ["a", "d", "f1", "f3", "r"]);
   });
 });
 
