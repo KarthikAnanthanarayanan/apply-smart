@@ -134,3 +134,25 @@ export async function loadEmployerPostings(tails: string[], companyNames: string
   }
   return { applyUrls, postings };
 }
+
+// One job for each content key without a content embedding (of these keys, or any), after the key after in key
+// order, at most limit: what its content text is rebuilt from.
+export async function loadUnembeddedJobContents(
+  keys: string[] | null,
+  after: string | null,
+  limit: number,
+): Promise<{ content_key: string; title: string; raw_data: unknown }[]> {
+  const { data, error } = await supabase.rpc("unembedded_job_contents", { p_keys: keys, p_after: after, p_limit: limit });
+  if (error) throw new Error(`Could not load unembedded job contents: ${error.message}`);
+  return data as { content_key: string; title: string; raw_data: unknown }[];
+}
+
+// Gives every job without a content embedding whose content key is one of these its embedding. How many jobs got one.
+export async function saveJobContentEmbeddings(rows: { key: string; embedding: string }[]): Promise<number> {
+  const { data, error } = await supabase.rpc("save_job_content_embeddings", {
+    p_keys: rows.map((row) => row.key),
+    p_embeddings: rows.map((row) => row.embedding),
+  });
+  if (error) throw new Error(`Could not save job content embeddings: ${error.message}`);
+  return data as number;
+}

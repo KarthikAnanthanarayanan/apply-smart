@@ -20,7 +20,8 @@ import { fetchDescription, fetchJobs, hasSeparateDescriptions, type DescriptionB
 import { PAGE_INTERVAL_MS, webUrlOrNull, type AtsJob, type FetchJobsResult, type JobBoard } from "../boards/shared/http.js";
 import { errorMessage } from "../../shared/errors.js";
 import { normaliseTitle } from "../../../../database/queries/titles.js";
-import { embedJobTitles } from "../../ai/embeddings/embeddings.js";
+import { embedJobContents, embedJobTitles } from "../../ai/embeddings/embeddings.js";
+import { withReadFacts } from "./jobContent.js";
 import { renamedTo } from "../companyNames.js";
 import { saysApplicationsClosed } from "./notAnOpening.js";
 import { defaultDeps, fetchListJobs, summarise, summariseCovers, type ListRun } from "../lists/listJobs.js";
@@ -161,12 +162,15 @@ async function ingestOneCompany(company: Company, lastAttempt: boolean): Promise
   if (storedError) errors.push(`${label}: matching stored jobs failed: ${storedError}`);
 
   const changed = rowsToSave(rows, stored);
+  // Read after hashing, so an unchanged job doesn't look changed: what's read from it is the same as when it was saved.
+  for (const row of changed) row.raw_data = withReadFacts(row.title, row.raw_data);
   for (let start = 0; start < changed.length; start += SAVE_BATCH_SIZE) {
     if (start > 0 && numberSettings.ingestSavePauseMs() > 0) await sleep(numberSettings.ingestSavePauseMs());
     const saveError = await saveBatch(changed.slice(start, start + SAVE_BATCH_SIZE));
     if (saveError) errors.push(`${label}: saving jobs failed: ${saveError}`);
   }
   await embedNewTitles(label, changed);
+  await embedNewContents(label, changed);
 
   // Only the rows just saved are live (i.e. were fetched today)
   const liveIds = new Set(rows.map((row) => row.board_job_id));
@@ -229,6 +233,23 @@ export async function embedNewTitles(
     for (const error of errors) console.warn(`${label}: embedding titles failed: ${error}`);
   } catch (err) {
     console.warn(`${label}: embedding titles failed: ${errorMessage(err)}`);
+  }
+}
+
+// Embeds the content of the saved jobs that no other job shares, once per content key. One that fails here is embedded
+// by the nightly embed-job-titles step.
+export async function embedNewContents(
+  label: string,
+  rows: Pick<JobRow, "raw_data">[],
+  embed: (keys: string[]) => Promise<{ errors: string[] }> = embedJobContents,
+): Promise<void> {
+  const keys = rows.flatMap((row) => (typeof row.raw_data.content_key === "string" ? [row.raw_data.content_key] : []));
+  if (keys.length === 0) return;
+  try {
+    const { errors } = await embed(keys);
+    for (const error of errors) console.warn(`${label}: embedding job contents failed: ${error}`);
+  } catch (err) {
+    console.warn(`${label}: embedding job contents failed: ${errorMessage(err)}`);
   }
 }
 

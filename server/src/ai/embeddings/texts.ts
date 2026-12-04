@@ -15,3 +15,10 @@ export function toVector(values: number[]): string {
 export function queryText(query: string): string {
   return `task: search result | query: ${query}`;
 }
+
+// A job's content and a profile are embedded as a document and the query that finds it: a profile is closest to the
+// ads of the jobs it suits.
+// "title: Graduate Nurse | text: About the role ..."
+export function documentText(title: string, text: string): string {
+  return `title: ${title} | text: ${text}`;
+}

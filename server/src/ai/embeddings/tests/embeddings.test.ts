@@ -1,8 +1,17 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { normaliseTitle } from "../../../../../database/queries/titles.js";
-import { embedJobTitles, embedTitles, jobTitleEmbeddingDeps, titleEmbeddingDeps } from "../embeddings.js";
-import { embedNewTitles } from "../../../jobs/ingest/ingestJobs.js";
+import {
+  embedJobContents,
+  embedJobTitles,
+  embedProfile,
+  embedTitles,
+  jobContentEmbeddingDeps,
+  jobTitleEmbeddingDeps,
+  titleEmbeddingDeps,
+} from "../embeddings.js";
+import { GeminiDailyQuotaError } from "../../llm/client/errors.js";
+import { embedNewContents, embedNewTitles } from "../../../jobs/ingest/ingestJobs.js";
 import { backfillPlan } from "../../../maintenance/backfillTitleEmbeddings.js";
 
 // custom_titles in memory, and an embedding call that records what it was asked for.
@@ -137,6 +146,118 @@ describe("embedNewTitles", () => {
       return { embedded: 0, errors: [], quotaReached: false };
     });
     assert.equal(called, false);
+  });
+});
+
+// Jobs with content keys in memory, unembedded_job_contents and save_job_content_embeddings as the SQL does them.
+function fakeContents(
+  jobs: { key: string; title: string; text?: string; embedding?: string }[],
+  embed?: (texts: string[]) => Promise<number[][]>,
+) {
+  const asked: string[][] = [];
+  const deps: typeof jobContentEmbeddingDeps = {
+    loadUnembeddedJobContents: async (keys, after, limit) => {
+      const keyed = new Map<string, { content_key: string; title: string; raw_data: unknown }>();
+      for (const job of jobs)
+        if (!job.embedding && (keys === null || keys.includes(job.key)) && (after === null || job.key > after) && !keyed.has(job.key))
+          keyed.set(job.key, {
+            content_key: job.key,
+            title: job.title,
+            raw_data: job.text === undefined ? {} : { descriptionPlain: job.text },
+          });
+      return [...keyed.values()].sort((a, b) => (a.content_key < b.content_key ? -1 : 1)).slice(0, limit);
+    },
+    saveJobContentEmbeddings: async (rows) => {
+      let saved = 0;
+      for (const row of rows)
+        for (const job of jobs)
+          if (job.key === row.key && !job.embedding) {
+            job.embedding = row.embedding;
+            saved++;
+          }
+      return saved;
+    },
+    embed:
+      embed ??
+      (async (texts) => {
+        asked.push(texts);
+        return texts.map(() => [0.5]);
+      }),
+  };
+  return { jobs, asked, deps };
+}
+
+describe("embedJobContents", () => {
+  it("embeds each content key once, as a document, giving it to every job with that key, a page of keys at a time", async () => {
+    const { jobs, asked, deps } = fakeContents([
+      { key: "a", title: "Chef", text: "Cook the menu." },
+      { key: "a", title: "Chef", text: "Cook the menu." },
+      { key: "b", title: "Nurse", text: "Care for patients." },
+      { key: "c", title: "Baker", text: "Bake bread.", embedding: "[1]" },
+    ]);
+    const result = await embedJobContents(null, deps, { page: 1 });
+    assert.deepEqual(asked, [["title: Chef | text: Cook the menu."], ["title: Nurse | text: Care for patients."]]);
+    assert.deepEqual({ embedded: result.embedded, missing: result.missing, jobs: result.jobs }, { embedded: 2, missing: 2, jobs: 3 });
+    assert.ok(jobs.every((job) => job.embedding));
+  });
+
+  it("embeds only the keys asked for, and makes no call for none or for a job with no text", async () => {
+    const { asked, deps } = fakeContents([
+      { key: "a", title: "Chef", text: "Cook the menu." },
+      { key: "b", title: "Nurse", text: "Care for patients." },
+      { key: "e", title: "Empty" },
+    ]);
+    assert.equal((await embedJobContents([], deps)).missing, 0);
+    await embedJobContents(["b", "b", "e"], deps);
+    assert.deepEqual(asked, [["title: Nurse | text: Care for patients."]]);
+  });
+
+  it("stops when Gemini's daily quota runs out, leaving the rest for the next run", async () => {
+    const { jobs, deps } = fakeContents(
+      [
+        { key: "a", title: "Chef", text: "Cook." },
+        { key: "b", title: "Nurse", text: "Care." },
+      ],
+      async () => {
+        throw new GeminiDailyQuotaError("embedding", Date.now() + 60_000);
+      },
+    );
+    const result = await embedJobContents(null, deps, { page: 1 });
+    assert.equal(result.quotaReached, true);
+    assert.equal(result.missing, 1);
+    assert.ok(jobs.every((job) => !job.embedding));
+  });
+});
+
+describe("embedNewContents", () => {
+  it("embeds the saved jobs' content keys, and a failure doesn't fail the company's sync", async () => {
+    const seen: string[][] = [];
+    await embedNewContents("lever/acme", [{ raw_data: { content_key: "a" } }, { raw_data: {} }], async (keys) => {
+      seen.push(keys);
+      throw new Error("Gemini is down");
+    });
+    assert.deepEqual(seen, [["a"]]);
+  });
+
+  it("makes no call when no saved job has content", async () => {
+    let called = false;
+    await embedNewContents("lever/acme", [{ raw_data: {} }], async () => {
+      called = true;
+      return { errors: [] };
+    });
+    assert.equal(called, false);
+  });
+});
+
+describe("embedProfile", () => {
+  it("embeds the profile's text as a query, as a vector", async () => {
+    const asked: string[][] = [];
+    const vector = await embedProfile("Level: entry", async (texts) => {
+      asked.push(texts);
+      return [[0.25, 0.5]];
+    });
+    assert.deepEqual(asked, [["task: search result | query: Level: entry"]]);
+    assert.equal(vector, "[0.25,0.5]");
   });
 });
 

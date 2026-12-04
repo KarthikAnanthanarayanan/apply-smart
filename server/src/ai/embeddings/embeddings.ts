@@ -1,3 +1,5 @@
+import { setTimeout as sleep } from "node:timers/promises";
+import { loadUnembeddedJobContents, saveJobContentEmbeddings } from "../../../../database/queries/jobs.js";
 import {
   loadCustomTitles,
   loadUnembeddedJobTitles,
@@ -5,6 +7,7 @@ import {
   saveCustomTitles,
   saveJobTitleEmbeddings,
 } from "../../../../database/queries/titles.js";
+import { contentText } from "../../jobs/ingest/jobContent.js";
 import { embedBatchSize, embedContent } from "../llm/client/embed.js";
 import { GeminiDailyQuotaError } from "../llm/client/errors.js";
 import { queryText, toVector } from "./texts.js";
@@ -100,4 +103,63 @@ export async function embedJobTitles(
     deps.embed,
   );
   return { ...result, missing: missing.length, jobs };
+}
+
+// Jobs and Gemini, passed in so tests can run without them.
+export const jobContentEmbeddingDeps = {
+  loadUnembeddedJobContents,
+  saveJobContentEmbeddings,
+  embed: embedContent as (texts: string[]) => Promise<number[][]>,
+};
+
+// page: content keys loaded at once (each with its job's board data); pauseMs: the wait after each page.
+interface ContentOptions {
+  page?: number;
+  pauseMs?: number;
+}
+
+// Embeds the content of jobs still without a content embedding, of these content keys or of every job, once per key,
+// and gives each key's embedding to all its jobs. A job saved with another job's key took that one's as it was saved.
+export async function embedJobContents(
+  keys: string[] | null = null,
+  deps = jobContentEmbeddingDeps,
+  { page = 200, pauseMs = 0 }: ContentOptions = {},
+): Promise<EmbedResult & { missing: number; jobs: number }> {
+  const result = { embedded: 0, errors: [] as string[], quotaReached: false, missing: 0, jobs: 0 };
+  const wanted = keys === null ? null : [...new Set(keys)];
+  if (wanted?.length === 0) return result;
+  for (let after: string | null = null; ; ) {
+    const rows = await deps.loadUnembeddedJobContents(wanted, after, page);
+    if (rows.length === 0) break;
+    after = rows.at(-1)!.content_key;
+    result.missing += rows.length;
+    const contents = rows.flatMap((row) => {
+      const text = contentText(row.title, row.raw_data);
+      return text ? [{ key: row.content_key, text }] : [];
+    });
+    const done = await embedInBatches(
+      contents,
+      (content) => content.text,
+      async (batch, vectors) => {
+        result.jobs += await deps.saveJobContentEmbeddings(
+          batch.map((content, i) => ({ key: content.key, embedding: toVector(vectors[i]!) })),
+        );
+      },
+      "job contents",
+      deps.embed,
+    );
+    result.embedded += done.embedded;
+    result.errors.push(...done.errors);
+    if (done.quotaReached) return { ...result, quotaReached: true };
+    if (rows.length < page) break;
+    if (pauseMs > 0) await sleep(pauseMs);
+  }
+  return result;
+}
+
+// The embedding of a profile's text, as a vector for profiles.profile_embedding. It's the query job contents are
+// compared with.
+export async function embedProfile(text: string, embed: (texts: string[]) => Promise<number[][]> = embedContent): Promise<string> {
+  const [vector] = await embed([queryText(text)]);
+  return toVector(vector!);
 }
