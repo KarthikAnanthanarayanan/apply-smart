@@ -84,9 +84,10 @@ describe("buildResumeParsingInstruction", () => {
     assert.match(instruction, /level is the seniority .* the years_experience you calculated second/);
   });
 
-  it("keeps suggested roles at or above their current role", () => {
-    assert.match(RESUME_PARSING_INSTRUCTION, /Never a title more junior than their current one/);
-    assert.match(RESUME_PARSING_INSTRUCTION, /Bad, for a current Management Accountant: "Assistant Accountant"/);
+  it("keeps suggested roles at or above their current role, distinct, and at least 3", () => {
+    assert.match(RESUME_PARSING_INSTRUCTION, /never a title more junior than their current one/);
+    assert.match(RESUME_PARSING_INSTRUCTION, /Never return synonyms, spelling variants, abbreviations/);
+    assert.match(RESUME_PARSING_INSTRUCTION, /Always return at least 3\./);
   });
 
   it("asks for a summary without a subject, name or pronouns", () => {
