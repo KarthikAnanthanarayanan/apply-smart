@@ -83,7 +83,7 @@ export function jobFacts(title: string, raw: unknown): JobFacts {
   const graduation = graduationWindow(statements);
   const credentials = CREDENTIALS.filter((key) => statements.some((statement) => requiresCredential(statement, key)));
   return compact({
-    seniority: titleSeniority(title) ?? textSeniority(statements, graduation),
+    seniority: seniority(title, textSeniority(statements, graduation)),
     credentials: credentials.length > 0 ? credentials : undefined,
     graduation,
     citizenship: citizenship(statements),
@@ -288,6 +288,19 @@ const TITLE_LEVELS: [RegExp, Seniority | null][] = [
 export function titleSeniority(title: string): Seniority | null {
   for (const [pattern, level] of TITLE_LEVELS) if (pattern.test(title)) return level;
   return null;
+}
+
+const MANAGER = /\bmanager\b/i;
+
+// A job's level: its title's, unless its ad states a lower one (years asked go no higher than senior, so they never
+// put a lead or executive below their title). A manager whose title names no level of its own (a Marketing Manager,
+// an Assistant Store Manager) is the level its ad states, and mid without one.
+function seniority(title: string, stated: Seniority | undefined): Seniority | undefined {
+  const titled = titleSeniority(title);
+  const lower = stated !== undefined && stated !== "senior" && SENIORITIES.indexOf(stated) < SENIORITIES.indexOf(titled ?? "intern");
+  if (titled) return lower ? stated : titled;
+  if (MANAGER.test(title)) return stated ?? "mid";
+  return stated;
 }
 
 const NUMBER_WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };

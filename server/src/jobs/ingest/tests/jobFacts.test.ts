@@ -171,6 +171,30 @@ describe("jobFacts", () => {
   });
 });
 
+describe("jobFacts seniority from title words", () => {
+  const years = (n: number) => plain(`Requirements\n- You must have at least ${n} years of experience in a similar role`);
+  const noExperience = plain(`About you\n- No experience necessary, full training provided`);
+
+  for (const [title, ad, level, why] of [
+    ["Marketing Manager", {}, "mid", "a manager with no level word is at least one level above entry"],
+    ["Marketing Manager", years(6), "senior", "the years the ad asks for raise it"],
+    ["Marketing Manager", years(1), "entry", "the ad states a lower level"],
+    ["Assistant Store Manager", {}, "mid", "an assistant manager with no years asked is junior to mid"],
+    ["Assistant Store Manager", noExperience, "entry", "the ad states a lower level"],
+    ["Senior Software Engineer", years(3), "mid", "the ad states a lower level"],
+    ["Senior Software Engineer", years(8), "senior", "the title's level"],
+    ["Leading Hand Electrician", {}, "senior", "the title's level"],
+    ["Team Leader", years(6), "lead", "years asked go no higher than senior, so they don't lower a lead"],
+    ["Head of Engineering", years(5), "exec", "nor an executive"],
+    ["Warehouse Supervisor", noExperience, "entry", "the ad states a lower level"],
+    ["Graduate Recruitment Manager", {}, "mid", "a manager, not a graduate job"],
+    ["Junior Developer", years(5), "entry", "an entry title stays entry"],
+    ["Apprentice Electrician", {}, "entry", "the title's level"],
+  ] as const) {
+    it(`reads "${title}" as ${level}: ${why}`, () => assert.equal(jobFacts(title, ad).seniority, level));
+  }
+});
+
 describe("titleSeniority", () => {
   for (const [title, level] of [
     ["Senior Data Engineer", "senior"],
