@@ -75,10 +75,11 @@ export function useJobList(options: Options) {
   opts.current = options;
   const listKey = `${ready ? "matches" : "jobs"}|${tab}|${userId ?? ""}|${q}`;
 
-  const loadPage = useCallback(async (key: string, cursor: string | null) => {
+  // keep: the rows already shown stay up until the new ones are in, rather than going back to the skeleton
+  const loadPage = useCallback(async (key: string, cursor: string | null, keep = false) => {
     const request = ++latest.current;
     setList((l) => ({
-      ...(cursor ? l : { ...empty, counts: l.counts }),
+      ...(cursor || (keep && l.key === key) ? l : { ...empty, counts: l.counts }),
       key,
       loading: true,
       error: "",
@@ -114,6 +115,7 @@ export function useJobList(options: Options) {
   }, [enabled, listKey, loadPage]);
 
   const reload = useCallback(() => void loadPage(listKey, null), [loadPage, listKey]);
+  const refresh = useCallback(() => loadPage(listKey, null, true), [loadPage, listKey]);
   const current = list.key === listKey;
-  return { list, setList, listKey, current, loading: list.loading || !current, loadPage, reload };
+  return { list, setList, listKey, current, loading: list.loading || !current, loadPage, reload, refresh };
 }

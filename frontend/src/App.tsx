@@ -139,15 +139,19 @@ export default function App() {
   );
 
   const jobs = useJobList({ enabled: loaded, ready, token, userId, q, tab });
-  const { reload } = jobs;
+  const { reload, refresh } = jobs;
+  const [settling, setSettling] = useState(false); // a run has ended: its rows stay up until Yours has loaded again
   const onScored = useCallback(
     (scored: number) => {
-      setGone(new Set());
-      reload();
+      setSettling(true);
+      void refresh().then(() => {
+        setGone(new Set());
+        setSettling(false);
+      });
       setFinished(scored);
       celebrate();
     },
-    [reload],
+    [refresh],
   );
   const scoring = useLiveScoring({ token, userId, onProfile: setSaved, onDone: onScored });
 
@@ -177,6 +181,7 @@ export default function App() {
     setSaved(null);
     setResume(null);
     setFinished(null);
+    setSettling(false);
     setReviewing(false);
     setDraftState(blankDraft);
     setOriginal(blankDraft);
@@ -444,8 +449,9 @@ export default function App() {
   // --- the job lists
 
   const { list, loadPage } = jobs;
-  // Scored jobs arrive in Yours; More roles lists the jobs not graded, so it's reloaded once scoring's done.
-  const scoringHere = scoring.running && tab === "yours";
+  // Scored jobs arrive in Yours; More roles lists the jobs not graded, so it's reloaded once scoring's done. When a run
+  // ends, its rows stay as they are until Yours has loaded again, so the list never blinks back to the skeleton.
+  const scoringHere = (scoring.running || settling) && tab === "yours";
   const loadMore = useCallback(() => void loadPage(list.key, list.nextCursor), [loadPage, list.key, list.nextCursor]);
   const canLoadMore = !!list.nextCursor && !list.loading && !list.error && !scoringHere;
   const sentinel = useInfiniteScroll(canLoadMore, loadMore, `${view}|${tab}`);
