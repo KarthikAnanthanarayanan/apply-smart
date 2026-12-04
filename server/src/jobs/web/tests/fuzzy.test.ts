@@ -1,16 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import {
-  employerKey,
-  isEmployer,
-  nameSimilarity,
-  nameSlugs,
-  nameVariants,
-  NAME_MATCH,
-  placesAgree,
-  titleSimilarity,
-  TITLE_MATCH,
-} from "../fuzzy.js";
+import { employerKey, isEmployer, nameSimilarity, nameVariants, NAME_MATCH, titleSimilarity, TITLE_MATCH } from "../fuzzy.js";
 
 describe("titleSimilarity", () => {
   it("scores the same role written differently at or above TITLE_MATCH", () => {
@@ -75,20 +65,9 @@ describe("nameSimilarity", () => {
   });
 });
 
-describe("employerKey and nameSlugs", () => {
-  it("gives the slugs a board or site might use", () => {
+describe("employerKey", () => {
+  it("leaves out the article, company words and the country", () => {
     assert.equal(employerKey("The Kraft Heinz Company Australia"), "kraft heinz");
-    assert.deepEqual(nameSlugs("Kraft Heinz"), ["kraftheinz", "kraft-heinz", "kraft_heinz", "kraft", "kh"]);
-    assert.deepEqual(nameSlugs("Pty Ltd"), []);
-  });
-});
-
-describe("placesAgree", () => {
-  it("lets a suburb or a missing state through, but not another state", () => {
-    assert.ok(placesAgree({ city: "Barangaroo", state: "New South Wales" }, { city: "Sydney", state: "New South Wales" }));
-    assert.ok(placesAgree({ city: null, state: null }, { city: "Perth", state: "Western Australia" }));
-    assert.ok(placesAgree({ city: "Sydney", state: "New South Wales" }, { city: null, state: null }));
-    assert.ok(!placesAgree({ city: "Sydney", state: "New South Wales" }, { city: "Perth", state: "Western Australia" }));
   });
 });
 

@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fetchDescription, fetchJobs, toJob, type Get } from "../oracle.js";
 import { clearRobotsCache } from "../../web/politeFetch.js";
-import { boardOf } from "../../discovery/discoverCompanies.js";
 
 const realFetch = globalThis.fetch;
 beforeEach(clearRobotsCache);
@@ -98,15 +97,5 @@ describe("oracle fetchDescription", () => {
       description: "<p>Join Westpac.</p>\n<ul><li>A degree</li></ul>",
     });
     assert.match(asked, /finder=ById;Id=%2272523%22,siteNumber=CX$/);
-  });
-});
-
-describe("oracle boardOf", () => {
-  it("reads the pod and site from any career site page", () => {
-    assert.deepEqual(boardOf("https://ebuu.fa.ap1.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX/job/72523"), {
-      jobBoard: "oracle",
-      boardId: "ebuu.fa.ap1/CX",
-    });
-    assert.equal(boardOf("https://ebuu.fa.ap1.oraclecloud.com/fscmUI/faces/FuseWelcome"), null);
   });
 });

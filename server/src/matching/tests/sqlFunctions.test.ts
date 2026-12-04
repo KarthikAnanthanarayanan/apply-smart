@@ -226,13 +226,6 @@ describe("matching SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn't 
     }
   });
 
-  const addJob = (jobTitle: string) =>
-    client.query(
-      `insert into jobs (company_id, company_name, board_job_id, duplicate_key, title, raw_data)
-       values ($1, 'Acme', $2, $2, $3, '{}')`,
-      [company, randomUUID(), jobTitle],
-    );
-
   it("lists matches graded with another profile hash as stale, applied ones included, and re-grading in place keeps applied_at", async (t) => {
     const migrated =
       (await client.query("select 1 from information_schema.columns where table_name = 'jobs' and column_name = 'content_embedding'"))

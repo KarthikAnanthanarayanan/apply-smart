@@ -9,7 +9,7 @@ import { errorMessage } from "../../shared/errors.js";
 
 export const MAX_PER_HOST = 2;
 
-// Hosts a guess built from list text must never reach: IP literals, localhost, and names only a private network has.
+// Whether a request may go to host: not an IP literal, localhost, or a name only a private network has.
 export function isPublicHost(host: string): boolean {
   const h = host
     .toLowerCase()
@@ -154,7 +154,7 @@ function wildcardMatch(pattern: string, path: string): boolean {
 }
 
 // An origin's robots.txt, fetched once per ROBOTS_TTL_MS.
-export async function robotsFile(origin: string): Promise<RobotsFile> {
+async function robotsFile(origin: string): Promise<RobotsFile> {
   const cached = robotsCache.get(origin);
   if (cached && Date.now() - (await cached).at < ROBOTS_TTL_MS) return cached;
   const file = (async (): Promise<RobotsFile> => {
@@ -185,11 +185,6 @@ export async function robotsFile(origin: string): Promise<RobotsFile> {
   })();
   robotsCache.set(origin, file);
   return file;
-}
-
-export async function allowedByRobots(url: string): Promise<boolean> {
-  const parsed = new URL(url);
-  return robotsAllow((await robotsFile(parsed.origin)).rules, parsed.pathname + parsed.search);
 }
 
 // ---- per-host limit ----
@@ -231,22 +226,6 @@ async function limited<T>(host: string, fn: () => Promise<T>, crawlDelayMs = 0):
     const next = waiting.get(host)?.shift();
     if (next) next();
   }
-}
-
-// fn run in one of the host's MAX_PER_HOST slots, spaced by its robots.txt's Crawl-delay: for requests sent some other
-// way (a headless browser's), counted with politeGet's. Refused (null) when robots.txt disallows the URL or the URL
-// isn't a web link to a public site.
-export async function inHostSlot<T>(url: string, fn: () => Promise<T>): Promise<T | null> {
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    return null;
-  }
-  if (!isWebLinkToPublicSite(parsed)) return null;
-  const robots = await robotsFile(parsed.origin);
-  if (!robotsAllow(robots.rules, parsed.pathname + parsed.search) || robots.crawlDelayMs > MAX_CRAWL_DELAY_MS) return null;
-  return limited(hostKey(parsed), fn, robots.crawlDelayMs);
 }
 
 // ---- requests ----

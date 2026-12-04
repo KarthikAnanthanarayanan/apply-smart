@@ -6,7 +6,7 @@ import { describe, it } from "node:test";
 import { z } from "zod";
 import { busyAwareFetch } from "../client.js";
 import { GeminiBusyError } from "../errors.js";
-import { clearMockFaults, mockAnswer, mockEmbedding, mockFetch, queueMockFaults } from "../fakeGemini.js";
+import { clearMockFaults, mockEmbedding, mockFetch, queueMockFaults } from "../fakeGemini.js";
 import { cappedFetch, countCalls, MissingFixtureError, recordingFetch, replayFetch } from "../fixtures.js";
 import { geminiMode } from "../mode.js";
 import { responseJsonSchema } from "../../structured.js";

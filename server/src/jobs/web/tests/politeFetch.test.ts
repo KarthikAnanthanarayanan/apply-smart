@@ -1,15 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import {
-  clearRobotsCache,
-  inHostSlot,
-  isPublicHost,
-  MAX_PER_HOST,
-  parseCrawlDelay,
-  parseRobots,
-  politeGet,
-  robotsAllow,
-} from "../politeFetch.js";
+import { clearRobotsCache, isPublicHost, MAX_PER_HOST, parseCrawlDelay, parseRobots, politeGet, robotsAllow } from "../politeFetch.js";
 
 const realFetch = globalThis.fetch;
 beforeEach(clearRobotsCache);
@@ -338,18 +329,5 @@ describe("Crawl-delay", () => {
       sent.map((s) => new URL(s.url).pathname),
       ["/robots.txt"],
     );
-  });
-});
-
-describe("inHostSlot (a headless browser's requests)", () => {
-  it("never runs a request to a private address or a path robots.txt disallows", async () => {
-    const sent = serve((url) => new Response(url.endsWith("/robots.txt") ? "User-agent: *\nDisallow: /private\n" : "ok"));
-    let ran = 0;
-    const run = async () => ++ran;
-    assert.equal(await inHostSlot("http://127.0.0.1/x", run), null);
-    assert.equal(await inHostSlot("https://acme.com.au/private/x", run), null);
-    assert.equal(ran, 0);
-    assert.ok(!sent.some((s) => s.url.includes("127.0.0.1") || s.url.includes("/private")));
-    assert.equal(await inHostSlot("https://acme.com.au/careers", run), 1);
   });
 });

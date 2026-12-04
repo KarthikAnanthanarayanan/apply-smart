@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { blockContent, fetchDescription, fetchJobs, readListing, type Get } from "../pageup.js";
 import { clearRobotsCache } from "../../web/politeFetch.js";
-import { boardOf } from "../../discovery/discoverCompanies.js";
 
 const realFetch = globalThis.fetch;
 beforeEach(clearRobotsCache);
@@ -106,16 +105,5 @@ describe("pageup fetchDescription", () => {
       description: `<div class="jobdets"><h3>Programs Manager</h3><p>Lead our programs.</p></div><p>Apply by 3 January.</p>`,
     });
     assert.equal(blockContent("<div id='x'>", /<div id='job-content'>/), null);
-  });
-});
-
-describe("pageup boardOf", () => {
-  it("reads a client's site from any of its pages, and never a test site", () => {
-    assert.deepEqual(boardOf("https://careers.pageuppeople.com/513/cw/en/job/699913/programs-manager"), {
-      jobBoard: "pageup",
-      boardId: "513/cw",
-    });
-    assert.deepEqual(boardOf("https://careers.pageuppeople.com/513/CW/en/listing/"), { jobBoard: "pageup", boardId: "513/cw" });
-    assert.equal(boardOf("https://careers.pageuppeople.com/513/uat/en/listing/"), null);
   });
 });

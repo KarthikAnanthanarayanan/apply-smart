@@ -1,6 +1,6 @@
-// How a list's role is matched to an employer's ad: its title, its employer's name and its place.
+// How a Prosple role is matched to an employer's own posting: by its title and its employer's name.
 
-// A title at or above this is the same role. Below it, the best candidate is logged with its score and not used.
+// A title at or above this is the same role.
 export const TITLE_MATCH = 0.75;
 // An employer name at or above this is the same employer.
 export const NAME_MATCH = 0.85;
@@ -173,25 +173,4 @@ export function nameVariants(name: string): string[] {
 // Whether a name is the employer's, by any name the listing gives it.
 export function isEmployer(name: string, listed: string): boolean {
   return nameVariants(listed).some((variant) => nameSimilarity(name, variant) >= NAME_MATCH);
-}
-
-// Slugs an employer's board or site might use: "Kraft Heinz" -> kraftheinz, kraft-heinz, kraft_heinz, kraft.
-export function nameSlugs(name: string): string[] {
-  const key = employerKey(name).split(" ").filter(Boolean);
-  if (key.length === 0) return [];
-  const slugs = [key.join(""), key.join("-"), key.join("_"), key[0]!];
-  if (key.length > 1) slugs.push(key.map((w) => w[0]).join("")); // initials: "Australian Securities Exchange" -> ase
-  return [...new Set(slugs.filter((slug) => slug.length >= 2))];
-}
-
-export interface Place {
-  city: string | null;
-  state: string | null;
-}
-
-// Whether an ad's place fits the place the list gave. Lists name a suburb ("Barangaroo") where the ad names the city,
-// or one of several places ("Sydney +1"), so only two different states count as different places.
-export function placesAgree(listed: Place, ad: Place): boolean {
-  if (listed.city && ad.city && listed.city.toLowerCase() === ad.city.toLowerCase()) return true;
-  return !listed.state || !ad.state || listed.state === ad.state;
 }
