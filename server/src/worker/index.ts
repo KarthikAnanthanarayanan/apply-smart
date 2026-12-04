@@ -11,7 +11,7 @@ import type { ParseResumeData } from "../resumes/resumes.js";
 import { runOnDemand } from "../ai/llm/client/gate.js";
 import {
   SYNC_JOBS_QUEUES,
-  SYNC_CONCURRENCY,
+  syncConcurrency,
   EMBED_JOB_TITLES,
   EMBED_SINGLETON_KEY,
   CLEANSE_DATA,
@@ -88,11 +88,11 @@ await boss.work(DISPATCH_JOB_SYNCS, () =>
   }),
 );
 
-// Workers per board queue as SYNC_CONCURRENCY says! (per company per board)
+// Workers per board queue as SYNC_CONCURRENCY says, at most SYNC_CONCURRENCY_MAX (per company per board)
 for (const [board, queue] of Object.entries(SYNC_JOBS_QUEUES) as [JobBoard, string][]) {
   const options = {
     includeMetadata: true,
-    localConcurrency: SYNC_CONCURRENCY[board] ?? 1,
+    localConcurrency: syncConcurrency(board),
   } as const;
   await boss.work<Company, void, { includeMetadata: true }>(queue, options, async ([job]) => {
     const lastAttempt = isLastAttempt(job!);

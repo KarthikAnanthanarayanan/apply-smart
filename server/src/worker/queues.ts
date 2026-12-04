@@ -9,7 +9,7 @@ import {
   raiseQueuedPriority,
 } from "../../../database/queries/pgboss.js";
 import { errorMessage } from "../shared/errors.js";
-import { requireEnv } from "../shared/env.js";
+import { numberSettings, requireEnv } from "../shared/env.js";
 import { reportError } from "../shared/monitoring.js";
 
 // The nightly chain, each step queued when the one before it finishes:
@@ -76,6 +76,11 @@ export const SYNC_CONCURRENCY: Partial<Record<JobBoard, number>> = {
   pinpoint: 5,
   personio: 5,
 };
+
+// How many of a board's companies the worker syncs at once: SYNC_CONCURRENCY's, capped at max.
+export function syncConcurrency(board: JobBoard, max: number | null = numberSettings.syncConcurrencyMax()): number {
+  return Math.min(SYNC_CONCURRENCY[board] ?? 1, max ?? Infinity);
+}
 
 const HOUR = 60 * 60;
 

@@ -34,6 +34,8 @@ export const numberSettings = {
   ingestLimit: () => readPositiveInt("INGEST_LIMIT"),
   // A pause between batches of saved jobs, for a one-off run that mustn't crowd a small database (unset: none).
   ingestSavePauseMs: () => readPositiveInt("INGEST_SAVE_PAUSE_MS") ?? 0,
+  // At most this many companies of one board synced at once, for a database too small for SYNC_CONCURRENCY (unset: no cap).
+  syncConcurrencyMax: () => readPositiveInt("SYNC_CONCURRENCY_MAX"),
   activeUserDays: () => readPositiveInt("ACTIVE_USER_DAYS") ?? 14,
 };
 

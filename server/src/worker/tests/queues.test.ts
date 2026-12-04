@@ -14,6 +14,7 @@ import {
   queueMatchScoring,
   queueEmbeddingIfSyncsDone,
   runStep,
+  syncConcurrency,
 } from "../queues.js";
 import type { JobWithMetadata } from "pg-boss";
 
@@ -24,6 +25,15 @@ describe("QUEUE_SETTINGS", () => {
       assert.ok(settings.heartbeatSeconds >= 10, `${name}: pg-boss needs at least 10s`);
       assert.ok(settings.heartbeatSeconds < settings.expireInSeconds!, `${name}: heartbeat not shorter than expiry`);
     }
+  });
+});
+
+describe("syncConcurrency", () => {
+  it("syncs as many of a board's companies at once as SYNC_CONCURRENCY says, at most SYNC_CONCURRENCY_MAX", () => {
+    assert.equal(syncConcurrency("workday", null), 5);
+    assert.equal(syncConcurrency("greenhouse", null), 1);
+    assert.equal(syncConcurrency("workday", 2), 2);
+    assert.equal(syncConcurrency("greenhouse", 2), 1);
   });
 });
 
