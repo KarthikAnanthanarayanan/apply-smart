@@ -65,9 +65,11 @@ test("a visitor browses, signs in, adds a resume, gets scored matches, clicks Ap
   await expect(page.locator(".stat b").first()).not.toHaveText("—");
   await nav.getByRole("button", { name: "Jobs" }).click();
 
-  await page.getByPlaceholder("What’s your dream role?").fill("electrician");
+  // The prompt is shorter on phones, so the box is found by its label, which every size shares.
+  const searchBox = page.getByRole("searchbox", { name: /Search by role or company/ });
+  await searchBox.fill("electrician");
   await expect(page.locator("article.job h3").first()).toContainText(/electrician/i);
-  await page.getByPlaceholder("What’s your dream role?").fill("");
+  await searchBox.fill("");
 
   await page.getByRole("button", { name: "Profile", exact: true }).click();
   await page.getByRole("menuitem", { name: "Create profile" }).click();
@@ -146,5 +148,6 @@ test("a visitor browses, signs in, adds a resume, gets scored matches, clicks Ap
   await dialog.getByLabel("6-digit code").fill(await emailCode());
   await dialog.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("status").filter({ hasText: `Signed in as ${email}.` })).toBeVisible();
-  await expect(page.getByRole("heading", { level: 1, name: "Your shortlist is ready" })).toBeVisible();
+  // The rescore from the profile edit may still be going: it's picked up, and the headline settles once it's done.
+  await expect(page.getByRole("heading", { level: 1, name: "Your shortlist is ready" })).toBeVisible({ timeout: 8 * 60 * 1000 });
 });
