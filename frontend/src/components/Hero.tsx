@@ -1,9 +1,13 @@
 import { useEffect, useRef } from "react";
-import type { View } from "../lib/router";
+import { cineCancel, cineEnd, cineStart } from "../lib/cine";
 import { stillMotion } from "../lib/motion";
+import type { View } from "../lib/router";
 import { HERO_ART } from "./heroArt";
 
-const CLIMB_MS = 1800;
+const CLIMB_MS = 1500;
+const PROFILE_INTRO_MS = 1700; // the climber's walk and the rocket's launch
+const JOBS_INTRO_MS = 3200; // in case the badge's pop never ends
+const PLAY_AFTER_MS = 120;
 
 // How far up the trail the climber stands: further once there's a profile, further again once it's confirmed.
 export function climbTarget(ready: boolean, hasProfile: boolean): number {
@@ -44,49 +48,73 @@ interface Props {
   climb: number; // where the climber walks to on the profile pages
 }
 
-// Each page's art plays its intro on every visit, once the tab is visible. Privacy has no hero; with reduced motion
-// the art shows its final state.
+// Each page's art plays its intro on every visit, once the tab is visible; the first visit in a session also gets the
+// cinematic intro (lib/cine). How it works ends its intro itself, once its pipeline's last badge pops. Privacy has no
+// art; with reduced motion the art shows its final state.
 export function Hero({ view, climb }: Props) {
   const hero = useRef<HTMLElement>(null);
   const raf = useRef(0);
   const climbNow = useRef(climb);
   climbNow.current = climb;
+  const viewNow = useRef(view);
+  viewNow.current = view;
 
   useEffect(() => {
     const el = hero.current;
     if (!el || view === "privacy") return;
+    const current = () => viewNow.current;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let ended: ReturnType<typeof setTimeout> | undefined;
+    let stopListening = () => {};
+    const playJobs = () => {
+      if (!cineStart("jobs")) return;
+      const badge = el.querySelector(".art-main .hbadge");
+      const end = () => {
+        clearTimeout(ended);
+        stopListening();
+        cineEnd("jobs", current);
+      };
+      const onPop = (event: Event) => {
+        if ((event as AnimationEvent).animationName === "pop") end();
+      };
+      badge?.addEventListener("animationend", onPop);
+      stopListening = () => badge?.removeEventListener("animationend", onPop);
+      ended = setTimeout(end, JOBS_INTRO_MS);
+    };
     const play = () => {
       if (view === "profile") {
         placeClimber(el, climbNow.current, true, raf);
+        if (cineStart("profile")) ended = setTimeout(() => cineEnd("profile", current), PROFILE_INTRO_MS);
         return;
       }
       if (stillMotion()) return;
       el.classList.remove("play");
       void el.offsetWidth;
       el.classList.add("play");
+      if (view === "how") cineStart("how");
+      else playJobs();
     };
-    let timer: ReturnType<typeof setTimeout> | undefined;
     const start = () => {
-      timer = setTimeout(play, 120);
+      timer = setTimeout(play, PLAY_AFTER_MS);
     };
     if (view === "profile") placeClimber(el, climbNow.current, false, raf);
-    if (document.visibilityState === "visible") {
-      start();
-      return () => clearTimeout(timer);
-    }
     const onVisible = () => {
       if (document.visibilityState !== "visible") return;
       document.removeEventListener("visibilitychange", onVisible);
       start();
     };
-    document.addEventListener("visibilitychange", onVisible);
+    if (document.visibilityState === "visible") start();
+    else document.addEventListener("visibilitychange", onVisible);
     return () => {
       clearTimeout(timer);
+      clearTimeout(ended);
+      stopListening();
+      cineCancel(view);
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [view]);
 
-  // The profile was confirmed or deleted while the page was open: the climber steps to the new point.
+  // The profile was confirmed while the page was open: the climber steps to the new point.
   useEffect(() => {
     if (view === "profile" && hero.current) placeClimber(hero.current, climb, false, raf);
   }, [climb, view]);
@@ -94,5 +122,5 @@ export function Hero({ view, climb }: Props) {
   useEffect(() => () => cancelAnimationFrame(raf.current), []);
 
   const art = view === "privacy" ? "doc" : view === "how" ? "how" : view === "profile" ? "profile" : "main";
-  return <section ref={hero} className="hero" data-view={art} dangerouslySetInnerHTML={{ __html: HERO_ART }} />;
+  return <section ref={hero} id="hero" className="hero" data-view={art} dangerouslySetInnerHTML={{ __html: HERO_ART }} />;
 }
