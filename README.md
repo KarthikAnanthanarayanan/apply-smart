@@ -1,1 +1,1 @@
-<img alt="Apply Smart architecture: sign in, resume, profile, weekly discovery, nightly job sync, save and embed, after the syncs, scoring, what users see, platform and environments" src="config/architecture.svg" />
+<img alt="Apply Smart architecture: sign in with Google or Microsoft, resume, profile, weekly discovery, nightly job sync, save and embed, after the syncs, scoring, what users see, platform and environments" src="config/architecture.svg" />
