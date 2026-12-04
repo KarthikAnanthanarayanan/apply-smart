@@ -60,7 +60,9 @@ v2 (live locally and in prod): TEST 0.249, VALIDATE 0.218 (`baseline.json`). Old
 | 23:50 | role summaries of every local job and the 13 profiles' roles (12,785 distinct texts, scratch table) | 12,785 texts | ~408,000 | 0.08 |
 | 00:15 | backfill run by mistake without `--from`: 1,600 local job summaries embedded again before it was stopped (same vectors) | 1,600 texts | ~51,000 | 0.01 |
 
-Total so far: 0.11 (rounded up)
+| 00:40-01:00 | retrain and check runs (13 throwaway profiles embedded each run, 6 runs), e2e journey (1 resume parse, its profile and role summaries) | ~90 texts + 1 parse | ~60,000 | 0.02 |
+
+Total so far: 0.13 (rounded up)
 
 ## TEST checks used: 3 of 5
 
@@ -118,3 +120,12 @@ fit lam 0.01 tau 0.25, category-weighted. years_gap is not used, so jobFacts kee
   cut to its first 128 dimensions at half precision (CV 0.2148 vs 0.2143 full: noise; 768 half 0.2154, 256 half
   0.2179, so CV moves ±0.003 on any tiny change), level gap worked out in the parallel scan. Now 57-59 ms; v2's SQL
   on the same layout 56 ms. The GIN index on title_words is gone (unused).
+- 00:41-00:57 retrain rewritten in TS (pairFit.ts, port checked against Python: same weights to noise), 3-seed CV
+  picks lam 0.03 tau 0.25 (CV 0.2134, v2 0.2920); saved locally; calibrate:check with pool/final splits,
+  per-category results, --formula; unit tests for every new piece (972+ pass), typecheck and Prettier clean,
+  schema rebuild matches local, e2e journey passes (desktop), Q8 (250+ in Yours) and R3 (weak only at the end) pass.
+  Committed 317fc8d (not pushed yet).
+- 01:00 prod backup `database/backups/prod-20261205-0100.dump` (+ auth users), restored in as-schema-check: every
+  table's row count matches prod. v2 on prod before: median 1,203 ms a user (2 users, network included).
+- 01:01-01:04 migration 0080 applied to prod. 01:05 backfill:title-signals on prod with `--from` the local export
+  (12,767 summaries, no Gemini).
