@@ -98,10 +98,37 @@ Variants measured (TUNE, electrician loss at the jointly best setting / electric
 `sim3.py` (numpy formula, OPT title_norm role/person/raw), `calib3.py` (checks), `tune4.py` (Q1-constrained tuning), `features-*.json` (per-profile title/resume similarities, level
 adjustments and caps exported from the local database), `personas-users.json` (local test users per persona).
 
+## v1 (2026-12-04): the user chose option 1, built and verified locally
+
+- titleFit uses one denominator per person: the best of every role's best title (`best_any`), not each role's own.
+- Q1 reads: beats the old formula overall on TEST. Every other check is report-only.
+- Final settings (the defaults in `matchFormula.ts` and the local `match_formula` row): margin 0.1, floor 0.8,
+  weights 0.6 title / 0.4 resume, resume route 2% up to 250, minShortlist 250, level +5 / -10 / -25, caps 40 / 35 / 35.
+- Pair loss (lower is better), the real code path (`npm run calibrate:check`, recorded in `baseline.json`):
+  TUNE 0.166 vs old 0.265, VALIDATE 0.330 vs 0.343, TEST 0.257 vs 0.281. TEST GOOD>BAD 95.4% vs 93.8%, GOOD>OKAY
+  83.0% vs 78.1%. The old formula on today's facts (title-word seniority) scores TEST 0.254: most of the gain is the
+  seniority facts, not the formula.
+- Known blind spots: the electrician's other-trade Leading Hand titles rank above "Maintenance Electrician" (0.941)
+  and "Underground Electrician" (0.911); the CS student misses "AI/ML Full Stack Engineer" (title 0.86, below the 0.9
+  cutoff) and has only 4 GOOD jobs in VALIDATE.
+- Local check: 931 server and 67 frontend tests pass, typecheck and Prettier clean; a scoring run 73-122 ms median vs
+  950-1,626 ms before; the cs_student persona's Yours lists 435, sorted 96 down to 5.
+
+## Matching v2 (brief of 2026-12-04): a learned logistic regression, after v1 ships
+
+Features: role_match (max over roles of similarity to the job title with stage and seniority words removed),
+role_match_gap (minus the person's best), fit_z (resume similarity standardised per person over ads; 0 with no ad),
+has_ad, level_gap one-hot (<= -1, 0, +1, >= +2, unknown). L2 logistic regression fitted on TUNE (GOOD 1, BAD 0; OKAY
+excluded vs weight 0.5), strength chosen on VALIDATE, optional role_match x level_gap. score = round(100p), 1-99, caps
+after. Yours: every open job scored, at least 250. Weights in the `match_formula` row, scored in SQL. Ship only if
+better than v1 on TEST (one look); otherwise keep v1 and say why. `npm run matching:retrain` refits from labels and
+user signals (Apply 1; Undo isn't recorded, so no 0s from users yet).
+
+The "small follow-up" (strip title words, tune the +5, entry-level check) is folded into v2.
+
 ## Next steps
 
-1. Implement the formula above in `server/src/matching/shortlist.ts` and `matchFormula.ts`, with unit tests L1-L5.
-2. Make sure nothing trims Yours below the full shortlist.
-3. Rounds 3-10 on TUNE with the pair-order objective; checks on VALIDATE; final TEST once.
-4. `npm run calibrate:check` re-runs every check from the real code path.
-5. Verify locally, copy to prod, push, message the waiting sessions.
+1. Prod: back up, copy job-side rows and the `match_formula` row, re-embed real users' profiles, remove what's gone,
+   rescore everyone, verify.
+2. Push v1 to main, message the waiting sessions.
+3. Matching v2 as above.
