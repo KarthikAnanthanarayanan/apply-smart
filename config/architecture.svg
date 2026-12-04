@@ -81,7 +81,7 @@ text { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvet
 <text x="1821.0" y="477" class="s">20 an hour · validated</text>
 <rect x="1487" y="422" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
 <text x="1582.0" y="455" class="t">Save profile</text>
-<text x="1582.0" y="477" class="s">profiles · profile_hash</text>
+<text x="1582.0" y="477" class="s">profiles · wanted roles</text>
 <rect x="1248" y="422" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
 <text x="1343.0" y="455" class="t">Normalise roles</text>
 <text x="1343.0" y="477" class="s">trim · lower case</text>
@@ -92,11 +92,11 @@ text { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvet
 <text x="866.0" y="455" class="t">Drop old roles</text>
 <text x="866.0" y="477" class="s">move or delete matches</text>
 <rect x="533" y="422" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
-<text x="628.0" y="455" class="t">Re-score cap</text>
-<text x="628.0" y="477" class="s">3 runs a day per user</text>
+<text x="628.0" y="455" class="t">Check changes</text>
+<text x="628.0" y="477" class="s">roles · details · failed run</text>
 <rect x="294" y="422" width="190" height="76" rx="9" fill="#EFECFC" stroke="#ABA0E6" stroke-width="1.5"/>
 <text x="389.0" y="455" class="t">Queue scoring</text>
-<text x="389.0" y="477" class="s">on demand · 60 s wait</text>
+<text x="389.0" y="477" class="s">on demand · right away</text>
 <path d="M1821.0,322 L1821.0,422" class="a"/>
 <path d="M1726,460.0 L1677,460.0" class="a"/>
 <path d="M1487,460.0 L1438,460.0" class="a"/>
@@ -122,7 +122,7 @@ text { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvet
 <text x="1105.0" y="653" class="s">Australia · real openings</text>
 <rect x="1248" y="598" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
 <text x="1343.0" y="631" class="t">Read metadata</text>
-<text x="1343.0" y="653" class="s">work mode · type · posted</text>
+<text x="1343.0" y="653" class="s">work mode · posted · facts</text>
 <rect x="1487" y="598" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
 <text x="1582.0" y="631" class="t">Remove duplicates</text>
 <text x="1582.0" y="653" class="s">duplicate_key</text>
@@ -160,54 +160,50 @@ text { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvet
 <text x="747.0" y="715" class="l" style="text-anchor:middle">new companies join the next sync</text>
 <text x="56" y="928" class="h">AFTER THE SYNCS</text>
 <rect x="1726" y="950" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
-<text x="1821.0" y="983" class="t">Copy known titles</text>
-<text x="1821.0" y="1005" class="s">trigger · same title</text>
+<text x="1821.0" y="983" class="t">Copy embeddings</text>
+<text x="1821.0" y="1005" class="s">trigger · same title or ad</text>
 <rect x="1487" y="950" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
-<text x="1582.0" y="983" class="t">Embed new titles</text>
-<text x="1582.0" y="1005" class="s">gemini-embedding-2</text>
+<text x="1582.0" y="983" class="t">Embed titles · ads</text>
+<text x="1582.0" y="1005" class="s">new only · embedding-2</text>
 <rect x="1248" y="950" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
 <text x="1343.0" y="983" class="t">Cleanse</text>
 <text x="1343.0" y="1005" class="s">flag agencies · prune</text>
 <rect x="1010" y="950" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
 <text x="1105.0" y="983" class="t">Pick active users</text>
 <text x="1105.0" y="1005" class="s">used in 14 days</text>
-<rect x="771" y="950" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
-<text x="866.0" y="983" class="t">Check quota</text>
-<text x="866.0" y="1005" class="s">skip if Gemini used up</text>
-<rect x="533" y="950" width="190" height="76" rx="9" fill="#EFECFC" stroke="#ABA0E6" stroke-width="1.5"/>
-<text x="628.0" y="983" class="t">Queue scoring</text>
-<text x="628.0" y="1005" class="s">score-matches · nightly</text>
+<rect x="771" y="950" width="190" height="76" rx="9" fill="#EFECFC" stroke="#ABA0E6" stroke-width="1.5"/>
+<text x="866.0" y="983" class="t">Queue scoring</text>
+<text x="866.0" y="1005" class="s">score-matches · nightly</text>
 <path d="M1916,636.0 L1944,636.0 L1944,988.0 L1916,988.0" class="a"/>
 <path d="M1726,988.0 L1677,988.0" class="a"/>
 <path d="M1487,988.0 L1438,988.0" class="a"/>
 <path d="M1248,988.0 L1200,988.0" class="a"/>
 <path d="M1010,988.0 L961,988.0" class="a"/>
-<path d="M771,988.0 L723,988.0" class="a"/>
 <text x="56" y="1104" class="h">SCORING</text>
 <rect x="56" y="1126" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
-<text x="151.0" y="1159" class="t">Select jobs</text>
-<text x="151.0" y="1181" class="s">cosine ≥ 0.75 · 250 jobs</text>
+<text x="151.0" y="1159" class="t">Embed profile</text>
+<text x="151.0" y="1181" class="s">skills · roles · if changed</text>
 <rect x="294" y="1126" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
-<text x="389.0" y="1159" class="t">Group postings</text>
-<text x="389.0" y="1181" class="s">same ad scored once</text>
+<text x="389.0" y="1159" class="t">Shortlist</text>
+<text x="389.0" y="1181" class="s">cosine ≥ 0.75 · 250+ jobs</text>
 <rect x="533" y="1126" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
-<text x="628.0" y="1159" class="t">Trim each ad</text>
-<text x="628.0" y="1181" class="s">title · company · ad text</text>
+<text x="628.0" y="1159" class="t">New or stale</text>
+<text x="628.0" y="1181" class="s">only these are graded</text>
 <rect x="771" y="1126" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
-<text x="866.0" y="1159" class="t">Batch</text>
-<text x="866.0" y="1181" class="s">50 jobs per call</text>
+<text x="866.0" y="1159" class="t">Title fit</text>
+<text x="866.0" y="1181" class="s">nearest role · in Postgres</text>
 <rect x="1010" y="1126" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
-<text x="1105.0" y="1159" class="t">Score vs resume</text>
-<text x="1105.0" y="1181" class="s">Gemini · minimal thinking</text>
+<text x="1105.0" y="1159" class="t">Ad fit</text>
+<text x="1105.0" y="1181" class="s">ad vs profile · in Postgres</text>
 <rect x="1248" y="1126" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
-<text x="1343.0" y="1159" class="t">Validate</text>
-<text x="1343.0" y="1181" class="s">Zod · bands · caps</text>
+<text x="1343.0" y="1159" class="t">Weigh</text>
+<text x="1343.0" y="1181" class="s">match_formula setting</text>
 <rect x="1487" y="1126" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
-<text x="1582.0" y="1159" class="t">Tie-break</text>
-<text x="1582.0" y="1181" class="s">+4 max for met needs</text>
+<text x="1582.0" y="1159" class="t">Level · caps</text>
+<text x="1582.0" y="1181" class="s">seniority · hard needs</text>
 <rect x="1726" y="1126" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
 <text x="1821.0" y="1159" class="t">Save scores</text>
-<text x="1821.0" y="1181" class="s">job_matches</text>
+<text x="1821.0" y="1181" class="s">job_matches · no AI</text>
 <path d="M246,1164.0 L294,1164.0" class="a"/>
 <path d="M484,1164.0 L533,1164.0" class="a"/>
 <path d="M723,1164.0 L771,1164.0" class="a"/>
@@ -215,8 +211,8 @@ text { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvet
 <path d="M1200,1164.0 L1248,1164.0" class="a"/>
 <path d="M1438,1164.0 L1487,1164.0" class="a"/>
 <path d="M1677,1164.0 L1726,1164.0" class="a"/>
-<path d="M628.0,1026 L628.0,1076.0 L151.0,1076.0 L151.0,1126" class="a"/>
-<text x="389.5" y="1069.0" class="l" style="text-anchor:middle">every active user</text>
+<path d="M866.0,1026 L866.0,1076.0 L151.0,1076.0 L151.0,1126" class="a"/>
+<text x="508.5" y="1069.0" class="l" style="text-anchor:middle">every active user</text>
 <path d="M294,460.0 L28,460.0 L28,1164.0 L56,1164.0" class="a"/>
 <text x="56" y="1280" class="h">WHAT USERS SEE</text>
 <rect x="1726" y="1302" width="190" height="76" rx="9" fill="#FDF4D3" stroke="#E7BE45" stroke-width="1.5"/>
@@ -224,13 +220,13 @@ text { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvet
 <text x="1821.0" y="1357" class="s">Realtime · best first</text>
 <rect x="1487" y="1302" width="190" height="76" rx="9" fill="#FDF4D3" stroke="#E7BE45" stroke-width="1.5"/>
 <text x="1582.0" y="1335" class="t">Your matches</text>
-<text x="1582.0" y="1357" class="s">Yours 60+ · More roles</text>
+<text x="1582.0" y="1357" class="s">Yours · up to 2 blockers</text>
 <rect x="1248" y="1302" width="190" height="76" rx="9" fill="#FDF4D3" stroke="#E7BE45" stroke-width="1.5"/>
 <text x="1343.0" y="1335" class="t">Applied</text>
 <text x="1343.0" y="1357" class="s">Clicked tab · undo</text>
 <rect x="1010" y="1302" width="190" height="76" rx="9" fill="#EAF1FD" stroke="#8AB0EC" stroke-width="1.5"/>
 <text x="1105.0" y="1335" class="t">Edit profile</text>
-<text x="1105.0" y="1357" class="s">stale matches re-scored</text>
+<text x="1105.0" y="1357" class="s">stale matches re-graded</text>
 <rect x="771" y="1302" width="190" height="76" rx="9" fill="#EAF1FD" stroke="#8AB0EC" stroke-width="1.5"/>
 <text x="866.0" y="1335" class="t">Delete account</text>
 <text x="866.0" y="1357" class="s">files · queue · rows · auth</text>
