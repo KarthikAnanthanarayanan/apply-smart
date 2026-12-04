@@ -21,16 +21,15 @@ const played = new Set<string>();
 const widths = new Map<string, number>();
 let canvas: CanvasRenderingContext2D | null = null;
 
-// The widest line, in em, measured in the heading's own font once it has loaded.
+// The widest line, in em, measured in the heading's own font. Measures are forgotten whenever a font finishes loading.
 function widestEm(heading: HTMLElement, lines: string[]): number {
   const style = getComputedStyle(heading);
   const face = `${style.fontWeight} 100px ${style.fontFamily}`;
-  const key = `${face}|${document.fonts?.status ?? ""}`;
   canvas ??= document.createElement("canvas").getContext("2d");
   if (!canvas) return 0;
   let widest = 0;
   for (const line of lines) {
-    const k = `${key}|${line}`;
+    const k = `${face}|${line}`;
     if (!widths.has(k)) {
       canvas.font = face;
       widths.set(k, canvas.measureText(line).width / 100);
@@ -96,10 +95,16 @@ export function Typewriter({ id, className, lines, state, settle }: Props) {
         fit();
       });
     };
+    const onFonts = () => {
+      widths.clear();
+      fit();
+    };
     window.addEventListener("resize", onResize, { passive: true });
+    document.fonts?.addEventListener("loadingdone", onFonts);
     void document.fonts?.ready.then(fit);
     return () => {
       window.removeEventListener("resize", onResize);
+      document.fonts?.removeEventListener("loadingdone", onFonts);
       cancelAnimationFrame(raf);
     };
   }, [fit]);

@@ -561,7 +561,9 @@ main::after{background:radial-gradient(30% 46% at 22% 24%, color-mix(in srgb, va
   ::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important}
 }
 
-/* ---------- the app's own: states the prototype has no need for ---------- */
+/* ---------- the app's own: the page base the prototype's viewer supplies, and states the prototype has no need for ---------- */
+:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{margin:0}
 img{max-width:100%}
 label.ghost:focus-within,label.choose:focus-within{outline:2px solid var(--brand);outline-offset:2px}
 [hidden]:not([hidden="until-found" i]){display:none!important}
