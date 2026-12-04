@@ -58,8 +58,9 @@ v2 (live locally and in prod): TEST 0.249, VALIDATE 0.218 (`baseline.json`). Old
 | 23:22 | 4 resume parses (gemini-3.1-flash-lite, 8,172 in / 2,530 out tokens) | 4 | 10,702 | 0.01 |
 | 23:24 | 13 profile embeddings + 8 new role titles (calibration users) | 21 texts | ~8,000 | <0.01 |
 | 23:50 | role summaries of every local job and the 13 profiles' roles (12,785 distinct texts, scratch table) | 12,785 texts | ~408,000 | 0.08 |
+| 00:15 | backfill run by mistake without `--from`: 1,600 local job summaries embedded again before it was stopped (same vectors) | 1,600 texts | ~51,000 | 0.01 |
 
-Total so far: 0.10 (rounded up)
+Total so far: 0.11 (rounded up)
 
 ## TEST checks used: 2 of 5
 
@@ -96,3 +97,17 @@ the 13 profiles' v2 Yours lists / share in training, clipped to 0.25-4.
 
 Feature set frozen (round 9): v2's 8 + title_word_overlap, level_three_above, role_summary_match, field_match; direct
 fit lam 0.01 tau 0.25, category-weighted. years_gap is not used, so jobFacts keeps no years (no facts backfill).
+
+## Shipping (step 5) progress
+
+- 00:20-01:00 pipeline built (uncommitted until tests pass): `signals.ts` (title words, field, summaries), ingest
+  stores `raw_data.title_words/title_field/summary`, migration 0080 (generated columns title_words, title_field,
+  seniority; `summary_embedding`; `role_summaries`; summary embedding RPCs and copy trigger), `embedJobSummaries` in
+  ingest and the nightly worker, `embedRoleSummaries` at scoring, `backfill:title-signals` (`--from`/`--export`
+  move summary embeddings between databases without Gemini), shortlist SQL with the 12 features.
+- Speed (local, 13 calibration users, median of 26 runs): v2 before tonight 74-80 ms. First new SQL 84-85 ms:
+  every new column and the summary embedding sat in TOAST. Fixed by keeping everything scoring reads in the row:
+  content_embedding stored plain (as 0066 did for titles), title words/field/seniority `main`, summary embedding
+  cut to its first 128 dimensions at half precision (CV 0.2148 vs 0.2143 full: noise; 768 half 0.2154, 256 half
+  0.2179, so CV moves ±0.003 on any tiny change), level gap worked out in the parallel scan. Now 57-59 ms; v2's SQL
+  on the same layout 56 ms. The GIN index on title_words is gone (unused).
