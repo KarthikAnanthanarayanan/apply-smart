@@ -112,6 +112,8 @@ describe("jobMetadata fallbacks", () => {
     assert.equal(ad("Full-time, fixed-term position until December 2027.").employmentType, "contract");
     assert.equal(ad("A permanent part-time opportunity is available.").employmentType, "part_time");
     assert.equal(ad("<li>Casual role, flexible hours</li>").employmentType, "casual");
+    assert.equal(ad("Hired on a casual basis.").employmentType, "casual");
+    assert.equal(ad("Starts on a casual basis, then a permanent full-time role.").employmentType, null);
     assert.equal(ad("We have full time or part time roles available.").employmentType, null);
     assert.equal(ad("We offer full-time support to our clients.").employmentType, null);
     assert.equal(ad("Join our hybrid working model, 3 days in the office.").workMode, "hybrid");

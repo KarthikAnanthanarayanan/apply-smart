@@ -224,9 +224,9 @@ export function workModeFromText(value: unknown): WorkMode | null {
   return found.size === 1 ? [...found][0]! : null;
 }
 
-// An ad's own words for its job type: "a permanent full-time position", "a 12 month fixed-term contract", "this is a
-// casual role". An ad naming two ("full time or part time roles") names none.
-const AD_EMPLOYMENT = /\b(full time|part time|casual|fixed term|temporary)( permanent)? (position|role|opportunity|contract)s?\b/g;
+// An ad's own words for its job type: "a permanent full-time position", "a 12 month fixed-term contract", "on a casual
+// basis". An ad naming two ("full time or part time roles") names none.
+const AD_EMPLOYMENT = /\b(full time|part time|casual|fixed term|temporary)( permanent)? (position|role|opportunity|contract|basis)s?\b/g;
 const AD_EITHER = /\b(full time|part time|casual) (or|and) (full time|part time|casual)\b/;
 
 export function employmentFromAd(words: string): EmploymentType | null {
