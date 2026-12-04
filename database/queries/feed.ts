@@ -63,12 +63,16 @@ export async function countActiveBoards(): Promise<number> {
   return count ?? 0;
 }
 
-// Which of these jobs are Prosple's: their Apply link opens the role's listing on a job site, not the employer's own
-// page.
+// Which of these jobs are Prosple's (their company is the Prosple board): their Apply link opens the role's listing on a
+// job site, not the employer's own page.
 export async function loadListedJobIds(jobIds: string[]): Promise<Set<string>> {
   const listed = new Set<string>();
   for (const batch of inListBatches(jobIds)) {
-    const { data, error } = await supabase.from("jobs").select("id").filter("id", "in", inList(batch)).eq("raw_data->>source", "prosple");
+    const { data, error } = await supabase
+      .from("jobs")
+      .select("id, companies!inner(job_board)")
+      .filter("id", "in", inList(batch))
+      .eq("companies.job_board", "prosple");
     if (error) throw new Error(`Could not load listed jobs: ${error.message}`);
     for (const row of data as { id: string }[]) listed.add(row.id);
   }

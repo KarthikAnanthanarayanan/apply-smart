@@ -40,9 +40,9 @@ export function withReadFacts(title: string, raw: Record<string, unknown>, repea
   return text ? { ...read, content_key: contentKey(text) } : read;
 }
 
-// What a saved job keeps of its board data: its ad's text, what was read from it (facts, ad, content_key, title_words,
-// title_field, summary) and its source. Everything else (metadata, places, closing dates) is read before it's saved.
-const STORED_KEYS = new Set<string>([...AD_TEXT_KEYS, "facts", "ad", "content_key", "title_words", "title_field", "summary", "source"]);
+// What a saved job keeps of its board data: its ad's text and what was read from it (facts, ad, content_key, title_words,
+// title_field, summary). Everything else (metadata, places, closing dates) is read before it's saved.
+const STORED_KEYS = new Set<string>([...AD_TEXT_KEYS, "facts", "ad", "content_key", "title_words", "title_field", "summary"]);
 
 export function storedRaw(raw: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(raw).filter(([key]) => STORED_KEYS.has(key)));

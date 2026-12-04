@@ -148,7 +148,6 @@ describe("prosple toJob", () => {
     assert.equal(job.applyUrl, "https://au.prosple.com/graduate-employers/acme-bank/jobs-internships/2027-technology-graduate-program");
     assert.equal(job.raw.closes_at, "2027-03-01T12:59:00.000Z");
     assert.equal(job.raw.description, "<p>Rotate through three technology teams over two years.</p>");
-    assert.equal(job.raw.source, "prosple");
   });
 
   it("places a remote role open in Australia in Australia, dated when Prosple added it until applications open", () => {

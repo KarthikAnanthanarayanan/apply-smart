@@ -8,7 +8,6 @@ export interface Job {
   state: string | null;
   location: string | null;
   applyUrl: string | null;
-  lastUpdated: string;
   workMode: string | null;
   employmentType: string | null;
   postedAt: string | null;

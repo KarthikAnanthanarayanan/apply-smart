@@ -12,7 +12,6 @@ const JOB: Job = {
   state: "New South Wales",
   location: "Sydney, New South Wales",
   applyUrl: "https://example.com/apply",
-  lastUpdated: "2026-12-01T00:00:00Z",
   workMode: "hybrid",
   employmentType: "full_time",
   postedAt: null,
@@ -20,7 +19,7 @@ const JOB: Job = {
   listing: false,
 };
 
-const MATCH: Match = { ...JOB, matchScore: 82, blockers: [], scoredAt: "2026-12-01T00:00:00Z", appliedAt: null };
+const MATCH: Match = { ...JOB, matchScore: 82, blockers: [], appliedAt: null };
 
 function renderCard(locked: boolean, job: Job | Match = JOB, clickedOn: string | null = null) {
   return render(

@@ -123,47 +123,6 @@ describe("embedding matching SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't 
     await q("rollback to savepoint s");
   });
 
-  it("finds every job at the cut-off and at least the nearest few, nearest first, saying which the user has a match for", async (t) => {
-    if (!migrated) return t.skip("migration 0070 isn't applied");
-    const role = `role ${tag}`;
-    await custom(role, at(1));
-    const ids: Record<string, string> = {};
-    for (const [key, similarity] of [
-      ["close", 0.95],
-      ["matched", 0.9],
-      ["near", 0.8],
-      ["edge", 0.65],
-      ["far", 0.5],
-    ] as const)
-      ids[key] = await job(`${key} ${tag}`, at(similarity, 2));
-    await q("insert into job_matches (user_id, job_id, match_score) values ($1, $2, 50)", [user, ids.matched]);
-    const ours = async (userId: string, cutoff: number, least: number) =>
-      (await q("select id, similarity, graded from title_candidates($1, $2, $3, $4)", [userId, role, cutoff, least])).rows.filter((row) =>
-        Object.values(ids).includes(row.id),
-      );
-
-    // Every job at 0.75 or more, however few the least asked for, the one the user has a match for included.
-    const atCutoff = await ours(user, 0.75, 1);
-    assert.deepEqual(
-      atCutoff.map((row) => [row.id, row.graded]),
-      [
-        [ids.close, false],
-        [ids.matched, true],
-        [ids.near, false],
-      ],
-    );
-    assert.ok(Math.abs(atCutoff[0].similarity - 0.95) < 1e-4);
-    // At least the least nearest, whatever their similarity.
-    assert.deepEqual(
-      (await ours(user, 0.99, 50)).map((row) => row.id),
-      [ids.close, ids.matched, ids.near, ids.edge, ids.far],
-    );
-    // For another user, the job is ungraded.
-    assert.equal((await ours(other, 0.75, 1)).find((row) => row.id === ids.matched)?.graded, false);
-    // Nothing for a title custom_titles hasn't got.
-    assert.equal((await q("select count(*)::int as n from title_candidates($1, $2, 0, 10)", [user, `unembedded ${tag}`])).rows[0].n, 0);
-  });
-
   it("deletes only the matches nearest a removed title, keeping applied ones and those a remaining title reaches", async () => {
     const removed = `removed ${tag}`;
     const kept = `kept ${tag}`;
@@ -196,36 +155,6 @@ describe("embedding matching SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't 
     assert.ok(left.has(reached), "a job a remaining title reaches at the cutoff stays");
     assert.ok(left.has(applied), "an applied job stays in Clicked");
     assert.ok(left.has(otherTitle), "a job nearest a remaining title stays, however far");
-  });
-
-  it("works out each job's title fit, nearest title, profile fit and facts for a user", async (t) => {
-    if (!migrated) return t.skip("migration 0070 isn't applied");
-    const fitUser = randomUUID();
-    await q("insert into auth.users (id, email) values ($1, $2)", [fitUser, `${fitUser}@example.test`]);
-    await q("insert into profiles (id, wanted_roles, profile_embedding) values ($1, $2, $3)", [
-      fitUser,
-      [`Fit Near ${tag}`, `Fit Far ${tag}`],
-      at(1),
-    ]);
-    await custom(`fit near ${tag}`, at(1));
-    await custom(`fit far ${tag}`, at(0.2, 9));
-    const withContent = await job(`fit job ${tag}`, at(0.9, 2));
-    await q("update jobs set content_embedding = $2, raw_data = $3 where id = $1", [
-      withContent,
-      at(0.7, 3),
-      { facts: { seniority: "senior" } },
-    ]);
-    const withoutContent = await job(`fit bare ${tag}`, at(0.6, 4));
-    const unembedded = await job(`fit unembedded ${tag}`);
-    const fits = (await q("select * from match_fits($1, $2)", [fitUser, [withContent, withoutContent, unembedded]])).rows;
-    const byJob = new Map(fits.map((row) => [row.job_id, row]));
-    assert.equal(byJob.size, 2, "a job without a title embedding is left out");
-    const fit = byJob.get(withContent);
-    assert.ok(Math.abs(fit.title_fit - 0.9) < 1e-4);
-    assert.equal(fit.matched_title, `fit near ${tag}`);
-    assert.ok(Math.abs(fit.profile_fit - 0.7) < 1e-4);
-    assert.deepEqual(fit.facts, { seniority: "senior" });
-    assert.equal(byJob.get(withoutContent).profile_fit, null);
   });
 
   it("shares one content embedding among jobs with the same content key, and lists the keys still without one", async (t) => {

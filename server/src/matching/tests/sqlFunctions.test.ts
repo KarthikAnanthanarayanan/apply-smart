@@ -6,7 +6,7 @@ import pg from "pg";
 
 const { DATABASE_URL } = process.env;
 
-// Runs list_matches and match_candidates against the database inside a transaction that is rolled back.
+// Runs list_matches and the feed's functions against the database inside a transaction that is rolled back.
 describe("matching SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () => {
   const client = new pg.Client({ connectionString: DATABASE_URL });
   const alice = randomUUID();

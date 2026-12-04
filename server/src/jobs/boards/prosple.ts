@@ -153,7 +153,6 @@ export function toJob(opportunity: Record<string, unknown>, origin: string, now:
   const employer = isRecord(opportunity.parentEmployer) ? stringOrNull(opportunity.parentEmployer.title) : null;
   const path = stringOrNull(opportunity.detailPageURL);
   const raw = {
-    source: "prosple",
     id: valid.id,
     title: valid.title,
     employer,

@@ -38,10 +38,8 @@ interface Match {
   state: string | null;
   location: string | null; // what the card shows; null shows nothing
   applyUrl: string | null;
-  lastUpdated: string;
   matchScore: number;
   blockers: string[]; // hard requirements their profile doesn't show they meet, at most two (factChecks)
-  scoredAt: string;
   appliedAt: string | null;
   workMode: string | null;
   employmentType: string | null;
@@ -127,10 +125,8 @@ function toMatch(row: MatchRow, listing: boolean, blockers: string[]): Match {
     state: row.state?.trim() || null,
     location: jobLocation(row.city, row.state, row.work_mode === "remote"),
     applyUrl: row.apply_url,
-    lastUpdated: row.last_updated,
     matchScore: row.match_score,
     blockers,
-    scoredAt: row.scored_at,
     appliedAt: row.applied_at,
     workMode: row.work_mode,
     employmentType: row.employment_type,

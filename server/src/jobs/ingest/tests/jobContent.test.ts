@@ -79,7 +79,7 @@ describe("withReadFacts", () => {
 });
 
 describe("storedRaw", () => {
-  it("keeps the ad's text, what was read from it and its source, and nothing else", () => {
+  it("keeps the ad's text and what was read from it, and nothing else", () => {
     const raw = {
       descriptionPlain: "Drive",
       lists: [],
@@ -102,7 +102,6 @@ describe("storedRaw", () => {
       title_words: ["drive"],
       title_field: "trades",
       summary: "Role: drive.",
-      source: "prosple",
     });
   });
 

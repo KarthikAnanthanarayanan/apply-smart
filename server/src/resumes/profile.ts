@@ -30,7 +30,8 @@ const projectList = withMax(z.array(projectSchema), 6)
   .transform((projects) => projects.filter((project) => project.name || project.description))
   .refine((projects) => projects.length <= 6, "at most 6 projects");
 
-// Gemini's reading of a resume, saved to resumes.gemini_profile. The user confirms roles, city, state and level.
+// Gemini's reading of a resume, saved to resumes.gemini_profile. The user confirms its roles, level, education,
+// experience and projects.
 // Keys it doesn't name, such as work_rights in older profiles, are dropped when it loads.
 export const ResumeProfileSchema = z.object({
   summary: z.string(),

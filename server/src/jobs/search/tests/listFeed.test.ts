@@ -50,7 +50,6 @@ describe("listFeed", () => {
       state: "New South Wales",
       location: "Sydney, New South Wales",
       applyUrl: "https://example.com/1",
-      lastUpdated: "2026-12-01T01:02:03.123456+00:00",
       workMode: null,
       employmentType: "internship",
       postedAt: "2026-11-21T00:00:00+00:00",

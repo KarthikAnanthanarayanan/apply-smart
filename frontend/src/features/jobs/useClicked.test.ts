@@ -9,7 +9,7 @@ import type { ListState, Tab } from "./useJobList";
 vi.mock("../../api/matches", () => ({ setApplied: vi.fn(async () => undefined) }));
 
 const JOB = { jobId: "j1", title: "Data Analyst", company: "Acme", applyUrl: "https://example.com/apply", listing: false } as Job;
-const MATCH = { ...JOB, matchScore: 80, blockers: [], scoredAt: "", appliedAt: null } as Match;
+const MATCH = { ...JOB, matchScore: 80, blockers: [], appliedAt: null } as Match;
 
 function setup(token: string | null, tab: Tab, job: Job | Match) {
   const showToast = vi.fn();

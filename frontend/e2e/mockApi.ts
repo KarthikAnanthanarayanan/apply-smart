@@ -15,7 +15,6 @@ interface Job {
   state: string | null;
   location: string;
   applyUrl: string;
-  lastUpdated: string;
   workMode: string | null;
   employmentType: string | null;
   postedAt: string | null;
@@ -49,7 +48,6 @@ export const JOBS: (Job & { score: number | null; blockers: string[] })[] = rows
     state: null,
     location,
     applyUrl: `https://example.com/careers/${i + 1}`,
-    lastUpdated: ago(days ?? 40),
     workMode,
     employmentType,
     postedAt: days === null ? null : ago(days),
@@ -128,7 +126,6 @@ export async function mockApi(p: Page, batch = 3): Promise<MockState> {
       ...job(j),
       matchScore: j.score!,
       blockers: j.blockers,
-      scoredAt: ago(0),
       appliedAt: state.applied.get(j.jobId) ?? null,
     }));
   const ungraded = () => {
