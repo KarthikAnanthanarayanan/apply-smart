@@ -10,10 +10,15 @@ const WIDTHS = [390, 1280];
 
 const nav = (page: Page) => page.getByRole("navigation", { name: "Main" });
 
-// Waits for the intros and the cards sliding in: text caught mid-fade would fail the contrast check.
+// Waits for the intros and the cards sliding in: text caught mid-fade would fail the contrast check. Endless loops
+// and the header's scroll-linked line (it runs on the scroll position, not on time) don't count.
 async function settle(page: Page) {
   await page.waitForFunction(() =>
-    document.getAnimations().every((a) => a.playState !== "running" || a.effect?.getComputedTiming().endTime === Infinity),
+    document
+      .getAnimations()
+      .every(
+        (a) => a.playState !== "running" || !(a.timeline instanceof DocumentTimeline) || a.effect?.getComputedTiming().endTime === Infinity,
+      ),
   );
 }
 
@@ -57,9 +62,9 @@ test.describe("accessibility", () => {
       await page.goto("/#profile");
       await page.getByRole("button", { name: "No resume handy? Fill in the basics" }).click();
       await expectNoViolations(page, "Add your profile, with the basics");
-      await nav(page).locator("..").getByRole("button", { name: "Add your profile" }).click();
+      await page.getByRole("button", { name: "Profile", exact: true }).click();
       await expect(page.getByRole("menu")).toBeVisible();
-      await expectNoViolations(page, "the Add your profile menu");
+      await expectNoViolations(page, "the account menu, signed out");
       await page.getByRole("menuitem", { name: "Log in" }).click();
       await expect(page.getByRole("dialog")).toBeVisible();
       await expectNoViolations(page, "the sign-in dialog");
@@ -104,7 +109,10 @@ test.describe("accessibility", () => {
       await expect(page.getByText("scored for you")).toBeVisible();
       await expectNoViolations(page, "How it works");
 
-      await page.getByRole("button", { name: "Your profile" }).click();
+      await page.getByRole("button", { name: /Account menu/ }).click();
+      await expect(page.getByRole("menu")).toBeVisible();
+      await expectNoViolations(page, "the account menu, signed in");
+      await page.getByRole("menuitem", { name: "Your profile" }).click();
       await expect(page.getByRole("heading", { name: "Liam Nguyen" })).toBeVisible();
       await expectNoViolations(page, "Your profile");
       await page.getByRole("radio", { name: "Senior" }).click();

@@ -49,14 +49,14 @@ test.afterAll(async () => {
 });
 
 // Against the real API, database and Gemini: needs migrations 0057 to 0059 applied.
-test("a visitor browses, signs in, adds a resume, gets scored matches, clicks Apply and undoes, edits the profile and deletes the account", async ({
+test("a visitor browses, signs in, adds a resume, gets scored matches, clicks Apply and undoes, edits the profile, signs out and logs in again", async ({
   page,
 }) => {
   await page.route("**/auth/v1/otp**", (route) => route.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
   const nav = page.getByRole("navigation", { name: "Main" });
 
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "The best side of the job market" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Your next role starts here" })).toBeVisible();
   await expect(page.locator("article.job").first()).toBeVisible();
   await expect(page.getByRole("button", { name: /See your match score for/ }).first()).toBeVisible();
 
@@ -69,8 +69,8 @@ test("a visitor browses, signs in, adds a resume, gets scored matches, clicks Ap
   await expect(page.locator("article.job h3").first()).toContainText(/electrician/i);
   await page.getByPlaceholder("What’s your dream role?").fill("");
 
-  await page.getByRole("button", { name: "Add your profile" }).first().click();
-  await page.getByRole("menuitem", { name: "Make profile" }).click();
+  await page.getByRole("button", { name: "Profile", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Create profile" }).click();
   await expect(page.getByRole("heading", { name: "Your dream job is one upload away" })).toBeVisible();
   const pdf = await resumePdf(page);
   await page.locator('input[type="file"]').first().setInputFiles({ name: "jack-obrien.pdf", mimeType: "application/pdf", buffer: pdf });
@@ -92,7 +92,9 @@ test("a visitor browses, signs in, adds a resume, gets scored matches, clicks Ap
   await page.getByRole("button", { name: "Find my matches" }).click();
   await expect(page).toHaveURL(/#jobs$/);
   await expect(page.getByRole("img", { name: /Match score \d+ out of 100/ }).first()).toBeVisible({ timeout: 8 * 60 * 1000 });
-  await expect(page.locator(".scan").getByRole("status")).toContainText("jobs ranked, best match first", { timeout: 8 * 60 * 1000 });
+  await expect(page.locator(".scan").getByRole("status")).toContainText(/Your shortlist is ready|Scoring finished/, {
+    timeout: 8 * 60 * 1000,
+  });
 
   if ((await page.locator("article.job").count()) === 0) await page.getByRole("tab", { name: "More roles" }).click();
   const firstTitle = (await page.locator("article.job h3").first().textContent())!;
@@ -122,7 +124,8 @@ test("a visitor browses, signs in, adds a resume, gets scored matches, clicks Ap
   await clicked.getByRole("button", { name: "Move back" }).click();
   await expect(page.getByRole("heading", { name: "Nothing clicked yet" })).toBeVisible();
 
-  await page.getByRole("button", { name: "Your profile" }).click();
+  await page.getByRole("button", { name: /Account menu/ }).click();
+  await page.getByRole("menuitem", { name: "Your profile" }).click();
   await expect(page.locator(".fbar")).toHaveCount(0);
   // A level other than the one read from the resume (an electrician who supervises may already be Lead).
   const level = page.getByRole("radiogroup", { name: "Level" });
@@ -131,12 +134,17 @@ test("a visitor browses, signs in, adds a resume, gets scored matches, clicks Ap
   await page.getByRole("button", { name: "Save and rescore" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Saved. Your jobs have been rescored." })).toBeVisible();
 
-  await page.getByRole("button", { name: "Delete my account and start over" }).click();
-  await expect(page.getByRole("button", { name: "Keep my account" })).toBeFocused();
-  await page.getByRole("button", { name: "Delete and start over" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Your account and data were deleted." })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Your dream job is one upload away" })).toBeVisible();
+  await page.getByRole("button", { name: /Account menu/ }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Signed out." })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Your next role starts here" })).toBeVisible();
 
-  const { data } = await admin.auth.admin.getUserById(userId!);
-  expect(data.user).toBeNull();
+  await page.getByRole("button", { name: "Profile", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Log in" }).click();
+  await dialog.getByLabel("Email address").fill(email);
+  await dialog.getByRole("button", { name: "Email me a code" }).click();
+  await dialog.getByLabel("6-digit code").fill(await emailCode());
+  await dialog.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("status").filter({ hasText: `Signed in as ${email}.` })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Your shortlist is ready" })).toBeVisible();
 });
