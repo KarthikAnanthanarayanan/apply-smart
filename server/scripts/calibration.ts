@@ -20,9 +20,11 @@ export interface LabelledJob {
   company: string;
   label: Label;
   split: string;
+  category?: number; // the kind of case it is for its profile: an index of Labels.categories.names
 }
 interface Labels {
   profiles: Record<string, { level: string; roles: string[]; jobs: LabelledJob[] }>;
+  categories: { names: string[]; yours: number[] }; // yours: each category's share of the jobs in v2's Yours lists
 }
 export interface CalibrationProfile {
   key: string;
@@ -39,12 +41,41 @@ export interface PairScores {
 export interface Baseline {
   about: string;
   measured: string;
-  formulas: Record<string, Record<string, { loss: number; profiles: Record<string, PairScores> }>>;
+  formulas: Record<
+    string,
+    Record<
+      string,
+      { loss: number; profiles: Record<string, PairScores>; categories?: Record<string, { pairs: number; right: number; loss: number }> }
+    >
+  >;
 }
 
 export const LABELS = JSON.parse(readFileSync(path.join(CALIBRATION_DIR, "labels.json"), "utf8")) as Labels;
 export const CALIBRATION_PROFILES = JSON.parse(readFileSync(path.join(CALIBRATION_DIR, "profiles.json"), "utf8")) as CalibrationProfile[];
 export const BASELINE_FILE = path.join(CALIBRATION_DIR, "baseline.json");
+
+// The FINAL held-out labels (final.json), for one last check of a finished model only: never trained or tuned on.
+export function finalLabels(): Labels["profiles"] {
+  const final = JSON.parse(readFileSync(path.join(CALIBRATION_DIR, "final.json"), "utf8")) as Pick<Labels, "profiles">;
+  return final.profiles;
+}
+
+const CATEGORY_WEIGHT_RANGE = [0.25, 4] as const;
+
+// How much each training job counts: its category's share of Yours (Labels.categories.yours) over its share of these
+// jobs, kept within CATEGORY_WEIGHT_RANGE, so training counts each kind of job about as often as Yours shows it. A job
+// with no category counts 1.
+export function categoryWeights(jobs: LabelledJob[]): (job: LabelledJob) => number {
+  const counts = new Map<number, number>();
+  for (const job of jobs) if (job.category !== undefined) counts.set(job.category, (counts.get(job.category) ?? 0) + 1);
+  const total = [...counts.values()].reduce((a, b) => a + b, 0);
+  const [low, high] = CATEGORY_WEIGHT_RANGE;
+  return (job) => {
+    if (job.category === undefined) return 1;
+    const share = (counts.get(job.category) ?? 0) / total;
+    return share > 0 ? Math.min(high, Math.max(low, (LABELS.categories.yours[job.category] ?? 0) / share)) : 1;
+  };
+}
 export const BASELINE = JSON.parse(readFileSync(BASELINE_FILE, "utf8")) as Baseline;
 
 // Gemini text generation requests made since the script started: the checks may embed, never generate.

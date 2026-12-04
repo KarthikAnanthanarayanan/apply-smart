@@ -41,6 +41,7 @@ describe("embedding matching SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't 
   }
   const embeddingOf = async (id: string) => (await q("select title_embedding::text as e from jobs where id = $1", [id])).rows[0].e;
   let migrated = false; // 0070 is applied
+  let signalsMigrated = false; // 0080 is applied
 
   before(async () => {
     await client.connect();
@@ -54,6 +55,8 @@ describe("embedding matching SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't 
     ).rows[0].id;
     migrated =
       (await q("select 1 from information_schema.columns where table_name = 'jobs' and column_name = 'content_embedding'")).rowCount === 1;
+    signalsMigrated =
+      (await q("select 1 from information_schema.columns where table_name = 'jobs' and column_name = 'summary_embedding'")).rowCount === 1;
   });
 
   after(async () => {
@@ -244,5 +247,44 @@ describe("embedding matching SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't 
     assert.equal(await contentOf(second), null);
     await q("update jobs set raw_data = $2 where id = $1", [first, { content_key: key, descriptionPlain: "Duties", facts: {} }]);
     assert.notEqual(await contentOf(first), null, "a save that keeps the key keeps the embedding");
+  });
+
+  it("reads a job's title words, field and seniority from its board data, as columns", async (t) => {
+    if (!signalsMigrated) return t.skip("migration 0080 isn't applied");
+    const id = await job(`signals ${tag}`);
+    await q("update jobs set raw_data = $2 where id = $1", [
+      id,
+      { title_words: ["registered", "nurse"], title_field: "health", facts: { seniority: "graduate" } },
+    ]);
+    const row = (await q("select title_words, title_field, seniority from jobs where id = $1", [id])).rows[0];
+    assert.deepEqual(row, { title_words: ["registered", "nurse"], title_field: "health", seniority: "graduate" });
+    await q("update jobs set raw_data = $2 where id = $1", [id, { title_words: "not a list" }]);
+    assert.deepEqual((await q("select title_words, title_field, seniority from jobs where id = $1", [id])).rows[0], {
+      title_words: null,
+      title_field: null,
+      seniority: null,
+    });
+  });
+
+  it("shares one summary embedding among jobs with the same summary, keeping its first 128 dimensions", async (t) => {
+    if (!signalsMigrated) return t.skip("migration 0080 isn't applied");
+    const summary = `Role: summary ${tag}. Field: other. Level: any. Must-haves: none.`;
+    const first = await job(`summary a ${tag}`);
+    await q("update jobs set raw_data = $2 where id = $1", [first, { summary }]);
+    assert.deepEqual((await q("select summary from unembedded_job_summaries($1)", [[summary]])).rows, [{ summary }]);
+    const embedding = `[${Array.from({ length: 128 }, (_, k) => (k === 0 ? 1 : 0)).join(",")}]`;
+    assert.equal((await q("select save_job_summary_embeddings($1, $2) as n", [[summary], [embedding]])).rows[0].n, 1);
+    assert.equal((await q("select count(*)::int as n from unembedded_job_summaries($1)", [[summary]])).rows[0].n, 0);
+    const summaryOf = async (id: string) => (await q("select summary_embedding::text as e from jobs where id = $1", [id])).rows[0].e;
+    assert.equal(await summaryOf(first), embedding);
+
+    // A job saved later with the summary takes the embedding; one whose summary changes loses it until it's embedded.
+    const second = await job(`summary b ${tag}`);
+    await q("update jobs set raw_data = $2 where id = $1", [second, { summary }]);
+    assert.equal(await summaryOf(second), embedding);
+    await q("update jobs set raw_data = $2 where id = $1", [second, { summary: `${summary} changed` }]);
+    assert.equal(await summaryOf(second), null);
+    await q("update jobs set raw_data = $2 where id = $1", [first, { summary, facts: {} }]);
+    assert.equal(await summaryOf(first), embedding, "a save that keeps the summary keeps the embedding");
   });
 });

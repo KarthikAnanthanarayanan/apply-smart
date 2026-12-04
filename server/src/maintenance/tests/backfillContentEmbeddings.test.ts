@@ -29,7 +29,15 @@ describe("cleanCompany", () => {
     assert.equal(first.hash, "h1");
     assert.doesNotMatch(first.raw.ad as string, /family business/);
     assert.match(first.raw.ad as string, /Run 1/);
-    assert.deepEqual(Object.keys(first.raw).sort(), ["ad", "content_key", "descriptionPlain", "facts"]);
+    assert.deepEqual(Object.keys(first.raw).sort(), [
+      "ad",
+      "content_key",
+      "descriptionPlain",
+      "facts",
+      "summary",
+      "title_field",
+      "title_words",
+    ]);
     assert.equal(cleaned.contents.size, 3);
   });
 

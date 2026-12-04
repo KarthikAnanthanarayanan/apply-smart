@@ -2,7 +2,7 @@ import { loadExistingJobIds } from "../../../database/queries/jobs.js";
 import { deleteUnappliedMatches, loadUserMatches, saveMatches, type SavedMatch } from "../../../database/queries/matches.js";
 import { loadProfileForScoring, saveProfileEmbedding, saveShortlistSize } from "../../../database/queries/profiles.js";
 import { getSetting, MATCH_FORMULA } from "../../../database/queries/settings.js";
-import { embedProfile, embedTitles } from "../ai/embeddings/embeddings.js";
+import { embedProfile, embedRoleSummaries, embedTitles } from "../ai/embeddings/embeddings.js";
 import { readJobFacts } from "../jobs/ingest/jobFacts.js";
 import { roleTitles } from "../resumes/confirmProfile.js";
 import { LEVELS } from "../resumes/profile.js";
@@ -14,6 +14,7 @@ import { candidateFacts, checkFacts, type CandidateFacts } from "./factChecks.js
 import { matchScore, readMatchFormula, type MatchFormula } from "./matchFormula.js";
 import { profileDetails, profileHash, profileText, ScoringProfileSchema } from "./profileText.js";
 import { loadShortlist, type Shortlist, type ShortlistArgs, type ShortlistedJob } from "./shortlist.js";
+import { roleSignals } from "./signals.js";
 
 const SAVE_BATCH_SIZE = 500; // matches saved at once
 
@@ -26,13 +27,14 @@ interface MatchRow {
 }
 
 // Database and embedding calls, passed in so tests can run without them. Grading itself calls no AI: the only
-// requests a run makes embed the user's profile and titles when they're new.
+// requests a run makes embed the user's profile, titles and role summaries when they're new.
 export const scoringDeps = {
   loadProfile: loadProfileForScoring,
   loadLatestResumeProfile,
   embedProfile: (text: string) => embedProfile(text),
   saveProfileEmbedding,
   embedTitles: (titles: string[]) => embedTitles(titles),
+  embedRoleSummaries: (summaries: string[]) => embedRoleSummaries(summaries),
   loadFormula: () => getSetting<unknown>(MATCH_FORMULA),
   loadShortlist: (args: ShortlistArgs) => loadShortlist({ query: queryInParallel }, args),
   loadUserMatches,
@@ -79,22 +81,28 @@ export async function scoreMatches(userId: string, deps = scoringDeps, { now = n
   }
   const details = profileDetails(profile.data, parsed);
   const titles = roleTitles(profile.data.wanted_roles);
-  // Each title is embedded when the profile is saved, so this is normally a lookup only.
+  const candidate = candidateFacts(details);
+  const signals = roleSignals(titles, candidate.level, candidate.credentials);
+  // Each title is embedded when the profile is saved, and each role summary on the first run with it, so these are
+  // normally lookups only.
   const [hash] = await Promise.all([
     embeddedProfileHash(userId, profileText(details), profile.data.profile_hash, errors, deps),
     deps.embedTitles(titles).then(
       (embedded) => errors.push(...embedded.errors.map((error) => `embedding their titles failed: ${error}`)),
       (err) => errors.push(`embedding their titles failed: ${errorMessage(err)}`),
     ),
+    deps.embedRoleSummaries(signals.map((role) => role.summary)).then(
+      (embedded) => errors.push(...embedded.errors.map((error) => `embedding their role summaries failed: ${error}`)),
+      (err) => errors.push(`embedding their role summaries failed: ${errorMessage(err)}`),
+    ),
   ]);
 
-  const candidate = candidateFacts(details);
   let shortlist: Shortlist;
   let saved: Map<string, SavedMatch>;
   try {
     // Without the profile's embedding of its current text, no job's ad counts: every fitZ is 0.
     [shortlist, saved] = await Promise.all([
-      deps.loadShortlist({ userId, roles: titles, useProfile: hash !== null, levelAt: LEVELS.indexOf(candidate.level), formula }),
+      deps.loadShortlist({ userId, roles: titles, signals, useProfile: hash !== null, levelAt: LEVELS.indexOf(candidate.level), formula }),
       deps.loadUserMatches(userId).then((matches) => new Map(matches.map((match) => [match.job_id, match]))),
     ]);
   } catch (err) {

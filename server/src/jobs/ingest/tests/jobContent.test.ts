@@ -61,6 +61,21 @@ describe("withReadFacts", () => {
     assert.deepEqual(edited.facts, withReadFacts("Delivery Driver", {}).facts);
     assert.equal(edited.descriptionPlain, "");
   });
+
+  it("adds its title's words and field and its summary, which the match model reads", () => {
+    const read = withReadFacts("Graduate Delivery Driver - Sydney", { descriptionPlain: DRIVER_AD });
+    assert.deepEqual(read.title_words, ["delivery", "driver"]);
+    assert.equal(read.title_field, "trades");
+    assert.equal(read.summary, "Role: delivery driver - sydney. Field: trades. Level: entry. Must-haves: driver licence.");
+  });
+
+  it("reads the title signals again rather than keeping a saved job's", () => {
+    const saved = { descriptionPlain: DRIVER_AD, title_words: ["old"], title_field: "health", summary: "old" };
+    const read = withReadFacts("Courier", saved);
+    assert.deepEqual(read.title_words, ["courier"]);
+    assert.equal(read.title_field, "other");
+    assert.match(read.summary as string, /^Role: courier\./);
+  });
 });
 
 describe("storedRaw", () => {
@@ -71,11 +86,24 @@ describe("storedRaw", () => {
       facts: {},
       ad: "Drive",
       content_key: "k",
+      title_words: ["drive"],
+      title_field: "trades",
+      summary: "Role: drive.",
       source: "prosple",
       location: "Sydney",
       id: 7,
     };
-    assert.deepEqual(storedRaw(raw), { descriptionPlain: "Drive", lists: [], facts: {}, ad: "Drive", content_key: "k", source: "prosple" });
+    assert.deepEqual(storedRaw(raw), {
+      descriptionPlain: "Drive",
+      lists: [],
+      facts: {},
+      ad: "Drive",
+      content_key: "k",
+      title_words: ["drive"],
+      title_field: "trades",
+      summary: "Role: drive.",
+      source: "prosple",
+    });
   });
 
   it("reads the same text and facts from what's kept as from the board's whole job, on every board", () => {

@@ -50,3 +50,20 @@ export async function saveCustomTitles(rows: { title: string; embedding: string 
   const { error } = await supabase.from("custom_titles").upsert(rows, { onConflict: "title", ignoreDuplicates: true });
   if (error) throw new Error(`Could not save custom titles: ${error.message}`);
 }
+
+// Which of these role summaries (signals.ts) role_summaries has.
+export async function loadRoleSummaries(summaries: string[]): Promise<Set<string>> {
+  const known = new Set<string>();
+  for (const batch of inListBatches(summaries)) {
+    const { data, error } = await supabase.from("role_summaries").select("summary").filter("summary", "in", inList(batch));
+    if (error) throw new Error(`Could not load role summaries: ${error.message}`);
+    for (const row of data) known.add(row.summary as string);
+  }
+  return known;
+}
+
+// Adds role summaries to role_summaries with their embeddings. A summary another save added first keeps its own.
+export async function saveRoleSummaries(rows: { summary: string; embedding: string }[]): Promise<void> {
+  const { error } = await supabase.from("role_summaries").upsert(rows, { onConflict: "summary", ignoreDuplicates: true });
+  if (error) throw new Error(`Could not save role summaries: ${error.message}`);
+}

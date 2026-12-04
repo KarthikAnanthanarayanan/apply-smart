@@ -154,6 +154,24 @@ export async function loadUnembeddedJobContents(
   return data as { content_key: string; title: string; raw_data: unknown }[];
 }
 
+// The summaries of jobs without a summary embedding (of these summaries, or any), after the summary after in order, at
+// most limit.
+export async function loadUnembeddedJobSummaries(summaries: string[] | null, after: string | null, limit: number): Promise<string[]> {
+  const { data, error } = await supabase.rpc("unembedded_job_summaries", { p_summaries: summaries, p_after: after, p_limit: limit });
+  if (error) throw new Error(`Could not load unembedded job summaries: ${error.message}`);
+  return (data as { summary: string }[]).map((row) => row.summary);
+}
+
+// Gives every job without a summary embedding whose summary is one of these its embedding. How many jobs got one.
+export async function saveJobSummaryEmbeddings(rows: { summary: string; embedding: string }[]): Promise<number> {
+  const { data, error } = await supabase.rpc("save_job_summary_embeddings", {
+    p_summaries: rows.map((row) => row.summary),
+    p_embeddings: rows.map((row) => row.embedding),
+  });
+  if (error) throw new Error(`Could not save job summary embeddings: ${error.message}`);
+  return data as number;
+}
+
 // Gives every job without a content embedding whose content key is one of these its embedding. How many jobs got one.
 export async function saveJobContentEmbeddings(rows: { key: string; embedding: string }[]): Promise<number> {
   const { data, error } = await supabase.rpc("save_job_content_embeddings", {

@@ -2,11 +2,12 @@ import { loadProfileForScoring } from "../../database/queries/profiles.js";
 import { getSetting, MATCH_FORMULA, setSetting } from "../../database/queries/settings.js";
 import { readJobFacts } from "../src/jobs/ingest/jobFacts.js";
 import { candidateFacts, checkFacts, type FactCheck } from "../src/matching/factChecks.js";
-import { fitLogistic, type Example } from "../src/matching/logistic.js";
 import { FEATURES, matchScore, probability, readMatchFormula, type Feature, type MatchFormula } from "../src/matching/matchFormula.js";
+import { fitPairOrder, type TrainingPerson } from "../src/matching/pairFit.js";
 import { profileDetails, profileHash, profileText, ScoringProfileSchema } from "../src/matching/profileText.js";
 import { scoreMatches } from "../src/matching/scoreMatches.js";
-import { loadFeatures, type ScoredJob, type ShortlistArgs } from "../src/matching/shortlist.js";
+import { featuresOf, loadFeatures, type ScoredJob, type ShortlistArgs } from "../src/matching/shortlist.js";
+import { roleSignals } from "../src/matching/signals.js";
 import { roleTitles } from "../src/resumes/confirmProfile.js";
 import { LEVELS } from "../src/resumes/profile.js";
 import { loadLatestResumeProfile } from "../src/resumes/resumes.js";
@@ -14,6 +15,7 @@ import { queryInParallel } from "../src/shared/database.js";
 import {
   BASELINE,
   CALIBRATION_PROFILES,
+  categoryWeights,
   createUser,
   deleteUsers,
   generations,
@@ -21,28 +23,30 @@ import {
   pairs,
   positions,
   type LabelledJob,
-  type PairScores,
 } from "./calibration.js";
 
-// Refits the match model (matchFormula.ts) against the jobs open now. It learns from the calibration labels of the
-// tune split (labels.json: GOOD 1, BAD 0, OKAY half of each) and from what users did: every job a user applied to is
-// a 1. An undone apply isn't kept (applied_at goes back to null), so there's no 0 from users. For each penalty it fits
-// on those, and orders each calibration profile's Yours as the scoring run would, caps and all, and keeps the penalty
-// whose order has the lowest loss on the validate split, the stronger on a tie. It reports that loss beside the live formula's and the
-// recorded ones', and saves the new model to the match_formula setting only when asked, and only when it isn't worse
-// than the live one on validate. The test split is left for calibrate:check. Throwaway users are made for the
-// calibration profiles (embedding each profile, nothing generated) and deleted at the end; real users are only read.
-//   npm run matching:retrain [-- --save] [--force] [--no-signals]
-//   --save: write the new model to the setting; --force: even when it's worse on validate than the live one;
-//   --no-signals: the labels alone
+// Refits the match model (matchFormula.ts) on the calibration labels of the tune, validate and pool splits
+// (labels.json) against the jobs open now, as pairFit.ts fits it: the weights that order each profile's GOOD jobs
+// above its OKAY and BAD ones, Yours's cut-off included. Each training job weighs the share of its category in Yours
+// over its share in training (categoryWeights), so the fit counts each kind of job as often as Yours shows it. The
+// penalty and sharpness are picked by 5-fold cross-validation over those labels (folds by profile and label, seeded,
+// three times over):
+// each setting is fitted on four folds and judged on the fifth as Yours would order it, caps and all, and the live
+// model is judged on the same held-out jobs. The best setting is then fitted on every training label. It's saved to
+// the match_formula setting only when asked, and only when its cross-validated loss isn't above the live model's
+// (which, when the live model was fitted on these labels, has seen them: retraining on the same labels keeps it).
+// TEST and FINAL are left for calibrate:check. Users' applies aren't used: they give no job a user wouldn't want, so
+// they can't order anything. Throwaway users are made for the calibration profiles (embedding each profile, nothing
+// generated) and deleted at the end; real users aren't read.
+//   npm run matching:retrain [-- --save] [--force]
+//   --save: write the new model to the setting; --force: even when its cross-validated loss is above the live one's
 const args = process.argv.slice(2);
 const SAVE = args.includes("--save");
 const FORCE = args.includes("--force");
-const SIGNALS = !args.includes("--no-signals");
-const LAMBDAS = [0.01, 0.03, 0.1, 0.3, 1, 3, 10, 30, 100];
-const OKAY_WEIGHT = 0.5;
-const TRAIN = "tune";
-const CHOOSE = "validate";
+const TRAIN_SPLITS = new Set(["tune", "validate", "pool"]);
+const SETTINGS = [0.003, 0.01, 0.03].flatMap((lambda) => [0.25, 0.5].map((tau) => ({ lambda, tau })));
+const FOLDS = 5;
+const SEEDS = [11, 12, 13]; // cross-validation is repeated with each seed's folds and averaged: one split's loss is noisy
 const db = { query: queryInParallel };
 
 // A user's open jobs with their features and the caps their facts set, as one scoring run sees them.
@@ -50,40 +54,37 @@ interface Person {
   key: string;
   jobs: ScoredJob[];
   checks: FactCheck[];
+  index: Map<string, number>; // job id to its place in jobs
 }
 
-// The model's features for a job, as the shortlist SQL works them out, its level one-hot.
-function featuresOf(job: ScoredJob): Record<Feature, number> {
-  const gap = job.level_gap;
-  return {
-    roleMatch: job.role_match,
-    roleMatchGap: job.role_match_gap,
-    fitZ: job.fit_z,
-    hasAd: job.has_ad ? 1 : 0,
-    levelBelow: gap !== null && gap < 0 ? 1 : 0,
-    levelFits: gap === 0 ? 1 : 0,
-    levelOneAbove: gap === 1 ? 1 : 0,
-    levelTwoAbove: gap !== null && gap >= 2 ? 1 : 0,
-  };
-}
+const vector = (job: ScoredJob) => {
+  const features = featuresOf(job);
+  return FEATURES.map((feature) => features[feature]);
+};
 
-// What a scoring run would ask the shortlist for, without embedding anything: a profile whose embedding is for text it
-// no longer has is read without its ad fits, as the run reads it when embedding fails.
-async function personOf(key: string, userId: string, formula: MatchFormula, now: Date): Promise<Person | null> {
+// What a scoring run would ask the shortlist for, without embedding anything.
+async function personOf(key: string, userId: string, formula: MatchFormula, now: Date): Promise<Person> {
   const [loaded, parsed] = await Promise.all([loadProfileForScoring(userId), loadLatestResumeProfile(userId)]);
   const profile = ScoringProfileSchema.safeParse(loaded);
-  if (!profile.success) return null;
+  if (!profile.success) throw new Error(`${key} has no confirmed profile`);
   const details = profileDetails(profile.data, parsed);
   const candidate = candidateFacts(details);
+  const roles = roleTitles(profile.data.wanted_roles);
   const shortlistArgs: ShortlistArgs = {
     userId,
-    roles: roleTitles(profile.data.wanted_roles),
+    roles,
+    signals: roleSignals(roles, candidate.level, candidate.credentials),
     useProfile: profile.data.profile_hash === profileHash(profileText(details)),
     levelAt: LEVELS.indexOf(candidate.level),
     formula,
   };
   const jobs = await loadFeatures(db, shortlistArgs);
-  return { key, jobs, checks: jobs.map((job) => checkFacts(readJobFacts(job.facts), candidate, now)) };
+  return {
+    key,
+    jobs,
+    checks: jobs.map((job) => checkFacts(readJobFacts(job.facts), candidate, now)),
+    index: new Map(jobs.map((job, i) => [job.job_id, i])),
+  };
 }
 
 // The person's Yours list as a run with this model would save it, in the order list_matches shows it.
@@ -97,20 +98,95 @@ function yoursList(person: Person, formula: MatchFormula): { id: string; score: 
     .sort((a, b) => b.score - a.score || (a.id < b.id ? 1 : -1));
 }
 
-function labelled(person: Person, split: string): LabelledJob[] {
-  const open = new Set(person.jobs.map((job) => job.job_id));
-  return LABELS.profiles[person.key]!.jobs.filter((job) => job.split === split && open.has(job.id));
+// The person's training labels on jobs open now.
+const training = (person: Person): LabelledJob[] =>
+  LABELS.profiles[person.key]!.jobs.filter((job) => TRAIN_SPLITS.has(job.split) && person.index.has(job.id));
+
+const foldKey = (key: string, id: string) => `${key}|${id}`;
+
+// Each training label's fold: each profile's GOOD, OKAY and BAD jobs shuffled (seeded) and dealt in turn.
+function folds(people: Person[], seed: number): Map<string, number> {
+  let state = seed;
+  const random = () => {
+    // mulberry32
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const result = new Map<string, number>();
+  for (const person of people)
+    for (const label of ["GOOD", "OKAY", "BAD"] as const) {
+      const ids = training(person)
+        .filter((job) => job.label === label)
+        .map((job) => job.id)
+        .sort();
+      for (let i = ids.length - 1; i > 0; i--) {
+        const j = Math.floor(random() * (i + 1));
+        [ids[i], ids[j]] = [ids[j]!, ids[i]!];
+      }
+      ids.forEach((id, n) => result.set(foldKey(person.key, id), n % FOLDS));
+    }
+  return result;
 }
 
-function evaluate(people: Person[], formula: MatchFormula, split: string): { loss: number; profiles: Record<string, PairScores> } {
-  const profiles = Object.fromEntries(
-    people.map((person) => [person.key, pairs(labelled(person, split), positions(yoursList(person, formula)))]),
-  );
-  const losses = Object.values(profiles).map((p) => p.loss);
+// The model fitted on the training labels keep accepts.
+function fit(
+  people: Person[],
+  keep: (key: string, job: LabelledJob) => boolean,
+  setting: { lambda: number; tau: number },
+  base: MatchFormula,
+) {
+  const kept = people.map((person) => training(person).filter((job) => keep(person.key, job)));
+  const weightOf = categoryWeights(kept.flat());
+  const trainingPeople: TrainingPerson[] = people.map((person, i) => ({
+    features: person.jobs.map(vector),
+    labelled: kept[i]!.map((job) => ({ job: person.index.get(job.id)!, label: job.label, weight: weightOf(job) })),
+  }));
+  const fitted = fitPairOrder(trainingPeople, { ...setting, top: base.minYours });
+  return {
+    ...base,
+    intercept: fitted.intercept,
+    weights: Object.fromEntries(FEATURES.map((feature, j) => [feature, fitted.coefficients[j]!])) as Record<Feature, number>,
+  };
+}
+
+// The mean pair loss over the profiles with pairs among the labels keep accepts, and each one's.
+function evaluate(people: Person[], formula: MatchFormula, keep: (key: string, job: LabelledJob) => boolean) {
+  const profiles: Record<string, number> = {};
+  for (const person of people) {
+    const labelled = training(person).filter((job) => keep(person.key, job));
+    const goods = labelled.some((job) => job.label === "GOOD");
+    if (!goods || !labelled.some((job) => job.label !== "GOOD")) continue;
+    profiles[person.key] = pairs(labelled, positions(yoursList(person, formula))).loss;
+  }
+  const losses = Object.values(profiles);
   return { loss: losses.reduce((a, b) => a + b, 0) / losses.length, profiles };
 }
 
-const vector = (job: ScoredJob) => FEATURES.map((feature) => featuresOf(job)[feature]);
+// A setting's loss on each fold when fitted on the others, and the live model's on the same folds, averaged over the
+// folds of every seed.
+function crossValidate(people: Person[], live: MatchFormula, settings: { lambda: number; tau: number }[]) {
+  const sums = settings.map(() => ({ loss: 0, profiles: {} as Record<string, number> }));
+  const liveSum = { loss: 0, profiles: {} as Record<string, number> };
+  const runs = FOLDS * SEEDS.length;
+  const add = (into: { loss: number; profiles: Record<string, number> }, result: ReturnType<typeof evaluate>) => {
+    into.loss += result.loss / runs;
+    for (const [key, loss] of Object.entries(result.profiles)) into.profiles[key] = (into.profiles[key] ?? 0) + loss / runs;
+  };
+  for (const seed of SEEDS) {
+    const fold = folds(people, seed);
+    for (let f = 0; f < FOLDS; f++) {
+      const inFold = (key: string, job: LabelledJob) => fold.get(foldKey(key, job.id)) === f;
+      add(liveSum, evaluate(people, live, inFold));
+      settings.forEach((setting, s) => {
+        const model = fit(people, (key, job) => !inFold(key, job), setting, live);
+        add(sums[s]!, evaluate(people, model, inFold));
+      });
+    }
+  }
+  return { settings: sums, live: liveSum };
+}
 
 async function main() {
   const now = new Date();
@@ -122,108 +198,82 @@ async function main() {
     for (const p of CALIBRATION_PROFILES) {
       const userId = await createUser(p);
       created.push(userId);
-      // A run embeds the profile, which loadFeatures compares each ad with.
+      // A run embeds the profile and its role summaries, which loadFeatures compares each job with.
       const result = await scoreMatches(userId);
       if (result.errors.length > 0) throw new Error(`scoring ${p.key} failed: ${result.errors.join("; ")}`);
-      const person = await personOf(p.key, userId, live, now);
-      if (!person) throw new Error(`${p.key} has no confirmed profile`);
-      people.push(person);
+      people.push(await personOf(p.key, userId, live, now));
     }
     if (generations() > 0) throw new Error(`retraining made ${generations()} Gemini generation requests`);
+    const labels = people.reduce((sum, person) => sum + training(person).length, 0);
+    console.log(`${labels} training labels on open jobs (${[...TRAIN_SPLITS].join(", ")}), ${people.length} profiles`);
 
-    const examples: Example[] = [];
-    for (const person of people) {
-      const byId = new Map(person.jobs.map((job) => [job.job_id, job]));
-      for (const job of labelled(person, TRAIN)) {
-        const x = vector(byId.get(job.id)!);
-        if (job.label === "OKAY") examples.push({ x, y: 1, weight: OKAY_WEIGHT }, { x, y: 0, weight: 1 - OKAY_WEIGHT });
-        else examples.push({ x, y: job.label === "GOOD" ? 1 : 0, weight: 1 });
-      }
-    }
-    const fromLabels = examples.length;
-    let appliedUsers = 0;
-    if (SIGNALS) {
-      const { rows } = await queryInParallel<{
-        user_id: string;
-        jobs: string[];
-      }>(
-        `select user_id, array_agg(job_id) as jobs from job_matches
-         where applied_at is not null and not (user_id = any($1)) group by user_id`,
-        [created],
-      );
-      for (const row of rows) {
-        const person = await personOf(row.user_id, row.user_id, live, now);
-        if (!person) continue;
-        appliedUsers++;
-        const applied = new Set(row.jobs);
-        for (const job of person.jobs) if (applied.has(job.job_id)) examples.push({ x: vector(job), y: 1, weight: 1 });
-      }
-    }
+    const cv = crossValidate(people, live, SETTINGS);
     console.log(
-      `${fromLabels} examples from the ${TRAIN} labels (OKAY as half 1, half 0), ` +
-        `${examples.length - fromLabels} open jobs applied to by ${appliedUsers} users`,
+      `\n${FOLDS}-fold cross-validated loss, mean of ${SEEDS.length} seeds (lower is better); the live model on the same held-out jobs ${cv.live.loss.toFixed(4)}`,
     );
+    SETTINGS.forEach((s, i) =>
+      console.log(`  lambda ${String(s.lambda).padEnd(6)} tau ${String(s.tau).padEnd(5)} ${cv.settings[i]!.loss.toFixed(4)}`),
+    );
+    // On a tie, the stronger penalty: the model nearer the plain logistic fit.
+    const bestAt = SETTINGS.reduce((best, s, i) => {
+      const [a, b] = [cv.settings[i]!.loss, cv.settings[best]!.loss];
+      return a < b - 1e-12 || (Math.abs(a - b) <= 1e-12 && s.lambda > SETTINGS[best]!.lambda) ? i : best;
+    }, 0);
+    const best = SETTINGS[bestAt]!;
+    const bestCv = cv.settings[bestAt]!;
+    console.log(`\nbest: lambda ${best.lambda}, tau ${best.tau}`);
+    for (const key of Object.keys(bestCv.profiles)) {
+      const [n, l] = [bestCv.profiles[key]!, cv.live.profiles[key] ?? NaN];
+      console.log(`  ${key.padEnd(30)} new ${n.toFixed(3)}  live ${l.toFixed(3)}${n > l + 0.03 ? "  (worse)" : ""}`);
+    }
 
-    const fits = LAMBDAS.map((lambda) => {
-      const fit = fitLogistic(examples, lambda);
-      const formula: MatchFormula = {
-        ...live,
-        intercept: fit.intercept,
-        weights: Object.fromEntries(FEATURES.map((feature, j) => [feature, fit.coefficients[j]!])) as Record<Feature, number>,
-      };
-      return { lambda, formula, train: evaluate(people, formula, TRAIN), choose: evaluate(people, formula, CHOOSE) };
-    });
-    console.log(`\n${CHOOSE} loss by penalty (lower is better):`);
-    for (const f of fits)
-      console.log(`  lambda ${String(f.lambda).padEnd(5)} ${CHOOSE} ${f.choose.loss.toFixed(4)}  ${TRAIN} ${f.train.loss.toFixed(4)}`);
-    // On a tie, the stronger penalty: the simpler model.
-    const best = fits.reduce((a, b) => (b.choose.loss <= a.choose.loss + 1e-12 ? b : a));
-    const current = evaluate(people, live, CHOOSE);
-    const recorded = Object.entries(BASELINE.formulas).flatMap(([name, s]) => (s[CHOOSE] ? [`${name} ${s[CHOOSE].loss.toFixed(4)}`] : []));
-    console.log(
-      `\nnew (lambda ${best.lambda}) ${CHOOSE} ${best.choose.loss.toFixed(4)}; live ${current.loss.toFixed(4)}` +
-        (recorded.length ? `; recorded ${recorded.join(", ")}` : ""),
-    );
-    for (const key of Object.keys(best.choose.profiles))
-      console.log(`  ${key.padEnd(22)} new ${best.choose.profiles[key]!.loss.toFixed(3)}  live ${current.profiles[key]!.loss.toFixed(3)}`);
-    console.log("\nweights        live      new");
-    console.log(`  intercept ${live.intercept.toFixed(4).padStart(9)} ${best.formula.intercept.toFixed(4).padStart(9)}`);
+    const model = fit(people, () => true, best, live);
+    const recorded = Object.entries(BASELINE.formulas).flatMap(([name, s]) => (s.test ? [`${name} ${s.test.loss.toFixed(4)}`] : []));
+    if (recorded.length) console.log(`\nrecorded TEST losses (calibrate:check): ${recorded.join(", ")}`);
+    console.log("\nweights            live       new");
+    console.log(`  ${"intercept".padEnd(16)} ${live.intercept.toFixed(4).padStart(9)} ${model.intercept.toFixed(4).padStart(9)}`);
     for (const feature of FEATURES)
       console.log(
-        `  ${feature.padEnd(14)} ${live.weights[feature].toFixed(4).padStart(9)} ${best.formula.weights[feature].toFixed(4).padStart(9)}`,
+        `  ${feature.padEnd(16)} ${live.weights[feature].toFixed(4).padStart(9)} ${model.weights[feature].toFixed(4).padStart(9)}`,
       );
 
     if (!SAVE) {
       console.log("\nnot saved: run with --save to make it the match_formula setting");
       return;
     }
-    if (best.choose.loss > current.loss && !FORCE) {
-      console.log(`\nnot saved: worse than the live model on ${CHOOSE}; --force saves it anyway`);
+    if (bestCv.loss > cv.live.loss && !FORCE) {
+      console.log("\nnot saved: its cross-validated loss is above the live model's on the same jobs; --force saves it anyway");
       process.exitCode = 1;
       return;
     }
-    const { intercept, weights } = best.formula;
-    await setSetting(MATCH_FORMULA, {
+    const value = {
       ...(setting && typeof setting === "object" ? setting : {}),
-      intercept,
-      weights,
+      intercept: model.intercept,
+      weights: model.weights,
       trained: {
         at: now.toISOString(),
+        method: "pair order (pairFit.ts)",
         lambda: best.lambda,
-        okayWeight: OKAY_WEIGHT,
-        examples: { labels: fromLabels, applied: examples.length - fromLabels },
-        [CHOOSE]: Number(best.choose.loss.toFixed(4)),
+        tau: best.tau,
+        labels,
+        cv: Number(bestCv.loss.toFixed(4)),
+        liveCv: Number(cv.live.loss.toFixed(4)),
       },
-    });
+    };
+    // Cross-validation keeps the event loop busy for minutes, long enough for the API to close the idle connection
+    // the save would reuse: one retry.
+    await setSetting(MATCH_FORMULA, value).catch(() => setSetting(MATCH_FORMULA, value));
     console.log("\nsaved to the match_formula setting: the next scoring run of each user uses it");
   } finally {
     await deleteUsers(created);
   }
 }
 
-main()
-  .catch((err: unknown) => {
-    console.error(err);
-    process.exitCode = 1;
-  })
-  .finally(() => process.exit());
+if (import.meta.url === `file://${process.argv[1]}`) {
+  main()
+    .catch((err: unknown) => {
+      console.error(err);
+      process.exitCode = 1;
+    })
+    .finally(() => process.exit());
+}

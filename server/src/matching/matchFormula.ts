@@ -12,6 +12,12 @@ import type { FactCheck } from "./factChecks.js";
 //   levelBelow, levelFits, levelOneAbove, levelTwoAbove
 //                 1 when its seniority is below the user's level, in it, one level above, or two or more above (job
 //                 seniorities map to profile levels as factChecks' SENIORITY_LEVELS says); all 0 when it states none
+//   titleWordOverlap  the share of the words of the user's role its title has, the most over their roles (signals.ts:
+//                 titleWords, wordOverlap)
+//   levelThreeAbove   1 when its seniority is three or more levels above the user's (levelTwoAbove is 1 too)
+//   roleSummaryMatch  the cosine similarity of its summary (role, field, level, required credentials: jobSummaryText)
+//                 to the nearest of the user's role summaries (the role, its field, their level and credentials)
+//   fieldMatch    1 when its title's field (titleField) is the field of the role its title is nearest
 // p = 1 / (1 + e^-(intercept + the sum of each weight times its feature)), the chance the job is a good match.
 // Its score is 100p, between MIN_SCORE and MAX_SCORE: no job is a sure thing or hopeless. A hard requirement then
 // scales it into the range below its cap, so capped jobs keep their order: a credential they don't show to
@@ -30,23 +36,31 @@ export const FEATURES = [
   "levelFits",
   "levelOneAbove",
   "levelTwoAbove",
+  "titleWordOverlap",
+  "levelThreeAbove",
+  "roleSummaryMatch",
+  "fieldMatch",
 ] as const;
 export type Feature = (typeof FEATURES)[number];
 export type Weights = Record<Feature, number>;
 
-// Fitted on the labelled jobs of server/src/test-resumes/calibration (labels.json, the tune split; strength chosen on
-// validate), as npm run matching:retrain prints them.
+// Fitted on the labelled jobs of server/src/test-resumes/calibration (labels.json: tune, validate and pool) by npm run
+// matching:retrain (pairFit.ts), as it prints them.
 export const DEFAULT_MATCH_FORMULA = {
-  intercept: -23.2417,
+  intercept: -17.608,
   weights: {
-    roleMatch: 25.7314,
-    roleMatchGap: -0.7627,
-    fitZ: 0.7417,
-    hasAd: -2.0091,
-    levelBelow: -0.0646,
-    levelFits: 0.06,
-    levelOneAbove: -0.0798,
-    levelTwoAbove: -1.1914,
+    roleMatch: 3.0434,
+    roleMatchGap: -0.6944,
+    fitZ: 0.7667,
+    hasAd: -1.8459,
+    levelBelow: 0.354,
+    levelFits: 0.3512,
+    levelOneAbove: -0.0089,
+    levelTwoAbove: -0.6606,
+    titleWordOverlap: 1.3837,
+    levelThreeAbove: -3.3395,
+    roleSummaryMatch: 14.1959,
+    fieldMatch: 0.2274,
   } as Weights,
   minYours: 250,
   floor: 0.8,

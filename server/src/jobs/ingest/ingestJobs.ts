@@ -20,7 +20,7 @@ import { fetchDescription, fetchJobs, hasSeparateDescriptions, type DescriptionB
 import { PAGE_INTERVAL_MS, webUrlOrNull, type AtsJob, type FetchJobsResult, type JobBoard } from "../boards/shared/http.js";
 import { errorMessage } from "../../shared/errors.js";
 import { normaliseTitle } from "../../../../database/queries/titles.js";
-import { embedJobContents, embedJobTitles } from "../../ai/embeddings/embeddings.js";
+import { embedJobContents, embedJobSummaries, embedJobTitles } from "../../ai/embeddings/embeddings.js";
 import { storedRaw, withReadFacts } from "./jobContent.js";
 import { repeatedParagraphs } from "./adSections.js";
 import { renamedTo } from "../companyNames.js";
@@ -192,6 +192,7 @@ async function ingestOneCompany(company: Company, lastAttempt: boolean, { refetc
   }
   await embedNewTitles(label, changed);
   await embedNewContents(label, changed);
+  await embedNewSummaries(label, changed);
 
   // Only the rows just saved are live (i.e. were fetched today)
   const liveIds = new Set(rows.map((row) => row.board_job_id));
@@ -261,6 +262,23 @@ export async function embedNewContents(
     for (const error of errors) console.warn(`${label}: embedding job contents failed: ${error}`);
   } catch (err) {
     console.warn(`${label}: embedding job contents failed: ${errorMessage(err)}`);
+  }
+}
+
+// Embeds the summaries of the saved jobs that no other job shares, once each. One that fails here is embedded by the
+// nightly embed-job-titles step.
+export async function embedNewSummaries(
+  label: string,
+  rows: Pick<JobRow, "raw_data">[],
+  embed: (summaries: string[]) => Promise<{ errors: string[] }> = embedJobSummaries,
+): Promise<void> {
+  const summaries = rows.flatMap((row) => (typeof row.raw_data.summary === "string" ? [row.raw_data.summary] : []));
+  if (summaries.length === 0) return;
+  try {
+    const { errors } = await embed(summaries);
+    for (const error of errors) console.warn(`${label}: embedding job summaries failed: ${error}`);
+  } catch (err) {
+    console.warn(`${label}: embedding job summaries failed: ${errorMessage(err)}`);
   }
 }
 

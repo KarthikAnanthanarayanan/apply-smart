@@ -1,11 +1,18 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import { loadUnembeddedJobContents, saveJobContentEmbeddings } from "../../../../database/queries/jobs.js";
+import {
+  loadUnembeddedJobContents,
+  loadUnembeddedJobSummaries,
+  saveJobContentEmbeddings,
+  saveJobSummaryEmbeddings,
+} from "../../../../database/queries/jobs.js";
 import {
   loadCustomTitles,
+  loadRoleSummaries,
   loadUnembeddedJobTitles,
   normaliseTitle,
   saveCustomTitles,
   saveJobTitleEmbeddings,
+  saveRoleSummaries,
 } from "../../../../database/queries/titles.js";
 import { baseTitle } from "../../jobs/ingest/baseTitle.js";
 import { contentText } from "../../jobs/ingest/jobContent.js";
@@ -149,6 +156,73 @@ export async function embedJobContents(
         );
       },
       "job contents",
+      deps.embed,
+    );
+    result.embedded += done.embedded;
+    result.errors.push(...done.errors);
+    if (done.quotaReached) return { ...result, quotaReached: true };
+    if (rows.length < page) break;
+    if (pauseMs > 0) await sleep(pauseMs);
+  }
+  return result;
+}
+
+// What's kept of a summary's embedding (jobs.summary_embedding, role_summaries): its first dimensions, which rank jobs
+// by summary as the whole embedding does (Gemini's embeddings put the most in the first), in a fraction of the space.
+export const SUMMARY_DIMENSIONS = 128;
+const summaryVector = (embedding: number[]) => toVector(embedding.slice(0, SUMMARY_DIMENSIONS));
+
+// role_summaries and Gemini, passed in so tests can run without them.
+export const roleSummaryEmbeddingDeps = {
+  loadRoleSummaries,
+  saveRoleSummaries,
+  embed: embedContent as (texts: string[]) => Promise<number[][]>,
+};
+
+// Embeds the role summaries (signals.ts) role_summaries doesn't have yet, as job summaries are embedded, so the two
+// compare. Normally a lookup only: a summary is embedded when the first user with it saves their profile.
+export async function embedRoleSummaries(summaries: string[], deps = roleSummaryEmbeddingDeps): Promise<EmbedResult> {
+  const distinct = [...new Set(summaries)];
+  const known = distinct.length > 0 ? await deps.loadRoleSummaries(distinct) : new Set<string>();
+  return embedInBatches(
+    distinct.filter((summary) => !known.has(summary)),
+    similarityText,
+    (batch, vectors) => deps.saveRoleSummaries(batch.map((summary, i) => ({ summary, embedding: summaryVector(vectors[i]!) }))),
+    "role summaries",
+    deps.embed,
+  );
+}
+
+// Jobs and Gemini, passed in so tests can run without them.
+export const jobSummaryEmbeddingDeps = {
+  loadUnembeddedJobSummaries,
+  saveJobSummaryEmbeddings,
+  embed: embedContent as (texts: string[]) => Promise<number[][]>,
+};
+
+// Embeds the summaries (signals.ts) of jobs still without a summary embedding, of these summaries or of every job, once
+// each, and gives each summary's embedding to all its jobs. A job saved with another job's summary took that one's as
+// it was saved. Embedded as the user's role summaries are (embedTitles), so the two compare.
+export async function embedJobSummaries(
+  summaries: string[] | null = null,
+  deps = jobSummaryEmbeddingDeps,
+  { page = 500, pauseMs = 0 }: ContentOptions = {},
+): Promise<EmbedResult & { missing: number; jobs: number }> {
+  const result = { embedded: 0, errors: [] as string[], quotaReached: false, missing: 0, jobs: 0 };
+  const wanted = summaries === null ? null : [...new Set(summaries)];
+  if (wanted?.length === 0) return result;
+  for (let after: string | null = null; ; ) {
+    const rows = await deps.loadUnembeddedJobSummaries(wanted, after, page);
+    if (rows.length === 0) break;
+    after = rows.at(-1)!;
+    result.missing += rows.length;
+    const done = await embedInBatches(
+      rows,
+      similarityText,
+      async (batch, vectors) => {
+        result.jobs += await deps.saveJobSummaryEmbeddings(batch.map((summary, i) => ({ summary, embedding: summaryVector(vectors[i]!) })));
+      },
+      "job summaries",
       deps.embed,
     );
     result.embedded += done.embedded;

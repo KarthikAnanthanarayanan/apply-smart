@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { embedProfile, embedTitles, titleEmbeddingDeps } from "../../ai/embeddings/embeddings.js";
+import {
+  embedProfile,
+  embedRoleSummaries,
+  embedTitles,
+  roleSummaryEmbeddingDeps,
+  titleEmbeddingDeps,
+} from "../../ai/embeddings/embeddings.js";
 import { mockFetch } from "../../ai/llm/client/fakeGemini.js";
 import { saveRetryPacing } from "../../shared/retrySave.js";
 import type { ResumeProfile } from "../../resumes/profile.js";
@@ -50,6 +56,9 @@ const job = (job_id: string, p: number, over: Partial<ShortlistedJob> = {}): Sho
   role_match_gap: 0,
   fit_z: 0,
   has_ad: true,
+  title_word_overlap: 1,
+  role_summary_match: 0.9,
+  field_match: true,
   level_gap: null,
   in_yours: true,
   facts: {},
@@ -79,6 +88,7 @@ const saved = (job_id: string, match_score: number, over: Partial<SavedMatch> = 
 function fakes(over: Partial<typeof scoringDeps> = {}) {
   const calls = {
     embeddedProfiles: [] as string[],
+    embeddedSummaries: [] as string[][],
     savedHashes: [] as string[],
     shortlistArgs: [] as ShortlistArgs[],
     saved: [] as Record<string, unknown>[][],
@@ -96,6 +106,10 @@ function fakes(over: Partial<typeof scoringDeps> = {}) {
       calls.savedHashes.push(hash);
     },
     embedTitles: async () => ({ embedded: 0, errors: [], quotaReached: false }),
+    embedRoleSummaries: async (summaries) => {
+      calls.embeddedSummaries.push(summaries);
+      return { embedded: 0, errors: [], quotaReached: false };
+    },
     loadFormula: async () => SETTING,
     loadShortlist: async (args) => {
       calls.shortlistArgs.push(args);
@@ -134,7 +148,7 @@ describe("scoreMatches", () => {
     const { deps, calls } = fakes({ loadProfile: async () => ({ ...PROFILE, level: "mid" }) });
     await scoreMatches("u1", deps, { now: NOW });
     assert.equal(calls.shortlistArgs.length, 1);
-    const { userId, roles, useProfile, levelAt, formula } = calls.shortlistArgs[0]!;
+    const { userId, roles, signals, useProfile, levelAt, formula } = calls.shortlistArgs[0]!;
     assert.deepEqual(
       { userId, roles, useProfile, levelAt },
       {
@@ -144,6 +158,16 @@ describe("scoreMatches", () => {
         levelAt: 2,
       },
     );
+    // Each role's title signals at the user's level, with the credentials their resume shows (AHPRA registration).
+    assert.deepEqual(signals, [
+      {
+        words: ["registered", "nurse"],
+        field: "health",
+        summary: "Role: registered nurse. Field: health. Level: mid. Must-haves: AHPRA registration.",
+      },
+      { words: ["midwife"], field: "health", summary: "Role: midwife. Field: health. Level: mid. Must-haves: AHPRA registration." },
+    ]);
+    assert.deepEqual(calls.embeddedSummaries, [signals.map((role) => role.summary)], "each role summary embedded or looked up");
     assert.deepEqual(
       {
         intercept: formula.intercept,
@@ -152,6 +176,16 @@ describe("scoreMatches", () => {
       },
       { intercept: -20, weights: SETTING.weights, minYours: 3 },
     );
+  });
+
+  it("still scores when the role summaries can't be embedded, and reports it", async () => {
+    const { deps, calls } = fakes({
+      embedRoleSummaries: async () => ({ embedded: 0, errors: ["quota"], quotaReached: true }),
+    });
+    const result = await scoreMatches("u1", deps, { now: NOW });
+    assert.deepEqual(result.errors, ["embedding their role summaries failed: quota"]);
+    assert.equal(calls.shortlistArgs.length, 1);
+    assert.equal(result.graded, 3);
   });
 
   it("embeds a changed profile once, as a query of its text without the summary or highlights, and saves its hash", async () => {
@@ -328,11 +362,17 @@ describe("scoreMatches and Gemini", () => {
       embedProfile: (text) => embedProfile(text),
       embedTitles: (titles) =>
         embedTitles(titles, { ...titleEmbeddingDeps, loadCustomTitles: async () => new Set(), saveCustomTitles: async () => {} }),
+      embedRoleSummaries: (summaries) =>
+        embedRoleSummaries(summaries, {
+          ...roleSummaryEmbeddingDeps,
+          loadRoleSummaries: async () => new Set(),
+          saveRoleSummaries: async () => {},
+        }),
     });
     const result = await scoreMatches("u1", deps, { now: NOW });
     assert.deepEqual(result.errors, []);
     assert.equal(result.graded, 3);
-    assert.ok(urls.length >= 2, "the profile and the titles are embedded");
+    assert.ok(urls.length >= 3, "the profile, the titles and the role summaries are embedded");
     assert.ok(
       urls.every((url) => /:(batchEmbedContents|embedContent)\b/.test(url)),
       urls.join("\n"),

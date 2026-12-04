@@ -2,7 +2,7 @@ import type { JobWithMetadata } from "pg-boss";
 import { loadScorableUsers } from "../../../database/queries/profiles.js";
 import { pickActiveUsers } from "../matching/activeUsers.js";
 import { ingestCompany, loadCompanies, type Company } from "../jobs/ingest/ingestJobs.js";
-import { embedJobContents, embedJobTitles } from "../ai/embeddings/embeddings.js";
+import { embedJobContents, embedJobSummaries, embedJobTitles } from "../ai/embeddings/embeddings.js";
 import { cleanseData } from "../maintenance/cleanseData.js";
 import { discoverCompanies } from "../jobs/discovery/discoverCompanies.js";
 import { scoreMatches } from "../matching/scoreMatches.js";
@@ -111,7 +111,7 @@ for (const [board, queue] of Object.entries(SYNC_JOBS_QUEUES) as [JobBoard, stri
 }
 
 await boss.work(EMBED_JOB_TITLES, { includeMetadata: true }, async ([job]) => {
-  // Cleansing follows even when some titles or contents failed: they're tried again the next night.
+  // Cleansing follows even when some titles, contents or summaries failed: they're tried again the next night.
   await runStep(
     job!,
     async () => {
@@ -119,7 +119,9 @@ await boss.work(EMBED_JOB_TITLES, { includeMetadata: true }, async ([job]) => {
       console.log(`Embedded ${titles.embedded}/${titles.missing} job titles ingest left without one, for ${titles.jobs} jobs`);
       const contents = await embedJobContents();
       console.log(`Embedded ${contents.embedded}/${contents.missing} job contents ingest left without one, for ${contents.jobs} jobs`);
-      const errors = [...titles.errors, ...contents.errors];
+      const summaries = await embedJobSummaries();
+      console.log(`Embedded ${summaries.embedded}/${summaries.missing} job summaries ingest left without one, for ${summaries.jobs} jobs`);
+      const errors = [...titles.errors, ...contents.errors, ...summaries.errors];
       if (errors.length > 0) throw new Error(errors.join("\n"));
     },
     () => queueNext(boss, CLEANSE_DATA, CLEANSE_SINGLETON_KEY),
