@@ -68,15 +68,6 @@ function boardFields(board: JobBoard, raw: Record<string, unknown>, context: Met
         posted: null, // the list gives no dates
         locationText: null,
       };
-    case "breezy": {
-      const places = records(raw.locations).length > 0 ? records(raw.locations) : records(raw.location);
-      return {
-        workMode: places.length > 0 && places.every((place) => place.is_remote === true) ? "remote" : null,
-        employment: employmentFromText(isRecord(raw.type) ? raw.type.name : raw.type),
-        posted: dateText(raw.published_date),
-        locationText: places.map((place) => text(place.name)).join("; ") || null,
-      };
-    }
     case "greenhouse": {
       // Custom fields each company names itself: "Employment Type", "Time Type", "Workplace Type", "Location Type".
       const meta = records(raw.metadata);
@@ -109,24 +100,6 @@ function boardFields(board: JobBoard, raw: Record<string, unknown>, context: Met
         locationText: text(categories.location),
       };
     }
-    case "personio": {
-      // employmentType: permanent, intern, trainee, freelance or temporary; schedule: full-time or part-time.
-      const kind = employmentFromText(raw.employmentType);
-      return {
-        workMode: null,
-        employment: kind ?? (/^permanent$/i.test(text(raw.employmentType) ?? "") ? employmentFromText(raw.schedule) : null),
-        posted: dateText(raw.createdAt),
-        locationText: [...strings(raw.office), text(raw.office)].filter(Boolean).join("; ") || null,
-      };
-    }
-    case "tiktok":
-      // recruit_type: "Intern", "Graduate", "Regular"; job_subject: "PhD Intern - 2027 Start". No posting date.
-      return {
-        workMode: null,
-        employment: employmentFromText(raw.recruit_type) ?? employmentFromText(raw.job_subject),
-        posted: null,
-        locationText: text(raw.location),
-      };
     case "oracle":
       // JobSchedule ("Full time") comes with the ad, not the listing; WorkplaceType is "Hybrid", "On-site" or blank.
       return {
@@ -138,13 +111,6 @@ function boardFields(board: JobBoard, raw: Record<string, unknown>, context: Met
     case "pageup":
       // The listing gives a job's place, level or salary and closing time: no job type or posting date.
       return { workMode: null, employment: null, posted: null, locationText: text(raw.location) };
-    case "pinpoint":
-      return {
-        workMode: workModeFromText(raw.workplace_type),
-        employment: employmentFromText(raw.employment_type),
-        posted: null, // Pinpoint gives no posting date
-        locationText: null,
-      };
     case "prosple": {
       // Prosple's opportunity types ("Graduate Job", "Internship") and work mode (ON_SITE, HYBRID, REMOTE); its role is
       // dated when applications opened, else (not open yet) when Prosple added it.
@@ -154,15 +120,6 @@ function boardFields(board: JobBoard, raw: Record<string, unknown>, context: Met
         employment: employmentFromText(strings(raw.opportunity_types).join(" ")),
         posted: opened && Date.parse(opened) <= now ? opened : dateText(raw.created),
         locationText: strings(raw.locations).join("; ") || null,
-      };
-    }
-    case "recruitee": {
-      const modes = (["remote", "hybrid", "on_site"] as const).filter((mode) => raw[mode] === true);
-      return {
-        workMode: modes.length === 1 ? modes[0]! : null,
-        employment: employmentFromText(raw.employment_type_code),
-        posted: dateText(raw.published_at),
-        locationText: text(raw.location),
       };
     }
     case "rippling": {
@@ -285,13 +242,12 @@ function validPostedAt(value: string | null, now: number): string | null {
   return new Date(at).toISOString();
 }
 
-// An ISO date, a date-time, epoch milliseconds, or Recruitee's "2026-06-16 12:52:57 UTC", as ISO text.
+// An ISO date, a date-time or epoch milliseconds, as ISO text.
 function dateText(value: unknown): string | null {
   if (typeof value === "number" && Number.isFinite(value)) return new Date(value).toISOString();
   const raw = text(value);
   if (!raw) return null;
-  const iso = raw.replace(/^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}(:\d{2})?) UTC$/, "$1T$2Z");
-  const at = Date.parse(iso);
+  const at = Date.parse(raw);
   return Number.isNaN(at) ? null : new Date(at).toISOString();
 }
 

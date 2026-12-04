@@ -145,11 +145,6 @@ describe("probeWorkday and probeBoards", () => {
     assert.ok(tried.length <= 8 * 2);
   });
 
-  it("knows the careers sites we read from their own API by the employer's name", async () => {
-    const found = await probeBoards("TikTok", web({}), async () => ({ status: 404, text: "" }));
-    assert.deepEqual(found[0], { jobBoard: "tiktok", boardId: "tiktok" });
-  });
-
   it("probes the board APIs we may read, and never SmartRecruiters'", async () => {
     const requested: string[] = [];
     const found = await probeBoards("Acme", web({ "https://boards-api.greenhouse.io/v1/boards/acme": "{}" }, requested), async () => ({

@@ -48,9 +48,6 @@ describe("jobMetadata on real raw_data", () => {
     ["jobadder: last detail is the work type", "Registered Nurse", [null, "part_time", "2026-11-19T00:00:00.000Z"]],
     ["jobadder: Permanent / Full Time", "Associate Nurse Unit Manager - Iona", [null, "full_time", "2026-11-12T00:00:00.000Z"]],
     ["lever: workplaceType and commitment", "NOC Engineer", ["on_site", "full_time", "2026-11-24T23:40:15.684Z"]],
-    ["personio: intern", "PhD Programme - 2027/2028 Academic Year", [null, "internship", "2026-11-16T11:48:00.000Z"]],
-    ["pinpoint: no dates", "ServiceNow Developer", ["hybrid", "full_time", null]],
-    ["recruitee: published_at in its own format", "Channel Business Manager ANZ", ["remote", "full_time", "2026-07-13T21:05:44.000Z"]],
     ["rippling: workplaceType per location, no type or date", "Account Manager, SMB APAC", ["on_site", null, null]],
     [
       "smartrecruiters: neither remote nor hybrid is on-site",

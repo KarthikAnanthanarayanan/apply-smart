@@ -473,11 +473,6 @@ const PROBES: { jobBoard: JobBoard; url: (slug: string) => string }[] = [
   { jobBoard: "workable", url: (s) => `https://apply.workable.com/api/v1/widget/accounts/${s}` },
 ];
 
-// Employers whose careers site we read from its own API, by the name they go by.
-const CAREERS_SITES: Record<string, { jobBoard: JobBoard; boardId: string }> = {
-  tiktok: { jobBoard: "tiktok", boardId: "tiktok" },
-};
-
 export async function probeBoards(
   name: string,
   get: Get = (u) => politeGet(u, { retries: 1, accept: "application/json" }),
@@ -487,8 +482,6 @@ export async function probeBoards(
   for (const slug of nameSlugs(name)
     .filter((s) => /^[a-z0-9-]+$/.test(s))
     .slice(0, 2)) {
-    const site = CAREERS_SITES[slug];
-    if (site) found.push(site);
     for (const probe of PROBES) {
       const res = await get(probe.url(slug));
       if (res.ok && /json/i.test(res.contentType)) found.push({ jobBoard: probe.jobBoard, boardId: slug });

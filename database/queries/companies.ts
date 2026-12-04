@@ -94,9 +94,9 @@ export async function deleteCompaniesWithoutJobsSince(cutoff: string): Promise<D
   return deleted(supabase.from("companies").delete().lt("last_au_job_at", cutoff).neq("job_board", "prosple"));
 }
 
-// Nor is Prosple, or a careers site read from its own pages or API (TikTok's, PageUp's, Oracle's), deleted for failing:
-// they fail on purpose when their format changes, closing nothing, and deleting one would take every job with it.
-const KEPT_WHEN_FAILING = ["prosple", "tiktok", "pageup", "oracle"];
+// Nor is Prosple, or a careers site read from its own pages or API (PageUp's, Oracle's), deleted for failing: they
+// fail on purpose when their format changes, closing nothing, and deleting one would take every job with it.
+const KEPT_WHEN_FAILING = ["prosple", "pageup", "oracle"];
 
 export async function deleteCompaniesFailingFetches(minFailures: number): Promise<DeletedCompany[]> {
   return deleted(

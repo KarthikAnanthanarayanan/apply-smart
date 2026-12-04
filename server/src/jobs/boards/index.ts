@@ -5,14 +5,9 @@ import { fetchDescription as fetchWorkdayDescription, fetchJobs as fetchWorkdayJ
 import { fetchJobs as fetchWorkableJobs } from "./workable.js";
 import { fetchJobs as fetchTeamtailorJobs } from "./teamtailor.js";
 import { fetchDescription as fetchBambooHrDescription, fetchJobs as fetchBambooHrJobs } from "./bamboohr.js";
-import { fetchJobs as fetchRecruiteeJobs } from "./recruitee.js";
-import { fetchDescription as fetchBreezyDescription, fetchJobs as fetchBreezyJobs } from "./breezy.js";
-import { fetchJobs as fetchPinpointJobs } from "./pinpoint.js";
-import { fetchJobs as fetchPersonioJobs } from "./personio.js";
 import { fetchDescription as fetchSmartRecruitersDescription, fetchJobs as fetchSmartRecruitersJobs } from "./smartrecruiters.js";
 import { fetchDescription as fetchRipplingDescription, fetchJobs as fetchRipplingJobs } from "./rippling.js";
 import { fetchDescription as fetchJobAdderDescription, fetchJobs as fetchJobAdderJobs } from "./jobadder.js";
-import { fetchJobs as fetchTikTokJobs } from "./tiktok.js";
 import { fetchDescription as fetchPageUpDescription, fetchJobs as fetchPageUpJobs } from "./pageup.js";
 import { fetchDescription as fetchOracleDescription, fetchJobs as fetchOracleJobs } from "./oracle.js";
 import { fetchJobs as fetchProspleJobs } from "./prosple.js";
@@ -34,22 +29,12 @@ export function fetchJobs(jobBoard: JobBoard, companyBoardId: string): Promise<F
       return fetchTeamtailorJobs(companyBoardId);
     case "bamboohr":
       return fetchBambooHrJobs(companyBoardId);
-    case "recruitee":
-      return fetchRecruiteeJobs(companyBoardId);
-    case "breezy":
-      return fetchBreezyJobs(companyBoardId);
-    case "pinpoint":
-      return fetchPinpointJobs(companyBoardId);
-    case "personio":
-      return fetchPersonioJobs(companyBoardId);
     case "smartrecruiters":
       return fetchSmartRecruitersJobs(companyBoardId);
     case "rippling":
       return fetchRipplingJobs(companyBoardId);
     case "jobadder":
       return fetchJobAdderJobs(companyBoardId);
-    case "tiktok":
-      return fetchTikTokJobs(companyBoardId);
     case "pageup":
       return fetchPageUpJobs(companyBoardId);
     case "oracle":
@@ -64,7 +49,7 @@ export function fetchJobs(jobBoard: JobBoard, companyBoardId: string): Promise<F
 }
 
 // Boards whose listing has no descriptions, so each job's is fetched from its own page and kept in raw_data.description.
-const DESCRIPTION_BOARDS = ["workday", "bamboohr", "breezy", "smartrecruiters", "rippling", "jobadder", "pageup", "oracle"] as const;
+const DESCRIPTION_BOARDS = ["workday", "bamboohr", "smartrecruiters", "rippling", "jobadder", "pageup", "oracle"] as const;
 export type DescriptionBoard = (typeof DESCRIPTION_BOARDS)[number];
 
 export function hasSeparateDescriptions(jobBoard: JobBoard): jobBoard is DescriptionBoard {
@@ -77,7 +62,6 @@ const DESCRIPTION_FETCHERS: Record<DescriptionBoard, (companyBoardId: string, bo
   jobadder: fetchJobAdderDescription,
   rippling: fetchRipplingDescription,
   smartrecruiters: fetchSmartRecruitersDescription,
-  breezy: fetchBreezyDescription,
   pageup: (companyBoardId, boardJobId) => fetchPageUpDescription(companyBoardId, boardJobId),
   oracle: (companyBoardId, boardJobId) => fetchOracleDescription(companyBoardId, boardJobId),
 };

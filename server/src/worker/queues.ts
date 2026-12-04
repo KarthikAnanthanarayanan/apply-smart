@@ -53,14 +53,9 @@ export const SYNC_JOBS_QUEUES: Record<JobBoard, string> = {
   workable: "sync-workable-jobs",
   teamtailor: "sync-teamtailor-jobs",
   bamboohr: "sync-bamboohr-jobs",
-  breezy: "sync-breezy-jobs",
-  recruitee: "sync-recruitee-jobs",
-  pinpoint: "sync-pinpoint-jobs",
-  personio: "sync-personio-jobs",
   smartrecruiters: "sync-smartrecruiters-jobs",
   rippling: "sync-rippling-jobs",
   jobadder: "sync-jobadder-jobs",
-  tiktok: "sync-tiktok-jobs",
   pageup: "sync-pageup-jobs",
   oracle: "sync-oracle-jobs",
   prosple: "sync-prosple-jobs",
@@ -71,10 +66,6 @@ export const SYNC_CONCURRENCY: Partial<Record<JobBoard, number>> = {
   workday: 5,
   bamboohr: 5,
   teamtailor: 5,
-  recruitee: 5,
-  breezy: 5,
-  pinpoint: 5,
-  personio: 5,
 };
 
 // How many of a board's companies the worker syncs at once: SYNC_CONCURRENCY's, capped at max.

@@ -58,11 +58,6 @@ const SOURCES: {
   }, // apply.workable.com/{token}
   { query: "*.teamtailor.com", jobBoard: "teamtailor", extract: subdomain }, // {token}.teamtailor.com
   { query: "*.bamboohr.com", jobBoard: "bamboohr", extract: subdomain }, // {token}.bamboohr.com
-  { query: "*.recruitee.com", jobBoard: "recruitee", extract: subdomain }, // {token}.recruitee.com
-  { query: "*.breezy.hr", jobBoard: "breezy", extract: subdomain }, // {token}.breezy.hr
-  { query: "*.pinpointhq.com", jobBoard: "pinpoint", extract: subdomain }, // {token}.pinpointhq.com
-  { query: "*.jobs.personio.com", jobBoard: "personio", extract: personioBoard }, // {token}.jobs.personio.com
-  { query: "*.jobs.personio.de", jobBoard: "personio", extract: personioBoard }, // {token}.jobs.personio.de
   { query: "jobs.smartrecruiters.com/*", jobBoard: "smartrecruiters", extract: firstPathSegment }, // jobs.smartrecruiters.com/{company}
   { query: "careers.smartrecruiters.com/*", jobBoard: "smartrecruiters", extract: firstPathSegment }, // careers.smartrecruiters.com/{company}
   { query: "ats.rippling.com/*", jobBoard: "rippling", extract: ripplingBoard }, // ats.rippling.com/{locale}/{board}/jobs
@@ -333,12 +328,6 @@ function jobAdderBoard(url: URL): string | null {
   return id && !/^\d+$/.test(id) ? `${client}/${id}` : null;
 }
 
-// acme.jobs.personio.com -> "acme"
-function personioBoard(url: URL): string | null {
-  const [, id] = url.hostname.toLowerCase().match(/^([a-z0-9][a-z0-9-]*)\.jobs\.personio\.(com|de)$/) ?? [];
-  return id && !NON_COMPANY_SUBDOMAINS.has(id) ? id : null;
-}
-
 // nvidia.wd5.myworkdayjobs.com/en-US/NVIDIAExternalCareerSite/job/... -> "nvidia.wd5/NVIDIAExternalCareerSite"
 function workdayBoard(url: URL): string | null {
   const [, host, dataCentre] = url.hostname.toLowerCase().match(/^([a-z0-9-]+)\.(wd\d+)\.myworkdayjobs\.com$/) ?? [];
@@ -532,9 +521,6 @@ export function boardIdsIn(jobBoard: JobBoard, urls: string[]): string[] {
 // Careers sites we read from their own API, one employer each: a link to one is that employer's board. Discovery
 // doesn't search for them.
 const CAREERS_SITES: typeof SOURCES = [
-  { query: "lifeattiktok.com/*", jobBoard: "tiktok", extract: () => "tiktok" },
-  { query: "www.lifeattiktok.com/*", jobBoard: "tiktok", extract: () => "tiktok" },
-  { query: "careers.tiktok.com/*", jobBoard: "tiktok", extract: () => "tiktok" },
   { query: "careers.pageuppeople.com/*", jobBoard: "pageup", extract: pageUpBoard }, // /{client}/{site}/en/listing/
   { query: "*.oraclecloud.com", jobBoard: "oracle", extract: oracleBoard }, // {pod}.oraclecloud.com/hcmUI/CandidateExperience/en/sites/{site}
 ];

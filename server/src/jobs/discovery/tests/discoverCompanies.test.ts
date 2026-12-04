@@ -154,35 +154,6 @@ describe("boardIdsIn", () => {
     assert.deepEqual(boardIdsIn("teamtailor", ["https://bellroy.teamtailor.com/jobs/1", "https://www.teamtailor.com/"]), ["bellroy"]);
   });
 
-  it("reads a Recruitee company from its subdomain", () => {
-    assert.deepEqual(
-      boardIdsIn("recruitee", ["https://11bitstudios.recruitee.com/o/expert", "https://www.recruitee.com/", "https://api.recruitee.com/x"]),
-      ["11bitstudios"],
-    );
-  });
-
-  it("reads a Breezy company from its subdomain", () => {
-    assert.deepEqual(boardIdsIn("breezy", ["https://accredible.breezy.hr/p/123-nurse", "https://app.breezy.hr/signin"]), ["accredible"]);
-  });
-
-  it("reads a Pinpoint company from its subdomain", () => {
-    assert.deepEqual(boardIdsIn("pinpoint", ["https://nccgroup.pinpointhq.com/en/postings/4706d777", "https://www.pinpointhq.com/"]), [
-      "nccgroup",
-    ]);
-  });
-
-  it("reads a Personio company from either domain, once", () => {
-    assert.deepEqual(
-      boardIdsIn("personio", [
-        "https://1komma5grad.jobs.personio.com/job/2901011",
-        "https://1komma5grad.jobs.personio.de/",
-        "https://acme.jobs.personio.de/",
-        "https://www.personio.com/",
-      ]),
-      ["1komma5grad", "acme"],
-    );
-  });
-
   it("reads a SmartRecruiters company from either host's first path segment, leaving out site paths", () => {
     assert.deepEqual(
       boardIdsIn("smartrecruiters", [
