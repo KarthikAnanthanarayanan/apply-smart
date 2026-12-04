@@ -3,18 +3,22 @@ import type { FactCheck } from "./factChecks.js";
 
 // How a user's matches are picked and graded, with no AI call (the shortlist SQL works out the fits; see shortlist.ts).
 // For each of the user's roles r, best[r] is the highest cosine similarity of its embedding to any job's title, and
-// cutoff[r] = max(best[r] - margin, floor). A job is shortlisted when its title is at least cutoff[r] similar to any
-// role, or when it's among the user's top resumePct percent of jobs by how similar its ad is to their profile, at most
-// topN of them (whatever its title). Its titleFit places its title's similarity between cutoff[r] and best[r] (0 to 1,
-// the best across roles; 1 for a role whose best is within 0.01 of its cutoff; 0 for a job only its ad found). Its
-// resumeFit places its ad's similarity to the profile between the user's 10th percentile (0) and 99th percentile (1)
-// across jobs with ads, a job with no ad taking the median's place. Its score is 100 * (titleWeight * titleFit +
-// resumeWeight * resumeFit).
+// cutoff[r] = max(best[r] - margin, floor), which decides only who is shortlisted: a job is, when its title is at least
+// cutoff[r] similar to any role, or when it's among the user's top resumePct percent of jobs by how similar its ad is to
+// their profile, at most topN of them (whatever its title). Its titleFit places its title's similarity between floor
+// (0) and best[r] (1), the best across roles; a role whose best is within 0.01 of the floor gives 1 to a title at the
+// floor or above and 0 below it. Its resumeFit is its ad's percentile rank among all the user's open jobs with ads (0
+// their weakest, 1 their strongest, ties sharing a rank; ranked among every user's when the user has fewer than 30), and
+// 0.5 for a job with no ad. Its score is MIN_SCORE + (MAX_SCORE - MIN_SCORE) * (titleWeight * titleFit + resumeWeight *
+// resumeFit).
 // The job's seniority then moves it: up levelFits when it's the user's level, down levelOneAbove or levelTwoAbove when
 // it's one, or two or more, levels above it (job seniorities map to profile levels as factChecks' SENIORITY_LEVELS
 // says; a job below their level or stating none isn't moved). Last, a hard requirement caps it: a credential they don't
 // show at credentialCap, and a graduation window or citizenship they show they don't meet at windowCap or
-// citizenshipCap. Calibrated against labelled jobs: see server/src/test-resumes/calibration/.
+// citizenshipCap. A score always stays between MIN_SCORE and MAX_SCORE: no job is a sure thing or hopeless. Calibrated
+// against labelled jobs: see server/src/test-resumes/calibration/.
+export const MIN_SCORE = 5;
+export const MAX_SCORE = 98;
 export const DEFAULT_MATCH_FORMULA = {
   margin: 0.06,
   floor: 0.75,
@@ -64,19 +68,19 @@ export function readMatchFormula(setting: unknown): MatchFormula {
 
 export interface Fit {
   titleFit: number; // 0 to 1
-  resumeFit: number; // 0 to 1
+  resumeFit: number; // 0 to 1, 0.5 for a job with no ad
 }
 
 export function matchScore(formula: MatchFormula, fit: Fit, check: FactCheck): number {
-  const fitted = 100 * (formula.titleWeight * fit.titleFit + formula.resumeWeight * fit.resumeFit);
-  let score = clamp(clamp(fitted) + levelAdjustment(formula, check.level));
+  const blend = formula.titleWeight * fit.titleFit + formula.resumeWeight * fit.resumeFit;
+  let score = clamp(clamp(MIN_SCORE + (MAX_SCORE - MIN_SCORE) * blend) + levelAdjustment(formula, check.level));
   for (const unmet of check.unmet) {
     if (!unmet.caps) continue;
     const cap =
       unmet.kind === "credential" ? formula.credentialCap : unmet.kind === "graduation" ? formula.windowCap : formula.citizenshipCap;
     score = Math.min(score, cap);
   }
-  return Math.round(score);
+  return Math.round(clamp(score));
 }
 
 function levelAdjustment(formula: MatchFormula, level: FactCheck["level"]): number {
@@ -86,5 +90,5 @@ function levelAdjustment(formula: MatchFormula, level: FactCheck["level"]): numb
 }
 
 function clamp(score: number): number {
-  return Math.min(100, Math.max(0, score));
+  return Math.min(MAX_SCORE, Math.max(MIN_SCORE, score));
 }

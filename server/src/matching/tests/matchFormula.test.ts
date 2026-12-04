@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { FactCheck } from "../factChecks.js";
-import { DEFAULT_MATCH_FORMULA, matchScore, readMatchFormula, type MatchFormula } from "../matchFormula.js";
+import { DEFAULT_MATCH_FORMULA, MAX_SCORE, MIN_SCORE, matchScore, readMatchFormula, type MatchFormula } from "../matchFormula.js";
 
 // Fixed weights and adjustments, so the cases below don't move when the formula is calibrated again.
 const FORMULA: MatchFormula = {
@@ -18,56 +18,85 @@ const FORMULA: MatchFormula = {
 const NONE: FactCheck = { level: null, unmet: [] };
 const score = (titleFit: number, resumeFit: number, check: FactCheck = NONE, formula = FORMULA) =>
   matchScore(formula, { titleFit, resumeFit }, check);
+const unmet = (kind: "graduation" | "citizenship" | "credential", caps = true): FactCheck => ({
+  level: null,
+  unmet: [{ kind, blocker: "", caps }],
+});
+const CHECKS: FactCheck[] = [
+  NONE,
+  { level: "fits", unmet: [] },
+  { level: "below", unmet: [] },
+  { level: 1, unmet: [] },
+  { level: 2, unmet: [] },
+  { level: 4, unmet: [] },
+  unmet("credential"),
+  unmet("graduation"),
+  unmet("citizenship"),
+  unmet("citizenship", false),
+  { level: "fits", unmet: [{ kind: "credential", blocker: "", caps: true }] },
+];
+const STEPS = Array.from({ length: 21 }, (_, i) => i / 20);
 
 describe("matchScore", () => {
-  it("is 100 times the weighted titleFit and resumeFit", () => {
-    assert.equal(score(1, 1), 100);
-    assert.equal(score(0, 0), 0);
-    assert.equal(score(1, 0), 60);
-    assert.equal(score(0.5, 0.5), 50);
-    assert.equal(score(0.75, 0.25), 55);
+  it("stretches the weighted titleFit and resumeFit from 5 to 98", () => {
+    assert.equal(score(1, 1), 98);
+    assert.equal(score(0, 0), 5);
+    assert.equal(score(1, 0), 61); // 5 + 93 * 0.6
+    assert.equal(score(0.5, 0.5), 52); // 51.5
+    assert.equal(score(0.75, 0.25), 56); // 5 + 93 * 0.55
   });
 
-  it("grades a job only its ad found (titleFit 0) on its resumeFit alone", () => {
-    assert.equal(score(0, 1), 40);
-    assert.equal(score(0, 0.5), 20);
-  });
-
-  it("rounds to a whole score", () => {
-    assert.equal(score(1 / 3, 1 / 3), 33);
-    assert.equal(score(0.5, 0.5125), 51); // 50.5
+  it("grades a job only its ad found on its resumeFit alone", () => {
+    assert.equal(score(0, 1), 42); // 5 + 93 * 0.4
+    assert.equal(score(0, 0.5), 24);
   });
 
   it("follows the weights the formula is given", () => {
     const resumeHeavy = { ...FORMULA, titleWeight: 0.3, resumeWeight: 0.7 };
-    assert.equal(score(1, 0, NONE, resumeHeavy), 30);
+    assert.equal(score(1, 0, NONE, resumeHeavy), 33); // 5 + 93 * 0.3
     assert.equal(score(0, 1, NONE, resumeHeavy), 70);
   });
 
-  it("moves the score by the job's seniority against the user's level, within 0 to 100", () => {
-    assert.equal(score(0.5, 0.5, { level: "fits", unmet: [] }), 55);
-    assert.equal(score(0.5, 0.5, { level: 1, unmet: [] }), 40);
-    assert.equal(score(0.5, 0.5, { level: 2, unmet: [] }), 25);
-    assert.equal(score(0.5, 0.5, { level: 3, unmet: [] }), 25);
-    assert.equal(score(0.5, 0.5, { level: "below", unmet: [] }), 50);
-    assert.equal(score(1, 1, { level: "fits", unmet: [] }), 100);
-    assert.equal(score(0.1, 0.1, { level: 2, unmet: [] }), 0);
+  it("L4: moves the score by the job's seniority after the blend", () => {
+    assert.equal(score(0.5, 0.5, { level: "fits", unmet: [] }), 57); // 51.5 + 5
+    assert.equal(score(0.5, 0.5, { level: 1, unmet: [] }), 42); // 51.5 - 10
+    assert.equal(score(0.5, 0.5, { level: 2, unmet: [] }), 27);
+    assert.equal(score(0.5, 0.5, { level: 3, unmet: [] }), 27);
+    assert.equal(score(0.5, 0.5, { level: "below", unmet: [] }), 52);
   });
 
-  it("caps the score for a missing credential, and for a window or citizenship they show they don't meet", () => {
-    const unmet = (kind: "graduation" | "citizenship" | "credential", caps = true): FactCheck => ({
-      level: null,
-      unmet: [{ kind, blocker: "", caps }],
-    });
+  it("L4: caps the score for a missing credential, and for a window or citizenship they show they don't meet", () => {
     assert.equal(score(1, 1, unmet("credential")), 40);
     assert.equal(score(1, 1, unmet("graduation")), 35);
     assert.equal(score(1, 1, unmet("citizenship")), 35);
-    assert.equal(score(1, 1, unmet("citizenship", false)), 100);
-    assert.equal(score(0.2, 0.2, unmet("credential")), 20);
+    assert.equal(score(1, 1, unmet("citizenship", false)), 98);
+    assert.equal(score(0.2, 0.2, unmet("credential")), 24, "under the cap, it's left as it is");
+    assert.equal(score(1, 1, { level: "fits", unmet: [{ kind: "credential", blocker: "", caps: true }] }), 40, "after the level");
   });
 
-  it("caps after the level adjustment", () => {
-    assert.equal(score(1, 1, { level: "fits", unmet: [{ kind: "credential", blocker: "", caps: true }] }), 40);
+  it("L5: keeps every score between 5 and 98, never 0 or 100", () => {
+    assert.equal(score(1, 1, { level: "fits", unmet: [] }), MAX_SCORE);
+    assert.equal(score(0, 0, { level: 4, unmet: [] }), MIN_SCORE);
+    assert.equal(score(0.1, 0.1, { level: 2, unmet: [] }), MIN_SCORE);
+    const formulas = [FORMULA, { ...FORMULA, titleWeight: 1, resumeWeight: 0 }, { ...FORMULA, titleWeight: 0, resumeWeight: 1 }];
+    const caps = { ...FORMULA, credentialCap: 0, windowCap: 100, citizenshipCap: 3 };
+    for (const formula of [...formulas, caps])
+      for (const check of CHECKS)
+        for (const t of STEPS)
+          for (const r of STEPS) {
+            const s = score(t, r, check, formula);
+            assert.ok(s >= MIN_SCORE && s <= MAX_SCORE && Number.isInteger(s), `${t} ${r} ${JSON.stringify(check)}: ${s}`);
+          }
+  });
+
+  it("L1: never lowers a score when the titleFit or resumeFit rises, all else equal", () => {
+    for (const check of CHECKS)
+      for (const t of STEPS)
+        for (const r of STEPS) {
+          const here = score(t, r, check);
+          if (t < 1) assert.ok(score(t + 0.05, r, check) >= here, `title ${t} ${r}`);
+          if (r < 1) assert.ok(score(t, r + 0.05, check) >= here, `resume ${t} ${r}`);
+        }
   });
 });
 

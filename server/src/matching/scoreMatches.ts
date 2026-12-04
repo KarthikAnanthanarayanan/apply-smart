@@ -61,8 +61,8 @@ interface ScoringResult {
   errors: string[];
 }
 
-// Grades every job on the user's shortlist (shortlist.ts), and the jobs they applied to, with the formula's
-// percentiles and cutoffs as they stand now, and saves to job_matches (which Realtime pushes to their feed) each match
+// Grades every job on the user's shortlist (shortlist.ts), and the jobs they applied to, with the roles' best titles
+// and the ads' ranks as they stand now, and saves to job_matches (which Realtime pushes to their feed) each match
 // that's new or graded differently. Matches no longer on the shortlist go, unless they applied. Then records whether
 // the run finished without errors, so their next save can try again if it didn't.
 export async function scoreMatches(userId: string, deps = scoringDeps, { now = new Date() }: { now?: Date } = {}): Promise<ScoringResult> {
@@ -161,7 +161,7 @@ async function runScoring(userId: string, deps: typeof scoringDeps, now: Date): 
   return done("scored", rows.length, savedCount, removed);
 }
 
-// One line for a run's log: each role's best title and cutoff, the percentiles, and how each route filled the list.
+// One line for a run's log: each role's best title and cutoff, the ads ranked, and how each route filled the list.
 export function describeShortlist({ stats, jobs }: Shortlist): string {
   const n = (value: number | null) => (value === null ? "none" : value.toFixed(3));
   const roles = stats.roles.map((role) => `"${role.title}" best ${n(role.best)} cutoff ${n(role.cutoff)}`).join(", ");
@@ -169,8 +169,8 @@ export function describeShortlist({ stats, jobs }: Shortlist): string {
   const byResume = jobs.filter((job) => job.by_resume && !job.by_title).length;
   return (
     `${jobs.length} shortlisted (${byTitle} by title, ${byResume} by resume only, ${jobs.length - byTitle - byResume} applied); ` +
-    `${roles || "no roles"}; resume low ${n(stats.low)} mid ${n(stats.mid)} high ${n(stats.high)} over ${stats.ads} ads` +
-    (stats.pooled ? " (every user's)" : "")
+    `${roles || "no roles"}; ${stats.ads} ads ranked` +
+    (stats.pooled ? " among every user's" : "")
   );
 }
 
