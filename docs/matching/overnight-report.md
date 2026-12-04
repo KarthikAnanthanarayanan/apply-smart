@@ -167,8 +167,9 @@ decides the order, and the TEST OKAY jobs often have better-fitting ads.
 2 years are mapped to mid level and still labelled GOOD. The pool, which v3 was trained on, gets better for nurses
 (CV nurse 0.309 against v2's 0.406). A fix aimed at the TEST nurse jobs would be tuning on TEST.
 
-**Effect in prod:** one prod user is a nurse (user id starts 5b982b5a). They have 309 jobs in Yours, all with
-p ≥ 0.5: nurse titles score high across the board.
+**Effect in prod:** the one prod account with nurse roles had 309 jobs in Yours, all with p ≥ 0.5: nurse titles
+score high across the board. It turned out to be a leftover e2e test account (`apply-smart-e2e-flows@example.com`),
+not a real user, and was deleted the next morning.
 
 **Worth doing next:** add a feature that separates "registered" from "enrolled" in a title, or rule on the label
 question first.
@@ -259,9 +260,9 @@ Prod's 12,767 job summaries were copied from the local database, so they cost no
 
 ## Production and main
 
-**Prod backup:**
-- `database/backups/prod-20261205-0100.dump`, plus its auth-users dump
-- restored in the `as-schema-check` container, where every table's row count matched prod
+**Prod backup:** taken before the migration (`database/backups/prod-20261205-0100.dump`, plus its auth-users dump)
+and restored in the `as-schema-check` container, where every table's row count matched prod. It was removed in the
+morning clean-up, along with the restored copy.
 
 **Prod changes:**
 - migration 0080 applied
@@ -324,7 +325,11 @@ keeping everything scoring reads in the row instead of TOAST.
   for example "Graduate". They still get a field, level and must-haves.
 - **FINAL is small** (7 profiles with pairs, 720 pairs). Its per-profile numbers swing on one or two jobs.
 - **Clean-up:**
-  - removed: tonight's 13 local throwaway calibration users, the local scratch table `overnight_summary_embeddings`,
-    the temp scripts, the e2e output, and the local API and worker
-  - left alone: the 9 older `calibration-*@example.com` users in the local database, which predate tonight
-  - still holding a copy of prod: the `as-schema-check` container, from the backup check
+  - overnight: tonight's 13 local throwaway calibration users, the local scratch table
+    `overnight_summary_embeddings`, the temp scripts, the e2e output, and the local API and worker
+  - the next morning:
+    - the leftover e2e test account, from prod and local
+    - the 9 older local calibration users
+    - every prod dump in `database/backups`
+    - the scratch databases in `as-schema-check`
+    - both databases now hold only the two real accounts
