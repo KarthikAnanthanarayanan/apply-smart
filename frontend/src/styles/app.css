@@ -572,6 +572,14 @@ body{margin:0}
 :root{--display:Figtree, "Figtree fallback", Inter, system-ui, sans-serif; --body:Inter, "Inter fallback", system-ui, -apple-system, sans-serif}
 img{max-width:100%}
 label.ghost:focus-within,label.choose:focus-within{outline:2px solid var(--brand);outline-offset:2px}
+/* hit areas: the controls the design draws under 44px still take a 44px tap, with nothing drawn differently */
+.brand,.link{position:relative}
+.brand::after{content:"";position:absolute;inset:0 -8px}
+.link::before{content:"";position:absolute;inset:0 -4px}
+.cta::after{content:"";position:absolute;inset:-3px 0}
+.ask::after,.ibtn::after{content:"";position:absolute;inset:-2px}
+.tabs .seg::after,.apply::after,.lvl .seg::after,.addlink::after,.file .ghost::after{content:"";position:absolute;inset:-2px 0}
+.toc-link::after{content:"";position:absolute;inset:-4px 0}
 [hidden]:not([hidden="until-found" i]){display:none!important}
 /* sign-in dialog: Google, or an emailed code */
 .signin{display:flex;flex-direction:column;gap:10px;margin-top:4px}
