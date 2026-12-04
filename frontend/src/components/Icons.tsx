@@ -102,6 +102,16 @@ export const LogoIcon = () => (
   </svg>
 );
 
+// Microsoft's four-square logo, as in its "Sign in with Microsoft" assets.
+export const MicrosoftIcon = () => (
+  <svg width="21" height="21" viewBox="0 0 21 21" aria-hidden="true">
+    <rect x="1" y="1" width="9" height="9" fill="#F25022" />
+    <rect x="11" y="1" width="9" height="9" fill="#7FBA00" />
+    <rect x="1" y="11" width="9" height="9" fill="#00A4EF" />
+    <rect x="11" y="11" width="9" height="9" fill="#FFB900" />
+  </svg>
+);
+
 export const GoogleIcon = () => (
   <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
     <path

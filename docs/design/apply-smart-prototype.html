@@ -1218,7 +1218,7 @@ function menuAction(act) {
   closeMenu(false);
   if (act === 'create' || act === 'profile') { go('profile'); return; }
   if (act === 'login') {
-    // prototype: bring back the last profile on this device, or a demo one (the live app uses the email-code sign-in)
+    // prototype: bring back the last profile on this device, or a demo one (the live app signs in with Google or Microsoft)
     let p = null; try { p = JSON.parse(localStorage.getItem(LAST) || 'null'); } catch (e) {}
     if (!p) p = { ...clone(PERSONAS['CS student · Liam']), resumeName: 'liam_cs_resume.pdf' };
     go('jobs', () => { Object.assign(S, { profile: p, draft: clone(p), confirmed: true, tab: 'matches', query: '', scoring: null, editExp: null, editProj: null }); persist(); });

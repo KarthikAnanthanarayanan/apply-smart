@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Route } from "@playwright/test";
 import { baseURL } from "./env";
 import { JOBS, mockApi, SHORTLIST } from "./mockApi";
 
@@ -13,13 +13,11 @@ async function menu(page: Page, item: string) {
 }
 const card = (page: Page, title: string) => page.locator("article.job", { has: page.getByRole("heading", { name: title, exact: true }) });
 
-async function signIn(page: Page) {
+// Off to the provider and straight back (mockApi.ts): the page reloads, signed in, where it was.
+async function signIn(page: Page, provider: "Google" | "Microsoft" = "Google") {
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("heading", { name: "Sign in to save your profile" })).toBeVisible();
-  await dialog.getByLabel("Email address").fill("liam@example.com");
-  await dialog.getByRole("button", { name: "Email me a code" }).click();
-  await dialog.getByLabel("6-digit code").fill("123456");
-  await dialog.getByRole("button", { name: "Sign in" }).click();
+  await dialog.getByRole("button", { name: `Continue with ${provider}` }).click();
 }
 
 test.describe("click-through", () => {
@@ -303,13 +301,61 @@ test.describe("click-through", () => {
     await menu(page, "Log in");
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("heading", { name: "Sign in" })).toBeVisible();
-    await dialog.getByLabel("Email address").fill("liam@example.com");
-    await dialog.getByRole("button", { name: "Email me a code" }).click();
-    await dialog.getByLabel("6-digit code").fill("123456");
-    await dialog.getByRole("button", { name: "Sign in" }).click();
+    await dialog.getByRole("button", { name: "Continue with Microsoft" }).click();
     await expect(page.locator(".toast")).toContainText("Signed in as liam@example.com.");
+    await expect(page).toHaveURL(/\/#jobs$/); // back where they logged in from, the code gone from the address
+    // Microsoft is asked for the email address: every account has one.
+    expect(api.signIns).toEqual([
+      { provider: "google", scopes: null },
+      { provider: "azure", scopes: "email profile" },
+    ]);
     await expect(page.locator(".scan")).toHaveCount(0); // the last run's banner went with the sign-out
     await expect(page.locator(".avatar")).toHaveText("LN Account menu");
+  });
+
+  test("a cancelled sign-in keeps the visitor's draft and asks again; tried again, the profile saves as drafted", async ({ page }) => {
+    const api = await mockApi(page, 2);
+    await page.goto("/#profile");
+    await page.getByRole("button", { name: "No resume handy? Fill in the basics" }).click();
+    await page.getByLabel("Roles").fill("Software Engineer");
+    await page.keyboard.press("Enter");
+    await page.getByRole("radio", { name: "Senior" }).click();
+    await page.getByPlaceholder("Institution").fill("UNSW");
+
+    // Cancelled at Google, which sends them back with access_denied
+    const cancelled = (route: Route) => {
+      const back = new URL(new URL(route.request().url()).searchParams.get("redirect_to")!);
+      back.search = "?error=access_denied&error_description=";
+      return route.fulfill({ status: 302, headers: { location: back.toString() } });
+    };
+    await page.route("**/auth/v1/authorize**", cancelled);
+    await page.getByRole("button", { name: "Create my profile" }).click();
+    await signIn(page);
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByRole("alert")).toHaveText("Sign-in was cancelled. Choose Google or Microsoft to try again.");
+    await expect(dialog.getByRole("heading", { name: "Sign in to save your profile" })).toBeVisible();
+    await expect(page).toHaveURL(/\/#profile$/); // the same page, the error gone from the address
+    await expect(page.getByPlaceholder("Institution")).toHaveValue("UNSW");
+    expect(api.confirms).toEqual([]);
+
+    await page.unroute("**/auth/v1/authorize**", cancelled);
+    await dialog.getByRole("button", { name: "Continue with Google" }).click();
+    await expect(page).toHaveURL(/#jobs$/);
+    await expect(page.getByRole("tab", { name: "Yours" })).toHaveAttribute("aria-selected", "true");
+    expect(api.confirms[0]).toMatchObject({ wanted_roles: ["Software Engineer"], level: "senior", education: ["UNSW"] });
+  });
+
+  test("a resume chosen before signing in is read once the visitor is back from Microsoft", async ({ page }) => {
+    await mockApi(page);
+    await page.goto("/#profile");
+    await page
+      .locator('input[type="file"]')
+      .first()
+      .setInputFiles({ name: "liam.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4") });
+    await signIn(page, "Microsoft");
+    await expect(page.getByRole("dialog").getByRole("heading", { name: "Reading your resume" })).toBeVisible();
+    await expect(page.locator(".fbar")).toContainText("Looks right?", { timeout: 15_000 });
+    await expect(page.getByText("liam.pdf")).toBeVisible();
   });
 
   test("with reduced motion, cards show at once and pages swap without animation", async ({ browser }) => {

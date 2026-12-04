@@ -1,13 +1,9 @@
-import { serverEnv } from "./env";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { test, expect, type Page } from "@playwright/test";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { admin, signInAs } from "./session";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
-const admin: SupabaseClient = createClient(serverEnv.SUPABASE_URL!, serverEnv.SUPABASE_SERVICE_ROLE_KEY!, {
-  auth: { autoRefreshToken: false, persistSession: false },
-});
 let email = "";
 let userId: string | null = null;
 
@@ -19,12 +15,6 @@ async function resumePdf(page: Page): Promise<Buffer> {
   const pdf = await writer.pdf({ format: "A4" });
   await writer.close();
   return pdf;
-}
-
-async function emailCode(): Promise<string> {
-  const { data, error } = await admin.auth.admin.generateLink({ type: "magiclink", email });
-  if (error) throw error;
-  return data.properties.email_otp;
 }
 
 test.beforeAll(async ({}, testInfo) => {
@@ -52,7 +42,6 @@ test.afterAll(async () => {
 test("a visitor browses, signs in, adds a resume, gets scored matches, clicks Apply and undoes, edits the profile, signs out and logs in again", async ({
   page,
 }) => {
-  await page.route("**/auth/v1/otp**", (route) => route.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
   const nav = page.getByRole("navigation", { name: "Main" });
 
   await page.goto("/");
@@ -81,11 +70,9 @@ test("a visitor browses, signs in, adds a resume, gets scored matches, clicks Ap
   await expect(dialog.getByRole("heading", { name: "Sign in to save your profile" })).toBeVisible();
   for (let i = 0; i < 8; i++) await page.keyboard.press("Tab");
   expect(await page.evaluate(() => !!document.activeElement?.closest('[role="dialog"]'))).toBe(true);
-  await dialog.getByLabel("Email address").fill(email);
-  await dialog.getByRole("button", { name: "Email me a code" }).click();
-  await expect(dialog.getByRole("heading", { name: "Check your email" })).toBeVisible();
-  await dialog.getByLabel("6-digit code").fill(await emailCode());
-  await dialog.getByRole("button", { name: "Sign in" }).click();
+  await expect(dialog.getByRole("button", { name: "Continue with Microsoft" })).toBeVisible();
+  // Back from Google, the page reloads signed in, and the resume chosen before signing in is read.
+  expect(await signInAs(page, email, "Google")).toBeNull();
 
   await expect(dialog.getByRole("heading", { name: "Reading your resume" })).toBeVisible();
   await expect(page.locator(".fbar")).toContainText("Looks right?", { timeout: 3 * 60 * 1000 });
@@ -144,10 +131,8 @@ test("a visitor browses, signs in, adds a resume, gets scored matches, clicks Ap
 
   await page.getByRole("button", { name: "Profile", exact: true }).click();
   await page.getByRole("menuitem", { name: "Log in" }).click();
-  await dialog.getByLabel("Email address").fill(email);
-  await dialog.getByRole("button", { name: "Email me a code" }).click();
-  await dialog.getByLabel("6-digit code").fill(await emailCode());
-  await dialog.getByRole("button", { name: "Sign in" }).click();
+  await expect(dialog.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  expect(await signInAs(page, email, "Microsoft")).toBe("email profile"); // Microsoft is asked for the email address
   await expect(page.getByRole("status").filter({ hasText: `Signed in as ${email}.` })).toBeVisible();
   // The rescore from the profile edit may still be going: it's picked up, and the headline settles once it's done.
   await expect(page.getByRole("heading", { level: 1, name: "Your shortlist is ready" })).toBeVisible({ timeout: 8 * 60 * 1000 });

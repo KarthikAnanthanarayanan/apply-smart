@@ -94,6 +94,7 @@ export interface MockState {
   resume: "none" | "parsing" | "ready";
   confirms: Record<string, unknown>[];
   appliedCalls: string[];
+  signIns: { provider: string; scopes: string | null }[]; // each trip to Google or Microsoft, and the scopes asked for
 }
 
 const json = (route: Route, body: unknown, status = 200) =>
@@ -120,7 +121,16 @@ const SESSION = {
 };
 
 export async function mockApi(p: Page, batch = 3): Promise<MockState> {
-  const state: MockState = { profile: null, scored: 0, scoring: false, applied: new Map(), resume: "none", confirms: [], appliedCalls: [] };
+  const state: MockState = {
+    profile: null,
+    scored: 0,
+    scoring: false,
+    applied: new Map(),
+    resume: "none",
+    confirms: [],
+    appliedCalls: [],
+    signIns: [],
+  };
   const matches = () =>
     SHORTLIST.slice(0, state.scored).map((j) => ({
       ...job(j),
@@ -141,9 +151,16 @@ export async function mockApi(p: Page, batch = 3): Promise<MockState> {
     (r) => r.fulfill({ status: 200, contentType: "text/html", body: "" }),
   );
 
-  await p.route("**/auth/v1/settings**", (r) => json(r, { external: { google: false } }));
-  await p.route("**/auth/v1/otp**", (r) => json(r, {}));
-  await p.route("**/auth/v1/verify**", (r) => json(r, SESSION));
+  // Google or Microsoft says yes at once: the browser goes straight back to the page it left, with a code that
+  // supabase-js exchanges for the session. state.signIns counts each provider and the scopes it was asked for.
+  await p.route("**/auth/v1/authorize**", (r) => {
+    const url = new URL(r.request().url());
+    state.signIns.push({ provider: url.searchParams.get("provider")!, scopes: url.searchParams.get("scopes") });
+    const back = new URL(url.searchParams.get("redirect_to")!);
+    back.searchParams.set("code", "e2e-code");
+    return r.fulfill({ status: 302, headers: { location: back.toString() } });
+  });
+  await p.route("**/auth/v1/token?grant_type=pkce**", (r) => json(r, SESSION));
   await p.route("**/auth/v1/user**", (r) => json(r, SESSION.user));
   await p.route("**/auth/v1/logout**", (r) => r.fulfill({ status: 204, headers: { "access-control-allow-origin": "*" } }));
   await p.route("**/realtime/v1/**", (r) => r.abort());

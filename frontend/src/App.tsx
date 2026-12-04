@@ -12,8 +12,9 @@ import { climbTarget, Hero } from "./components/Hero";
 import { Modal } from "./components/Modal";
 import { SiteFooter } from "./components/SiteFooter";
 import { Toast } from "./components/Toast";
-import { codeProblem, emailProblem, sendSignInCode, startGoogleSignIn, verifySignInCode } from "./features/auth/signIn";
+import { callbackProblem, startSignIn, tidyAddress, type Provider } from "./features/auth/signIn";
 import { SignInDialog, type SignInState } from "./features/auth/SignInDialog";
+import { forgetSignInReturn, saveSignInReturn, takeSignInReturn, takeStashedResume } from "./features/auth/signInReturn";
 import { useSession } from "./features/auth/useSession";
 import { isMatch } from "./features/jobs/JobCard";
 import { forgetShownCards } from "./features/jobs/useCardMotion";
@@ -33,7 +34,7 @@ import {
 import { ParsingDialog, PARSING_STEPS, type ParsingState } from "./features/upload/ParsingDialog";
 import { uploadAndRead } from "./features/upload/readResume";
 import { fileProblem } from "./features/upload/resumeFile";
-import { supabase } from "./lib/auth";
+import { signInCallback, supabase } from "./lib/auth";
 import { initialsOf } from "./lib/format";
 import { celebrate } from "./lib/celebrate";
 import { stillMotion } from "./lib/motion";
@@ -50,12 +51,11 @@ type Dialog = ParsingState | SignInState;
 // What a visitor was doing when they were asked to sign in, carried on once they have.
 type Pending = { kind: "file"; file: File } | { kind: "basics" } | null;
 
-const LINK_FAILED = "That sign-in link didn’t work. Open it in the browser you asked for it from, or enter the code from the email.";
 const UNREADABLE = "We couldn’t read that resume. Try another file.";
 const SEARCH_DELAY_MS = 350;
 const DIALOG_CLOSE_MS = 180;
 const FINISHED_SHOWN_MS = 5200; // the banner's fade (app.css) takes 5s
-const signInStart: SignInState = { kind: "signin", stage: "email", email: "", code: "", busy: false, error: "", notice: "" };
+const signInStart: SignInState = { kind: "signin", busy: null, error: "" };
 
 function pageTitle(view: View, hasProfile: boolean): string {
   const page = { jobs: "Jobs", how: "How it works", profile: hasProfile ? "Your profile" : "Add your profile", privacy: "Privacy Policy" }[
@@ -80,7 +80,7 @@ function wordsMatch(match: Match, q: string): boolean {
 
 export default function App() {
   const { view, go } = useRoute();
-  const { session, setSession, authReady, googleEnabled, linkFailed } = useSession();
+  const { session, setSession, authReady } = useSession();
   const { toast, showToast, hideToast } = useToast();
   const [loaded, setLoaded] = useState(false);
   const [saved, setSaved] = useState<SavedProfile | null>(null);
@@ -98,6 +98,7 @@ export default function App() {
   const [stats, setStats] = useState<Stats | null>(null);
   const [gone, setGone] = useState<Set<string>>(() => new Set()); // clicked while live scoring
   const [finished, setFinished] = useState<number | null>(null); // a scoring run just finished: the jobs in Yours
+  const [restores, setRestores] = useState(0); // drafts put back after signing in: the profile page starts afresh with each
 
   const opener = useRef<Element | null>(null);
   const pending = useRef<Pending>(null);
@@ -214,10 +215,6 @@ export default function App() {
           setDraftState(draftFromResume(fromResume));
           setReviewing(true);
         }
-        if (readStored("local", STORAGE_KEYS.afterSignIn) === "1") {
-          writeStored("local", STORAGE_KEYS.afterSignIn, null);
-          if (!profile.profile) go("profile");
-        }
       } catch (err) {
         if (!cancelled) showToast(errorMessage(err));
       } finally {
@@ -227,11 +224,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [authReady, userId, token, resetSignedOut, resumeScoring, showToast, go]);
-
-  useEffect(() => {
-    if (linkFailed) showToast(LINK_FAILED);
-  }, [linkFailed, showToast]);
+  }, [authReady, userId, token, resetSignedOut, resumeScoring, showToast]);
 
   // --- dialogs
 
@@ -320,8 +313,8 @@ export default function App() {
 
   // --- confirming and saving the profile
 
-  const submitProfile = async (kind: "create" | "confirm" | "save", accessToken: string | null = token) => {
-    const problem = draftProblem(draft);
+  const submitProfile = async (kind: "create" | "confirm" | "save", accessToken: string | null = token, toSave: Draft = draft) => {
+    const problem = draftProblem(toSave);
     if (problem) {
       if (kind === "create") {
         setFormError(problem);
@@ -336,7 +329,7 @@ export default function App() {
     }
     setBusy(kind);
     try {
-      const body = profileFromDraft(draft);
+      const body = profileFromDraft(toSave);
       await confirmProfile(accessToken, body);
       const confirmed = draftFromProfile(body);
       setSaved((s) => ({ profile: body, matches: s?.matches ?? 0, scoring: true, shortlist: s?.shortlist ?? 0 }));
@@ -365,10 +358,10 @@ export default function App() {
     }
   };
 
-  // --- signing in, then carrying on with what the visitor was doing
+  // --- signing in with Google or Microsoft, then carrying on with what the visitor was doing
 
   const signedIn = (next: Session) => {
-    writeStored("local", STORAGE_KEYS.afterSignIn, null);
+    forgetSignInReturn();
     const work = pending.current;
     pending.current = null;
     if (work?.kind === "file") {
@@ -385,7 +378,7 @@ export default function App() {
     });
   };
 
-  // Signing in through the emailed link in another tab reaches this tab as a session change.
+  // Signing in in another tab reaches this tab as a session change.
   useEffect(() => {
     if (!session || dialog?.kind !== "signin" || dialog.busy) return;
     signedIn(session);
@@ -394,43 +387,77 @@ export default function App() {
 
   const updateSignIn = (patch: Partial<SignInState>) => setDialog((d) => (d?.kind === "signin" ? { ...d, ...patch } : d));
 
-  const sendCode = async () => {
-    if (dialog?.kind !== "signin") return;
-    const email = dialog.email.trim();
-    const problem = emailProblem(email);
-    if (problem) {
-      updateSignIn({ error: problem });
-      return;
-    }
-    updateSignIn({ busy: true, error: "", notice: "" });
-    const error = await sendSignInCode(email);
-    updateSignIn(error ? { busy: false, error } : { busy: false, stage: "code", code: "", notice: "" });
+  // The browser leaves for the provider. What the visitor was doing is saved first, so it can carry on when they're back.
+  const signInWith = async (provider: Provider) => {
+    if (dialog?.kind !== "signin" || dialog.busy) return;
+    updateSignIn({ busy: provider, error: "" });
+    const work = pending.current;
+    await saveSignInReturn(
+      { view, draft, pending: work?.kind ?? null, returning: !!dialog.returning },
+      work?.kind === "file" ? work.file : null,
+    );
+    const error = await startSignIn(provider);
+    if (!error) return;
+    forgetSignInReturn();
+    updateSignIn({ busy: null, error });
   };
 
-  const verifyCode = async () => {
-    if (dialog?.kind !== "signin") return;
-    const code = dialog.code.trim();
-    const problem = codeProblem(code);
-    if (problem) {
-      updateSignIn({ error: problem });
+  // Back from Google or Microsoft, or from their page with the browser's Back button: the visitor is put back where
+  // they were, with their draft. Signed in, the upload or the profile they were saving carries on; if not, sign-in
+  // opens again, saying what went wrong, to try again.
+  const returnChecked = useRef(false);
+  useEffect(() => {
+    if (!loaded || returnChecked.current) return;
+    returnChecked.current = true;
+    const current = sessionRef.current;
+    const problem = callbackProblem(signInCallback, !!current);
+    tidyAddress();
+    const back = takeSignInReturn();
+    if (!back) {
+      if (problem) showToast(problem);
       return;
     }
-    updateSignIn({ busy: true, error: "" });
-    const result = await verifySignInCode(dialog.email.trim(), code);
-    if ("error" in result) {
-      updateSignIn({ busy: false, error: result.error });
-      return;
-    }
-    setSession(result.session);
-    signedIn(result.session);
-  };
+    const restore = () => {
+      setDraftState(back.draft);
+      setRestores((n) => n + 1);
+    };
+    void (async () => {
+      const file = back.pending === "file" ? await takeStashedResume() : null;
+      const work: Pending = file ? { kind: "file", file } : back.pending === "basics" ? { kind: "basics" } : null;
+      if (!current) {
+        go(back.view, restore);
+        pending.current = work;
+        openDialog({ ...signInStart, error: problem ?? "", returning: back.returning });
+        return;
+      }
+      if (work?.kind === "file") {
+        go(back.view, restore);
+        void startUpload(work.file, current.access_token);
+        return;
+      }
+      if (work?.kind === "basics") {
+        go(back.view, restore);
+        void submitProfile("create", current.access_token, back.draft);
+        return;
+      }
+      if (back.pending === "file") showToast("Signed in. Choose your resume again to upload it.");
+      else showToast(`Signed in as ${current.user.email}.`);
+      if (saved?.profile) go(back.view);
+      else go("profile", restore);
+    })();
+    // Runs once, when the first load is done; it reads the page's state at that moment.
+  }, [loaded]);
 
-  const google = async () => {
-    if (dialog?.kind !== "signin") return;
-    updateSignIn({ busy: true, error: "" });
-    const error = await startGoogleSignIn();
-    if (error) updateSignIn({ busy: false, error });
-  };
+  // Back from the provider's page out of the browser's page cache: the buttons work again, and nothing waits for a return.
+  useEffect(() => {
+    const onShow = (event: PageTransitionEvent) => {
+      if (!event.persisted) return;
+      forgetSignInReturn();
+      setDialog((d) => (d?.kind === "signin" ? { ...d, busy: null } : d));
+    };
+    window.addEventListener("pageshow", onShow);
+    return () => window.removeEventListener("pageshow", onShow);
+  }, []);
 
   // --- account
 
@@ -520,6 +547,7 @@ export default function App() {
           {view === "how" && <HowPage stats={stats} scored={ready ? (saved?.matches ?? 0) : null} />}
           {view === "profile" && !hasProfile && (
             <AddProfilePage
+              key={restores}
               draft={draft}
               setDraft={setDraft}
               error={formError}
@@ -580,25 +608,9 @@ export default function App() {
         />
       )}
       {dialog && (
-        <Modal
-          closing={dialogClosing}
-          closable={dialog.kind !== "parsing"}
-          focusKey={dialog.kind === "signin" ? `signin-${dialog.stage}` : dialog.kind}
-          onClose={() => closeDialog()}
-        >
+        <Modal closing={dialogClosing} closable={dialog.kind !== "parsing"} focusKey={dialog.kind} onClose={() => closeDialog()}>
           {dialog.kind === "parsing" && <ParsingDialog state={dialog} />}
-          {dialog.kind === "signin" && (
-            <SignInDialog
-              state={dialog}
-              googleEnabled={googleEnabled}
-              onEmail={(email) => updateSignIn({ email, error: "" })}
-              onCode={(code) => updateSignIn({ code, error: "" })}
-              sendCode={() => void sendCode()}
-              verifyCode={() => void verifyCode()}
-              useAnotherEmail={() => updateSignIn({ stage: "email", code: "", error: "" })}
-              google={() => void google()}
-            />
-          )}
+          {dialog.kind === "signin" && <SignInDialog state={dialog} onProvider={(provider) => void signInWith(provider)} />}
         </Modal>
       )}
     </>

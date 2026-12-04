@@ -1,115 +1,62 @@
-import type { FormEvent } from "react";
-import { BusyButton } from "../../components/BusyButton";
-import { GoogleIcon } from "../../components/Icons";
+import { GoogleIcon, MicrosoftIcon } from "../../components/Icons";
+import type { Provider } from "./signIn";
 
 export interface SignInState {
   kind: "signin";
-  stage: "email" | "code";
-  email: string;
-  code: string;
-  busy: boolean;
+  busy: Provider | null; // on the way to this provider
   error: string;
-  notice: string;
-  returning?: boolean; // opened from the header's Sign in, not to save a profile
+  returning?: boolean; // opened from the header's Log in, not to save a profile
 }
 
 interface Props {
   state: SignInState;
-  googleEnabled: boolean;
-  onEmail: (email: string) => void;
-  onCode: (code: string) => void;
-  sendCode: () => void;
-  verifyCode: () => void;
-  useAnotherEmail: () => void;
-  google: () => void;
+  onProvider: (provider: Provider) => void;
 }
 
-// Asks for an account the first time a profile is saved.
-export function SignInDialog(props: Props) {
-  const { state } = props;
-  const askingEmail = state.stage === "email";
+const NAMES: Record<Provider, string> = { google: "Google", azure: "Microsoft" };
 
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    if (state.busy) return;
-    if (askingEmail) props.sendCode();
-    else props.verifyCode();
+// Asks for an account the first time a profile is saved, or from the header's Log in. The two buttons follow
+// Google's and Microsoft's sign-in branding: their own logos, colours and type, on our button shape.
+export function SignInDialog({ state, onProvider }: Props) {
+  const choose = (provider: Provider) => {
+    if (!state.busy) onProvider(provider);
   };
 
   return (
     <>
-      <h2 id="m-h">{askingEmail ? (state.returning ? "Sign in" : "Sign in to save your profile") : "Check your email"}</h2>
+      <h2 id="m-h">{state.returning ? "Sign in" : "Sign in to save your profile"}</h2>
       <p className="muted">
-        {askingEmail
-          ? state.returning
-            ? "Use the email you signed up with, and we’ll send you a code."
-            : "Your resume, profile and matches are kept under your account."
-          : `Enter the 6-digit code we sent to ${state.email}.`}
+        {state.returning
+          ? "Use the Google or Microsoft account with the email address you signed up with."
+          : "Your resume, profile and matches are kept under your account."}
       </p>
-      <form onSubmit={submit} className="signin">
-        {askingEmail ? (
-          <>
-            {props.googleEnabled && (
-              <>
-                <button type="button" className="ghost" onClick={props.google} disabled={state.busy}>
-                  <GoogleIcon />
-                  Continue with Google
-                </button>
-                <span aria-hidden="true" className="or-word">
-                  or
-                </span>
-              </>
-            )}
-            <label htmlFor="m-email" className="sr">
-              Email address
-            </label>
-            <input
-              id="m-email"
-              className="input"
-              type="email"
-              autoComplete="email"
-              placeholder="you@example.com"
-              required
-              value={state.email}
-              onChange={(e) => props.onEmail(e.target.value)}
-              data-autofocus
-            />
-            <BusyButton type="submit" className="choose" busy={state.busy}>
-              Email me a code
-            </BusyButton>
-          </>
-        ) : (
-          <>
-            <label htmlFor="m-code" className="sr">
-              6-digit code
-            </label>
-            <input
-              id="m-code"
-              className="input code"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              placeholder="6-digit code"
-              maxLength={10}
-              required
-              value={state.code}
-              onChange={(e) => props.onCode(e.target.value.replace(/\D/g, ""))}
-              data-autofocus
-            />
-            <BusyButton type="submit" className="choose" busy={state.busy}>
-              Sign in
-            </BusyButton>
-            <button type="button" className="textbtn" onClick={props.useAnotherEmail}>
-              Use another email
-            </button>
-          </>
-        )}
-      </form>
-      {state.notice && !state.error && (
+      <div className="signin">
+        <button
+          type="button"
+          className="ghost oauth google"
+          aria-disabled={state.busy !== null || undefined}
+          onClick={() => choose("google")}
+          data-autofocus
+        >
+          <GoogleIcon />
+          Continue with Google
+        </button>
+        <button
+          type="button"
+          className="ghost oauth microsoft"
+          aria-disabled={state.busy !== null || undefined}
+          onClick={() => choose("azure")}
+        >
+          <MicrosoftIcon />
+          Continue with Microsoft
+        </button>
+      </div>
+      {state.busy && (
         <p role="status" className="muted">
-          {state.notice}
+          Taking you to {NAMES[state.busy]}…
         </p>
       )}
-      {state.error && (
+      {state.error && !state.busy && (
         <p role="alert" className="err">
           {state.error}
         </p>

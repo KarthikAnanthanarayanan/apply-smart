@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { BusyButton } from "../components/BusyButton";
 import { UploadIcon } from "../components/Icons";
-import type { Draft } from "../features/profile/draft";
+import { blankDraft, draftChanged, type Draft } from "../features/profile/draft";
 import { EducationField, LevelField, RolesField } from "../features/profile/fields";
 import { RESUME_ACCEPT } from "../features/upload/resumeFile";
 import { stillMotion } from "../lib/motion";
@@ -15,13 +15,16 @@ interface Props {
   onCreate: () => void; // Create my profile from the basics
 }
 
+// The basics start open when there's a draft already, e.g. back from signing in, and only opening them by hand moves
+// focus to them (sign-in may still be open on top).
 export function AddProfilePage({ draft, setDraft, error, creating, onFile, onCreate }: Props) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(() => draftChanged(draft, blankDraft));
   const [closing, setClosing] = useState(false);
+  const openedByHand = useRef(false);
   const basics = useRef<HTMLElement>(null);
 
   useEffect(() => {
-    if (!open || closing) return;
+    if (!open || closing || !openedByHand.current) return;
     const timer = setTimeout(() => {
       document.getElementById("b-role")?.focus({ preventScroll: true });
       basics.current?.scrollIntoView({ behavior: stillMotion() ? "auto" : "smooth", block: "start" });
@@ -31,6 +34,7 @@ export function AddProfilePage({ draft, setDraft, error, creating, onFile, onCre
 
   const toggle = () => {
     if (!open) {
+      openedByHand.current = true;
       setOpen(true);
       return;
     }

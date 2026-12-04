@@ -589,12 +589,12 @@ label.ghost:focus-within,label.choose:focus-within{outline:2px solid var(--brand
 .tabs .seg::after,.apply::after,.lvl .seg::after,.addlink::after,.file .ghost::after{content:"";position:absolute;inset:-2px 0}
 .toc-link::after{content:"";position:absolute;inset:-4px 0}
 [hidden]:not([hidden="until-found" i]){display:none!important}
-/* sign-in dialog: Google, or an emailed code */
+/* sign-in dialog: Google's and Microsoft's own colours, type and logos (their sign-in branding), on our button shape */
 .signin{display:flex;flex-direction:column;gap:10px;margin-top:4px}
-.signin .input{flex:none;width:100%}
-.signin .ghost,.signin .choose{width:100%}
-.signin .code{text-align:center;letter-spacing:.2em}
-.or-word{align-self:center;font-size:13px;color:var(--slate)}
+.oauth{width:100%;padding:0 12px;background:#FFFFFF}
+.oauth[aria-disabled="true"]{cursor:progress}
+.oauth.google{gap:10px;border-color:#747775;color:#1F1F1F;font:500 14px/20px "Google Sans", Roboto, Arial, sans-serif}
+.oauth.microsoft{gap:12px;border-color:#8C8C8C;color:#5E5E5E;font:600 15px "Segoe UI", Inter, system-ui, -apple-system, sans-serif}
 .dialog{position:relative}
 .dialog .x{position:absolute;top:12px;right:12px;background:transparent;color:var(--slate)}
 /* the end of a list that couldn't load its next page */

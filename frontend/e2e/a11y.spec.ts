@@ -30,11 +30,7 @@ async function expectNoViolations(page: Page, state: string) {
 }
 
 async function signIn(page: Page) {
-  const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Email address").fill("liam@example.com");
-  await dialog.getByRole("button", { name: "Email me a code" }).click();
-  await dialog.getByLabel("6-digit code").fill("123456");
-  await dialog.getByRole("button", { name: "Sign in" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Continue with Google" }).click();
 }
 
 test.describe("accessibility", () => {
@@ -68,6 +64,15 @@ test.describe("accessibility", () => {
       await page.getByRole("menuitem", { name: "Log in" }).click();
       await expect(page.getByRole("dialog")).toBeVisible();
       await expectNoViolations(page, "the sign-in dialog");
+      // Microsoft sends them back because their university hasn't approved the app: sign-in opens again, saying so.
+      await page.route("**/auth/v1/authorize**", (route) => {
+        const back = new URL(new URL(route.request().url()).searchParams.get("redirect_to")!);
+        back.search = "?error=access_denied&error_description=AADSTS90094%3A+Need+admin+approval";
+        return route.fulfill({ status: 302, headers: { location: back.toString() } });
+      });
+      await page.getByRole("dialog").getByRole("button", { name: "Continue with Microsoft" }).click();
+      await expect(page.getByRole("dialog").getByRole("alert")).toContainText("has to approve Apply Smart");
+      await expectNoViolations(page, "the sign-in dialog, after a university blocked Microsoft");
       await page.keyboard.press("Escape");
 
       await page.goto("/#privacy");
