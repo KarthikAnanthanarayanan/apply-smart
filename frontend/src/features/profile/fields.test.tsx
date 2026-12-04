@@ -1,0 +1,57 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
+import { describe, expect, it } from "vitest";
+import { blankDraft, type Draft } from "./draft";
+import { LevelField, RolesField } from "./fields";
+
+function Harness({ start, field }: { start: Partial<Draft>; field: "level" | "roles" }) {
+  const [draft, setDraftState] = useState<Draft>({ ...blankDraft, ...start });
+  const setDraft = (patch: Partial<Draft>) => setDraftState((d) => ({ ...d, ...patch }));
+  return field === "level" ? (
+    <LevelField draft={draft} setDraft={setDraft} />
+  ) : (
+    <RolesField id="r" draft={draft} setDraft={setDraft} placeholder="Role title" onProfile />
+  );
+}
+
+describe("LevelField", () => {
+  it("is one Tab stop, and the arrow keys move the choice and the focus, wrapping round", () => {
+    render(<Harness start={{ level: "mid" }} field="level" />);
+    const radios = screen.getAllByRole("radio");
+    expect(radios.map((r) => r.tabIndex)).toEqual([-1, 0, -1, -1]);
+    radios[1]!.focus();
+    fireEvent.keyDown(radios[1]!, { key: "ArrowRight" });
+    expect(screen.getByRole("radio", { name: "Senior" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("radio", { name: "Senior" })).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowRight" });
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowRight" });
+    expect(screen.getByRole("radio", { name: "Entry" })).toHaveAttribute("aria-checked", "true");
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowLeft" });
+    expect(screen.getByRole("radio", { name: "Lead" })).toHaveFocus();
+  });
+});
+
+describe("RolesField on the profile", () => {
+  it("shows the roles as chips and opens the field from + Add; Escape closes it and focus goes back", () => {
+    render(<Harness start={{ roles: ["Software Engineer"] }} field="roles" />);
+    expect(screen.queryByLabelText("Roles")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Add a role" }));
+    const input = screen.getByLabelText("Roles");
+    expect(input).toHaveFocus();
+    fireEvent.change(input, { target: { value: "Data Analyst" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(screen.getAllByRole("button", { name: /^Remove / }).map((b) => b.getAttribute("aria-label"))).toEqual([
+      "Remove Software Engineer",
+      "Remove Data Analyst",
+    ]);
+    fireEvent.keyDown(screen.getByLabelText("Roles"), { key: "Escape" });
+    expect(screen.queryByLabelText("Roles")).toBeNull();
+    expect(screen.getByRole("button", { name: "Add a role" })).toHaveFocus();
+  });
+
+  it("keeps the focus in the chips when one is removed", () => {
+    render(<Harness start={{ roles: ["Software Engineer", "Data Analyst"] }} field="roles" />);
+    fireEvent.click(screen.getByRole("button", { name: "Remove Software Engineer" }));
+    expect(screen.getByRole("button", { name: "Remove Data Analyst" })).toHaveFocus();
+  });
+});

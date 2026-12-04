@@ -97,20 +97,37 @@ export function RolesField({ id, draft, setDraft, placeholder, onProfile = false
   );
 }
 
+const LEVEL_KEYS: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
+
+// One Tab stop: the arrow keys move the choice along, as in any radio group.
 export function LevelField({ draft, setDraft }: { draft: Draft; setDraft: SetDraft }) {
+  const group = useRef<HTMLDivElement>(null);
+  const at = LEVEL_CHOICES.findIndex((choice) => choice.level === draft.level);
   return (
     <div className="field" role="radiogroup" aria-label="Level">
       <span className="h3" aria-hidden="true">
         Level
       </span>
-      <div className="lvl">
-        {LEVEL_CHOICES.map(({ label, level }) => (
+      <div
+        className="lvl"
+        ref={group}
+        onKeyDown={(e) => {
+          const step = LEVEL_KEYS[e.key];
+          if (!step) return;
+          e.preventDefault();
+          const next = (Math.max(at, 0) + step + LEVEL_CHOICES.length) % LEVEL_CHOICES.length;
+          setDraft({ level: LEVEL_CHOICES[next]!.level });
+          group.current?.querySelectorAll<HTMLElement>('[role="radio"]')[next]?.focus();
+        }}
+      >
+        {LEVEL_CHOICES.map(({ label, level }, i) => (
           <button
             key={level}
             type="button"
             role="radio"
             className="seg"
             aria-checked={draft.level === level}
+            tabIndex={i === Math.max(at, 0) ? 0 : -1}
             onClick={() => setDraft({ level })}
           >
             {label}
