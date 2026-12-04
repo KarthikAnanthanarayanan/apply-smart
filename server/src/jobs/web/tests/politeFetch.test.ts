@@ -193,8 +193,6 @@ describe("hosts never requested", () => {
       "http://localhost./",
       "https://printer.local./",
       "https://printer.local/",
-      "https://workopia.io/jobs/1",
-      "https://www.workopia.io/",
     ])
       assert.equal((await politeGet(url)).ok, false, url);
     assert.equal(sent.length, 0);
@@ -214,8 +212,8 @@ describe("hosts never requested", () => {
 });
 
 describe("from the security review", () => {
-  it("never follows a robots.txt redirect to a private address or the list's site, and then disallows everything", async () => {
-    for (const target of ["http://169.254.169.254/latest/meta-data/", "https://workopia.io/robots.txt", "file:///etc/passwd"]) {
+  it("never follows a robots.txt redirect to a private address, and then disallows everything", async () => {
+    for (const target of ["http://169.254.169.254/latest/meta-data/", "file:///etc/passwd"]) {
       clearRobotsCache();
       const sent = serve((url) =>
         url === "https://acme.com.au/robots.txt" ? new Response(null, { status: 302, headers: { location: target } }) : new Response("ok"),
@@ -277,7 +275,7 @@ describe("from the security review", () => {
   });
 
   it("refuses names with several trailing dots and cluster or reverse-DNS names", () => {
-    for (const host of ["workopia.io..", "printer.local..", "kubernetes.default.svc", "router.home.arpa", "1.0.0.127.in-addr.arpa"])
+    for (const host of ["printer.local..", "kubernetes.default.svc", "router.home.arpa", "1.0.0.127.in-addr.arpa"])
       assert.ok(!isPublicHost(host), host);
   });
 });
@@ -325,16 +323,14 @@ describe("Crawl-delay", () => {
 });
 
 describe("inHostSlot (a headless browser's requests)", () => {
-  it("never runs a request to the list's site, a private address or a path robots.txt disallows", async () => {
+  it("never runs a request to a private address or a path robots.txt disallows", async () => {
     const sent = serve((url) => new Response(url.endsWith("/robots.txt") ? "User-agent: *\nDisallow: /private\n" : "ok"));
     let ran = 0;
     const run = async () => ++ran;
-    assert.equal(await inHostSlot("https://workopia.io/jobs/1", run), null);
-    assert.equal(await inHostSlot("https://www.workopia.io/_next/data.json", run), null);
     assert.equal(await inHostSlot("http://127.0.0.1/x", run), null);
     assert.equal(await inHostSlot("https://acme.com.au/private/x", run), null);
     assert.equal(ran, 0);
-    assert.ok(!sent.some((s) => s.url.includes("workopia")));
+    assert.ok(!sent.some((s) => s.url.includes("127.0.0.1") || s.url.includes("/private")));
     assert.equal(await inHostSlot("https://acme.com.au/careers", run), 1);
   });
 });

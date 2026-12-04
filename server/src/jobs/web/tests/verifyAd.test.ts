@@ -36,15 +36,10 @@ describe("verifyAd", () => {
     assert.equal(res.ad.score, 1);
   });
 
-  it("never fetches a job board or the list's own site", async () => {
+  it("never fetches a job board", async () => {
     let fetched = false;
     const get = async () => ((fetched = true), { ok: false as const, reason: "x", transient: false });
-    for (const url of [
-      "https://workopia.io/jobs/1",
-      "https://www.seek.com.au/job/1",
-      "https://au.linkedin.com/jobs/view/1",
-      "https://github.com/x",
-    ])
+    for (const url of ["https://www.seek.com.au/job/1", "https://au.linkedin.com/jobs/view/1", "https://github.com/x"])
       assert.equal((await verifyAd(url, role, hosts, get)).ok, false);
     assert.equal(fetched, false);
   });
@@ -317,8 +312,7 @@ describe("looksLikeAdPage", () => {
 });
 
 describe("isEmployerHost", () => {
-  it("is false for job boards and the list, true for employers' sites and ATS hosts", () => {
-    assert.equal(isEmployerHost("https://www.workopia.io/x"), false);
+  it("is false for job boards, true for employers' sites and ATS hosts", () => {
     assert.equal(isEmployerHost("https://au.indeed.com/x"), false);
     assert.equal(isEmployerHost("https://raw.githubusercontent.com/x"), false);
     assert.equal(isEmployerHost("https://www.seek.com.au./job/1"), false, "a trailing dot is the same host");

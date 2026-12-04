@@ -1,0 +1,43 @@
+{
+  "data": {
+    "opportunitiesSearch": {
+      "resultCount": 3,
+      "searchAfter": ["1764806400000", "40211"],
+      "opportunities": [
+        {
+          "id": "40211",
+          "title": "2027 Technology Graduate Program",
+          "detailPageURL": "/graduate-employers/acme-bank/jobs-internships/2027-technology-graduate-program",
+          "created": "2026-11-20T03:12:00.000Z",
+          "applicationsOpenDate": "2026-11-24T00:00:00.000Z",
+          "applicationsCloseDate": "2027-03-01T12:59:00.000Z",
+          "expired": false,
+          "workMode": "HYBRID",
+          "opportunityTypes": [{ "label": "Graduate Job" }],
+          "parentEmployer": { "title": "Acme Bank" },
+          "geoAddresses": [
+            { "label": "Sydney NSW, Australia", "locality": "Sydney", "region": "New South Wales", "country": "Australia" },
+            { "label": "Melbourne VIC, Australia", "locality": "Melbourne", "region": "Victoria", "country": "Australia" }
+          ],
+          "remoteCountries": [],
+          "overview": { "fullText": "<p>Rotate through three technology teams over two years.</p>" }
+        },
+        {
+          "id": "40198",
+          "title": "Summer Internship – Data",
+          "detailPageURL": "/graduate-employers/brightdata/jobs-internships/summer-internship-data",
+          "created": "2026-11-18T00:00:00.000Z",
+          "applicationsOpenDate": "2027-01-10T00:00:00.000Z",
+          "applicationsCloseDate": null,
+          "expired": false,
+          "workMode": "REMOTE",
+          "opportunityTypes": [{ "label": "Internship" }],
+          "parentEmployer": { "title": "BrightData" },
+          "geoAddresses": [],
+          "remoteCountries": [{ "country": "Australia" }],
+          "overview": { "fullText": "<p>Ten weeks with the analytics team.</p>" }
+        }
+      ]
+    }
+  }
+}

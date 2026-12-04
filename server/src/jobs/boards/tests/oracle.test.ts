@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fetchDescription, fetchJobs, toJob, type Get } from "../oracle.js";
-import { clearRobotsCache } from "../../lists/politeFetch.js";
+import { clearRobotsCache } from "../../web/politeFetch.js";
 import { boardOf } from "../../discovery/discoverCompanies.js";
 
 const realFetch = globalThis.fetch;

@@ -89,14 +89,14 @@ export async function loadFetchFailures(companyId: string): Promise<{ failures: 
   return { failures: data ? (data.fetch_failures as number) : null, error: null };
 }
 
-// A GitHub list is kept however long it holds no job of its own: its roles may all be on the employers' own boards.
+// Prosple is kept however long it lists no job: until its credentials are set, it isn't read.
 export async function deleteCompaniesWithoutJobsSince(cutoff: string): Promise<DeletedCompany[]> {
-  return deleted(supabase.from("companies").delete().lt("last_au_job_at", cutoff).neq("job_board", "github_list"));
+  return deleted(supabase.from("companies").delete().lt("last_au_job_at", cutoff).neq("job_board", "prosple"));
 }
 
-// Nor is a GitHub list, or a careers site read from its own pages or API (TikTok's, PageUp's, Oracle's), deleted for failing:
+// Nor is Prosple, or a careers site read from its own pages or API (TikTok's, PageUp's, Oracle's), deleted for failing:
 // they fail on purpose when their format changes, closing nothing, and deleting one would take every job with it.
-const KEPT_WHEN_FAILING = ["github_list", "tiktok", "pageup", "oracle"];
+const KEPT_WHEN_FAILING = ["prosple", "tiktok", "pageup", "oracle"];
 
 export async function deleteCompaniesFailingFetches(minFailures: number): Promise<DeletedCompany[]> {
   return deleted(

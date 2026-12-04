@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 import { documentText } from "../../ai/embeddings/texts.js";
-import { isRecord } from "../boards/shared/http.js";
 import { scoringDescription } from "./adSections.js";
 import { jobFacts } from "./jobFacts.js";
 
@@ -8,16 +7,10 @@ import { jobFacts } from "./jobFacts.js";
 const CONTENT_CHARS = 2_000;
 
 // The text a job's content embedding is made from: its title with what the job involves and requires, boilerplate left
-// out. A role a GitHub list names without an ad has its key skills instead. Null when there's neither.
+// out. Null when there's none.
 export function contentText(title: string, raw: unknown): string | null {
-  const body = listedSkills(raw) ?? scoringDescription(raw, Math.max(CONTENT_CHARS - title.length, 0));
+  const body = scoringDescription(raw, Math.max(CONTENT_CHARS - title.length, 0));
   return body.trim() ? documentText(title, body) : null;
-}
-
-function listedSkills(raw: unknown): string | null {
-  if (!isRecord(raw) || raw.source !== "list_role") return null;
-  const skills = Array.isArray(raw.key_skills) ? raw.key_skills.filter((skill): skill is string => typeof skill === "string") : [];
-  return skills.length > 0 ? `Key skills: ${skills.join(", ")}` : "";
 }
 
 export function contentKey(text: string): string {

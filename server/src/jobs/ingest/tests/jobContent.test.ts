@@ -13,12 +13,7 @@ describe("contentText", () => {
     assert.ok(text!.length <= 2_000 + "title:  | text: ".length);
   });
 
-  it("is a listed role's key skills, and null for a job with nothing to embed", () => {
-    assert.equal(
-      contentText("Graduate Engineer", { source: "list_role", key_skills: ["Python", "SQL"] }),
-      "title: Graduate Engineer | text: Key skills: Python, SQL",
-    );
-    assert.equal(contentText("Graduate Engineer", { source: "list_role", key_skills: [] }), null);
+  it("is null for a job with nothing to embed", () => {
     assert.equal(contentText("Chef", {}), null);
   });
 });

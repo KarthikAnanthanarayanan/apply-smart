@@ -1,16 +1,14 @@
 import { dayforcePosting, jobPostings, microdataPosting } from "../boards/shared/jsonLd.js";
 import { isRecord, webUrlOrNull } from "../boards/shared/http.js";
-import { cleanText } from "../boards/githubList.js";
-import { elements, firstInner, withoutElements } from "../boards/shared/html.js";
+import { cleanText, elements, firstInner, withoutElements } from "../boards/shared/html.js";
 import { placeJob, saysElsewhere } from "../location/normalise.js";
 import { employerKey, isEmployer, nameVariants, placesAgree, titleSimilarity, TITLE_MATCH, words } from "./fuzzy.js";
 import { politeGet, type PoliteResult } from "./politeFetch.js";
 import { needsJavaScript, renderPage } from "./render.js";
-import type { ListRole } from "../boards/githubList.js";
 
-// Sites that list other employers' ads (and the list itself): never a role's ad, whatever they say.
+// Sites that list other employers' ads: never a role's ad, whatever they say.
 const NOT_EMPLOYER_HOSTS =
-  /(^|\.)(workopia\.io|seek\.com\.au|seek\.co\.nz|indeed\.com|au\.indeed\.com|linkedin\.com|glassdoor\.(com|com\.au)|jora\.com|gradconnection\.com|gradaustralia\.com\.au|prosple\.com|careerone\.com\.au|adzuna\.com\.au|ethicaljobs\.com\.au|jobgether\.com|talent\.com|simplyhired\.com|ziprecruiter\.com|github\.com|githubusercontent\.com)$/i;
+  /(^|\.)(seek\.com\.au|seek\.co\.nz|indeed\.com|au\.indeed\.com|linkedin\.com|glassdoor\.(com|com\.au)|jora\.com|gradconnection\.com|gradaustralia\.com\.au|prosple\.com|careerone\.com\.au|adzuna\.com\.au|ethicaljobs\.com\.au|jobgether\.com|talent\.com|simplyhired\.com|ziprecruiter\.com|github\.com|githubusercontent\.com)$/i;
 
 export function isEmployerHost(url: string): boolean {
   try {
@@ -50,7 +48,14 @@ export type Verification = { ok: true; ad: VerifiedAd } | { ok: false; reason: s
 // with an Apply action), is the role (its title scores at least TITLE_MATCH), is the employer's (its hiring
 // organisation is the employer, or the link is on a site already tied to the employer), and is in Australia, or at
 // the place abroad the list gives the role. Every outcome is logged with its score.
-type Role = Pick<ListRole, "company" | "title" | "city" | "state" | "placeKnown"> & { location?: string | null };
+export interface Role {
+  company: string;
+  title: string;
+  city: string | null;
+  state: string | null;
+  placeKnown: boolean; // whether the role's place is a known Australian one; when it isn't, only an ad in Australia is kept
+  location?: string | null;
+}
 type Get = (url: string) => Promise<PoliteResult>;
 const adPage: Get = (u) => politeGet(u, { accept: "text/html,application/xhtml+xml" });
 

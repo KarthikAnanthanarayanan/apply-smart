@@ -1,7 +1,7 @@
 import { isRecord, stringOrNull, validJob, type AtsJob, type FetchJobsResult } from "./shared/http.js";
 import { withMetadata } from "../metadata.js";
 import { placeJob } from "../location/normalise.js";
-import { politeGet, type PoliteOptions, type PoliteResult } from "../lists/politeFetch.js";
+import { politeGet, type PoliteOptions, type PoliteResult } from "../web/politeFetch.js";
 
 // TikTok's careers site (lifeattiktok.com) is a JavaScript page that reads its jobs from its own public API: the cities
 // it hires in, then each city's jobs, 50 at a time. The board id is the site's portal name, "tiktok".

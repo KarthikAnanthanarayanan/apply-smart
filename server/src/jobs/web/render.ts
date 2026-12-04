@@ -1,12 +1,11 @@
 import type { Browser, Response, Route } from "playwright-core";
-import { cleanText } from "../boards/githubList.js";
-import { withoutElements } from "../boards/shared/html.js";
+import { cleanText, withoutElements } from "../boards/shared/html.js";
 import { errorMessage } from "../../shared/errors.js";
 import { inHostSlot, type PoliteResult } from "./politeFetch.js";
 
 // Careers pages and ads that are drawn by JavaScript, read in a headless Chromium. The browser sends its own
 // User-Agent (Chromium's "HeadlessChrome"), and every request it makes goes through politeFetch's rules: robots.txt
-// allows it, it's to a public site that isn't the list's, it takes one of its host's two slots, and it waits out the
+// allows it, it's to a public site, it takes one of its host's two slots, and it waits out the
 // host's Crawl-delay. Only the page, its scripts and their data calls are loaded: no images, fonts, media or styles.
 
 const MAX_RENDERS = 4; // pages open at once; each page's requests still wait for their host's two slots

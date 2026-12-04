@@ -1,16 +1,16 @@
-import { loadEmployerPostings, postingKey, type EmployerPostings } from "../../../../database/queries/jobs.js";
-import { normaliseTitle } from "../../../../database/queries/titles.js";
+import { deleteJobsById, loadBoardPostings, loadCompanyPostings, type Posting } from "../../../../database/queries/jobs.js";
+import { loadCompanies } from "../../../../database/queries/companies.js";
+import { errorMessage } from "../../shared/errors.js";
+import { isEmployer, titleSimilarity, TITLE_MATCH } from "../web/fuzzy.js";
 
-// A GitHub list's role that one of our boards already lists, straight from the employer, is that board's job: the list
-// holds no copy of it. A role is the same when its apply link is the same ad, or when the same employer has the same
-// title in the same place (the parts of the employer's duplicate_key that a list's role has too).
+// A role Prosple lists that an employer's own board lists too is kept as Prosple's: the same ad (apply link), or the
+// same employer with a similar title. The employer's copy is deleted when Prosple is read, and left out when the
+// employer's board is read; each pair is logged.
 
-interface ListRow {
-  title: string;
-  city: string | null;
-  state: string | null;
-  apply_url: string | null;
+export interface Role {
   company_name?: string | null;
+  title: string;
+  apply_url: string | null;
 }
 
 // Query parameters that name the ad itself, so a link that differs only in them is a different ad.
@@ -39,46 +39,114 @@ export function adKey(url: string | null): string | null {
   return `${host}${path}${ids.length > 0 ? `?${ids.join("&")}` : ""}`;
 }
 
-// The link's last path segment (or its id parameter), which both copies of an ad end with: what the database is
-// searched by before the full comparison.
-export function adTail(url: string | null): string | null {
-  const key = adKey(url);
-  if (!key) return null;
-  const id = key.match(/[?&][^=]+=([^&]+)$/)?.[1];
-  return id ?? key.split("?")[0]!.split("/").filter(Boolean).at(-1) ?? null;
+export function sameRole(prosple: Role, own: Role): boolean {
+  const ad = adKey(prosple.apply_url);
+  if (ad !== null && ad === adKey(own.apply_url)) return true;
+  return (
+    !!prosple.company_name &&
+    !!own.company_name &&
+    isEmployer(own.company_name, prosple.company_name) &&
+    titleSimilarity(prosple.title, own.title) >= TITLE_MATCH
+  );
 }
 
-const employerKey = (company: string, title: string, city: string | null, state: string | null) =>
-  `${company.trim().toLowerCase()}|${postingKey(normaliseTitle(title), city, state)}`;
+const pairLine = (prosple: Role, own: Role, board: string) =>
+  `prosple duplicate: kept "${prosple.title}" (${prosple.company_name ?? "no employer"}) over ${board}'s "${own.title}" (${own.company_name ?? "no employer"})`;
 
-// For each row, the id of an employer board's job that is the same posting, or null: the same ad (apply link), or the
-// same employer with the same title in the same place.
-export function employerJobsFor<T extends ListRow>(rows: T[], own: EmployerPostings): (string | null)[] {
-  const ownAds = new Map<string, string>();
-  for (const { id, apply_url } of own.applyUrls) {
-    const key = adKey(apply_url);
-    if (key && !ownAds.has(key)) ownAds.set(key, id);
+export interface Company {
+  id: string;
+  name: string;
+  job_board: string;
+}
+
+export interface RemoveDeps {
+  companies: () => Promise<Company[]>;
+  postings: (companyIds: string[]) => Promise<Posting[]>;
+  remove: (jobIds: string[]) => Promise<void>;
+  log: (line: string) => void;
+}
+
+const removeDeps: RemoveDeps = {
+  companies: () => loadCompanies<Company>(null),
+  postings: loadCompanyPostings,
+  remove: deleteJobsById,
+  log: console.log,
+};
+
+// After Prosple's roles are saved: deletes every employer board's job that is one of them. The ids deleted.
+export async function removeEmployerCopies(roles: Role[], deps: RemoveDeps = removeDeps): Promise<string[]> {
+  forgetProspleRoles();
+  const employers = [...new Set(roles.flatMap((role) => role.company_name ?? []))];
+  if (employers.length === 0) return [];
+  // Only the companies that are one of Prosple's employers, and each one's roles, are compared.
+  const rolesOf = new Map<string, Role[]>();
+  const boardOf = new Map<string, string>();
+  for (const company of await deps.companies()) {
+    if (company.job_board === "prosple") continue;
+    const named = new Set(employers.filter((employer) => isEmployer(company.name, employer)));
+    if (named.size === 0) continue;
+    rolesOf.set(
+      company.id,
+      roles.filter((role) => !!role.company_name && named.has(role.company_name)),
+    );
+    boardOf.set(company.id, company.job_board);
   }
-  const ownPostings = new Map<string, string>();
-  for (const p of own.postings) {
-    const key = employerKey(p.company_name, p.title, p.city, p.state);
-    if (!ownPostings.has(key)) ownPostings.set(key, p.id);
+  if (rolesOf.size === 0) return [];
+  const copies: string[] = [];
+  for (const own of await deps.postings([...rolesOf.keys()])) {
+    const prosple = rolesOf.get(own.company_id)?.find((role) => sameRole(role, own));
+    if (!prosple) continue;
+    deps.log(pairLine(prosple, own, boardOf.get(own.company_id)!));
+    copies.push(own.id);
   }
-  return rows.map((row) => {
-    const ad = adKey(row.apply_url);
-    const sameAd = ad !== null ? ownAds.get(ad) : undefined;
-    const samePosting = row.company_name ? ownPostings.get(employerKey(row.company_name, row.title, row.city, row.state)) : undefined;
-    return sameAd ?? samePosting ?? null;
+  if (copies.length > 0) await deps.remove(copies);
+  return copies;
+}
+
+// Prosple's saved roles, loaded once in a while for the employers' boards read meanwhile.
+const ROLES_TTL_MS = 30 * 60 * 1000;
+let prospleRoles: { at: number; roles: Promise<Role[]> } | null = null;
+
+function forgetProspleRoles(): void {
+  prospleRoles = null;
+}
+
+function savedProspleRoles(now = Date.now()): Promise<Role[]> {
+  if (!prospleRoles || now - prospleRoles.at > ROLES_TTL_MS) {
+    const roles = loadBoardPostings("prosple");
+    prospleRoles = { at: now, roles };
+    roles.catch(forgetProspleRoles);
+  }
+  return prospleRoles.roles;
+}
+
+// An employer board's jobs without the ones Prosple lists: those are Prosple's.
+export function withoutProspleRoles<T extends Role>(
+  rows: T[],
+  companyName: string,
+  board: string,
+  prosple: Role[],
+  log: (line: string) => void = console.log,
+): T[] {
+  const theirs = prosple.filter((role) => !!role.company_name && isEmployer(companyName, role.company_name));
+  if (theirs.length === 0) return rows;
+  return rows.filter((row) => {
+    const role = theirs.find((r) => sameRole(r, row));
+    if (role) log(pairLine(role, row, board));
+    return !role;
   });
 }
 
-// employerJobsFor, loading only the postings that could match the rows.
-export async function findEmployerJobs<T extends ListRow>(
+// withoutProspleRoles with Prosple's saved roles; the rows unchanged, with the error, when they can't be loaded.
+export async function leaveToProsple<T extends Role>(
   rows: T[],
-  load: typeof loadEmployerPostings = loadEmployerPostings,
-): Promise<(string | null)[]> {
-  if (rows.length === 0) return [];
-  const tails = [...new Set(rows.map((row) => adTail(row.apply_url)).filter((tail): tail is string => !!tail))];
-  const names = [...new Set(rows.map((row) => row.company_name?.trim()).filter((name): name is string => !!name))];
-  return employerJobsFor(rows, await load(tails, names, "github_list"));
+  companyName: string,
+  board: string,
+  load: () => Promise<Role[]> = savedProspleRoles,
+): Promise<{ rows: T[]; error: string | null }> {
+  try {
+    return { rows: withoutProspleRoles(rows, companyName, board, await load()), error: null };
+  } catch (err) {
+    return { rows, error: `loading Prosple's roles failed: ${errorMessage(err)}` };
+  }
 }

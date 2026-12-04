@@ -90,15 +90,6 @@ function boardFields(board: JobBoard, raw: Record<string, unknown>, context: Met
         locationText: isRecord(raw.location) ? text(raw.location.name) : null,
       };
     }
-    case "github_list":
-      // The employer's ad a list's role was matched to (lists/resolveRoles.ts adJob): its JSON-LD employment type,
-      // posting date and location. A role kept as the list gives it (listedJob) has only its posted date and place.
-      return {
-        workMode: null,
-        employment: employmentFromText(raw.employment_type),
-        posted: dateText(raw.date_posted ?? raw.posted_date),
-        locationText: text(raw.location),
-      };
     case "jobadder": {
       // details: category, sometimes a sub-category, then the location, then the work type ("Casual").
       const details = strings(raw.details);
@@ -154,6 +145,17 @@ function boardFields(board: JobBoard, raw: Record<string, unknown>, context: Met
         posted: null, // Pinpoint gives no posting date
         locationText: null,
       };
+    case "prosple": {
+      // Prosple's opportunity types ("Graduate Job", "Internship") and work mode (ON_SITE, HYBRID, REMOTE); its role is
+      // dated when applications opened, else (not open yet) when Prosple added it.
+      const opened = dateText(raw.applications_open);
+      return {
+        workMode: workModeFromText(raw.work_mode),
+        employment: employmentFromText(strings(raw.opportunity_types).join(" ")),
+        posted: opened && Date.parse(opened) <= now ? opened : dateText(raw.created),
+        locationText: strings(raw.locations).join("; ") || null,
+      };
+    }
     case "recruitee": {
       const modes = (["remote", "hybrid", "on_site"] as const).filter((mode) => raw[mode] === true);
       return {

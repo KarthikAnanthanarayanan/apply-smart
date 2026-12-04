@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { linksIn, namesEmployer, searchForms } from "../../lists/employerSites.js";
-import { readAd } from "../../lists/verifyAd.js";
-import { cleanText } from "../githubList.js";
-import { elements } from "../shared/html.js";
+import { linksIn, namesEmployer, searchForms } from "../../web/employerSites.js";
+import { readAd } from "../../web/verifyAd.js";
+import { cleanText, elements } from "../shared/html.js";
 import { jobPostings } from "../shared/jsonLd.js";
 
 // Pages are other sites' to write: reading one must take time in proportion to its length, whatever its markup.

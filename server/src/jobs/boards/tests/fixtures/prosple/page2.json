@@ -1,0 +1,25 @@
+{
+  "data": {
+    "opportunitiesSearch": {
+      "resultCount": 3,
+      "searchAfter": null,
+      "opportunities": [
+        {
+          "id": "40102",
+          "title": "Graduate Engineer (London)",
+          "detailPageURL": "/graduate-employers/acme-bank/jobs-internships/graduate-engineer-london",
+          "created": "2026-11-02T00:00:00.000Z",
+          "applicationsOpenDate": "2026-11-02T00:00:00.000Z",
+          "applicationsCloseDate": "2027-02-01T00:00:00.000Z",
+          "expired": false,
+          "workMode": "ON_SITE",
+          "opportunityTypes": [{ "label": "Graduate Job" }],
+          "parentEmployer": { "title": "Acme Bank" },
+          "geoAddresses": [{ "label": "London, United Kingdom", "locality": "London", "region": "England", "country": "United Kingdom" }],
+          "remoteCountries": [],
+          "overview": { "fullText": "<p>Engineering in London.</p>" }
+        }
+      ]
+    }
+  }
+}

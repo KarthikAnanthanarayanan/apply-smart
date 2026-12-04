@@ -34,8 +34,6 @@ export const numberSettings = {
   ingestLimit: () => readPositiveInt("INGEST_LIMIT"),
   // A pause between batches of saved jobs, for a one-off run that mustn't crowd a small database (unset: none).
   ingestSavePauseMs: () => readPositiveInt("INGEST_SAVE_PAUSE_MS") ?? 0,
-  // Employers a GitHub list's roles are searched for at once (each may add a board and save its jobs).
-  listConcurrency: () => readPositiveInt("LIST_CONCURRENCY") ?? 16,
   activeUserDays: () => readPositiveInt("ACTIVE_USER_DAYS") ?? 14,
 };
 

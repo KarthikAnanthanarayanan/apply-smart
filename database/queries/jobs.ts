@@ -1,6 +1,7 @@
 import { supabase } from "../client.js";
 import { inList, inListBatches } from "./inList.js";
 import { normaliseTitle } from "./titles.js";
+import { allPages } from "./pages.js";
 
 const PAGE_SIZE = 1_000;
 
@@ -96,43 +97,49 @@ export function postingKey(normalisedTitle: string, city: string | null, state: 
   return `${normalisedTitle}|${(city ?? "").toLowerCase()}|${(state ?? "").toLowerCase()}`;
 }
 
-export interface EmployerPostings {
-  applyUrls: { id: string; apply_url: string }[];
-  postings: { id: string; company_name: string; title: string; city: string | null; state: string | null }[];
+export interface Posting {
+  id: string;
+  company_id: string;
+  company_name: string | null;
+  title: string;
+  apply_url: string | null;
 }
 
-// For a list's roles: the jobs on other boards whose apply links end with one of these tails, and the postings of the
-// companies with these names (any case), leaving out the excluded board's own jobs.
-export async function loadEmployerPostings(tails: string[], companyNames: string[], excludedBoard: string): Promise<EmployerPostings> {
-  // A PostgREST value in double quotes, its LIKE wildcards matched literally.
-  const pattern = (text: string, prefix = "") => `"${(prefix + text.replace(/[\\%_]/g, (c) => `\\${c}`)).replace(/[\\"]/g, "\\$&")}"`;
-  const applyUrls: EmployerPostings["applyUrls"] = [];
-  for (const batch of inListBatches(tails, 30, 2_000)) {
-    const { data, error } = await supabase
+// Every job of one board's companies: Prosple's roles, which employers' own copies are compared with.
+export async function loadBoardPostings(jobBoard: string): Promise<Posting[]> {
+  return allPages<Posting>("jobs", (from, to) =>
+    supabase
       .from("jobs")
-      .select("id, apply_url, companies!inner(job_board)")
-      .neq("companies.job_board", excludedBoard)
-      .or(batch.map((tail) => `apply_url.ilike.${pattern(tail, "*")}`).join(","))
-      .limit(10_000);
-    if (error) throw new Error(`Could not load employers' apply links: ${error.message}`);
-    for (const row of data as { id: string; apply_url: string | null }[])
-      if (row.apply_url) applyUrls.push({ id: row.id, apply_url: row.apply_url });
+      .select("id, company_id, company_name, title, apply_url, companies!inner(job_board)")
+      .eq("companies.job_board", jobBoard)
+      .order("id")
+      .range(from, to),
+  ).then((rows) => rows.map(({ id, company_id, company_name, title, apply_url }) => ({ id, company_id, company_name, title, apply_url })));
+}
+
+// Every job of these companies.
+export async function loadCompanyPostings(companyIds: string[]): Promise<Posting[]> {
+  const postings: Posting[] = [];
+  for (const batch of inListBatches(companyIds)) {
+    postings.push(
+      ...(await allPages<Posting>("jobs", (from, to) =>
+        supabase
+          .from("jobs")
+          .select("id, company_id, company_name, title, apply_url")
+          .filter("company_id", "in", inList(batch))
+          .order("id")
+          .range(from, to),
+      )),
+    );
   }
-  const postings: EmployerPostings["postings"] = [];
-  for (const batch of inListBatches(companyNames, 50, 2_000)) {
-    const { data, error } = await supabase
-      .from("jobs")
-      .select("id, company_name, title, city, state, companies!inner(job_board)")
-      .neq("companies.job_board", excludedBoard)
-      .filter("company_name", "ilike(any)", `{${batch.map((name) => pattern(name.trim())).join(",")}}`)
-      .limit(10_000);
-    if (error) throw new Error(`Could not load employers' postings: ${error.message}`);
-    for (const row of data as { id: string; company_name: string | null; title: string; city: string | null; state: string | null }[]) {
-      if (row.company_name)
-        postings.push({ id: row.id, company_name: row.company_name, title: row.title, city: row.city, state: row.state });
-    }
+  return postings;
+}
+
+export async function deleteJobsById(ids: string[]): Promise<void> {
+  for (const batch of inListBatches(ids)) {
+    const { error } = await supabase.from("jobs").delete().filter("id", "in", inList(batch));
+    if (error) throw new Error(`Could not delete jobs: ${error.message}`);
   }
-  return { applyUrls, postings };
 }
 
 // One job for each content key without a content embedding (of these keys, or any), after the key after in key

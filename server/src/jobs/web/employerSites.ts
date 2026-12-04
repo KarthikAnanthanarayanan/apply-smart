@@ -1,7 +1,6 @@
 import { boardOf } from "../discovery/discoverCompanies.js";
 import type { JobBoard } from "../boards/shared/http.js";
-import { cleanText } from "../boards/githubList.js";
-import { elements, firstInner } from "../boards/shared/html.js";
+import { cleanText, elements, firstInner } from "../boards/shared/html.js";
 import { employerKey, nameSimilarity, nameSlugs } from "./fuzzy.js";
 import { politeGet, robotsFile, type PoliteResult } from "./politeFetch.js";
 import { needsJavaScript, renderPage } from "./render.js";

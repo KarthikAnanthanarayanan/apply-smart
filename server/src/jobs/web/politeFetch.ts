@@ -2,15 +2,12 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { retryAfterHeaderMs } from "../../shared/retryAfter.js";
 import { errorMessage } from "../../shared/errors.js";
 
-// Every request the list resolver sends to a site that isn't ours: the list's repo, employers' sites and job boards.
-// It never goes to an address on a private network or to the list's own site, and it obeys each host's robots.txt
+// Every request sent to a site that isn't ours: careers sites, job boards and their APIs.
+// It never goes to an address on a private network, and it obeys each host's robots.txt
 // (RFC 9309, and the Crawl-delay its "*" group asks for), sends at most MAX_PER_HOST requests to a host at once, times
 // out, and backs off and retries a 429 or 5xx. It sends the HTTP client's own User-Agent and claims to be nothing else.
 
 export const MAX_PER_HOST = 2;
-
-// The list's own site, never visited: its links aren't employers' ads. (Other job sites are left out by verifyAd.)
-const NEVER_HOSTS = /(^|\.)workopia\.io$/i;
 
 // Hosts a guess built from list text must never reach: IP literals, localhost, and names only a private network has.
 export function isPublicHost(host: string): boolean {
@@ -19,8 +16,7 @@ export function isPublicHost(host: string): boolean {
     .replace(/^\[|\]$/g, "")
     .replace(/\.+$/, "");
   if (!h.includes(".") || /^[\d.]+$/.test(h) || h.includes(":")) return false; // a bare name, an IPv4 or IPv6 literal
-  if (/(^|\.)(localhost|local|internal|intranet|lan|home|corp|localdomain|invalid|test|example|svc|arpa)$/.test(h)) return false;
-  return !NEVER_HOSTS.test(h);
+  return !/(^|\.)(localhost|local|internal|intranet|lan|home|corp|localdomain|invalid|test|example|svc|arpa)$/.test(h);
 }
 const TIMEOUT_MS = 20_000;
 const RETRIES = 3;
@@ -161,7 +157,7 @@ export async function robotsFile(origin: string): Promise<RobotsFile> {
   if (cached && Date.now() - (await cached).at < ROBOTS_TTL_MS) return cached;
   const file = (async (): Promise<RobotsFile> => {
     // RFC 9309: up to five redirects are followed for robots.txt itself, one host's slot at a time.
-    // Each hop must be a web link to a public site that isn't the list's, as in politeGet; one that isn't is no answer.
+    // Each hop must be a web link to a public site, as in politeGet; one that isn't is no answer.
     let res = await limited(hostKey(new URL(origin)), () => send(`${origin}/robots.txt`, { timeoutMs: 10_000 }));
     for (let hops = 0; "redirect" in res && hops < MAX_REDIRECTS; hops++) {
       const next = res.redirect;

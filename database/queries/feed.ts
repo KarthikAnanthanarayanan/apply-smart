@@ -58,17 +58,17 @@ export async function countActiveBoards(): Promise<number> {
     .select("id", { count: "exact", head: true })
     .eq("intermediary", false)
     .eq("fetch_failures", 0)
-    .neq("job_board", "github_list"); // a list isn't an employer
+    .neq("job_board", "prosple"); // a job site isn't an employer
   if (error) throw new Error(`Could not count active boards: ${error.message}`);
   return count ?? 0;
 }
 
-// Which of these jobs are a GitHub list's roles kept as the list gives them: their Apply link opens the role's listing
-// on a job site, not the employer's own page.
+// Which of these jobs are Prosple's: their Apply link opens the role's listing on a job site, not the employer's own
+// page.
 export async function loadListedJobIds(jobIds: string[]): Promise<Set<string>> {
   const listed = new Set<string>();
   for (const batch of inListBatches(jobIds)) {
-    const { data, error } = await supabase.from("jobs").select("id").filter("id", "in", inList(batch)).eq("raw_data->>source", "list_role");
+    const { data, error } = await supabase.from("jobs").select("id").filter("id", "in", inList(batch)).eq("raw_data->>source", "prosple");
     if (error) throw new Error(`Could not load listed jobs: ${error.message}`);
     for (const row of data as { id: string }[]) listed.add(row.id);
   }

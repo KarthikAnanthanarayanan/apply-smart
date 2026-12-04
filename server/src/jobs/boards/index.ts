@@ -15,6 +15,7 @@ import { fetchDescription as fetchJobAdderDescription, fetchJobs as fetchJobAdde
 import { fetchJobs as fetchTikTokJobs } from "./tiktok.js";
 import { fetchDescription as fetchPageUpDescription, fetchJobs as fetchPageUpJobs } from "./pageup.js";
 import { fetchDescription as fetchOracleDescription, fetchJobs as fetchOracleJobs } from "./oracle.js";
+import { fetchJobs as fetchProspleJobs } from "./prosple.js";
 import type { FetchDescriptionResult, FetchJobsResult, JobBoard } from "./shared/http.js";
 
 export function fetchJobs(jobBoard: JobBoard, companyBoardId: string): Promise<FetchJobsResult> {
@@ -53,9 +54,8 @@ export function fetchJobs(jobBoard: JobBoard, companyBoardId: string): Promise<F
       return fetchPageUpJobs(companyBoardId);
     case "oracle":
       return fetchOracleJobs(companyBoardId);
-    case "github_list":
-      // A list's roles are matched to employers' ads by ingest (lists/listJobs.ts), not fetched as a board's jobs.
-      return Promise.resolve({ ok: false, reason: "a GitHub list is read by fetchListJobs" });
+    case "prosple":
+      return fetchProspleJobs(companyBoardId);
     default: {
       const unknownBoard: never = jobBoard;
       return Promise.resolve({ ok: false, reason: `unsupported job board: ${String(unknownBoard)}` });

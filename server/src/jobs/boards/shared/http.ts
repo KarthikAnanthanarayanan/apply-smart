@@ -22,7 +22,7 @@ const JOB_BOARDS = [
   "tiktok",
   "pageup",
   "oracle",
-  "github_list",
+  "prosple",
 ] as const;
 export type JobBoard = (typeof JOB_BOARDS)[number];
 
@@ -41,8 +41,8 @@ export interface AtsJob {
   // The same job on any of one organisation's boards (Greenhouse's internal_job_id, Workday's requisition id),
   // when the board says.
   sharedId?: string | null;
-  // The employer, for a board that lists many (a GitHub list): saved as the job's company name instead of the board's;
-  // null when the list names none.
+  // The employer, for a board that lists many (Prosple): saved as the job's company name instead of the board's;
+  // null when the board names none.
   companyName?: string | null;
   // The board's own text for where the job is, which tells postings apart when no city could be read from it
   // ("Roden Cutler Lodge, Gordon" and "Elizabeth Lodge, Rushcutters Bay").
@@ -51,7 +51,9 @@ export interface AtsJob {
 
 export type FetchJobsResult =
   // companyName: the company's name ("Bellroy"), when one was found, and which kind of source gave it.
-  { ok: true; jobs: AtsJob[]; companyName?: string; companyNameSource?: NameKind } | { ok: false; reason: string; status?: number };
+  | { ok: true; jobs: AtsJob[]; companyName?: string; companyNameSource?: NameKind }
+  // skipped: the board wasn't read on purpose (Prosple without credentials): not a failure, and nothing is closed.
+  | { ok: false; reason: string; status?: number; skipped?: true };
 
 // Where a company's name came from: a job's schema.org hiring organisation, the board's own company or account name,
 // or the careers page's name or title.

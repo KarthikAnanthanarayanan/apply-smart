@@ -167,7 +167,7 @@ describe("jobFacts", () => {
   });
 
   it("reads nothing from a job without a description", () => {
-    assert.deepEqual(jobFacts("Software Engineer", { source: "list_role", key_skills: ["React"] }), {});
+    assert.deepEqual(jobFacts("Software Engineer", { key_skills: ["React"] }), {});
   });
 });
 

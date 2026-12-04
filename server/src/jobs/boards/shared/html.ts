@@ -73,3 +73,22 @@ export function withoutElements(html: string, tag: string): string {
   }
   return out + html.slice(last);
 }
+
+// Text with no HTML, markdown, emoji or control characters: what's left can't run or render as anything but text.
+export function cleanText(value: string): string {
+  return withoutElements(withoutElements(value, "script"), "style")
+    .replace(/<br\s*\/?>/gi, ", ")
+    .replace(/<[^>]*>?/g, " ")
+    .replace(
+      /&(amp|lt|gt|quot|#39|apos|nbsp);/g,
+      (_, e: string) => ({ amp: "&", lt: " ", gt: " ", quot: '"', "#39": "'", apos: "'", nbsp: " " })[e]!,
+    )
+    .replace(/&#?[a-z0-9]+;/gi, " ")
+    .replace(/!?\[([^[\]\n]{0,500})\]\([^()\n]{0,2000}\)/g, "$1") // bounded, no nesting: stray brackets can't rescan the text
+    .replace(/(\*\*|__|~~|`+|^#+\s*|^>\s*)/gm, "")
+    .replace(/[<>]/g, " ")
+    .replace(/[\p{Extended_Pictographic}\p{Regional_Indicator}️​-‍⁠]/gu, "")
+    .replace(/[\p{Cc}\p{Cf}]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}

@@ -63,7 +63,7 @@ export const SYNC_JOBS_QUEUES: Record<JobBoard, string> = {
   tiktok: "sync-tiktok-jobs",
   pageup: "sync-pageup-jobs",
   oracle: "sync-oracle-jobs",
-  github_list: "sync-github-list-jobs",
+  prosple: "sync-prosple-jobs",
 };
 
 // Workers per sync queue to improve speed
@@ -100,8 +100,7 @@ export const QUEUE_SETTINGS: Record<string, QueueSettings> = {
         policy: "singleton",
         retryLimit: 1,
         retryDelay: 15 * 60,
-        // A GitHub list searches every employer's site for its roles, which takes far longer than reading a board.
-        expireInSeconds: queue === SYNC_JOBS_QUEUES.github_list ? 6 * HOUR : 2 * HOUR,
+        expireInSeconds: 2 * HOUR,
         heartbeatSeconds: HEARTBEAT_SECONDS,
       },
     ]),

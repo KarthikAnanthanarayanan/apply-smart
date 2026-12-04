@@ -24,9 +24,8 @@ import { embedJobContents, embedJobTitles } from "../../ai/embeddings/embeddings
 import { withReadFacts } from "./jobContent.js";
 import { renamedTo } from "../companyNames.js";
 import { saysApplicationsClosed } from "./notAnOpening.js";
-import { defaultDeps, fetchListJobs, summarise, summariseCovers, type ListRun } from "../lists/listJobs.js";
-import { recordCoverage } from "../lists/coverage.js";
 import { numberSettings } from "../../shared/env.js";
+import { leaveToProsple, removeEmployerCopies } from "./prospleDuplicates.js";
 
 const REQUEST_INTERVAL_MS = 1_000; // 1s gap b/w requests so we don't get rate-limited.
 const SAVE_BATCH_SIZE = 50; // how many jobs are saved at one time in the table.
@@ -40,7 +39,7 @@ export interface Company {
 
 interface JobRow {
   company_id: string;
-  company_name?: string | null; // copied from companies so jobs.search can include it, or the employer a list names
+  company_name?: string | null; // copied from companies so jobs.search can include it, or the employer Prosple names
   board_job_id: string;
   duplicate_key: string;
   title: string;
@@ -107,8 +106,8 @@ async function ingestOneCompany(company: Company, lastAttempt: boolean): Promise
 
   await waitForBoardSlot(company.job_board);
   const ingestedAt = new Date().toISOString();
-  const fetched =
-    company.job_board === "github_list" ? await fetchList(company) : await fetchJobs(company.job_board, company.company_board_id);
+  const fetched = await fetchJobs(company.job_board, company.company_board_id);
+  if (!fetched.ok && fetched.skipped) return [];
   if (!fetched.ok) {
     const fetchError = `${label}: fetch failed: ${fetched.reason}`;
     if (!lastAttempt) return [fetchError];
@@ -136,7 +135,7 @@ async function ingestOneCompany(company: Company, lastAttempt: boolean): Promise
 
   // Filter old jobs
   let rows = filterJobs(company.id, fetched.jobs, Date.parse(ingestedAt), storedDates, storedDescriptions, storedPostedAt);
-  // A list's job keeps the employer it names (none, for a role the list names none for); every other board's jobs are
+  // A Prosple role keeps the employer it names (none, for a role Prosple names none for); every other board's jobs are
   // the company's own.
   for (const row of rows) if (row.company_name === undefined) row.company_name = name;
 
@@ -147,6 +146,12 @@ async function ingestOneCompany(company: Company, lastAttempt: boolean): Promise
     } catch (err) {
       errors.push(`${label}: ${errorMessage(err)}`);
     }
+  }
+  // A role Prosple lists too is Prosple's.
+  if (company.job_board !== "prosple") {
+    const left = await leaveToProsple(rows, name, company.job_board);
+    rows = left.rows;
+    if (left.error) errors.push(`${label}: ${left.error}`);
   }
 
   // Log per company health for loggin
@@ -177,47 +182,20 @@ async function ingestOneCompany(company: Company, lastAttempt: boolean): Promise
   const deleteError = await deleteClosedJobs(company, liveIds);
   if (deleteError) errors.push(`${label}: deleting closed jobs failed: ${deleteError}`);
 
-  const run = listRuns.get(company.id);
-  if (run) {
-    // Every role the list names must be covered by a job: a role that isn't fails the run, by name.
-    const coverage = await recordCoverage(company, run.covers);
-    console.log(`${label}: ${coverage.summary}`);
-    if (!coverage.ok) errors.push(`${label}: ${coverage.summary}`);
+  // Prosple's roles saved, an employer board's copy of one is deleted.
+  if (company.job_board === "prosple") {
+    try {
+      const removed = await removeEmployerCopies(rows);
+      if (removed.length > 0) console.log(`${label}: deleted ${removed.length} employer boards' copies of its roles`);
+    } catch (err) {
+      errors.push(`${label}: deleting employer boards' copies failed: ${errorMessage(err)}`);
+    }
   }
 
   return errors;
 }
 
-// The last run of each list ingested, from its fetch: its covers are recorded once its jobs are saved.
-const listRuns = new Map<string, ListRun>();
-
-// A list's last run in this process (for lists:resolve's report), once.
-export function takeListRun(listId: string): ListRun | undefined {
-  const run = listRuns.get(listId);
-  listRuns.delete(listId);
-  return run;
-}
-
 // HELPERS
-
-// A GitHub list's roles, each matched to the employer's own ad. Employers' boards found on the way are added and
-// fetched as companies of their own.
-async function fetchList(company: Company): Promise<FetchJobsResult> {
-  const label = `${company.job_board}/${company.company_board_id}`;
-  const run = await fetchListJobs(
-    company.company_board_id,
-    company.id,
-    defaultDeps((employer) => ingestCompany(employer)),
-  );
-  for (const error of run.errors) console.warn(`${label}: ${error}`);
-  if (run.outcomes.length > 0) console.log(`${label}: ${run.outcomes.length} roles searched for: ${summarise(run.outcomes)}`);
-  if (run.result.ok) {
-    console.log(`${label}: ${run.covers.length} roles covered by: ${summariseCovers(run.covers)}`);
-    listRuns.set(company.id, run);
-  }
-  if (run.added.length > 0) console.log(`${label}: added ${run.added.map((c) => `${c.job_board}/${c.company_board_id}`).join(", ")}`);
-  return run.result;
-}
 
 // Embeds the titles of the saved jobs that no other job had, once each. A job whose title another job has took that
 // one's embedding as it was saved, at no cost. A title that fails here is embedded by the nightly embed-job-titles
