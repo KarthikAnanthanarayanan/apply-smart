@@ -16,7 +16,6 @@ export interface ResumeRow {
 }
 
 const COLUMNS = "id, user_id, file_path, file_name, file_hash, uploaded_at, parse_status, parse_error";
-const LIST_PAGE_SIZE = 100;
 
 // The user's newest upload, the one their profile comes from once it's parsed.
 export async function loadLatestResume(userId: string): Promise<ResumeRow | null> {
@@ -145,20 +144,6 @@ export async function downloadResumeFile(filePath: string): Promise<Uint8Array> 
   const { data: file, error } = await supabase.storage.from(BUCKET).download(filePath);
   if (error) throw new Error(`Could not download resume: ${error.message}`);
   return new Uint8Array(await file.arrayBuffer());
-}
-
-// The files the user's resumes point at, and anything else in their folder so we can delete them
-export async function listResumeFiles(userId: string): Promise<string[]> {
-  const { data, error } = await supabase.from("resumes").select("file_path").eq("user_id", userId);
-  if (error) throw new Error(`Could not load resumes: ${error.message}`);
-  const paths = new Set(data.map((row) => row.file_path as string | null).filter((path): path is string => path !== null));
-  for (let offset = 0; ; offset += LIST_PAGE_SIZE) {
-    const { data: files, error: listError } = await supabase.storage.from(BUCKET).list(userId, { limit: LIST_PAGE_SIZE, offset });
-    if (listError) throw new Error(`Could not list resume files: ${listError.message}`);
-    for (const file of files) paths.add(`${userId}/${file.name}`);
-    if (files.length < LIST_PAGE_SIZE) break;
-  }
-  return [...paths];
 }
 
 export async function removeResumeFiles(paths: string[]): Promise<void> {

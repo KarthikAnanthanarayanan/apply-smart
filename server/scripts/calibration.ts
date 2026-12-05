@@ -5,7 +5,6 @@ import { supabase } from "../../database/client.js";
 import { createProfileIfMissing } from "../../database/queries/profiles.js";
 import { saveParsedProfile } from "../../database/queries/resumes.js";
 import { geminiClient } from "../src/ai/llm/client/client.js";
-import { databaseStore, deleteAccount } from "../src/account/deleteAccount.js";
 import { confirmProfile } from "../src/resumes/confirmProfile.js";
 import { ResumeProfileSchema } from "../src/resumes/profile.js";
 
@@ -124,10 +123,13 @@ export async function createUser(p: CalibrationProfile): Promise<string> {
   return userId;
 }
 
-export async function deleteUsers(ids: string[]): Promise<void> {
-  const store = databaseStore(async () => {});
-  for (const id of ids) await deleteAccount(id, store);
-  console.log(`deleted ${ids.length} calibration users`);
+// Deleting a throwaway user deletes their profile, and with it their resumes and matches (on delete cascade).
+export async function deleteUsers(ids: string[], quiet = false): Promise<void> {
+  for (const id of ids) {
+    const { error } = await supabase.auth.admin.deleteUser(id);
+    if (error && error.status !== 404) throw new Error(`Could not delete user ${id}: ${error.message}`);
+  }
+  if (!quiet) console.log(`deleted ${ids.length} calibration users`);
 }
 
 export const INF = Number.MAX_SAFE_INTEGER;

@@ -20,16 +20,6 @@ import {
 } from "../queues.js";
 import type { JobWithMetadata } from "pg-boss";
 
-describe("QUEUE_SETTINGS", () => {
-  it("gives every queue a heartbeat shorter than its expiry, so a dead worker's job is retried soon", () => {
-    for (const [name, settings] of Object.entries(QUEUE_SETTINGS)) {
-      assert.ok(settings.heartbeatSeconds, `${name} has no heartbeat`);
-      assert.ok(settings.heartbeatSeconds >= 10, `${name}: pg-boss needs at least 10s`);
-      assert.ok(settings.heartbeatSeconds < settings.expireInSeconds!, `${name}: heartbeat not shorter than expiry`);
-    }
-  });
-});
-
 describe("syncConcurrency", () => {
   it("syncs as many of a board's companies at once as SYNC_CONCURRENCY says, at most SYNC_CONCURRENCY_MAX", () => {
     assert.equal(syncConcurrency("workday", null), 5);

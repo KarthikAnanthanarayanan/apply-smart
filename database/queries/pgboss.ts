@@ -3,13 +3,6 @@ interface BossDb {
   executeSql: (text: string, values?: unknown[]) => Promise<{ rows: unknown[] }>;
 }
 
-export async function deleteQueuedJobsForUser(db: BossDb, queues: string[], userId: string): Promise<void> {
-  await db.executeSql(`delete from pgboss.job where name = any($1) and state in ('created', 'retry') and data->>'userId' = $2`, [
-    queues,
-    userId,
-  ]);
-}
-
 export async function countUnfinishedJobs(db: BossDb, queues: string[]): Promise<number> {
   const { rows } = await db.executeSql(
     `select count(*)::int as count from pgboss.job

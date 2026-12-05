@@ -69,12 +69,6 @@ export async function deleteCompanyJobsById(companyId: string, boardJobIds: stri
   }
 }
 
-export async function loadExistingJobIds(ids: string[]): Promise<Set<string>> {
-  const { data, error } = await supabase.from("jobs").select("id").in("id", ids);
-  if (error) throw new Error(`Could not look up jobs: ${error.message}`);
-  return new Set(data.map((row) => row.id as string));
-}
-
 // Where a company named companyName already lists each title on boards other than excludedBoards, as
 // "normalised title|city|state": its own postings, which a job board listing its jobs again shouldn't repeat.
 export async function loadOwnPostingKeys(companyName: string, excludedBoards: readonly string[]): Promise<Set<string>> {

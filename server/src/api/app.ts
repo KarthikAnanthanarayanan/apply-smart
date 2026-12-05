@@ -2,7 +2,6 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { secureHeaders } from "hono/secure-headers";
 import { runOnDemand } from "../ai/llm/client/gate.js";
-import { accountRoutes } from "./routes/account.js";
 import { matchesRoutes } from "./routes/matches.js";
 import { profileRoutes } from "./routes/profile.js";
 import { resumeRoutes } from "./routes/resume.js";
@@ -57,10 +56,9 @@ export function readApiPort(raw: string | undefined): number {
 
 interface AppOptions {
   corsOrigins?: string[];
-  reportError?: (err: unknown, where: string) => void;
 }
 
-export function createApp(deps: ApiDeps & PublicDeps, { corsOrigins = [], reportError }: AppOptions = {}): Hono<ApiEnv> {
+export function createApp(deps: ApiDeps & PublicDeps, { corsOrigins = [] }: AppOptions = {}): Hono<ApiEnv> {
   // Hono is a library for defining a router with middleware (app just holds v1 whcih holds API)
   const app = new Hono<ApiEnv>();
   const v1 = new Hono<ApiEnv>();
@@ -85,11 +83,6 @@ export function createApp(deps: ApiDeps & PublicDeps, { corsOrigins = [], report
     );
   }
 
-  // For load balancers and uptime checks: the process is up and answering.
-  const health = () => new Response(JSON.stringify({ status: "ok" }), { headers: { "content-type": "application/json" } });
-  app.get("/health", health);
-  app.get(`${API_PREFIX}/health`, health);
-
   app.route(API_PREFIX, publicRoutes(deps));
 
   // Every signed-in route checks its token with Supabase, so cap requests per address before that, valid token or not.
@@ -108,13 +101,12 @@ export function createApp(deps: ApiDeps & PublicDeps, { corsOrigins = [], report
     await runOnDemand(() => next());
   });
 
-  for (const routes of [resumeRoutes, profileRoutes, matchesRoutes, accountRoutes]) v1.route("/", routes(deps));
+  for (const routes of [resumeRoutes, profileRoutes, matchesRoutes]) v1.route("/", routes(deps));
   app.route(API_PREFIX, v1); // register the route
 
   app.notFound((c) => c.json({ error: "Not found." }, 404));
   app.onError((err, c) => {
     console.error(`${c.req.method} ${c.req.path}:`, err);
-    reportError?.(err, `${c.req.method} ${c.req.routePath}`);
     return c.json({ error: "Something went wrong. Please try again." }, 500);
   });
 

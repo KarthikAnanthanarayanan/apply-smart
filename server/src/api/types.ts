@@ -18,7 +18,6 @@ export interface ApiDeps {
   // The match's applied_at after the change (null once moved back), or undefined when the user has no match for the job.
   setApplied: (userId: string, jobId: string, applied: boolean) => Promise<string | null | undefined>;
   loadProfile: (userId: string) => Promise<SavedProfile>;
-  deleteAccount: (userId: string) => Promise<void>;
 }
 
 interface SavedProfile {

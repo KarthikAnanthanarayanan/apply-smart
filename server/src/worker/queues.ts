@@ -6,12 +6,10 @@ import {
   countUnfinishedJobs,
   countUnfinishedUserJobs,
   newestUserJobFailed,
-  deleteQueuedJobsForUser,
   raiseQueuedPriority,
 } from "../../../database/queries/pgboss.js";
 import { errorMessage } from "../shared/errors.js";
 import { numberSettings, requireEnv } from "../shared/env.js";
-import { reportError } from "../shared/monitoring.js";
 
 // The nightly chain, each step queued when the one before it finishes:
 //   dispatch-job-syncs (3am) -> sync-{board}-jobs -> embed-job-titles -> cleanse-data -> dispatch-match-scoring
@@ -81,11 +79,7 @@ export function syncConcurrency(board: JobBoard, max: number | null = numberSett
 
 const HOUR = 60 * 60;
 
-type QueueSettings = Pick<Queue, "policy" | "retryLimit" | "retryDelay" | "expireInSeconds" | "heartbeatSeconds">;
-
-// pg-boss refreshes a running job's heartbeat every minute; a job whose worker died stops getting one and is failed
-// (then retried) after this long, instead of staying active, and blocking its singleton, until it expires.
-const HEARTBEAT_SECONDS = 120;
+type QueueSettings = Pick<Queue, "policy" | "retryLimit" | "retryDelay" | "expireInSeconds">;
 
 export const QUEUE_SETTINGS: Record<string, QueueSettings> = {
   [DISPATCH_JOB_SYNCS]: {
@@ -93,7 +87,6 @@ export const QUEUE_SETTINGS: Record<string, QueueSettings> = {
     retryLimit: 1,
     retryDelay: 15 * 60,
     expireInSeconds: 15 * 60,
-    heartbeatSeconds: HEARTBEAT_SECONDS,
   },
   ...Object.fromEntries(
     Object.values(SYNC_JOBS_QUEUES).map((queue) => [
@@ -103,7 +96,6 @@ export const QUEUE_SETTINGS: Record<string, QueueSettings> = {
         retryLimit: 1,
         retryDelay: 15 * 60,
         expireInSeconds: 2 * HOUR,
-        heartbeatSeconds: HEARTBEAT_SECONDS,
       },
     ]),
   ),
@@ -112,49 +104,42 @@ export const QUEUE_SETTINGS: Record<string, QueueSettings> = {
     retryLimit: 1,
     retryDelay: 15 * 60,
     expireInSeconds: 2 * HOUR,
-    heartbeatSeconds: HEARTBEAT_SECONDS,
   },
   [CLEANSE_DATA]: {
     policy: "exclusive",
     retryLimit: 1,
     retryDelay: 15 * 60,
     expireInSeconds: 30 * 60,
-    heartbeatSeconds: HEARTBEAT_SECONDS,
   },
   [DISPATCH_MATCH_SCORING]: {
     policy: "exclusive",
     retryLimit: 1,
     retryDelay: 15 * 60,
     expireInSeconds: 15 * 60,
-    heartbeatSeconds: HEARTBEAT_SECONDS,
   },
   [SCORE_MATCHES]: {
     policy: "stately",
     retryLimit: 1,
     retryDelay: 60,
     expireInSeconds: 15 * 60,
-    heartbeatSeconds: HEARTBEAT_SECONDS,
   },
   [PARSE_RESUME]: {
     policy: "stately",
     retryLimit: 2,
     retryDelay: 20,
     expireInSeconds: 15 * 60,
-    heartbeatSeconds: HEARTBEAT_SECONDS,
   },
   [REFRESH_LOGOS]: {
     policy: "exclusive",
     retryLimit: 1,
     retryDelay: HOUR,
     expireInSeconds: 2 * HOUR,
-    heartbeatSeconds: HEARTBEAT_SECONDS,
   },
   [DISCOVER_COMPANIES]: {
     policy: "exclusive",
     retryLimit: 1,
     retryDelay: HOUR,
     expireInSeconds: 12 * HOUR,
-    heartbeatSeconds: HEARTBEAT_SECONDS,
   },
 };
 
@@ -164,10 +149,7 @@ export async function startBoss(options: Omit<ConstructorOptions, "connectionStr
   const [DATABASE_URL] = requireEnv("DATABASE_URL");
 
   const boss = new PgBoss({ connectionString: DATABASE_URL, ...options });
-  boss.on("error", (err) => {
-    console.error("pg-boss error:", err);
-    reportError(err, "pg-boss");
-  });
+  boss.on("error", (err) => console.error("pg-boss error:", err));
   await boss.start();
 
   for (const [name, { policy, ...options }] of Object.entries(QUEUE_SETTINGS)) {
@@ -184,7 +166,9 @@ export async function startBoss(options: Omit<ConstructorOptions, "connectionStr
           `Delete the queue (boss.deleteQueue("${name}")) once it has no jobs you need, then start again.`,
       );
     }
-    await boss.updateQueue(name, options);
+    // A queue made when queues had heartbeats keeps its heartbeat until it's cleared: null clears it.
+    const clearHeartbeat = existing.heartbeatSeconds ? ({ heartbeatSeconds: null } as unknown as Pick<Queue, "heartbeatSeconds">) : {};
+    await boss.updateQueue(name, { ...options, ...clearHeartbeat });
   }
 
   return boss;
@@ -213,11 +197,6 @@ export async function isScoring(boss: Pick<PgBoss, "getDb">, userId: string, que
 // Whether the user's last scoring run failed: it threw on its last attempt, as a run that hit any error does.
 export async function lastScoringFailed(boss: Pick<PgBoss, "getDb">, userId: string, queue = SCORE_MATCHES): Promise<boolean> {
   return newestUserJobFailed(boss.getDb(), queue, userId);
-}
-
-// Jobs already running find the user's rows gone and do nothing.
-export async function deleteQueuedUserJobs(boss: PgBoss, userId: string): Promise<void> {
-  await deleteQueuedJobsForUser(boss.getDb(), [PARSE_RESUME, SCORE_MATCHES], userId);
 }
 
 // Settles a sync job that has run its last attempt, then queues tagging once no sync job is left unfinished. The job
@@ -268,7 +247,6 @@ export async function runStep(
         await queueFollowing(error);
       } catch (err) {
         console.error(`${job.name}: could not queue the next step:`, err);
-        reportError(err, `${job.name}: queue next step`);
       }
     }
   }
@@ -280,7 +258,6 @@ export async function logFailure(name: string, run: () => Promise<void>): Promis
     await run();
   } catch (err) {
     console.error(`${name} failed:`, err);
-    reportError(err, name);
     throw err;
   }
 }

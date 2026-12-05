@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { deleteAccount, type AccountStore } from "../../account/deleteAccount.js";
 import { listMatches, type LoadMatchRows } from "../../matching/listMatches.js";
 import type { ResumeStatus } from "../../resumes/resumes.js";
 import { uploadResume } from "../../resumes/uploadResume.js";
@@ -26,7 +25,6 @@ function app(overrides: Partial<ApiDeps & PublicDeps> = {}, options: Parameters<
       listMatches: async () => ({ ok: true, matches: [], nextCursor: null, counts: { yours: 0, more: 0, applied: 0 } }),
       listOtherJobs: async () => ({ ok: true, jobs: [], nextCursor: null, total: null }),
       setApplied: async () => undefined,
-      deleteAccount: async () => {},
       loadProfile: async () => ({ profile: null, matches: 0, scoring: false, shortlist: 0 }),
       listFeed: async () => ({ ok: true, jobs: [], nextCursor: null, total: 0 }),
       loadStats: async () => ({ jobs: 3, employers: 2 }),
@@ -45,7 +43,6 @@ describe("API auth", () => {
     ["POST", "/api/v1/resume"],
     ["POST", "/api/v1/profile/confirm"],
     ["GET", "/api/v1/matches"],
-    ["DELETE", "/api/v1/account"],
   ] as const) {
     it(`rejects ${method} ${path} without a token`, async () => {
       const res = await app().request(path, { method });
@@ -538,110 +535,6 @@ describe("GET /api/v1/matches", () => {
   }
 });
 
-describe("DELETE /api/v1/account", () => {
-  // Two users' data, as Storage, pg-boss and the tables hold it.
-  function store() {
-    const data = {
-      files: ["alice/a.pdf", "alice/b.docx", "bob/c.pdf"],
-      jobs: [{ userId: "alice" }, { userId: "bob" }],
-      rows: [
-        { table: "resumes", userId: "alice" },
-        { table: "job_matches", userId: "alice" },
-        { table: "profiles", userId: "alice" },
-        { table: "resumes", userId: "bob" },
-        { table: "profiles", userId: "bob" },
-      ],
-      users: ["alice", "bob"],
-    };
-    const steps: string[] = [];
-    const fake: AccountStore = {
-      listFiles: async (userId) => data.files.filter((f) => f.startsWith(`${userId}/`)),
-      removeFiles: async (paths) => {
-        steps.push("files");
-        data.files = data.files.filter((f) => !paths.includes(f));
-      },
-      deleteQueuedJobs: async (userId) => {
-        steps.push("jobs");
-        data.jobs = data.jobs.filter((j) => j.userId !== userId);
-      },
-      deleteRows: async (userId) => {
-        steps.push("rows");
-        data.rows = data.rows.filter((r) => r.userId !== userId);
-      },
-      deleteAuthUser: async (userId) => {
-        steps.push("user");
-        data.users = data.users.filter((u) => u !== userId);
-      },
-    };
-    return { data, steps, fake };
-  }
-
-  it("removes the user's data and nobody else's", async () => {
-    const { data, steps, fake } = store();
-    const res = await app({ deleteAccount: (userId) => deleteAccount(userId, fake) }).request("/api/v1/account?userId=bob", {
-      method: "DELETE",
-      headers: auth("alice-token"),
-    });
-    assert.equal(res.status, 204);
-    assert.equal(await res.text(), "");
-    assert.deepEqual(steps, ["files", "jobs", "rows", "user", "jobs"]);
-    assert.deepEqual(data, {
-      files: ["bob/c.pdf"],
-      jobs: [{ userId: "bob" }],
-      rows: [
-        { table: "resumes", userId: "bob" },
-        { table: "profiles", userId: "bob" },
-      ],
-      users: ["bob"],
-    });
-  });
-
-  it("removes a file uploaded while the account was being deleted", async () => {
-    const { data, fake } = store();
-    const deleteRows = fake.deleteRows;
-    fake.deleteRows = async (userId) => {
-      data.files.push("alice/late.pdf"); // an upload from another tab
-      await deleteRows(userId);
-    };
-    const res = await app({ deleteAccount: (userId) => deleteAccount(userId, fake) }).request("/api/v1/account", {
-      method: "DELETE",
-      headers: auth("alice-token"),
-    });
-    assert.equal(res.status, 204);
-    assert.deepEqual(data.files, ["bob/c.pdf"]);
-  });
-
-  it("removes a parse queued by an upload that finished while the account was being deleted", async () => {
-    const { data, fake } = store();
-    const deleteRows = fake.deleteRows;
-    fake.deleteRows = async (userId) => {
-      data.jobs.push({ userId: "alice" }); // the upload queued its parse after the first sweep
-      await deleteRows(userId);
-    };
-    const res = await app({ deleteAccount: (userId) => deleteAccount(userId, fake) }).request("/api/v1/account", {
-      method: "DELETE",
-      headers: auth("alice-token"),
-    });
-    assert.equal(res.status, 204);
-    assert.deepEqual(data.jobs, [{ userId: "bob" }]);
-  });
-
-  it("deletes nothing else when the files can't be deleted", async () => {
-    const { data, fake } = store();
-    fake.removeFiles = async () => {
-      throw new Error("storage down");
-    };
-    const res = await app({ deleteAccount: (userId) => deleteAccount(userId, fake) }).request("/api/v1/account", {
-      method: "DELETE",
-      headers: auth("alice-token"),
-    });
-    assert.equal(res.status, 500);
-    assert.equal(data.rows.length, 5);
-    assert.deepEqual(data.users, ["alice", "bob"]);
-    assert.equal(data.files.length, 3);
-  });
-});
-
 describe("readApiPort", () => {
   it("uses the default when API_PORT is unset or blank", () => {
     assert.equal(readApiPort(undefined), 3001);
@@ -665,7 +558,6 @@ describe("on-demand Gemini", () => {
         { ok: true, matches: [], nextCursor: null, counts: { yours: 0, more: 0, applied: 0 } }
       ),
       confirmProfile: async () => (seen.push(isOnDemand()), { ok: true, unmappedRoles: [], errors: [] }),
-      deleteAccount: async () => void seen.push(isOnDemand()),
     };
     const a = app(deps);
     await a.request("/api/v1/resume", { headers: auth("alice-token") });
@@ -675,8 +567,7 @@ describe("on-demand Gemini", () => {
       headers: { ...auth("alice-token"), "content-type": "application/json" },
       body: "{}",
     });
-    await a.request("/api/v1/account", { method: "DELETE", headers: auth("alice-token") });
-    assert.deepEqual(seen, [true, true, true, true]);
+    assert.deepEqual(seen, [true, true, true]);
     assert.equal(isOnDemand(), false);
   });
 });
@@ -792,14 +683,6 @@ describe("client address", () => {
 });
 
 describe("hardening", () => {
-  it("answers /health without a token", async () => {
-    for (const path of ["/health", "/api/v1/health"]) {
-      const res = await app().request(path);
-      assert.equal(res.status, 200);
-      assert.deepEqual(await res.json(), { status: "ok" });
-    }
-  });
-
   it("sends security headers on every response", async () => {
     for (const path of ["/api/v1/jobs", "/api/v1/profile", "/nowhere"]) {
       const res = await app().request(path);
@@ -860,20 +743,6 @@ describe("hardening", () => {
     for (let i = 0; i < 600; i++) assert.equal((await api.request("/api/v1/profile", { headers: junk })).status, 401);
     assert.equal((await api.request("/api/v1/profile", { headers: junk })).status, 429);
     assert.equal(checked, 600);
-  });
-
-  it("reports unexpected errors when monitoring is on", async () => {
-    const reported: string[] = [];
-    const api = app(
-      {
-        loadProfile: async () => {
-          throw new Error("boom");
-        },
-      },
-      { reportError: (_err, where) => reported.push(where) },
-    );
-    assert.equal((await api.request("/api/v1/profile", { headers: auth("alice-token") })).status, 500);
-    assert.deepEqual(reported, ["GET /api/v1/profile"]);
   });
 });
 

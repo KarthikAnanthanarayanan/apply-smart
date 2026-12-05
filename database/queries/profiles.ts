@@ -42,19 +42,6 @@ export async function saveProfileEmbedding(userId: string, embedding: string, ha
   if (error) throw new Error(`Could not save the profile's embedding: ${error.message}`);
 }
 
-// How many jobs the user's scoring run grades, saved as it starts.
-export async function saveShortlistSize(userId: string, size: number): Promise<void> {
-  const { error } = await supabase.from("profiles").update({ shortlist_size: size }).eq("id", userId);
-  if (error) throw new Error(`Could not save the shortlist size: ${error.message}`);
-}
-
-// How many jobs the user's current or last scoring run grades: 0 before their first.
-export async function loadShortlistSize(userId: string): Promise<number> {
-  const { data, error } = await supabase.from("profiles").select("shortlist_size").eq("id", userId).maybeSingle();
-  if (error) throw new Error(`Could not load the shortlist size: ${error.message}`);
-  return (data?.shortlist_size as number | null) ?? 0;
-}
-
 export async function saveProfile(userId: string, profile: Record<string, unknown>): Promise<void> {
   const { error } = await supabase
     .from("profiles")

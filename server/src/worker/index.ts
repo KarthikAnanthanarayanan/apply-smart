@@ -44,13 +44,11 @@ import {
 import type { JobBoard } from "../jobs/boards/shared/http.js";
 import { checkSettings, numberSettings } from "../shared/env.js";
 import { closeDatabasePool } from "../shared/database.js";
-import { startMonitoring, stopMonitoring } from "../shared/monitoring.js";
 
 const INSERT_BATCH_SIZE = 500; // messages per pg-boss insert
 const PARSE_CONCURRENCY = 3; // resumes parsed at once, each a different user's
 
 checkSettings();
-await startMonitoring("worker");
 // WORKER_SCHEDULES=off (server/.env.local) keeps the nightly and weekly runs from starting by themselves, so a local
 // worker never sends Gemini a whole night's work; npm run pipeline:run and discover:run still queue them.
 const schedulesOn = process.env.WORKER_SCHEDULES?.trim() !== "off";
@@ -227,7 +225,6 @@ async function shutdown(signal: NodeJS.Signals): Promise<void> {
     process.exitCode = 1;
   }
   await closeDatabasePool().catch((err) => console.error("The database pool did not close cleanly:", err));
-  await stopMonitoring();
 }
 
 // OS stops for quick shutdown.

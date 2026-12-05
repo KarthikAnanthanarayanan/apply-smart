@@ -1,18 +1,9 @@
 import { serve } from "@hono/node-server";
-import { databaseStore, deleteAccount } from "../account/deleteAccount.js";
 import { listMatches } from "../matching/listMatches.js";
 import { confirmProfile } from "../resumes/confirmProfile.js";
 import { loadResumeStatus } from "../resumes/resumes.js";
 import { uploadResume } from "../resumes/uploadResume.js";
-import {
-  deleteQueuedUserJobs,
-  isScoring,
-  lastScoringFailed,
-  queueMatchScoring,
-  queueResumeParse,
-  SCORE_MATCHES,
-  startBoss,
-} from "../worker/queues.js";
+import { isScoring, lastScoringFailed, queueMatchScoring, queueResumeParse, SCORE_MATCHES, startBoss } from "../worker/queues.js";
 import { API_PREFIX, createApp, readApiPort, readCorsOrigins, readProxyHops } from "./app.js";
 import { userIdFromToken } from "./middleware/auth.js";
 import { activityRecorder } from "./middleware/activity.js";
@@ -24,7 +15,6 @@ import { countMatches, setApplied } from "../../../database/queries/matches.js";
 import { loadProfile } from "../../../database/queries/profiles.js";
 import { ConfirmedProfileSchema } from "../resumes/profile.js";
 import { addressReader } from "./clientAddress.js";
-import { reportError, startMonitoring, stopMonitoring } from "../shared/monitoring.js";
 import type { JobStats } from "./types.js";
 
 // This connects boss to API
@@ -33,7 +23,6 @@ checkSettings();
 const corsOrigins = readCorsOrigins(process.env.CORS_ORIGINS);
 const proxyHops = readProxyHops(process.env.TRUSTED_PROXY_HOPS);
 const port = readApiPort(process.env.API_PORT);
-await startMonitoring("api");
 const boss = await startBoss({ max: 2, supervise: false, schedule: false });
 
 // This creates the whole app for the user by registering the functions API calls (app.userIdFromToken(...))
@@ -61,13 +50,8 @@ const app = createApp(
     listOtherJobs: (userId, query) => listFeed(query, undefined, userId),
     loadStats: cachedStats(),
     clientAddress: addressReader(proxyHops),
-    deleteAccount: (userId) =>
-      deleteAccount(
-        userId,
-        databaseStore((id) => deleteQueuedUserJobs(boss, id)),
-      ),
   },
-  { corsOrigins, reportError },
+  { corsOrigins },
 );
 
 // How it works: the open jobs read each night and the employer boards they come from, counted once a day.
@@ -100,7 +84,6 @@ async function shutdown(signal: NodeJS.Signals): Promise<void> {
     console.error("pg-boss did not stop cleanly:", err);
     process.exitCode = 1;
   }
-  await stopMonitoring();
 }
 
 process.on("SIGINT", (signal) => void shutdown(signal));

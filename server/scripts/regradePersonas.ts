@@ -9,10 +9,10 @@ import { readProfile } from "../src/resumes/parseResume.js";
 import { confirmProfile } from "../src/resumes/confirmProfile.js";
 import { scoreMatches } from "../src/matching/scoreMatches.js";
 import { listMatches } from "../src/matching/listMatches.js";
-import { deleteAccount, databaseStore } from "../src/account/deleteAccount.js";
+import { deleteUsers } from "./calibration.js";
 
 // Regrades the test personas in server/src/test-resumes/personas against the live jobs, as throwaway users: parses
-// and confirms each resume, runs scoring once, and prints the persona's best matches with their scores and blockers.
+// and confirms each resume, runs scoring once, and prints the persona's best matches with their scores.
 // Parsing is the only Gemini generation request; scoring embeds the profile and any new title, and a run that asks
 // Gemini to generate anything fails the regrade. The users are deleted at the end.
 //   npm run regrade [-- persona_key ...] [--top <matches shown>] [--out <file>]
@@ -137,8 +137,7 @@ async function main() {
     }
   } finally {
     phase = "cleanup";
-    const store = databaseStore(async () => {});
-    for (const id of created) await deleteAccount(id, store);
+    await deleteUsers(created, true);
     const left = await query<{ user_id: string }[]>(supabase.from("job_matches").select("user_id").in("user_id", created));
     console.log(`\ndeleted ${created.length} users, ${left.length} matches left behind; requests ${JSON.stringify(requests)}`);
     writeFileSync(out, JSON.stringify({ requests, personas: results, failed }, null, 1));
