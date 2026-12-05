@@ -18,6 +18,11 @@ export interface ApiDeps {
   listOtherJobs: (userId: string, query: Record<string, string[] | undefined>) => Promise<FeedPage>;
   // The applied_at after the change (null once moved back), or undefined when the job doesn't exist.
   setApplied: (userId: string, jobId: string, applied: boolean) => Promise<string | null | undefined>;
+  // What the user does with the jobs they're shown (user_job_feedback), for retraining the match model.
+  feedback: {
+    seen: (userId: string, jobIds: string[]) => Promise<number>; // the number recorded: those in the top 20 of Yours
+    outcome: (userId: string, jobId: string, outcome: 1 | -1) => Promise<void>; // applied, or taken back
+  };
   loadProfile: (userId: string) => Promise<SavedProfile>;
   scoring: ScoringStreamDeps; // GET /matches/stream
 }

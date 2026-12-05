@@ -13,6 +13,7 @@ import { checkSettings } from "../shared/env.js";
 import { cachedFirstPage, isFirstPage, listFeed } from "../jobs/search/listFeed.js";
 import { countActiveBoards, countRows } from "../../../database/queries/feed.js";
 import { countMatches, countMatchViews, setApplied } from "../../../database/queries/matches.js";
+import { recordJobOutcome, recordJobsSeen } from "../../../database/queries/feedback.js";
 import { loadProfile } from "../../../database/queries/profiles.js";
 import { ConfirmedProfileSchema } from "../resumes/profile.js";
 import { addressReader } from "./clientAddress.js";
@@ -50,6 +51,7 @@ const app = createApp(
       ),
     listMatches: (userId, query, filterQuery) => listMatches(userId, query, undefined, filterQuery),
     setApplied: (userId, jobId, applied) => setApplied(userId, jobId, applied ? new Date().toISOString() : null),
+    feedback: { seen: recordJobsSeen, outcome: recordJobOutcome },
     loadProfile: async (userId) => {
       const [saved, matches, scoring] = await Promise.all([loadProfile(userId), countMatches(userId), isScoring(boss, userId)]);
       const parsed = ConfirmedProfileSchema.safeParse(saved);

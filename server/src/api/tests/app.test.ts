@@ -25,6 +25,7 @@ function app(overrides: Partial<ApiDeps & PublicDeps> = {}, options: Parameters<
       listMatches: async () => ({ ok: true, matches: [], nextCursor: null, counts: { yours: 0, more: 0, applied: 0 } }),
       listOtherJobs: async () => ({ ok: true, jobs: [], nextCursor: null, total: null }),
       setApplied: async () => undefined,
+      feedback: { seen: async () => 0, outcome: async () => {} },
       loadProfile: async () => ({ profile: null, matches: 0, scoring: false, shortlist: 0 }),
       scoring: {
         runs: { current: () => null, subscribe: () => () => {} },
@@ -805,5 +806,91 @@ describe("GET /api/v1/matches/others", () => {
       { headers: auth("bob-token") },
     );
     assert.equal(res.status, 400);
+  });
+});
+
+describe("feedback for retraining", () => {
+  const JOB = "00000000-0000-4000-8000-000000000001";
+  const recorder = (outcome: (userId: string, jobId: string, outcome: 1 | -1) => Promise<void> = async () => {}) => {
+    const outcomes: [string, string, number][] = [];
+    const seen: [string, string[]][] = [];
+    const feedback = {
+      seen: async (userId: string, jobIds: string[]) => (seen.push([userId, jobIds]), jobIds.length),
+      outcome: async (userId: string, jobId: string, o: 1 | -1) => {
+        outcomes.push([userId, jobId, o]);
+        await outcome(userId, jobId, o);
+      },
+    };
+    return { outcomes, seen, feedback };
+  };
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+  it("records Apply as 1 and Undo or Move back as -1, for the signed-in user", async () => {
+    const { outcomes, feedback } = recorder();
+    const api = app({ setApplied: async (_, __, applied) => (applied ? "2026-12-05T00:00:00Z" : null), feedback });
+    await api.request(`/api/v1/matches/${JOB}/applied`, { method: "POST", headers: auth("alice-token") });
+    await api.request(`/api/v1/matches/${JOB}/applied`, { method: "DELETE", headers: { ...auth("alice-token"), "x-user-id": "bob" } });
+    await settle();
+    assert.deepEqual(outcomes, [
+      ["alice", JOB, 1],
+      ["alice", JOB, -1],
+    ]);
+  });
+
+  it("records nothing for a job that isn't open, and a failed recording never fails the move", async () => {
+    const missing = recorder();
+    await app({ setApplied: async () => undefined, feedback: missing.feedback }).request(`/api/v1/matches/${JOB}/applied`, {
+      method: "POST",
+      headers: auth("alice-token"),
+    });
+    await settle();
+    assert.deepEqual(missing.outcomes, []);
+
+    const failing = recorder(async () => {
+      throw new Error("db down");
+    });
+    const errors: unknown[] = [];
+    const log = console.error;
+    console.error = (...args: unknown[]) => void errors.push(args);
+    try {
+      const res = await app({ setApplied: async () => "2026-12-05T00:00:00Z", feedback: failing.feedback }).request(
+        `/api/v1/matches/${JOB}/applied`,
+        { method: "POST", headers: auth("alice-token") },
+      );
+      await settle();
+      assert.equal(res.status, 200);
+      assert.equal(errors.length, 1);
+    } finally {
+      console.error = log;
+    }
+  });
+
+  it("takes seen jobs in one batch for the signed-in user, each id once", async () => {
+    const { seen, feedback } = recorder();
+    const other = "00000000-0000-4000-8000-000000000002";
+    const res = await app({ feedback }).request("/api/v1/matches/seen", {
+      method: "POST",
+      headers: { ...auth("alice-token"), "content-type": "application/json" },
+      body: JSON.stringify({ jobIds: [JOB, other, JOB], userId: "bob" }),
+    });
+    assert.equal(res.status, 200);
+    assert.deepEqual(await res.json(), { recorded: 2 });
+    assert.deepEqual(seen, [["alice", [JOB, other]]]);
+  });
+
+  it("refuses a seen batch without a token, with bad ids, or of more than 50", async () => {
+    const { seen, feedback } = recorder();
+    const post = (body: unknown, headers: Record<string, string> = auth("alice-token")) =>
+      app({ feedback }).request("/api/v1/matches/seen", {
+        method: "POST",
+        headers: { ...headers, "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    assert.equal((await post({ jobIds: [JOB] }, {})).status, 401);
+    assert.equal((await post({ jobIds: [] })).status, 400);
+    assert.equal((await post({ jobIds: ["not-a-job"] })).status, 400);
+    const many = Array.from({ length: 51 }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`);
+    assert.equal((await post({ jobIds: many })).status, 400);
+    assert.deepEqual(seen, []);
   });
 });
