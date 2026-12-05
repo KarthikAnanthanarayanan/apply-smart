@@ -1,14 +1,10 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 
-// runOnDemand(fn)                → sets the label, runs fn
-// fn → scoreMatches            → (or parseResume)
-//    → generateStructured
-//      → generateContent
-//        → withGeminiSlot       → isOnDemand() → true
-//                              → limit 3, users' line → priority
-//so run executes fn whcih executes withGeminiSlot which reads isOnDemand wbhcih gives it higher prioty
+// runOnDemand(fn)        → sets the label, runs fn
+// fn → scoreMatches      → embedContent → withRetries → withGeminiSlot → isOnDemand() → true: the users' line
+// Embedding requests only: generation (the resume parse) waits in its own line (generate.ts, fairLine.ts).
 
-export const MAX_IN_FLIGHT = 12; // requests to gemini API concurrently
+export const MAX_IN_FLIGHT = 12; // embedding requests to the Gemini API at once
 export const RESERVED_FOR_ON_DEMAND = 2; // of which these are always open for on demand
 
 // A global boolean that is set during the queue stages to state whether it is ondemadn or nah

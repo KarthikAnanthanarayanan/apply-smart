@@ -24,6 +24,16 @@ export class GeminiDailyQuotaError extends Error {
   }
 }
 
+// Every model refused a generation request (429): the primary after one quick retry, then the fallback.
+export class GeminiRefusedError extends Error {
+  constructor(
+    readonly models: string[],
+    readonly last: Error,
+  ) {
+    super(`Gemini refused the request on ${models.join(" and ")}: ${last.message}`);
+  }
+}
+
 // Whether a 429 body names a per-day quota (rather than a per-minute one) in its quotaId.
 export function isDailyQuota(body: string): boolean {
   let parsed: unknown;

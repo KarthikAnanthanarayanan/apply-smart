@@ -2,31 +2,36 @@ import { GeminiDailyQuotaError, type GeminiWork } from "./errors.js";
 
 const QUOTA_TIME_ZONE = "America/Los_Angeles"; // daily quotas reset at midnight Pacific time
 
-// When Google's daily quota resets, once a daily 429 has said it's used up
-const quotaResetsAt: Record<GeminiWork, number> = {
-  generation: 0,
-  embedding: 0,
-};
+// When Google's daily quota resets, once a daily 429 has said it's used up: per kind of work, and for generation per
+// model (each model has its own daily quota).
+const quotaResetsAt = new Map<string, number>();
 
-// Throws GeminiDailyQuotaError while Google's daily quota for this work is used up.
-export function checkDailyQuota(work: GeminiWork): void {
-  if (quotaResetsAt[work] > Date.now()) throw new GeminiDailyQuotaError(work, quotaResetsAt[work]);
+const quotaKey = (work: GeminiWork, model?: string) => (model ? `${work}:${model}` : work);
+
+// Throws GeminiDailyQuotaError while Google's daily quota for this work (and model) is used up.
+export function checkDailyQuota(work: GeminiWork, model?: string): void {
+  const resetsAt = dailyLimitResetsAt(work, model);
+  if (resetsAt !== null) throw new GeminiDailyQuotaError(work, resetsAt);
 }
 
-// When this work would be refused without calling Gemini, until the time it's allowed again: Google's daily quota is
-// used up. Null while a request may go.
-export function dailyLimitResetsAt(work: GeminiWork): number | null {
-  return quotaResetsAt[work] > Date.now() ? quotaResetsAt[work] : null;
+// When this work (on this model) would be refused without calling Gemini, until the time it's allowed again: Google's
+// daily quota is used up. Null while a request may go.
+export function dailyLimitResetsAt(work: GeminiWork, model?: string): number | null {
+  const resetsAt = quotaResetsAt.get(quotaKey(work, model)) ?? 0;
+  return resetsAt > Date.now() ? resetsAt : null;
 }
 
-// Records a daily 429: this work is skipped until the quota resets (logged once).
-export function useUpDailyQuota(work: GeminiWork): GeminiDailyQuotaError {
+// Records a daily 429: this work (on this model) is skipped until the quota resets (logged once).
+export function useUpDailyQuota(work: GeminiWork, model?: string): GeminiDailyQuotaError {
   const now = Date.now();
-  if (quotaResetsAt[work] <= now) {
-    quotaResetsAt[work] = nextQuotaReset(now);
-    console.warn(`Gemini's daily ${work} quota is used up: skipping ${work} until ${new Date(quotaResetsAt[work]).toISOString()}`);
+  const key = quotaKey(work, model);
+  if ((quotaResetsAt.get(key) ?? 0) <= now) {
+    quotaResetsAt.set(key, nextQuotaReset(now));
+    console.warn(
+      `Gemini's daily ${model ? `${model} ` : ""}${work} quota is used up: skipping it until ${new Date(quotaResetsAt.get(key)!).toISOString()}`,
+    );
   }
-  return new GeminiDailyQuotaError(work, quotaResetsAt[work]);
+  return new GeminiDailyQuotaError(work, quotaResetsAt.get(key)!);
 }
 
 // The next midnight in Pacific time after now.
