@@ -297,7 +297,7 @@ export default function App() {
         const status = await uploadAndRead(accessToken, file, stillWanted);
         if (!status) return;
         if (status.status === "failed" || !status.profile) {
-          closeDialog(() => showToast(status.parseError ?? UNREADABLE));
+          closeDialog(() => showToast(UNREADABLE));
           return;
         }
         const parsed = status.profile;

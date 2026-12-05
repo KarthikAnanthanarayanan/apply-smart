@@ -15,7 +15,6 @@ export interface ResumeProfile {
 export interface ResumeStatus {
   resumeId: string;
   status: "parsing" | "ready" | "failed";
-  parseError?: string | null;
   profile?: ResumeProfile | null;
   fileName: string | null;
 }

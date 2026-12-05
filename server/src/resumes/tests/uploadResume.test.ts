@@ -35,7 +35,6 @@ describe("uploadResume of a file already uploaded", () => {
     file_hash: "hash",
     uploaded_at: "2026-12-01T00:00:00Z",
     parse_status: status,
-    parse_error: status === "failed" ? "x" : null,
   });
 
   it("queues the latest resume's parse again when it's still parsing (its parse may have been lost)", async () => {
@@ -143,7 +142,6 @@ describe("uploadResume racing the account's deletion", () => {
       file_hash: "h",
       uploaded_at: "",
       parse_status: "parsing",
-      parse_error: null,
     } as ResumeRow;
     const store = fakeStore(row);
     store.loadResume = async () => (lookups++ === 0 ? null : row);
@@ -170,7 +168,7 @@ describe("uploadResume of a new file", () => {
         const saved = "file_hash" in match && inserted.find((row) => row.hash === match.file_hash);
         if (!saved) return null;
         const row = { id: "r2", user_id: "u1", file_path: "p", file_name: saved.name, file_hash: saved.hash, uploaded_at: "" };
-        return { ...row, parse_status: "parsing", parse_error: null };
+        return { ...row, parse_status: "parsing" };
       },
       claimResumeParse: async () => left-- > 0,
       uploadResumeFile: async (path) => void stored_.push(path),

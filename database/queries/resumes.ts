@@ -12,10 +12,9 @@ export interface ResumeRow {
   file_hash: string;
   uploaded_at: string;
   parse_status: ParseStatus;
-  parse_error: string | null;
 }
 
-const COLUMNS = "id, user_id, file_path, file_name, file_hash, uploaded_at, parse_status, parse_error";
+const COLUMNS = "id, user_id, file_path, file_name, file_hash, uploaded_at, parse_status";
 
 // The user's newest upload, the one their profile comes from once it's parsed.
 export async function loadLatestResume(userId: string): Promise<ResumeRow | null> {
@@ -96,7 +95,6 @@ export async function saveParsedProfile(resumeId: string, profile: unknown): Pro
     .update({
       gemini_profile: profile,
       parse_status: "ready",
-      parse_error: null,
     })
     .eq("id", resumeId)
     .eq("parse_status", "parsing")
@@ -105,10 +103,12 @@ export async function saveParsedProfile(resumeId: string, profile: unknown): Pro
   return data.length > 0;
 }
 
+// Why it failed is only logged: the user is asked to upload a resume again, whatever the reason.
 export async function markResumeFailed(resumeId: string, reason: string): Promise<void> {
+  console.log(`resume ${resumeId}: failed: ${reason}`);
   const { error } = await supabase
     .from("resumes")
-    .update({ parse_status: "failed", parse_error: reason })
+    .update({ parse_status: "failed" })
     .eq("id", resumeId)
     .eq("parse_status", "parsing");
   if (error) throw new Error(`Could not mark resume failed: ${error.message}`);

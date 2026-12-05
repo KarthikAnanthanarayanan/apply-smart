@@ -75,7 +75,6 @@ function app() {
         file_hash: fileHash,
         uploaded_at: new Date().toISOString(),
         parse_status: "parsing",
-        parse_error: null,
       });
     },
     removeResumeFiles: async (paths) => paths.forEach((p) => files.delete(p)),
@@ -98,7 +97,7 @@ function app() {
           .toString("latin1")
           .match(/user-\d+/)![0]
       }`,
-    markResumeFailed: async (id, reason) => void Object.assign(rows.get(id)!, { parse_status: "failed", parse_error: reason }),
+    markResumeFailed: async (id) => void Object.assign(rows.get(id)!, { parse_status: "failed" }),
     saveParsedProfile: async (id) => {
       Object.assign(rows.get(id)!, { parse_status: "ready" });
       doneAt.set(id, Date.now());

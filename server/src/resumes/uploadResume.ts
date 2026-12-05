@@ -119,7 +119,6 @@ async function reuploaded(
     if (existing.parse_status === "failed") {
       if (!(await store.claimResumeParse(existing.user_id, DAILY_PARSES))) return { ok: false, reason: DAILY_LIMIT };
       update.parse_status = "parsing";
-      update.parse_error = null;
     }
     await store.uploadResumeFile(filePath, bytes, mime);
     update.file_path = filePath;

@@ -15,7 +15,6 @@ export interface ParseResumeData {
 export interface ResumeStatus {
   resumeId: string;
   status: ParseStatus;
-  error: string | null;
   profile: ResumeProfile | null;
   fileName: string | null;
 }
@@ -31,20 +30,18 @@ export async function loadResumeStatus(
   // Every attempt at a parse is over well within this. One still parsing after it lost its queued parse (the worker
   // stopped during its last attempt), and would otherwise be polled forever; uploading the file again queues it again.
   if (latest.parse_status === "parsing" && now - Date.parse(latest.uploaded_at) > STALE_PARSE_MS) {
-    return { resumeId: latest.id, status: "failed", error: PARSE_LOST, profile: null, fileName: latest.file_name };
+    return { resumeId: latest.id, status: "failed", profile: null, fileName: latest.file_name };
   }
   const profile = latest.parse_status === "ready" ? await loadParsedProfile(latest.id) : null;
   return {
     resumeId: latest.id,
     status: latest.parse_status,
-    error: latest.parse_error,
     profile,
     fileName: latest.file_name,
   };
 }
 
 const STALE_PARSE_MS = 60 * 60_000;
-export const PARSE_LOST = "We couldn't read your resume just now. Please upload it again.";
 
 // The newest parsed resume. While a newer upload is still parsing, or failed, this is the one before it.
 export async function loadLatestResumeProfile(userId: string): Promise<ResumeProfile | null> {

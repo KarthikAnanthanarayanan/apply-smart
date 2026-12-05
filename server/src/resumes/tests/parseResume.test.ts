@@ -40,7 +40,6 @@ describe("parseResume when the resume goes while it's parsed", () => {
     file_hash: "a",
     uploaded_at: "2026-12-02T00:00:00Z",
     parse_status: "parsing",
-    parse_error: null,
   };
   const deps = (stillThere: () => boolean, failed: string[]) => ({
     ...parseDeps,
@@ -116,7 +115,6 @@ describe("parseResume of a readable file", () => {
     file_hash: "a",
     uploaded_at: "2026-12-02T00:00:00Z",
     parse_status: "parsing",
-    parse_error: null,
     ...over,
   });
   const PROFILE = {

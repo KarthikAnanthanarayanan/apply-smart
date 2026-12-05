@@ -17,7 +17,8 @@ const UploadSchema = z.object({
 export function resumeRoutes(deps: ApiDeps): Hono<ApiEnv> {
   const routes = new Hono<ApiEnv>();
 
-  // gets the user's latest resume and how far its parsing has got; the frontend polls it while parsing.
+  // gets the user's latest resume and how far its parsing has got; the frontend polls it while parsing. A failed parse
+  // carries no reason: the page asks for the resume again, whatever went wrong.
   const statusRate = rateLimit({ name: "resume status", limit: 120, windowMs: 60_000 });
   routes.get("/resume", statusRate, async (c) => {
     const resume = await deps.loadResumeStatus(c.get("userId")); // load resume
@@ -25,7 +26,6 @@ export function resumeRoutes(deps: ApiDeps): Hono<ApiEnv> {
     return c.json({
       resumeId: resume.resumeId,
       status: resume.status,
-      ...(resume.status === "failed" ? { parseError: resume.error } : {}),
       ...(resume.status === "ready" ? { profile: resume.profile } : {}),
       fileName: resume.fileName,
     });

@@ -47,7 +47,6 @@ const row = (): ResumeRow => ({
   file_hash: "a",
   uploaded_at: "2026-12-02T00:00:00Z",
   parse_status: "parsing",
-  parse_error: null,
 });
 
 async function parse(over: Partial<typeof parseDeps> = {}, data: ParseResumeData = { userId: "u1", resumeId: "r1" }) {
