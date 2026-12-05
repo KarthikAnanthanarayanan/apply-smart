@@ -1,88 +1,206 @@
 ```mermaid
+%%{init: {"flowchart": {"curve": "linear", "nodeSpacing": 24, "rankSpacing": 34, "padding": 10}, "themeVariables": {"fontSize": "13px", "lineColor": "#5B5B5B"}}}%%
 flowchart TB
-  subgraph SIGNIN["Sign in"]
+  subgraph SIGNIN["SIGN IN"]
     direction LR
-    A1["Open the app<br/>React 19 · Vite SPA"] --> A2["Sign in<br/>Google · Microsoft"] --> A3["Supabase Auth<br/>PKCE · linked by email"] --> A4["Session<br/>JWT · back where they were"] --> A5["Call the API<br/>Bearer token · /api/v1"] --> A6["Check the token<br/>600/min per IP · getUser"] --> A7["Mark active<br/>last_active_at · daily"]
+    A1("<b>Open the app</b><br/><small>React 19 · Vite SPA</small>"):::user
+    A2("<b>Sign in</b><br/><small>Google · Microsoft</small>"):::user
+    A3("<b>Supabase Auth</b><br/><small>PKCE · linked by email</small>"):::step
+    A4("<b>Session</b><br/><small>JWT · back where they were</small>"):::step
+    A5("<b>Call the API</b><br/><small>Bearer token · /api/v1</small>"):::step
+    A6("<b>Check the token</b><br/><small>600/min per IP · getUser</small>"):::step
+    A7("<b>Mark active</b><br/><small>last_active_at · daily</small>"):::step
+    A8("<b>Signed-in app</b><br/><small>Yours · More · Applied</small>"):::see
+    A1 --> A2
+    A2 --> A3
+    A3 --> A4
+    A4 --> A5
+    A5 --> A6
+    A6 --> A7
+    A7 --> A8
   end
-
-  subgraph RESUME["Resume"]
+  subgraph RESUME["RESUME"]
     direction LR
-    R1["Upload resume<br/>PDF · DOCX · 10 MB"] --> R2["Check the file<br/>magic bytes · 10 an hour"] --> R3["Hash + store file<br/>SHA-256 · Storage"] --> R4["Queue parse<br/>parse-resume · priority"] --> R5["Extract text<br/>pdf-parse · mammoth<br/>8 warm threads · 256 MB · 30 s"] --> R6["Parse resume<br/>Gemini · Zod schema<br/>fair line · 429 fallback"] --> R7["Review details<br/>roles · level · history"]
+    R1("<b>Upload resume</b><br/><small>PDF · DOCX · 10 MB</small>"):::user
+    R2("<b>Check the file</b><br/><small>magic bytes · 10 an hour</small>"):::step
+    R3("<b>Hash + store file</b><br/><small>SHA-256 · Storage</small>"):::step
+    R4("<b>Queue parse</b><br/><small>parse-resume · priority</small>"):::queue
+    R5("<b>Extract text</b><br/><small>pdf-parse · mammoth</small>"):::step
+    R6("<b>Sandboxed</b><br/><small>8 warm threads · 256 MB · 30 s</small>"):::step
+    R7("<b>Parse resume</b><br/><small>Gemini · Zod schema</small>"):::step
+    R8("<b>Review details</b><br/><small>roles · level · history</small>"):::see
+    R1 --> R2
+    R2 --> R3
+    R3 --> R4
+    R4 --> R5
+    R5 --> R6
+    R6 --> R7
+    R7 --> R8
   end
-
-  subgraph PROFILE["Profile"]
+  subgraph PROFILE["PROFILE"]
+    direction RL
+    P1("<b>Confirm details</b><br/><small>20 an hour · validated</small>"):::user
+    P2("<b>Normalise roles</b><br/><small>trim · no blanks or repeats</small>"):::step
+    P3("<b>Save profile</b><br/><small>profiles · level · details</small>"):::step
+    P4("<b>Embed new only</b><br/><small>role summaries · profile</small>"):::step
+    P5("<b>Save roles</b><br/><small>user_role_summaries</small>"):::step
+    P6("<b>Check changes</b><br/><small>roles · details · failed run</small>"):::step
+    P7("<b>Queue scoring</b><br/><small>on demand · right away</small>"):::queue
+    P1 --> P2
+    P2 --> P3
+    P3 --> P4
+    P4 --> P5
+    P5 --> P6
+    P6 --> P7
+  end
+  subgraph DISCOVERY["WEEKLY DISCOVERY"]
     direction LR
-    P1["Confirm details<br/>20 an hour · validated"] --> P2["Normalise roles<br/>trim · no blanks or repeats"] --> P3["Save profile<br/>profiles · user_role_summaries"] --> P4["Embed new only<br/>role summaries · profile"] --> P5["Check changes<br/>roles · details · failed run"] --> P6["Queue scoring<br/>on demand · right away"]
+    D1("<b>Weekly discovery</b><br/><small>Common Crawl · Sat 10am</small>"):::queue
+    D2("<b>Search snapshot</b><br/><small>CC index · board URLs</small>"):::step
+    D3("<b>Read board ids</b><br/><small>skip the boards' own sites</small>"):::step
+    D4("<b>Verify boards</b><br/><small>fetch jobs · AU only</small>"):::step
+    D5("<b>Save companies</b><br/><small>companies table</small>"):::step
+    D1 --> D2
+    D2 --> D3
+    D3 --> D4
+    D4 --> D5
   end
-
-  subgraph DISCOVERY["Weekly discovery · Saturday 10am"]
+  subgraph SYNC["NIGHTLY JOB SYNC"]
     direction LR
-    D1["Common Crawl index<br/>board URLs"] --> D2["Read board ids<br/>skip the boards' own sites"] --> D3["Verify boards<br/>fetch jobs · AU only"] --> D4["Save companies<br/>companies table"]
+    S1("<b>Nightly trigger</b><br/><small>pg-boss cron · 3am</small>"):::queue
+    S2("<b>Load companies</b><br/><small>dispatch-job-syncs</small>"):::step
+    S3("<b>Board queues</b><br/><small>13 boards · per host</small>"):::step
+    S4("<b>Fetch job boards</b><br/><small>public APIs · backoff</small>"):::step
+    S5("<b>Filter jobs</b><br/><small>Australia · duplicate_key</small>"):::step
+    S6("<b>Remove duplicates</b><br/><small>own posts · Prosple's</small>"):::step
+    S7("<b>Fetch ads</b><br/><small>Workday · PageUp · 5 more</small>"):::step
+    S8("<b>Read the ads</b><br/><small>type · mode · drop closed</small>"):::step
+    S1 --> S2
+    S2 --> S3
+    S3 --> S4
+    S4 --> S5
+    S5 --> S6
+    S6 --> S7
+    S7 --> S8
   end
-
-  subgraph SYNC["Nightly job sync · 3am Sydney"]
+  subgraph SAVE["SAVE AND EMBED"]
+    direction RL
+    E1("<b>Skip unchanged</b><br/><small>content_hash</small>"):::step
+    E2("<b>Clean the ad</b><br/><small>facts · key · title signals</small>"):::step
+    E3("<b>Save jobs</b><br/><small>upsert · storedRaw</small>"):::step
+    E4("<b>Copy embeddings</b><br/><small>same ad or summary</small>"):::step
+    E5("<b>Embed new</b><br/><small>ads · summaries</small>"):::step
+    E6("<b>Close old jobs</b><br/><small>gone from the board</small>"):::step
+    E1 --> E2
+    E2 --> E3
+    E3 --> E4
+    E4 --> E5
+    E5 --> E6
+  end
+  subgraph AFTER["AFTER THE SYNCS"]
     direction LR
-    S1["Nightly trigger<br/>pg-boss cron"] --> S2["Load companies<br/>dispatch-job-syncs"] --> S3["Board queues<br/>13 boards · per host"] --> S4["Fetch job boards<br/>public APIs · robots.txt · backoff"] --> S5["Filter jobs<br/>Australia · duplicates · Prosple's"] --> S6["Fetch and read ads<br/>type · mode · pay · drop closed"]
+    F1("<b>Retry embeddings</b><br/><small>what the syncs missed</small>"):::step
+    F2("<b>Cleanse</b><br/><small>flag agencies · prune</small>"):::step
+    F3("<b>Pick active users</b><br/><small>used in 14 days</small>"):::step
+    F4("<b>Queue scoring</b><br/><small>score-matches · nightly</small>"):::queue
+    F1 --> F2
+    F2 --> F3
+    F3 --> F4
   end
-
-  subgraph SAVE["Save and embed"]
+  subgraph SCORING["SCORING"]
     direction LR
-    E1["Skip unchanged<br/>content_hash"] --> E2["Clean the ad<br/>facts · key · title signals"] --> E3["Save jobs<br/>upsert"] --> E4["Copy or embed<br/>ads · summaries"] --> E5["Close old jobs<br/>gone from the board"]
+    M1("<b>Read profile</b><br/><small>embedded at confirm</small>"):::step
+    M2("<b>Role match</b><br/><small>summaries · title words</small>"):::step
+    M3("<b>Ad fit</b><br/><small>z-score among their ads</small>"):::step
+    M4("<b>Level</b><br/><small>below · fits · 1, 2 or 3+ up</small>"):::step
+    M5("<b>Logistic model</b><br/><small>p · weights.ts · version 5</small>"):::step
+    M6("<b>Yours</b><br/><small>score ≥ 30 · up to 250</small>"):::step
+    M7("<b>Score · caps</b><br/><small>100 × p · hard needs</small>"):::step
+    M8("<b>Save changes</b><br/><small>best 30 first · no AI</small>"):::step
+    M1 --> M2
+    M2 --> M3
+    M3 --> M4
+    M4 --> M5
+    M5 --> M6
+    M6 --> M7
+    M7 --> M8
   end
-
-  subgraph AFTER["After the syncs"]
+  subgraph SEE["WHAT USERS SEE"]
+    direction RL
+    U1("<b>Live matches</b><br/><small>stream · best 30 first</small>"):::see
+    U2("<b>Your matches</b><br/><small>Yours · by score</small>"):::see
+    U3("<b>Applied</b><br/><small>Applied tab · undo · recorded</small>"):::see
+    U4("<b>Edit profile</b><br/><small>all matches re-graded</small>"):::user
+    U5("<b>More roles</b><br/><small>every other open job</small>"):::see
+    U6("<b>Search</b><br/><small>?q= keywords</small>"):::see
+    U7("<b>Visitor feed</b><br/><small>no agencies · newest first</small>"):::see
+    U1 --> U2
+    U2 --> U3
+    U6 --> U7
+    U3 ~~~ U4 ~~~ U5 ~~~ U6
+  end
+  subgraph PLATFORM["PLATFORM"]
     direction LR
-    F1["Retry embeddings<br/>embed-jobs"] --> F2["Cleanse<br/>names · failing companies<br/>feedback over 90 days"] --> F3["Pick active users<br/>used in 14 days"] --> F4["Queue scoring<br/>dispatch-match-scoring"]
+    X1("<b>Hono API</b><br/><small>Node 24 · :3001</small>"):::step
+    X2("<b>Hardened</b><br/><small>CSP · CORS · rate limits</small>"):::step
+    X3("<b>pg-boss worker</b><br/><small>retries · LISTEN/NOTIFY</small>"):::step
+    X4("<b>Postgres 17</b><br/><small>pgvector · RLS</small>"):::step
+    X5("<b>Storage</b><br/><small>resumes bucket · private</small>"):::step
+    X6("<b>Scoring stream</b><br/><small>NOTIFY → SSE</small>"):::step
+    X7("<b>Gemini</b><br/><small>fair line · 429 fallback</small>"):::step
+    X8("<b>Logos</b><br/><small>public · 96 px WebP</small>"):::step
+    X1 ~~~ X2
+    X2 ~~~ X3
+    X3 ~~~ X4
+    X4 ~~~ X5
+    X5 ~~~ X6
+    X6 ~~~ X7
+    X7 ~~~ X8
   end
-
-  subgraph SCORING["Scoring · SQL, no AI"]
+  subgraph ENV["ENVIRONMENTS"]
     direction LR
-    M1["Read profile<br/>embedded at confirm"] --> M2["Role match<br/>summaries · title words"] --> M3["Ad fit<br/>z-score among their ads"] --> M4["Level<br/>below · fits · 1, 2 or 3+ up"] --> M5["Logistic model<br/>p · weights.ts · version 5"] --> M6["Score · caps<br/>100 × p · hard needs"] --> M7["Yours<br/>score ≥ 30 · up to 250"] --> M8["Save changes<br/>best 30 first · NOTIFY"]
+    N1("<b>Local Supabase</b><br/><small>Colima VM · applysmart</small>"):::queue
+    N2("<b>Studio + sign-in</b><br/><small>:54323 · OAuth keys</small>"):::step
+    N3("<b>.env.local</b><br/><small>default · APP_ENV=local</small>"):::step
+    N4("<b>.env.production</b><br/><small>deploys · real use</small>"):::step
+    N5("<b>Production DB</b><br/><small>pooler · verify-full</small>"):::step
+    N6("<b>Migrations</b><br/><small>npm run migrate</small>"):::step
+    N7("<b>Tests</b><br/><small>node:test · Vitest · e2e</small>"):::step
+    N8("<b>Format</b><br/><small>Prettier · project/</small>"):::step
+    N1 --> N2
+    N3 --> N4
+    N4 --> N5
+    N2 ~~~ N3
+    N5 ~~~ N6 ~~~ N7 ~~~ N8
   end
-
-  subgraph SEE["What users see"]
+  subgraph LEGEND[" "]
     direction LR
-    U1["Visitor feed<br/>newest first · ?q= keywords"]
-    U2["Live matches<br/>stream · best 30 first"]
-    U3["Yours · More roles · Applied<br/>Apply · Undo · Move back, instant"]
-    U4["Edit profile<br/>all matches re-graded"]
+    L1("What a user does"):::user ~~~ L2("Schedules and queues"):::queue ~~~ L3("Server steps and platform"):::step ~~~ L4("What users see"):::see
   end
-
-  subgraph FEEDBACK["Feedback"]
-    direction LR
-    B1["Seen<br/>top 20 of Yours · half on screen 800ms<br/>once a session · sent every 15 s"] --> B3["user_job_feedback<br/>one row per user and job<br/>best place · sessions seen · outcome"]
-    B2["Apply 1 · Undo or Move back -1<br/>in the same request"] --> B3
-    B3 --> B4["Kept for retraining<br/>deleted after 90 days unchanged"]
-  end
-
-  subgraph PLATFORM["Platform"]
-    direction LR
-    X1["Hono API<br/>Node 24 · :3001<br/>CSP · CORS · rate limits"]
-    X2["pg-boss worker<br/>retries · LISTEN/NOTIFY"]
-    X3["Postgres 17<br/>pgvector · RLS<br/>session pooler · 15 clients"]
-    X4["Storage<br/>resumes private · logos public"]
-    X5["Gemini<br/>parse · embeddings"]
-  end
-
-  subgraph REPO["Repository"]
-    direction LR
-    G1["project/<br/>npm ci: installs every package<br/>npm run supabase:start · test · typecheck<br/>env/ · supabase/ · certs/ · prettier"]
-    G2["database/<br/>migrations · queries"]
-    G3["server/<br/>npm run migrate · dev<br/>config/ · src/**/tests/"]
-    G4["frontend/<br/>npm run dev · build<br/>config/ · src/**/tests/<br/>tests/ e2e · perf · support"]
-  end
-
-  A7 --> U1
-  A5 --> R1
-  R7 --> P1
-  P6 --> M1
-  D4 -->|"new companies join the next sync"| S2
-  S6 --> E1
-  E5 -->|"once every sync is done"| F1
-  F4 --> M1
-  M8 --> U2
-  U2 --> U3
-  U3 --> B1
-  U3 --> B2
-  U4 --> P1
+  SIGNIN --> RESUME
+  RESUME --> PROFILE
+  PROFILE --> SCORING
+  PROFILE ~~~ DISCOVERY
+  DISCOVERY -->|"new companies join the next sync"| SYNC
+  SYNC --> SAVE
+  SAVE -->|"once every sync is done"| AFTER
+  AFTER -->|"every active user"| SCORING
+  SCORING --> SEE
+  SEE ~~~ PLATFORM ~~~ ENV ~~~ LEGEND
+  classDef user fill:#EAF1FD,stroke:#8AB0EC,stroke-width:1.5px,color:#1F1F1F
+  classDef queue fill:#EFECFC,stroke:#ABA0E6,stroke-width:1.5px,color:#1F1F1F
+  classDef step fill:#F4F4F2,stroke:#C8C8C3,stroke-width:1.5px,color:#1F1F1F
+  classDef see fill:#FDF4D3,stroke:#E7BE45,stroke-width:1.5px,color:#1F1F1F
+  style SIGNIN fill:#FFFFFF,stroke:#FFFFFF,color:#8A8A8A
+  style RESUME fill:#FFFFFF,stroke:#FFFFFF,color:#8A8A8A
+  style PROFILE fill:#FFFFFF,stroke:#FFFFFF,color:#8A8A8A
+  style DISCOVERY fill:#FFFFFF,stroke:#FFFFFF,color:#8A8A8A
+  style SYNC fill:#FFFFFF,stroke:#FFFFFF,color:#8A8A8A
+  style SAVE fill:#FFFFFF,stroke:#FFFFFF,color:#8A8A8A
+  style AFTER fill:#FFFFFF,stroke:#FFFFFF,color:#8A8A8A
+  style SCORING fill:#FFFFFF,stroke:#FFFFFF,color:#8A8A8A
+  style SEE fill:#FFFFFF,stroke:#FFFFFF,color:#8A8A8A
+  style PLATFORM fill:#FFFFFF,stroke:#FFFFFF,color:#8A8A8A
+  style ENV fill:#FFFFFF,stroke:#FFFFFF,color:#8A8A8A
+  style LEGEND fill:#FFFFFF,stroke:#FFFFFF,color:#8A8A8A
 ```
