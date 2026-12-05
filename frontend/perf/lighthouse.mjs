@@ -1,4 +1,4 @@
-// Lighthouse's mobile run (simulated slow 4G and a 4x slower CPU), three times on a visitor's first visit to Jobs,
+// Lighthouse's mobile run (simulated slow 4G and a 4x slower CPU), five times on a visitor's first visit to Jobs,
 // against the built app and its fixtures (server.mjs). Prints the median of each measure and fails if any misses
 // its budget. Uses Playwright's Chromium, so nothing else needs installing.
 import { chromium } from "@playwright/test";
@@ -6,7 +6,7 @@ import * as chromeLauncher from "chrome-launcher";
 import lighthouse from "lighthouse";
 import { startServer } from "./server.mjs";
 
-const RUNS = Number(process.env.LH_RUNS ?? 3);
+const RUNS = Number(process.env.LH_RUNS ?? 5);
 const BUDGET = {
   "first-contentful-paint": 1500,
   interactive: 2500,
