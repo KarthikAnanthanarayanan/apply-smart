@@ -205,6 +205,8 @@ main::after{background:radial-gradient(30% 46% at 22% 24%, color-mix(in srgb, va
 .lede u,.em-u{text-decoration-color:color-mix(in srgb, var(--brand) 45%, transparent);text-decoration-thickness:2px;text-underline-offset:4px}
 .em-u{color:var(--ink);font-weight:600}
 .lede-rest{display:block}
+/* the one number in the pitch: larger and bolder, in navy */
+.lede .stat-pop{color:var(--navy);font:700 1.2em/1.3 var(--display);letter-spacing:-0.01em;text-decoration:none}
 .cta-row{margin-top:10px;display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
 
 /* ---------- controls ---------- */
@@ -275,7 +277,7 @@ main::after{background:radial-gradient(30% 46% at 22% 24%, color-mix(in srgb, va
 @media (pointer:coarse){.tabs .seg{min-height:44px}}
 
 .list{display:flex;flex-direction:column}
-.job{position:relative;isolation:isolate;margin:0 -16px;padding:20px 16px;border-radius:var(--r-lg);display:flex;flex-direction:column;gap:14px;opacity:0;transform:translateY(14px);transition:opacity 420ms var(--ease),transform 560ms var(--ease)}
+.job{position:relative;isolation:isolate;margin:0 -16px;padding:22px 16px;border-radius:var(--r-lg);display:flex;flex-direction:column;gap:14px;opacity:0;transform:translateY(14px);transition:opacity 420ms var(--ease),transform 560ms var(--ease)}
 .job:not(.in){will-change:transform,opacity}
 .job::before{content:"";position:absolute;left:16px;right:16px;top:0;height:1px;background:var(--line);transition:opacity var(--t-press) linear}
 /* the row's hover and press tint is a layer that fades (opacity only) */
@@ -291,26 +293,80 @@ main::after{background:radial-gradient(30% 46% at 22% 24%, color-mix(in srgb, va
 .ring{position:relative;width:52px;height:52px}
 .ring svg{display:block;width:52px;height:52px}
 .ring circle{stroke-width:6px}
-.job:not(.in) .arc{stroke-dashoffset:188.5}
-.job.in:not(.instant) .arc{transition:stroke-dashoffset 1100ms var(--ease) 120ms}
+/* each time a score scrolls into view, its arc sweeps round from empty until it reaches the score */
+.tile .ring:not(.sweep) .arc{stroke-dashoffset:188.5}
+.tile .ring.sweep .arc{animation:arcSweep 1400ms var(--ease) 100ms both}
+.tile .ring.sweep.instant .arc{animation:none}
+@keyframes arcSweep{from{stroke-dashoffset:188.5}}
 .num{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:600 17px var(--body);font-variant-numeric:tabular-nums;letter-spacing:-0.02em}
 .lock{padding:0;border:0;border-radius:var(--r-full);background:transparent;color:var(--brand);cursor:pointer}
 .lock .lock-ring{position:absolute;inset:0;width:100%;height:100%}
-.jt{flex:1 1 0%;min-width:0;display:flex;flex-direction:column;gap:5px}
-.jt h3{font:600 17px/1.3 var(--display);letter-spacing:-0.01em;text-wrap:balance}
-.co{color:var(--slate);min-width:0;overflow-wrap:anywhere}
-.co i{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;margin:-2px 8px 0 0;vertical-align:middle;border-radius:6px;background:var(--wash);color:var(--slate);font:700 12px var(--display);font-style:normal}
-.co b{margin-right:8px;color:var(--ink);font-weight:500}
+.jt{flex:1 1 0%;min-width:0;display:flex;flex-direction:column;gap:7px}
+/* a title never takes more than two lines, however long the employer made it */
+.jt h3{min-width:0;font:600 17px/1.3 var(--display);letter-spacing:-0.01em;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden}
+.co{display:flex;align-items:center;gap:10px;color:var(--slate);min-width:0}
+/* employer and location always share one line: the name keeps its room, the location gives way first */
+.co-t{display:flex;align-items:baseline;gap:8px;min-width:0;white-space:nowrap}
+.loc{flex:0 1000 auto;min-width:7ch;overflow:hidden;text-overflow:ellipsis}
+/* employer logos: every logo sits in the same rounded frame, so rows stay even whatever the brand looks like.
+   The logo always sits beside the company name. */
+.logo{display:inline-block;overflow:hidden;box-shadow:0 0 0 1px color-mix(in srgb, var(--navy) 7%, transparent)}
+.logo svg{display:block;width:100%;height:100%}
+.logo-none{display:inline-flex;align-items:center;justify-content:center;background:var(--wash);color:var(--slate);font:700 12px var(--display)}
+.co .logo{flex:none;width:32px;height:32px;border-radius:9px}
+.co .logo-none{font-size:14px}
+/* visitors: the score's place holds the ring with a question mark, labelled "See score"; one button to Add your profile */
+.tease{flex:0 0 auto;min-width:52px;margin-top:2px;padding:0;border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:7px;color:var(--brand);cursor:pointer;transition:transform var(--t-press) var(--ease)}
+.tease:active{transform:scale(.96)}
+.t-num{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:600 20px var(--body);color:var(--brand)}
+.t-num::after{content:attr(data-n)}
+/* "See score" is a real button: a small solid pill under the ring */
+.tease-t{display:inline-flex;align-items:center;min-height:24px;padding:0 10px;border-radius:var(--r-full);background:var(--brand);color:var(--surface);font:600 11.5px/1 var(--body);white-space:nowrap;box-shadow:0 1px 2px color-mix(in srgb, var(--brand) 30%, transparent)}
+/* hover or keyboard focus: the pill deepens from brand blue to navy, stops pulsing and holds a little larger */
+.tease-t{transition:transform 120ms var(--ease)}
+@media (hover:hover){.job .tease:hover .tease-t{background:var(--navy);color:var(--surface);box-shadow:0 3px 10px color-mix(in srgb, var(--navy) 35%, transparent);animation:none;transform:scale(1.1)}.tease:hover .t-num{color:var(--navy)}}
+.job .tease:focus-visible .tease-t{background:var(--navy);color:var(--surface);box-shadow:0 3px 10px color-mix(in srgb, var(--navy) 35%, transparent);animation:none;transform:scale(1.1)}
+.tease:focus-visible .t-num{color:var(--navy)}
+/* the pill pulses twice, straight in and out, as its row arrives on screen */
+.tease-t.beat{animation:dance 1s ease-in-out 2}
+/* after "See score": Choose your resume pulses three times as the page arrives, then rests */
+.nudge-upload .welcome .upl{animation:dance .8s ease-in-out 3}
+@keyframes dance{0%,100%{transform:scale(1)}50%{transform:scale(1.1)}}
+/* sign in: one calm sheet, two provider buttons */
+.dialog:has(.signin){max-width:360px;padding:24px}
+.signin-head{display:flex;align-items:center;justify-content:space-between;margin:-4px -8px 4px 0}
+.signin{display:flex;flex-direction:column;gap:10px}
+.prov{width:100%;min-height:50px;gap:12px}
+.co b{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--ink);font-weight:500}
 /* chips: fully rounded, one soft hue per kind */
-.meta{margin-top:5px;display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.meta{margin-top:3px;display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .mc{display:inline-flex;align-items:center;gap:5px;min-height:24px;padding:0 10px;border-radius:var(--r-full);font:500 12.5px/1 var(--body);white-space:nowrap}
 .mc[data-c="blue"]{background:var(--c-type-bg);color:var(--c-type-fg)}
 .mc[data-c="teal"]{background:var(--c-mode-bg);color:var(--c-mode-fg)}
 .mc[data-c="slate"]{background:var(--c-date-bg);color:var(--c-date-fg)}
 .mc[data-c="green"]{background:var(--c-new-bg);color:var(--c-new-fg)}
 .mc[data-c="block"]{padding-left:7px;background:var(--c-stop-bg);color:var(--c-stop-fg)}
-.applied{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 12px;margin-left:70px;font-size:14px;color:var(--slate)}
-.applied strong{color:var(--ink);font-weight:500}
+/* every row has two zones: what the job is on the left (with the pay leading its facts line); the action on the right */
+.pay-t{display:inline-flex;align-items:center;min-height:24px;margin-right:4px;padding-right:10px;border-right:1px solid var(--line-strong);font:600 14px/1 var(--body);color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+.tab-n{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;margin-left:7px;padding:0 6px;border-radius:var(--r-full);background:var(--brand);color:var(--surface);font:600 11.5px/1 var(--body);font-variant-numeric:tabular-nums}
+.fly{background:var(--surface);border-radius:var(--r-lg);opacity:1!important;transform-origin:center}
+.act{flex:0 0 auto;align-self:stretch;display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+/* Applied: the date sits beside the title; "Move back" is a quiet link in the bottom-right corner */
+.jt-top{display:flex;align-items:flex-start;gap:10px;min-width:0}
+.jt-top h3{flex:0 1 auto}
+.jt-top .mc{flex:none;margin-top:1px}
+.applied-m{display:none}
+.act .meta-undo{margin-top:auto}
+.pay{margin:2px 2px 0 0;font:600 14px/1.3 var(--body);color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+/* "Move back" sits right beside the Applied chip it undoes; its tap area is taller than it looks */
+.meta-undo{position:relative;min-height:24px;margin-left:2px;padding:0 2px;font-size:13px}
+.meta-undo::after{content:"";position:absolute;inset:-10px -6px}
+/* the facts line is always type, mode and date; anything that rules you out gets its own line beneath */
+.meta-warn,.meta-status{margin-top:0}
+.mc svg{flex:none}
+.mc[data-c="done"]{padding-left:8px;background:var(--surface);color:var(--slate);box-shadow:inset 0 0 0 1px var(--line-strong)}
+.mc[data-c="done"] svg{width:12px;height:12px}
+.apply-again{background:var(--surface);color:var(--brand);border-color:color-mix(in srgb, var(--brand) 40%, var(--surface));box-shadow:none}
 .notice{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;padding:52px 12px 36px;border-top:1px solid var(--line)}
 .notice h3{font:600 20px/1.25 var(--display);letter-spacing:-0.015em}
 .notice p{max-width:30em;color:var(--slate);line-height:1.55;text-wrap:balance}
@@ -318,13 +374,22 @@ main::after{background:radial-gradient(30% 46% at 22% 24%, color-mix(in srgb, va
 @media (max-width:600px){
   .job{margin:0 -8px;padding:18px 8px}
   .job::before{left:8px;right:8px}
-  /* phones: Apply sits under the chips, lined up with the title, always in view */
-  .head{display:grid;grid-template-columns:52px minmax(0,1fr);gap:12px 14px}
-  .head>.jt{grid-column:2}
-  .head>.apply{grid-column:2;justify-self:start;min-height:44px;padding:0 20px}
-  .head>.jt:first-child,.head>.jt:first-child + .apply{grid-column:1 / -1}
-  .applied{margin-left:66px}
-  .head:has(>.jt:first-child) + .applied{margin-left:0}
+  /* phones: the score sits beside the title and employer; the facts and the action each get the card's full width,
+     so the facts fit on one line and nothing is squeezed */
+  .head{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:14px;row-gap:7px;align-items:start}
+  .head>.tile,.head>.tease{grid-column:1;grid-row:1 / span 2;align-self:start}
+  .head>.jt{display:contents}
+  .jt-top,.co{grid-column:2}
+  .head:not(:has(>.tile,>.tease)) :is(.jt-top,.co){grid-column:1 / -1}
+  .meta{grid-column:1 / -1;margin-top:5px}
+  .head>.act{grid-column:1 / -1;margin-top:5px;flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:flex-start;gap:8px 12px}
+  .act .apply{min-height:44px;padding:0 20px}
+  .act .meta-undo{margin:0 0 0 auto}
+  .applied-d{display:none}
+  .applied-m{display:inline-flex}
+  .meta{gap:5px}
+  .mc{font-size:12px;padding:0 8px}
+  .pay-t{margin-right:3px;padding-right:0;border-right:0;font-size:13.5px}
   .search input{font-size:16px}
 }
 
@@ -408,21 +473,21 @@ main::after{background:radial-gradient(30% 46% at 22% 24%, color-mix(in srgb, va
 .pgroup .field > .h3{font:400 12.5px/1.3 var(--body);color:var(--mute)}
 .pgroup .tag{min-height:36px;gap:3px;padding:0 5px 0 14px;border:0;background:var(--tint);color:var(--navy)}
 .pgroup .tag button{width:26px;height:26px;color:color-mix(in srgb, var(--navy) 62%, var(--tint))}
-.pgroup .tag button::after,.pgroup .chipbox .addlink::after,.pgroup .lvl .seg::after{content:"";position:absolute}
+.pgroup .tag button::after,.pgroup .addlink::after,:is(.pgroup,.basics) .lvl .seg::after{content:"";position:absolute}
 .pgroup .tag button::after{inset:-9px}
-.pgroup .chipbox .addlink{align-self:center;min-height:36px;margin:0;padding:0 14px;border:1px dashed var(--line-strong);border-radius:var(--r-full);color:var(--slate);font:500 15px var(--body)}
-.pgroup .chipbox .addlink::after{inset:-5px -1px}
+.pgroup .addlink{align-self:center;min-height:36px;margin:0;padding:0 14px;border:1px dashed var(--line-strong);border-radius:var(--r-full);color:var(--slate);font:500 15px var(--body)}
+.pgroup .addlink::after{inset:-5px -1px}
 .pgroup .chipbox input{flex:0 1 200px;min-height:36px}
-.pgroup .lvl{display:inline-flex;flex-wrap:nowrap;align-self:flex-start;gap:2px;max-width:100%;padding:4px;border-radius:var(--r-md);background:var(--wash)}
-.pgroup .lvl .seg{min-width:58px;min-height:36px;padding:0 clamp(10px, 3.4vw, 16px);border:0;border-radius:9px;background:transparent;color:var(--slate);box-shadow:none}
-.pgroup .lvl .seg::after{inset:-4px 0}
-.pgroup .lvl .seg[aria-checked="true"]{background:var(--surface);color:var(--ink);font-weight:600;box-shadow:0 0 0 1px color-mix(in srgb, var(--navy) 5%, transparent),0 1px 3px color-mix(in srgb, var(--navy) 14%, transparent)}
+:is(.pgroup,.basics) .lvl{display:inline-flex;flex-wrap:nowrap;align-self:flex-start;gap:2px;max-width:100%;padding:4px;border-radius:var(--r-md);background:var(--wash)}
+:is(.pgroup,.basics) .lvl .seg{min-width:58px;min-height:36px;padding:0 clamp(10px, 3.4vw, 16px);border:0;border-radius:9px;background:transparent;color:var(--slate);box-shadow:none}
+:is(.pgroup,.basics) .lvl .seg::after{inset:-4px 0}
+:is(.pgroup,.basics) .lvl .seg[aria-checked="true"]{background:var(--surface);color:var(--ink);font-weight:600;box-shadow:0 0 0 1px color-mix(in srgb, var(--navy) 5%, transparent),0 1px 3px color-mix(in srgb, var(--navy) 14%, transparent)}
 @media (hover:hover){
   .pgroup .tag button:hover{color:var(--navy)}
   .pgroup .tag button:hover::before{opacity:.16}
-  .pgroup .chipbox .addlink:hover{color:var(--ink);border-color:color-mix(in srgb, var(--slate) 58%, var(--surface))}
-  .pgroup .lvl .seg:hover{color:var(--ink)}
-  .pgroup .lvl .seg[aria-checked="true"]:hover::before{opacity:0}
+  .pgroup .addlink:hover{color:var(--ink);border-color:color-mix(in srgb, var(--slate) 58%, var(--surface))}
+  :is(.pgroup,.basics) .lvl .seg:hover{color:var(--ink)}
+  :is(.pgroup,.basics) .lvl .seg[aria-checked="true"]:hover::before{opacity:0}
 }
 /* the basics: a short form, opened under the upload */
 .pcard.basics{width:100%;max-width:480px;margin:32px auto 0;padding-top:28px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:22px;scroll-margin-top:96px;animation:reveal 280ms var(--ease) both}
@@ -571,6 +636,43 @@ main::after{background:radial-gradient(30% 46% at 22% 24%, color-mix(in srgb, va
   .item:hover .row-btns .ibtn,.row-btns .ibtn:focus-visible{opacity:1}
 }
 /* page changes (View Transitions API): the new page dissolves in over the old one and settles; the sheet never blinks */
+/* ---------- alive: small moments of motion wherever you look, point or press (transform and opacity only) ---------- */
+/* a press sends a soft ripple out from where you touched */
+.choose,.apply,.cta{overflow:hidden}
+.ripple{position:absolute;border-radius:50%;background:currentColor;opacity:.24;transform:scale(0);pointer-events:none;animation:ripple 620ms var(--ease) forwards}
+@keyframes ripple{to{transform:scale(1);opacity:0}}
+/* job chips arrive one after another as their row appears */
+.job.in:not(.instant) .mc{animation:chipIn 440ms var(--ease) both}
+.job.in:not(.instant) .mc:nth-child(1){animation-delay:140ms}
+.job.in:not(.instant) .mc:nth-child(2){animation-delay:200ms}
+.job.in:not(.instant) .mc:nth-child(3){animation-delay:260ms}
+.job.in:not(.instant) .mc:nth-child(n+4){animation-delay:320ms}
+@keyframes chipIn{from{opacity:0;transform:translateY(6px) scale(.94)}}
+/* things lean in when you point at them */
+.brand svg{transition:transform 320ms var(--spring)}
+.co .logo,.tile .ring,.tease .ring,.apply svg,.ask svg,.search>svg,.how-btn .star,.avatar span,.pbtn .chev{transition:transform 220ms var(--ease)}
+.search:focus-within>svg{transform:scale(1.14)}
+/* the artwork drifts a few pixels towards your pointer */
+.art svg{transform:translate3d(var(--px, 0px), var(--py, 0px), 0);transition:transform 360ms var(--ease)}
+.lede .stat-pop{display:inline-block;min-width:2.5em;text-align:center;font-variant-numeric:tabular-nums}
+@media (hover:hover){
+  .brand:hover svg{transform:rotate(-8deg) scale(1.08)}
+  .link:not([aria-current="page"]):hover::after{transform:scaleX(.45)}
+  .apply:hover svg{transform:translate(2px,-2px)}
+  .ask:hover svg{transform:translateX(2px)}
+  .how-btn:hover .star{transform:rotate(18deg) scale(1.15)}
+  .avatar:hover span{transform:scale(1.06)}
+  .prov:hover{transform:translateY(-2px)}
+  /* a glint of light crosses the main buttons */
+  .choose:not(.is-busy)::after,.apply::after{content:"";position:absolute;top:0;bottom:0;left:-45%;width:38%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.38),transparent);opacity:0;pointer-events:none}
+  .choose:not(.is-busy):hover::after,.apply:hover::after{animation:glint 760ms var(--ease)}
+  @keyframes glint{0%{opacity:0;transform:translateX(0) skewX(-18deg)}18%{opacity:1}100%{opacity:0;transform:translateX(460%) skewX(-18deg)}}
+}
+@media (prefers-reduced-motion:reduce){.ripple{display:none!important}.art svg{transform:none}}
+/* keyboard: a skip link that appears on focus */
+.skip{position:fixed;left:12px;top:calc(env(safe-area-inset-top,0px) + 10px);z-index:80;min-height:44px;padding:0 16px;border:0;border-radius:var(--r-md);background:var(--ink);color:var(--surface);font:600 15px var(--body);cursor:pointer;transform:translateY(-220%);transition:transform 160ms var(--ease)}
+.skip:focus{transform:none}
+#view:focus{outline:none}
 #view{view-transition-name:page}
 .hdr{view-transition-name:hdr}
 ::view-transition-old(root){animation:vt-out 200ms linear both}
@@ -597,6 +699,7 @@ main::after{background:radial-gradient(30% 46% at 22% 24%, color-mix(in srgb, va
 }
 </style>
 
+<button type="button" class="skip" id="skip">Skip to content</button>
 <header class="hdr">
   <div class="top">
     <a href="#jobs" class="brand" id="home" aria-label="Apply Smart, go to Jobs">
@@ -606,7 +709,7 @@ main::after{background:radial-gradient(30% 46% at 22% 24%, color-mix(in srgb, va
     <div class="navr">
       <nav class="links" aria-label="Main">
         <button type="button" class="link" id="nav-jobs" aria-current="page">Jobs</button>
-        <button type="button" class="link" id="nav-how" aria-current="false" aria-label="How it works"><svg class="star" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path class="tw1" d="M12 2.5l1.9 5.6 5.6 1.9-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.9z" fill="currentColor"/><path class="tw2" d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" fill="currentColor"/></svg><span class="lbl">How it works</span></button>
+        <button type="button" class="link" id="nav-how" aria-current="false" aria-label="How we score"><svg class="star" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path class="tw1" d="M12 2.5l1.9 5.6 5.6 1.9-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.9z" fill="currentColor"/><path class="tw2" d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" fill="currentColor"/></svg><span class="lbl">How we score</span></button>
       </nav>
       <div class="pmenu-wrap">
         <button type="button" class="cta pbtn" id="cta" aria-haspopup="menu" aria-expanded="false" aria-controls="pmenu">Profile<svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
@@ -807,7 +910,7 @@ main::after{background:radial-gradient(30% 46% at 22% 24%, color-mix(in srgb, va
       </svg>
     </div>
   </section>
-  <div id="view"></div>
+  <div id="view" tabindex="-1"></div>
 </main>
 
 <footer class="footer">
@@ -826,7 +929,7 @@ const KEY = 'applysmart:demo:v1';
 const PERSONAS = {
   'CS student · Liam': {
     hasResume: true, resumeName: '', name: 'Liam Nguyen', email: 'liam.nguyen.dev@example.com',
-    roles: ['Software Engineer', 'Frontend Developer'], level: 'Entry',
+    roles: ['Software Engineer Intern', 'Software Engineer', 'Frontend Developer Intern', 'Frontend Developer'], level: 'Entry',
     institution: 'University of New South Wales', degree: 'Bachelor of Computer Science', gradYear: '2027',
     skills: ['TypeScript', 'JavaScript', 'React', 'Next.js', 'Node.js', 'Python', 'Java', 'C', 'PostgreSQL', 'Git', 'Docker', 'Jest', 'Linux'],
     experience: [
@@ -842,7 +945,7 @@ const PERSONAS = {
   },
   'Graduate nurse · Mia': {
     hasResume: true, resumeName: '', name: 'Mia Thompson', email: 'mia.thompson@example.com',
-    roles: ['Registered Nurse'], level: 'Entry',
+    roles: ['Registered Nurse', 'Graduate Registered Nurse'], level: 'Entry',
     institution: 'Western Sydney University', degree: 'Bachelor of Nursing', gradYear: '2026',
     skills: ['AHPRA registration', 'Bachelor of Nursing', 'Patient assessment', 'Medication administration', 'Wound care', 'Electronic medical records', 'Basic Life Support', 'Infection control'],
     experience: [
@@ -886,27 +989,30 @@ const FAMILY = {
   'Accountant': 'finance', 'Financial Analyst': 'finance',
 };
 const JOBS = [
-  { id: 'brightwater', title: '2028 Technology Graduate Program', company: 'Brightwater Bank', initial: 'B', tileBg: 'var(--tint)', tileFg: 'var(--slate)', location: 'Sydney NSW', type: 'Graduate program', mode: 'Hybrid', postedAgo: 1, role: 'Software Engineer', level: 'Entry', req: ['Java'], nice: ['SQL', 'Cloud'], grad: ['2027'], gradText: 'students finishing in 2027', gradFit: 'February 2028 intake' },
-  { id: 'northwind', title: 'Graduate Registered Nurse 2027', company: 'Northwind Health', initial: 'N', tileBg: 'var(--tint)', tileFg: 'var(--slate)', location: 'Westmead NSW', type: 'Graduate program', mode: 'On-site', postedAgo: 2, role: 'Registered Nurse', level: 'Entry', req: ['AHPRA registration', 'Bachelor of Nursing'], nice: [] },
+  { id: 'brightwater', pay: '$78k–$85k', title: '2028 Technology Graduate Program', company: 'Brightwater Bank', initial: 'B', tileBg: 'var(--tint)', tileFg: 'var(--slate)', location: 'Sydney NSW', type: 'Graduate program', mode: 'Hybrid', postedAgo: 1, role: 'Software Engineer', level: 'Entry', req: ['Java'], nice: ['SQL', 'Cloud'], grad: ['2027'], gradText: 'students finishing in 2027', gradFit: 'February 2028 intake' },
+  { id: 'northwind', pay: '$74k–$79k', title: 'Graduate Registered Nurse 2027', company: 'Northwind Health', initial: 'N', tileBg: 'var(--tint)', tileFg: 'var(--slate)', location: 'Westmead NSW', type: 'Graduate program', mode: 'On-site', postedAgo: 2, role: 'Registered Nurse', level: 'Entry', req: ['AHPRA registration', 'Bachelor of Nursing'], nice: [] },
   { id: 'kestrel', title: 'Data Engineering Intern', company: 'Kestrel Data', initial: 'K', tileBg: 'var(--tint)', tileFg: 'var(--slate)', location: 'Melbourne VIC', type: 'Internship', mode: 'Remote', postedAgo: 3, role: 'Data Engineer', level: 'Entry', req: ['Python', 'SQL'], nice: ['Airflow', 'dbt'], grad: ['2027', '2028'], gradText: 'students finishing in 2027 or 2028', gradFit: 'intake' },
-  { id: 'harbourline', title: 'Winter Software Engineering Intern 2027', company: 'Harbourline Payments', initial: 'H', tileBg: 'var(--tint)', tileFg: 'var(--slate)', location: 'Sydney NSW', type: 'Internship', mode: 'Hybrid', postedAgo: 4, role: 'Software Engineer', level: 'Entry', req: ['TypeScript', 'Go'], nice: ['PostgreSQL', 'Jest'], grad: ['2027', '2028'], gradText: 'students finishing in 2027 or 2028', gradFit: 'winter intake' },
+  { id: 'harbourline', pay: '$40/hr', title: 'Winter Software Engineering Intern 2027', company: 'Harbourline Payments', initial: 'H', tileBg: 'var(--tint)', tileFg: 'var(--slate)', location: 'Sydney NSW', type: 'Internship', mode: 'Hybrid', postedAgo: 4, role: 'Software Engineer', level: 'Entry', req: ['TypeScript', 'Go'], nice: ['PostgreSQL', 'Jest'], grad: ['2027', '2028'], gradText: 'students finishing in 2027 or 2028', gradFit: 'winter intake' },
   { id: 'pinnacle', title: 'IT Support Analyst', company: 'Pinnacle Logistics', initial: 'P', tileBg: 'var(--tint)', tileFg: 'var(--slate)', location: 'Sydney NSW', type: 'Full-time', mode: 'On-site', postedAgo: 5, role: 'IT Support', level: 'Entry', req: ['Microsoft 365'], nice: ['ITIL Foundation'] },
-  { id: 'tessellate', title: 'Frontend Developer (Students)', company: 'Tessellate', initial: 'T', tileBg: 'var(--tint)', tileFg: 'var(--slate)', location: 'Sydney NSW', type: 'Part-time', mode: 'Remote', postedAgo: 6, role: 'Frontend Developer', level: 'Entry', req: ['React', 'TypeScript'], nice: ['Figma'] },
+  { id: 'tessellate', pay: '$36–$42/hr', title: 'Frontend Developer (Students)', company: 'Tessellate', initial: 'T', tileBg: 'var(--tint)', tileFg: 'var(--slate)', location: 'Sydney NSW', type: 'Part-time', mode: 'Remote', postedAgo: 6, role: 'Frontend Developer', level: 'Entry', req: ['React', 'TypeScript'], nice: ['Figma'] },
   { id: 'rfi', title: 'Full Stack Developer, Internal Engineering', company: 'RFI', logo: '/_blob/67a22a196a149a5512d2e5d05e19c36d', initial: 'R', tileBg: 'var(--tint)', tileFg: 'var(--slate)', location: 'Sydney NSW', type: 'Full-time', mode: 'On-site', postedAgo: 7, role: 'Full Stack Developer', level: 'Entry', req: ['Python', 'React'], nice: ['Streamlit', 'Jest'] },
-  { id: 'atlas', title: 'Junior Data Analyst', company: 'Atlas Analytics', initial: 'A', tileBg: 'var(--tint)', tileFg: 'var(--slate)', location: 'Melbourne VIC', type: 'Full-time', mode: 'Hybrid', postedAgo: 8, role: 'Data Analyst', level: 'Entry', req: ['SQL', 'Excel'], nice: ['Python', 'Power BI'] },
-  { id: 'southerngrid', title: 'Software Engineer (12-month contract)', company: 'Southern Grid Energy', initial: 'S', tileBg: 'var(--tint)', tileFg: 'var(--slate)', location: 'Parramatta NSW', type: 'Fixed-term', mode: 'On-site', postedAgo: 9, role: 'Software Engineer', level: 'Mid', req: ['Node.js', 'PostgreSQL'], nice: ['AWS'], expReq: '2+ years of commercial experience' },
+  { id: 'atlas', pay: '$70k–$80k', title: 'Junior Data Analyst', company: 'Atlas Analytics', initial: 'A', tileBg: 'var(--tint)', tileFg: 'var(--slate)', location: 'Melbourne VIC', type: 'Full-time', mode: 'Hybrid', postedAgo: 8, role: 'Data Analyst', level: 'Entry', req: ['SQL', 'Excel'], nice: ['Python', 'Power BI'] },
+  { id: 'southerngrid', pay: '$110k–$125k', title: 'Software Engineer (12-month contract)', company: 'Southern Grid Energy', initial: 'S', tileBg: 'var(--tint)', tileFg: 'var(--slate)', location: 'Parramatta NSW', type: 'Fixed-term', mode: 'On-site', postedAgo: 9, role: 'Software Engineer', level: 'Mid', req: ['Node.js', 'PostgreSQL'], nice: ['AWS'], expReq: '2+ years of commercial experience' },
   { id: 'xero', url: 'https://www.xero.com/careers', title: 'Senior Software Engineer, AI', company: 'Xero', logo: '/_blob/5e22f4ca616634251bf13b04e5a656c9', initial: 'X', tileBg: 'var(--tint)', tileFg: 'var(--slate)', location: 'Sydney NSW', type: 'Full-time', mode: 'Hybrid', postedAgo: 10, role: 'Software Engineer', level: 'Senior', req: ['Node.js', 'Python'], nice: ['LLMs'], expReq: '5+ years of backend engineering' },
   { id: 'maincode', title: 'Graduate Software Engineer', company: 'Maincode', logo: '/_blob/b9b7406f24488da9d9d5870fb60d1aad', initial: 'M', tileBg: 'var(--tint)', tileFg: 'var(--slate)', location: 'Sydney NSW', type: 'Graduate program', mode: 'On-site', postedAgo: 12, role: 'Software Engineer', level: 'Entry', req: ['TypeScript', 'Python'], nice: ['Machine learning'], grad: ['2026', '2027'], gradText: 'students finishing in 2026 or 2027', gradFit: 'graduate intake' },
-  { id: 'harbourview', title: 'Registered Nurse, Surgical', company: 'Harbourview Private Hospital', initial: 'H', tileBg: 'var(--tint)', tileFg: 'var(--slate)', location: 'Darlinghurst NSW', type: 'Full-time', mode: 'On-site', postedAgo: 2, role: 'Registered Nurse', level: 'Entry', req: ['AHPRA registration', 'Patient assessment'], nice: ['Wound care'] },
-  { id: 'brightline', title: 'Commercial Electrician', company: 'Brightline Electrical', initial: 'B', tileBg: 'var(--tint)', tileFg: 'var(--slate)', location: 'Ipswich QLD', type: 'Full-time', mode: 'On-site', postedAgo: 3, role: 'Electrician', level: 'Mid', req: ['A-grade electrical licence', 'Commercial wiring'], nice: ['CPR/LVR'] },
-  { id: 'ledgerline', title: 'Management Accountant', company: 'Ledgerline', initial: 'L', tileBg: 'var(--tint)', tileFg: 'var(--slate)', location: 'Sydney NSW', type: 'Full-time', mode: 'Hybrid', postedAgo: 4, role: 'Accountant', level: 'Mid', req: ['CPA', 'Month-end close'], nice: ['Xero'] },
-  { id: 'bluegum', title: 'Registered Nurse (Part-time)', company: 'Bluegum Aged Care', initial: 'B', tileBg: 'var(--tint)', tileFg: 'var(--slate)', location: 'Penrith NSW', type: 'Part-time', mode: 'On-site', postedAgo: 6, role: 'Registered Nurse', level: 'Entry', req: ['AHPRA registration', 'Medication administration'], nice: ['Electronic medical records'] },
+  { id: 'harbourview', pay: '$85k–$98k', title: 'Registered Nurse, Surgical', company: 'Harbourview Private Hospital', initial: 'H', tileBg: 'var(--tint)', tileFg: 'var(--slate)', location: 'Darlinghurst NSW', type: 'Full-time', mode: 'On-site', postedAgo: 2, role: 'Registered Nurse', level: 'Entry', req: ['AHPRA registration', 'Patient assessment'], nice: ['Wound care'] },
+  { id: 'brightline', pay: '$48–$55/hr', title: 'Commercial Electrician', company: 'Brightline Electrical', initial: 'B', tileBg: 'var(--tint)', tileFg: 'var(--slate)', location: 'Ipswich QLD', type: 'Full-time', mode: 'On-site', postedAgo: 3, role: 'Electrician', level: 'Mid', req: ['A-grade electrical licence', 'Commercial wiring'], nice: ['CPR/LVR'] },
+  { id: 'ledgerline', pay: '$95k–$110k', title: 'Management Accountant', company: 'Ledgerline', initial: 'L', tileBg: 'var(--tint)', tileFg: 'var(--slate)', location: 'Sydney NSW', type: 'Full-time', mode: 'Hybrid', postedAgo: 4, role: 'Accountant', level: 'Mid', req: ['CPA', 'Month-end close'], nice: ['Xero'] },
+  { id: 'bluegum', pay: '$46–$52/hr', title: 'Registered Nurse (Part-time)', company: 'Bluegum Aged Care', initial: 'B', tileBg: 'var(--tint)', tileFg: 'var(--slate)', location: 'Penrith NSW', type: 'Part-time', mode: 'On-site', postedAgo: 6, role: 'Registered Nurse', level: 'Entry', req: ['AHPRA registration', 'Medication administration'], nice: ['Electronic medical records'] },
   { id: 'modus', title: 'Maintenance Electrician', company: 'Modus Services', initial: 'M', tileBg: 'var(--tint)', tileFg: 'var(--slate)', location: 'Newcastle NSW', type: 'Full-time', mode: 'On-site', postedAgo: 8, role: 'Electrician', level: 'Mid', req: ['A-grade electrical licence', 'Fault finding'], nice: ['Driver licence'] },
-  { id: 'coastal', title: 'Financial Analyst (12-month contract)', company: 'Coastal Councils Group', initial: 'C', tileBg: 'var(--tint)', tileFg: 'var(--slate)', location: 'Wollongong NSW', type: 'Fixed-term', mode: 'Hybrid', postedAgo: 11, role: 'Financial Analyst', level: 'Mid', req: ['Excel', 'Budgeting'], nice: ['Power BI'] },
-  { id: 'voltwise', title: 'Electrical Supervisor', company: 'Voltwise', initial: 'V', tileBg: 'var(--tint)', tileFg: 'var(--slate)', location: 'Brisbane QLD', type: 'Full-time', mode: 'On-site', postedAgo: 13, role: 'Electrician', level: 'Senior', req: ['A-grade electrical licence', 'Switchboard installation'], nice: [], expReq: '8+ years, including leading a team' },
+  { id: 'coastal', pay: '$100k–$115k', title: 'Financial Analyst (12-month contract)', company: 'Coastal Councils Group', initial: 'C', tileBg: 'var(--tint)', tileFg: 'var(--slate)', location: 'Wollongong NSW', type: 'Fixed-term', mode: 'Hybrid', postedAgo: 11, role: 'Financial Analyst', level: 'Mid', req: ['Excel', 'Budgeting'], nice: ['Power BI'] },
+  { id: 'voltwise', pay: '$120k–$135k', title: 'Electrical Supervisor', company: 'Voltwise', initial: 'V', tileBg: 'var(--tint)', tileFg: 'var(--slate)', location: 'Brisbane QLD', type: 'Full-time', mode: 'On-site', postedAgo: 13, role: 'Electrician', level: 'Senior', req: ['A-grade electrical licence', 'Switchboard installation'], nice: [], expReq: '8+ years, including leading a team' },
   { id: 'antares', title: 'Software Developer Intern', company: 'Antares Solutions', logo: '/_blob/de183bf723dbfb7c1ba9d007c5f3f1c6', initial: 'A', tileBg: 'var(--tint)', tileFg: 'var(--slate)', location: 'Sydney NSW', type: 'Internship', mode: 'Hybrid', postedAgo: 14, role: 'Software Engineer', level: 'Entry', req: ['React', 'TypeScript', 'C#'], nice: ['Azure', '.NET'], grad: ['2027', '2028'], gradText: 'penultimate-year students', gradFit: 'penultimate-year intake' },
+  // messy on purpose: a shouting title with noise, a very long employer name, many locations, and missing pay or mode
+  { id: 'messy1', title: 'GRADUATE ENGINEER - MECHANICAL **URGENT START** APPLY NOW!!', company: 'The Trustee for Northern Rivers Community Health & Aged Care Services Unit Trust', initial: 'N', location: 'Multiple locations: Lismore NSW, Ballina NSW, Byron Bay NSW, Tweed Heads NSW, Grafton NSW', type: 'Graduate program', mode: '', postedAgo: 23, role: 'Mechanical Engineer', level: 'Entry', req: ['CAD'], nice: [], grad: ['2026', '2027'], gradText: 'recent graduates', gradFit: '2027 intake' },
+  { id: 'messy2', pay: 'Up to $185k', title: 'Software Engineer II, Platform Infrastructure & Developer Experience – Remote-first (AU/NZ) – Expressions of Interest for 2027', company: 'Orbit', initial: 'O', location: 'Remote (Australia)', type: '', mode: 'Remote', postedAgo: 64, role: 'Software Engineer', level: 'Mid', req: ['Kubernetes', 'Go'], nice: ['Terraform'], expReq: '3+ years' },
 ];
-const LEVELS = ['Entry', 'Mid', 'Senior', 'Lead'];
+const LEVELS = ['Entry', 'Mid', 'Senior'];   // Entry covers internships and graduate roles; Senior covers leads and managers
 const CREDENTIALS = ['ahpra registration', 'bachelor of nursing', 'a-grade electrical licence', 'cpa', 'white card', 'driver licence', 'cpr/lvr', 'basic life support'];
 
 function hasSkill(profile, skill) {
@@ -1214,15 +1320,29 @@ function closeMenu(focusBack) {
   if (focusBack && menuTrigger && !menuTrigger.hidden) menuTrigger.focus();
 }
 function toggleMenu(trigger) { if ($('#pmenu').hidden) openMenu(trigger); else closeMenu(true); }
+// After "See score": once the Add your profile page has arrived, bring "Choose your resume" into view and set it
+// pulsing three times as it arrives, so the next step is obvious. It also takes focus, so Enter opens the file chooser.
+function nudgeUpload() {
+  setTimeout(() => {
+    const b = document.querySelector('.upl'); if (!b) return;
+    const r = b.getBoundingClientRect();
+    if (r.top < 80 || r.bottom > innerHeight - 24) b.scrollIntoView({ behavior: still() ? 'auto' : 'smooth', block: 'center' });
+    const input = b.querySelector('input'); if (input) input.focus({ preventScroll: true });
+    document.documentElement.classList.add('nudge-upload');
+  }, 700);
+}
+document.addEventListener('change', (e) => { if (e.target.matches && e.target.matches('[data-file]')) document.documentElement.classList.remove('nudge-upload'); }, true);
 function menuAction(act) {
   closeMenu(false);
   if (act === 'create' || act === 'profile') { go('profile'); return; }
-  if (act === 'login') {
-    // prototype: bring back the last profile on this device, or a demo one (the live app signs in with Google or Microsoft)
+  if (act === 'login') { S.opener = $('#cta').hidden ? $('#avatar') : $('#cta'); S.info = 'signin'; renderModal(); setTimeout(() => $('#modal .dialog').focus(), 30); return; }
+  if (act === 'google' || act === 'microsoft') {
+    // prototype: bring back the last profile on this device, or a demo one (the live app signs in with Google or Microsoft through Supabase Auth)
+    const via = act === 'google' ? 'Google' : 'Microsoft';
     let p = null; try { p = JSON.parse(localStorage.getItem(LAST) || 'null'); } catch (e) {}
     if (!p) p = { ...clone(PERSONAS['CS student · Liam']), resumeName: 'liam_cs_resume.pdf' };
     go('jobs', () => { Object.assign(S, { profile: p, draft: clone(p), confirmed: true, tab: 'matches', query: '', scoring: null, editExp: null, editProj: null }); persist(); });
-    toast(`Signed in as ${p.email}.`); return;
+    toast(`Signed in with ${via} as ${p.email}.`); return;
   }
   if (act === 'signout') {
     try { localStorage.setItem(LAST, JSON.stringify(S.profile)); } catch (e) {}
@@ -1358,25 +1478,94 @@ function ring(score) {
   const op = score < 50 ? 0.4 : 1;
   return `<div class="tile"><span class="ring"><svg viewBox="0 0 72 72" role="img" aria-label="Match score ${score} out of 100"><circle cx="36" cy="36" r="30" fill="none" style="stroke:var(--line)" stroke-width="8"/><circle class="arc" cx="36" cy="36" r="30" fill="none" style="stroke:${col};stroke-opacity:${op};--off:${off}" stroke-width="8" stroke-linecap="round" stroke-dasharray="${C} ${C}" stroke-dashoffset="${off}" transform="rotate(-90 36 36)"/></svg><span class="num" aria-hidden="true" data-n="${score}">${score}</span></span></div>`;
 }
-const lockBtn = (t) => `<button type="button" class="lock" data-act="create" aria-label="See your match score for ${esc(t)}. Add your profile to see it."><svg class="lock-ring" viewBox="0 0 72 72" aria-hidden="true"><circle cx="36" cy="36" r="30" fill="none" style="stroke:var(--line-strong)" stroke-width="5" stroke-dasharray="3 8" stroke-linecap="round"/></svg>${ICON.target}</button>`;
+// Visitors: where the score will be, the same ring holds a question mark, with "See score" under it.
+// It's one button that opens Add your profile.
+const teaser = (j) => `<button type="button" class="tease" data-act="create" title="Add your profile to see your score" aria-label="See score for ${esc(tidyTitle(j.title))}. Add your profile to see it."><span class="ring"><svg viewBox="0 0 72 72" aria-hidden="true"><circle cx="36" cy="36" r="30" fill="none" style="stroke:var(--line)" stroke-width="8"/></svg><span class="t-num" aria-hidden="true" data-n="?"></span></span><span class="tease-t">See score</span></button>`;
+// Tidy what employers type. The live app does this once at ingest; the page only has to cope with what's left.
+const NOISE = /\*+|!{2,}|\b(urgent(ly)?( start)?|apply now|immediate start|hiring now|new)\b[:!\s-]*/gi;
+function tidyTitle(t) {
+  let x = String(t).replace(NOISE, ' ').replace(/\s+[-–|]\s*$/, '').replace(/\s{2,}/g, ' ').trim();
+  const letters = x.replace(/[^A-Za-z]/g, '');
+  if (letters.length > 5 && letters === letters.toUpperCase()) x = x.toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase()).replace(/\b(And|Of|For|The|In|At|To)\b/g, (w) => w.toLowerCase()).replace(/^./, (c) => c.toUpperCase());
+  return x || String(t);
+}
+function tidyLocation(l) {
+  const parts = String(l).replace(/^multiple locations:\s*/i, '').split(/\s*[;,|]\s*(?=[A-Z])/).filter(Boolean);
+  return parts.length > 1 ? `${parts[0]} +${parts.length - 1}` : String(l);
+}
 function card(j) {
-  const locked = !ready();
-  const graded = !locked && j.score >= 60;   // only your matches are graded; More roles jobs show no score or blockers
+  const locked = !ready();   // visitors: no scores yet, so the score's place shows a ring with a question mark and "See score"
+  const graded = !locked && j.score >= 60;   // only your matches are graded; More roles jobs show no score
+  // no red requirement chips anywhere: unmet requirements only lower the score, so every job still feels open
   const isClicked = !!S.clicked[j.id];
-  let h = `<article class="job" data-id="${j.id}"><div class="head">${locked ? lockBtn(j.title) : graded ? ring(j.score) : ''}
-    <div class="jt"><h3>${esc(j.title)}</h3><p class="co"><i aria-hidden="true">${esc(j.initial || j.company[0])}</i><b>${esc(j.company)}</b><span>${esc(j.location)}</span></p><p class="meta"><span class="mc" data-c="blue">${esc(j.type)}</span><span class="mc" data-c="teal">${esc(j.mode)}</span><span class="mc" data-c="${FRESH.has(j.id) ? 'green' : 'slate'}">${esc(posted(j.postedAgo))}</span>${(graded ? j.blockers || [] : []).map((b) => `<span class="mc" data-c="block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/></svg>${esc(b)}</span>`).join('')}</p></div>
-    <button type="button" class="apply" data-apply="${j.id}">Apply<span class="sr"> to ${esc(j.title)} at ${esc(j.company)} (opens the employer’s site in a new tab)</span>${ICON.out}</button></div>`;
-  if (isClicked) h += `<div class="applied"><strong>Clicked on ${esc(S.clicked[j.id])}</strong><button type="button" class="textbtn" data-unclick="${j.id}">Move back</button></div>`;
+  // Two zones. Left: what the job is: a title held to two lines, the employer and location held to one, and one line
+  // of facts where anything unknown is simply left out. Right: the action. The same in every feed, however messy the data.
+  const title = tidyTitle(j.title), loc = tidyLocation(j.location);
+  const applied = (cls) => isClicked ? `<span class="mc ${cls}" data-c="done">${ICON.tick}Applied ${esc(S.clicked[j.id])}</span>` : '';
+  const facts = [
+    j.pay ? `<span class="pay-t"><span class="sr">Pay: </span>${esc(j.pay)}</span>` : '',
+    j.type ? `<span class="mc" data-c="blue">${esc(j.type)}</span>` : '',
+    j.mode ? `<span class="mc" data-c="teal">${esc(j.mode)}</span>` : '',
+    j.postedAgo != null ? `<span class="mc" data-c="${j.postedAgo <= 3 ? 'green' : 'slate'}"><span class="sr">Posted </span>${esc(posted(j.postedAgo))}</span>` : '',
+  ].join('');
+  let h = `<article class="job" data-id="${j.id}"><div class="head">${locked ? teaser(j) : graded ? ring(j.score) : S.tab === 'clicked' ? '<div class="tile" aria-hidden="true"></div>' : ''}
+    <div class="jt"><div class="jt-top"><h3 title="${esc(title)}">${esc(title)}</h3>${applied('applied-d')}</div>`
+    + `<p class="co">${logoMark(j.company)}<span class="co-t"><b title="${esc(j.company)}">${esc(j.company)}</b><span class="loc" title="${esc(j.location)}">${esc(loc)}</span></span></p>`
+    + (facts ? `<p class="meta">${facts}</p>` : '') + `</div>
+    <div class="act"><button type="button" class="apply${isClicked ? ' apply-again' : ''}" data-apply="${j.id}">${isClicked ? 'Open again' : 'Apply'}<span class="sr">${isClicked ? ':' : ' to'} ${esc(title)} at ${esc(j.company)} (opens the employer’s site in a new tab)</span>${ICON.out}</button>${applied('applied-m')}${isClicked ? `<button type="button" class="textbtn meta-undo" data-unclick="${j.id}">Move back<span class="sr"> ${esc(title)} to your jobs</span></button>` : ''}`
+    + `</div></div>`;
   return h + `</article>`;
+}
+// Mock employer logos for the demo. Real logos vary wildly, so every one sits in the same rounded 26px frame:
+// some employers have an app-style icon, some a monogram, some a coloured mark or letterform on white, and a few have
+// nothing usable (they get a neutral initial). Every mark here is invented; none is a real brand's logo.
+const LOGO_GLYPHS = [
+  '<circle cx="12" cy="12" r="5.4" fill="none" stroke="C" stroke-width="2.6"/>',
+  '<path d="M12 6.5l6 10.5H6z" fill="C"/>',
+  '<path d="M12 5.8l6.2 6.2-6.2 6.2-6.2-6.2z" fill="C"/>',
+  '<rect x="6.5" y="7.5" width="11" height="3" rx="1.5" fill="C"/><rect x="6.5" y="13.5" width="7" height="3" rx="1.5" fill="C"/>',
+  '<path d="M6 15.5a6 6 0 0 1 12 0z" fill="C"/>',
+  '<circle cx="12" cy="8.2" r="2.1" fill="C"/><circle cx="8.3" cy="15" r="2.1" fill="C"/><circle cx="15.7" cy="15" r="2.1" fill="C"/>',
+  '<path d="M12 6.5v11M6.5 12h11" stroke="C" stroke-width="3" stroke-linecap="round"/>',
+  '<path d="M5.5 13.2c2.2-3.2 4.3-3.2 6.5 0s4.3 3.2 6.5 0" fill="none" stroke="C" stroke-width="2.6" stroke-linecap="round"/>',
+  '<rect x="7.4" y="7.4" width="9.2" height="9.2" rx="2.6" fill="none" stroke="C" stroke-width="2.4"/>',
+  '<path d="M7 17v-6a4 4 0 0 1 4-4h6v6a4 4 0 0 1-4 4z" fill="C"/>',
+  '<path d="M8 8l4 4-4 4M13 8l4 4-4 4" fill="none" stroke="C" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>',
+  '<circle cx="12" cy="12" r="3" fill="C"/><circle cx="12" cy="12" r="6" fill="none" stroke="C" stroke-width="1.6" opacity=".6"/>',
+];
+// brand-like colours, each deep enough to carry white text
+const LOGO_COLOURS = ['#1D4ED8', '#0F766E', '#6D28D9', '#C2410C', '#0E7490', '#15803D', '#4338CA', '#BE185D', '#1E3A8A', '#A16207', '#334155', '#B91C1C'];
+const LOGO_ORDER = [...new Set(JOBS.map((j) => j.company))];
+const LOGO_SKIP = /^(the|and|of|pty|ltd|limited|group|australia|services)$/i;
+function logoInitials(company) {
+  const words = company.replace(/[^A-Za-z0-9 ]/g, ' ').split(/\s+/).filter((w) => w && !LOGO_SKIP.test(w));
+  const w = words.length ? words : [company];
+  return (w.length > 1 ? w[0][0] + w[1][0] : w[0][0]).toUpperCase();
+}
+function logoMark(company) {
+  let i = LOGO_ORDER.indexOf(company);
+  if (i < 0) i = [...company].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+  if (i % 6 === 5) return `<span class="logo logo-none" aria-hidden="true">${esc(company.charAt(0))}</span>`;
+  const k = Math.floor(i / 12);   // past 12 companies, shift both shape and colour so no two marks repeat
+  const c = LOGO_COLOURS[(i * 5 + k * 4) % 12], glyph = LOGO_GLYPHS[(i + k * 5) % 12];
+  const font = 'font-family="Figtree, Inter, system-ui, sans-serif" font-weight="800" text-anchor="middle" dominant-baseline="central"';
+  const ini = logoInitials(company), letter = ini.charAt(0);
+  const kind = ['icon', 'mono', 'mark', 'letter'][(i + k) % 4];
+  let art;
+  if (kind === 'icon') art = `<rect width="24" height="24" fill="${c}"/>${glyph.replaceAll('"C"', '"#fff"')}`;
+  else if (kind === 'mono') art = `<rect width="24" height="24" fill="${c}"/><text x="12" y="12.6" ${font} font-size="${ini.length > 1 ? 9.5 : 12.5}" letter-spacing="-.3" fill="#fff">${esc(ini)}</text>`;
+  else if (kind === 'mark') art = `<rect width="24" height="24" fill="#fff"/><g transform="translate(12 12) scale(1.12) translate(-12 -12)">${glyph.replaceAll('"C"', `"${c}"`)}</g>`;
+  else art = `<rect width="24" height="24" fill="#fff"/><text x="11.2" y="12.4" ${font} font-size="14" fill="${c}">${esc(letter)}</text><circle cx="17.6" cy="16.6" r="1.9" fill="${c}"/>`;
+  return `<span class="logo" aria-hidden="true"><svg viewBox="0 0 24 24">${art}</svg></span>`;
 }
 const TAG_TYPE = { 'Internship': 'teal', 'Graduate program': 'green', 'Full-time': 'blue', 'Part-time': 'amber', 'Fixed-term': 'slate' };
 const TAG_MODE = { 'Remote': 'green', 'Hybrid': 'blue', 'On-site': 'slate' };
 // demo jobs have no real employer link, so the prototype opens a search for the role; live jobs always have apply_url
 const applyUrl = (j) => j.url || `https://www.google.com/search?q=${encodeURIComponent(`${j.company} ${j.title} careers`)}`;
-const posted = (n) => n === 0 ? 'Posted today' : n === 1 ? 'Posted 1 day ago' : `Posted ${n} days ago`;
+// the chip itself says "3 days ago"; screen readers hear "Posted 3 days ago"
+const posted = (n) => n === 0 ? 'Today' : n === 1 ? '1 day ago' : n <= 20 ? `${n} days ago` : n <= 56 ? `${Math.round(n / 7)} weeks ago` : '2+ months ago';
 // the 20 most recently posted jobs get a green date tag (in the live app: freshest 20 by posted_at)
-const FRESH_N = 20;
-const FRESH = new Set([...JOBS].sort((a, b) => a.postedAgo - b.postedAgo).slice(0, FRESH_N).map((j) => j.id));
+// a posting counts as fresh (green) for three days
 // narrow phones get a short prompt so it never truncates; larger screens keep the brand line
 const searchPrompt = () => { if (window.innerWidth < 420) return 'Search roles'; const first = ready() && S.profile.name ? S.profile.name.split(' ')[0] : ''; return first ? 'What’s your next move?' : 'What’s your dream role?'; };
 let promptT; window.addEventListener('resize', () => { clearTimeout(promptT); promptT = setTimeout(() => document.querySelectorAll('[data-q]').forEach((i) => { i.placeholder = searchPrompt(); }), 150); });
@@ -1390,19 +1579,22 @@ function jobsView() {
     ? `<section class="narrow" aria-labelledby="jobs-h"><div class="card jobs-card"><h1 id="jobs-h" class="title tw-h">${twMarkup()}</h1>${scanBanner()}${searchBox('q-hero', false)}</div></section>`
     : `<section class="narrow" aria-labelledby="up-h"><div class="card"><div class="welcome">
         <h1 id="up-h" class="title tw-h">${twMarkup()}</h1>
-        <p class="lede"><span class="lede-rest">Niche roles matched to <u>your</u> profile helped <strong>78%</strong> of users land an interview.</span></p>
-        <div class="cta-row"><button type="button" class="choose" data-act="create">Add your profile</button><button type="button" class="ghost how-btn" data-act="how">${ICON.star}How it works</button></div></div></div></section>`;
+        <p class="lede"><span class="lede-rest"><u>Less saturated</u> jobs scored against your profile helped <strong class="stat-pop">78%</strong> of users land an interview.</span></p>
+        <div class="cta-row"><button type="button" class="choose" data-act="create">Add your profile</button><button type="button" class="ghost how-btn" data-act="how">${ICON.star}How we score</button></div></div></div></section>`;
   let b = `<section class="feed${ready() ? '' : ' feed-v'}">`;
   if (!ready()) b += searchBox('q-feed', false);
-  const tab = (id, label) => `<button type="button" role="tab" class="seg" data-tab="${id}" aria-selected="${S.tab === id}" aria-controls="tab-panel">${label}</button>`;
+  // a blue count on every tab, counted without the search filter so it never goes stale while typing; 1,000+ reads as 16.2k
+  const tabCounts = (() => { const q = S.query; S.query = ''; const A = lists(); S.query = q; return { matches: A.matches.length, others: A.others.length, clicked: A.clicked.length }; })();
+  const fmtN = (n) => n >= 1000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, '')}k` : String(n);
+  const tab = (id, label) => `<button type="button" role="tab" class="seg" data-tab="${id}" aria-selected="${S.tab === id}" tabindex="${S.tab === id ? 0 : -1}" aria-controls="tab-panel">${label}${tabCounts[id] ? `<span class="tab-n"><span class="sr">, </span>${fmtN(tabCounts[id])}<span class="sr"> ${tabCounts[id] === 1 ? 'job' : 'jobs'}</span></span>` : ''}</button>`;
   const HINT = { matches: ready() ? 'Your best matches, highest score first.' : 'Your best matches will appear here once you add your profile.', others: ready() ? 'Open roles outside your matches, with a lower score.' : 'Open roles outside your matches.', clicked: 'Jobs you’ve clicked Apply on.' };
-  b += `<div class="tabs" role="tablist" aria-label="Jobs"><span class="tab-ind" aria-hidden="true"></span>${tab('matches', 'Yours')}${tab('others', 'More roles')}${tab('clicked', 'Clicked')}</div><div id="tab-panel" role="tabpanel" class="list">`;
+  b += `<div class="tabs" role="tablist" aria-label="Jobs"><span class="tab-ind" aria-hidden="true"></span>${tab('matches', 'Yours')}${tab('others', 'More roles')}${tab('clicked', 'Applied')}</div><div id="tab-panel" role="tabpanel" class="list">`;
   b += panelHTML(L) + `</div></section>`;
   return top + b;
 }
 // the list inside the tab panel; also repainted on its own while searching
 function panelHTML(L) {
-  let b = `<h2 class="sr">${{ matches: 'Your jobs', others: 'More roles', clicked: 'Clicked jobs' }[S.tab]}</h2>`;
+  let b = `<h2 class="sr">${{ matches: 'Your jobs', others: 'More roles', clicked: 'Applied jobs' }[S.tab]}</h2>`;
   const list = L[S.tab];
   if (S.tab === 'matches' && !ready()) b += `<div class="notice"><h3>See which jobs are yours</h3><p>Add your profile and every job gets a match score, so the ones most likely to land you an <u class="em-u">interview</u> rise to the top.</p><button type="button" class="choose" data-act="create">Add your profile</button></div>`;
   else if (!list.length && !(S.scoring && S.tab !== 'clicked')) b += S.tab === 'clicked'
@@ -1421,7 +1613,8 @@ function privacyView() {
   ${sec('p-collect', 'What we collect', `<ul>
     <li><strong>Your resume</strong>, if you upload one (PDF or Word).</li>
     <li><strong>Your profile</strong>: your name, email, the roles you want, your level, education, experience and projects. We fill this in from your resume, and you can change any of it.</li>
-    <li><strong>Your activity</strong>: the jobs you open with Apply, so we can show them under Clicked.</li>
+    <li><strong>Your sign-in details</strong>: when you sign in with Google or Microsoft, we receive your name, email address and profile picture from them, only to set up and secure your account. We never see your password.</li>
+    <li><strong>Your activity</strong>: the jobs you open with Apply, so we can show them under Applied.</li>
     <li><strong>Technical details</strong>: basic information your browser sends, such as device type and IP address, kept in our service logs to keep the service secure and working.</li></ul>
     <p>We don’t ask for sensitive information such as health, ethnicity, religion, or citizenship or visa status, and we don’t use it in matching. If your resume contains any, consider removing it before you upload.</p>`)}
   ${sec('p-use', 'How we use it', `<ul>
@@ -1438,7 +1631,8 @@ function privacyView() {
     <li><strong>Your control:</strong> you can see every job under <em>More roles</em>, edit your profile at any time to rescore, and ask us to explain or review how a job was scored.</li></ul>`)}
   ${sec('p-share', 'Who we share it with', `<p>We share personal information only with service providers who help us run Apply Smart, and only what they need:</p>
     <ul><li><strong>Supabase</strong> hosts our database, sign-in and file storage, in Sydney, Australia.</li>
-    <li><strong>Google</strong> provides the AI (the Gemini API) that reads your resume and scores jobs. We use Google’s paid service terms, under which Google doesn’t use your resume or profile to train or improve its products. Google may process this information outside Australia, including in the United States.</li></ul>
+    <li><strong>Google and Microsoft</strong> handle sign-in when you choose them, under their own privacy policies.</li>
+    <li><strong>Google</strong> provides the AI (the Gemini API) that reads your resume. We use Google’s paid service terms, under which Google doesn’t use your resume or profile to train or improve its products. Google may process this information outside Australia, including in the United States.</li></ul>
     <p>When you click Apply, you go to the employer’s own website. Anything you submit there is handled under that employer’s privacy policy, not ours. We may also disclose information where the law requires it.</p>`)}
   ${sec('p-keep', 'Storage and security', `<ul>
     <li>Your data is stored in Australia and encrypted in transit and at rest.</li>
@@ -1460,7 +1654,7 @@ function howView() {
   const scoredN = ready() ? JOBS.length : '—';
   const ai = `<span class="ai-tag">${ICON.star.replace('width="16" height="16"', 'width="12" height="12"')}AI</span>`;
   return `<section class="narrow" aria-labelledby="how-h"><div class="card how">
-    <div class="how-top"><span class="ai-badge">${ICON.star}AI-powered</span><h1 id="how-h" class="title">Only jobs worth your time</h1></div>
+    <div class="how-top"><span class="ai-badge">${ICON.star}AI-powered</span><h1 id="how-h" class="title">How we score every job</h1></div>
     <p class="lede">Every night, our AI scores new roles against <u>your</u> profile.</p>
     <div class="stats"><div class="stat"><b data-count="12486">12,486</b><span>jobs read nightly</span></div><div class="stat"><b data-count="1132">1,132</b><span>employer sites</span></div>${ready() ? `<div class="stat"><b data-count="${scoredN}">${scoredN}</b><span>scored for you</span></div>` : ''}</div>
     <ol class="steps">
@@ -1484,7 +1678,7 @@ const chipField = (id, label, key, placeholder, hideLabel = false) => {
   const input = `<label class="${hideLabel ? 'sr' : 'h3'}" for="${id}">${label}</label>`;
   return `<div class="field">${showInput ? input : ''}<div class="chipbox">${chips}${showInput ? `<input id="${id}" data-chip="${key}" placeholder="${hideLabel ? 'Role title' : (S.draft[key].length ? '+ Add a role' : placeholder)}" autocomplete="off">` : ''}${hideLabel && !showInput ? `<button type="button" class="addlink" aria-label="Add a role" data-act="addrole">+ Add</button>` : ''}</div></div>`;
 };
-const levelField = () => `<div class="field" role="radiogroup" aria-label="Level"><span class="h3" aria-hidden="true">Level</span><div class="lvl">${LEVELS.map((l) => `<button type="button" role="radio" class="seg" aria-checked="${S.draft.level === l}" data-level="${l}">${l}</button>`).join('')}</div></div>`;
+const levelField = () => `<div class="field" role="radiogroup" aria-label="Level"><span class="h3" aria-hidden="true">Level</span><div class="lvl">${LEVELS.map((l) => `<button type="button" role="radio" class="seg" aria-checked="${S.draft.level === l}" tabindex="${S.draft.level === l ? 0 : -1}" data-level="${l}">${l}</button>`).join('')}</div></div>`;
 const eduField = (p, label = true) => `<div class="field" role="group" aria-label="Education">${label ? '<span class="h3" aria-hidden="true">Education</span>' : ''}<div class="where"><div class="fl"><label for="${p}-inst">Institution</label><input class="input" id="${p}-inst" data-f="institution" placeholder="Institution" value="${esc(S.draft.institution)}"></div><div class="fl"><label for="${p}-deg">Degree</label><input class="input" id="${p}-deg" data-f="degree" placeholder="Degree" value="${esc(S.draft.degree)}"></div><div class="fl fl-yr"><label for="${p}-yr">Graduation year</label><input class="select" id="${p}-yr" data-f="gradYear" inputmode="numeric" maxlength="4" placeholder="Graduation year" value="${esc(S.draft.gradYear)}"></div></div></div>`;
 function addProfileView() {
   return `<section class="profile" aria-labelledby="ap-h"><div class="card"><div class="welcome">
@@ -1540,7 +1734,7 @@ function render() {
   $('#view').innerHTML = v === 'privacy' ? privacyView() : v === 'how' ? howView() : v === 'profile' ? (S.profile ? profileView() : addProfileView()) : jobsView();
   if (keep) { const el = document.getElementById(keep.id); if (el) { el.focus({ preventScroll: true }); try { el.setSelectionRange(keep.a, keep.b); } catch (e) {} } }
   placeTabIndicator();
-  document.title = ({ jobs: 'Jobs', how: 'How it works', profile: S.profile ? 'Your profile' : 'Add your profile', privacy: 'Privacy Policy' }[v] || 'Jobs') + ' · Apply Smart';
+  document.title = ({ jobs: 'Jobs', how: 'How we score', profile: S.profile ? 'Your profile' : 'Add your profile', privacy: 'Privacy Policy' }[v] || 'Jobs') + ' · Apply Smart';
   const hero = $('#hero'); if (hero) { hero.dataset.view = v === 'privacy' ? 'doc' : v === 'how' ? 'how' : v === 'profile' ? 'profile' : 'main'; if (v === 'profile' && !hero.classList.contains('play')) placeClimber(climbTarget(), false); }
   // bars
   const reviewBar = v === 'profile' && S.profile && !S.confirmed;
@@ -1576,6 +1770,15 @@ function renderModal() {
     $('#modal-body').innerHTML = `<h2 id="m-h">${esc(job.title)}</h2><p class="muted">${esc(job.company)} ·&nbsp;${esc(job.location)}</p><p>This is an example job in the demo, so there’s no employer page to open. In the live app, Apply opens the employer’s own job ad in a new tab.</p><div class="row-end"><button type="button" class="ghost" data-act="closeinfo">Close</button><button type="button" class="choose sm" data-act="sampleclick" data-id="${esc(job.id)}">Save to Clicked</button></div>`;
     return;
   }
+  if (S.info === 'signin') {
+    m.hidden = false; m.dataset.kind = 'info';
+    $('#modal-body').innerHTML = `<div class="signin-head"><h2 id="m-h">Log in</h2><button type="button" class="ibtn" data-act="closeinfo" aria-label="Close">${ICON.x}</button></div>
+      <div class="signin">
+        <button type="button" class="ghost prov" data-act="oauth" data-p="google">Continue with Google</button>
+        <button type="button" class="ghost prov" data-act="oauth" data-p="microsoft">Continue with Microsoft</button>
+      </div>`;
+    return;
+  }
   if (S.info) {
     m.hidden = false; m.dataset.kind = 'info';
     const [t, body] = INFO[S.info];
@@ -1597,7 +1800,7 @@ function count(el) { const num = el.querySelector('.num'); if (!num || still()) 
 function animateCards() {
   const cards = [...document.querySelectorAll('.job')];
   if (still()) { cards.forEach((c) => c.classList.add('in')); return; }
-  if (!io) io = new IntersectionObserver((es) => { let i = 0; es.forEach((e) => { if (!e.isIntersecting) return; io.unobserve(e.target); const el = e.target; setTimeout(() => { el.classList.add('in'); count(el); }, Math.min(i++, 7) * 45); }); }, { threshold: 0.08, rootMargin: '0px 0px -6% 0px' });
+  if (!io) io = new IntersectionObserver((es) => { let i = 0; es.forEach((e) => { if (!e.isIntersecting) return; io.unobserve(e.target); const el = e.target; setTimeout(() => { el.classList.add('in'); }, Math.min(i++, 7) * 45); }); }, { threshold: 0.08, rootMargin: '0px 0px -6% 0px' });
   cards.forEach((c) => {
     const id = c.dataset.id;
     const key = (ready() ? 's:' : 'v:') + id;
@@ -1644,11 +1847,41 @@ function playWhenSeen() {
 }
 const ORDER = { jobs: 0, how: 1, profile: 2, privacy: 3 };
 const VIEWS = Object.keys(ORDER);
+// Apply: the user stays on the feed they were on. The job card lifts, shrinks and flies into the Applied tab, the rows
+// below glide up to close the gap, and the tab's count bumps. Undo in the toast puts it back.
 function saveClicked(id, card, msg) {
   const prevTab = S.tab;
   S.clicked[id] = new Intl.DateTimeFormat('en-AU', { day: 'numeric', month: 'short' }).format(new Date()); persist();
-  const done = () => { render(); toast(msg, () => { delete S.clicked[id]; persist(); S.tab = prevTab; render(); }); };
-  if (card && S.tab !== 'clicked') leave(card, 'leaving', done, 200); else done();
+  const undo = () => { delete S.clicked[id]; persist(); S.tab = prevTab; render(); };
+  const target = document.querySelector('.tabs .seg[data-tab="clicked"]');
+  if (!card || S.tab === 'clicked' || !target || still() || !card.animate) { render(); bumpApplied(); toast(msg, undo); return; }
+  const from = card.getBoundingClientRect(), to = target.getBoundingClientRect();
+  const ghost = card.cloneNode(true);
+  ghost.classList.add('fly'); ghost.setAttribute('aria-hidden', 'true');
+  ghost.style.cssText = `position:fixed;left:${from.left}px;top:${from.top}px;width:${from.width}px;height:${from.height}px;margin:0;z-index:65;pointer-events:none`;
+  document.body.appendChild(ghost);
+  card.style.visibility = 'hidden';
+  const dx = to.left + to.width / 2 - (from.left + from.width / 2), dy = to.top + to.height / 2 - (from.top + from.height / 2);
+  // remember where every other row is, so they can glide into their new places (FLIP)
+  const before = new Map([...document.querySelectorAll('.job')].filter((r) => r !== card).map((r) => [r.dataset.id, r.getBoundingClientRect().top]));
+  ghost.animate([
+    { transform: 'translate(0,0) scale(1)', opacity: 1, boxShadow: '0 0 0 rgba(15,23,42,0)' },
+    { transform: 'translate(0,-10px) scale(1.02)', opacity: 1, boxShadow: '0 18px 40px -12px rgba(15,23,42,.28)', offset: 0.18 },
+    { transform: `translate(${dx}px,${dy}px) scale(0.08)`, opacity: 0.15, boxShadow: '0 0 0 rgba(15,23,42,0)' }
+  ], { duration: 720, easing: 'cubic-bezier(.55,0,.25,1)', fill: 'forwards' }).finished.then(() => {
+    ghost.remove();
+    render();
+    document.querySelectorAll('.job').forEach((r) => {
+      const was = before.get(r.dataset.id); if (was === undefined) return;
+      const d = was - r.getBoundingClientRect().top;
+      if (Math.abs(d) > 1) r.animate([{ transform: `translateY(${d}px)` }, { transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.22,1,.36,1)' });
+    });
+    bumpApplied(); toast(msg, undo);
+  });
+}
+function bumpApplied() {
+  const n = document.querySelector('.tabs .seg[data-tab="clicked"] .tab-n');
+  if (n && n.animate && !still()) n.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.45)' }, { transform: 'scale(1)' }], { duration: 520, easing: 'cubic-bezier(.34,1.56,.64,1)' });
 }
 function swapView(view, dir, before) {
   const update = () => { const from = S.view; if (before) before(); S.view = view; S.confirmingDelete = false; render(); window.scrollTo(0, 0); if (from !== view && view !== 'privacy') setTimeout(playIntro, 120); };
@@ -1739,7 +1972,8 @@ document.addEventListener('click', (e) => {
   if (t.dataset.apply) {
     const id = t.dataset.apply; const job = JOBS.find((x) => x.id === id);
     window.open(applyUrl(job), '_blank', 'noopener');   // straight to the employer, no in-between step
-    saveClicked(id, t.closest('.job'), `Opened ${job.company}’s careers page. Saved to Clicked.`);
+    if (S.clicked[id]) { toast(`Opened ${job.company}’s careers page again.`); return; }   // already in Applied: just reopen it
+    saveClicked(id, t.closest('.job'), `Opened ${job.company}’s careers page. Saved to Applied.`);
     return;
   }
   if (t.dataset.unclick) { const id = t.dataset.unclick; const card = t.closest('.job'); leave(card, 'leaving', () => { delete S.clicked[id]; persist(); render(); toast('Moved back to your jobs.'); }, 200); return; }
@@ -1754,11 +1988,13 @@ document.addEventListener('click', (e) => {
   switch (act) {
     case 'togglebasics': if (S.basicsOpen) { leave($('#basics'), 'closing', () => { S.basicsOpen = false; render(); }); break; } S.basicsOpen = true; render(); if (S.basicsOpen) setTimeout(() => { const i = $('#b-role'); if (i) i.focus({ preventScroll: true }); const sct = $('#basics'); if (sct) sct.scrollIntoView({ behavior: still() ? 'auto' : 'smooth', block: 'start' }); }, 30); break;
     case 'how': go('how'); break;
-    case 'create': go('profile'); break;
+    case 'create': go('profile'); if (t.classList.contains('tease')) nudgeUpload(); break;
     case 'jobs': go('jobs'); break;
     case 'search': render(); { const q = $('[data-q]'); if (q) q.focus(); } break;
     case 'closeinfo': closeModal(); break;
-    case 'sampleclick': { const id = t.dataset.id; const card = document.querySelector(`.job[data-id="${id}"]`); closeModal(() => saveClicked(id, card, 'Saved to Clicked.')); break; }
+    case 'oauth': { const p = t.dataset.p; closeModal(() => menuAction(p)); break; }
+    case 'signinprivacy': closeModal(() => go('privacy')); break;
+    case 'sampleclick': { const id = t.dataset.id; const card = document.querySelector(`.job[data-id="${id}"]`); closeModal(() => saveClicked(id, card, 'Saved to Applied.')); break; }
     case 'clearq': S.query = ''; render(); break;
     case 'closebar': S.barClosed = true; render(); break;
     case 'basics': {
@@ -1821,8 +2057,109 @@ $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal' && S.
 let raf = 0;
 window.addEventListener('scroll', () => { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; if (S.view === 'jobs' && !S.profile && !S.barClosed) { const on = window.scrollY > 520; if ($('#fbar').hidden === on) render(); } }); }, { passive: true });
 { const v = (location.hash || '').slice(1); if (ORDER.hasOwnProperty(v)) S.view = v; history.replaceState({ view: S.view }, '', '#' + S.view); }
+// ---------- alive: ripple on press, artwork that follows the pointer, and the 78% counting up once ----------
+document.addEventListener('pointerdown', (e) => {
+  if (still() || !e.target.closest) return;
+  const b = e.target.closest('.choose, .apply, .cta');
+  if (!b || b.classList.contains('is-busy')) return;
+  const r = b.getBoundingClientRect(), d = Math.max(r.width, r.height) * 2.2;
+  const dot = document.createElement('span'); dot.className = 'ripple'; dot.setAttribute('aria-hidden', 'true');
+  dot.style.cssText = `width:${d}px;height:${d}px;left:${e.clientX - r.left - d / 2}px;top:${e.clientY - r.top - d / 2}px`;
+  b.appendChild(dot); setTimeout(() => dot.remove(), 700);
+}, { passive: true });
+(() => {
+  const hero = document.getElementById('hero');
+  if (!hero || !matchMedia('(hover:hover) and (pointer:fine)').matches) return;
+  let raf = 0, x = 0, y = 0;
+  hero.addEventListener('pointermove', (e) => {
+    if (still()) return;
+    const r = hero.getBoundingClientRect(); x = (e.clientX - r.left) / r.width - 0.5; y = (e.clientY - r.top) / r.height - 0.5;
+    if (!raf) raf = requestAnimationFrame(() => { raf = 0; hero.style.setProperty('--px', (x * 16).toFixed(1) + 'px'); hero.style.setProperty('--py', (y * 8).toFixed(1) + 'px'); });
+  }, { passive: true });
+  hero.addEventListener('pointerleave', () => { hero.style.setProperty('--px', '0px'); hero.style.setProperty('--py', '0px'); });
+})();
+// The 78% counts up from 0 every time the Jobs page is opened. It waits until the number is on screen (and, on the
+// first load, until the intro has finished, so it isn't missed), then lands with a small pop.
+let statRun = 0, statSeenView = null;
+function statPop() {
+  if (!document.querySelector('.stat-pop')) { statSeenView = null; return; }   // left the page: the next visit counts again
+  if (statSeenView === S.view) return;
+  statSeenView = S.view;
+  if (still()) return;
+  const run = ++statRun, wait = performance.now() + (run === 1 ? 2400 : 600);
+  let t0 = 0;
+  const step = (now) => {
+    if (run !== statRun) return;
+    const el = document.querySelector('.stat-pop'); if (!el) return;
+    if (!t0) {
+      const r = el.getBoundingClientRect();
+      if (now < wait || document.hidden || r.bottom < 0 || r.top > innerHeight) { requestAnimationFrame(step); return; }
+      t0 = now;
+    }
+    const k = Math.min(1, (now - t0) / 1700), e = 1 - Math.pow(1 - k, 3);
+    el.textContent = Math.round(78 * e) + '%';
+    if (k < 1) requestAnimationFrame(step);
+    else if (el.animate) el.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.2)' }, { transform: 'scale(1)' }], { duration: 560, easing: 'cubic-bezier(.22,1,.36,1)' });
+  };
+  requestAnimationFrame(step);
+}
+// Score rings: each time a ring scrolls into view, its arc sweeps round from empty to the score and the number counts
+// up with it. A ring already on screen doesn't replay just because the list was redrawn.
+const ringOn = new Set(); let ringIO = null, ringKey = '';
+function watchRings() {
+  const rings = [...document.querySelectorAll('.job .tile .ring')];
+  if (still() || !('IntersectionObserver' in window)) { rings.forEach((r) => r.classList.add('sweep', 'instant')); return; }
+  const key = S.view + '|' + S.tab + '|' + ready();
+  if (key !== ringKey) { ringKey = key; ringOn.clear(); }
+  if (ringIO) ringIO.disconnect();
+  ringIO = new IntersectionObserver((es) => es.forEach((e) => {
+    const row = e.target.closest('.job'); if (!row) return; const id = row.dataset.id;
+    if (!e.isIntersecting) { ringOn.delete(id); e.target.classList.remove('sweep', 'instant'); return; }
+    if (ringOn.has(id)) return;
+    ringOn.add(id); e.target.classList.remove('sweep', 'instant'); void e.target.offsetWidth; e.target.classList.add('sweep'); count(row);
+  }), { threshold: 0.6 });
+  rings.forEach((r) => { const row = r.closest('.job'); if (row && ringOn.has(row.dataset.id)) r.classList.add('sweep', 'instant'); ringIO.observe(r); });
+}
+const animateCardsBase = animateCards;
+animateCards = function () { animateCardsBase(); watchRings(); };
+// ---------- keyboard and motion control ----------
+document.getElementById('skip').addEventListener('click', () => { const v = document.getElementById('view'); v.focus({ preventScroll: true }); v.scrollIntoView({ block: 'start' }); });
+// arrow keys move between tabs, and between level options, the way native controls do
+document.addEventListener('keydown', (e) => {
+  const k = e.key, t = e.target;
+  if (!['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp', 'Home', 'End'].includes(k) || !t.matches) return;
+  const isTab = t.matches('[role="tab"]'), isRadio = t.matches('[role="radio"]');
+  if (!isTab && !isRadio) return;
+  const group = t.closest(isTab ? '[role="tablist"]' : '[role="radiogroup"]'); if (!group) return;
+  const sel = isTab ? '[role="tab"]' : '[role="radio"]', key = isTab ? 'tab' : 'level';
+  const items = [...group.querySelectorAll(sel)]; let i = items.indexOf(t);
+  if (k === 'Home') i = 0; else if (k === 'End') i = items.length - 1;
+  else i = (i + (k === 'ArrowRight' || k === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+  e.preventDefault();
+  const val = items[i].dataset[key]; items[i].click();
+  const refocus = () => { const again = document.querySelector(`${sel}[data-${key}="${val}"]`); if (again) again.focus(); };
+  refocus(); setTimeout(refocus, 80);
+});
+// "See score": each pill pulses twice as its row arrives on screen (on landing, and again whenever it scrolls back
+// into view), rows a beat apart. Nothing loops on its own.
+let teaseIO = null;
+function watchTeasers() {
+  if (teaseIO) teaseIO.disconnect();
+  if (still() || !('IntersectionObserver' in window)) return;
+  let wave = 0, waveTimer = 0;
+  teaseIO = new IntersectionObserver((es) => es.forEach((e) => {
+    const pill = e.target.querySelector('.tease-t'); if (!pill) return;
+    if (!e.isIntersecting) { pill.classList.remove('beat'); return; }
+    const delay = 500 + Math.min(wave++, 5) * 180;
+    clearTimeout(waveTimer); waveTimer = setTimeout(() => { wave = 0; }, 400);
+    setTimeout(() => { pill.classList.remove('beat'); void pill.offsetWidth; pill.classList.add('beat'); }, delay);
+  }), { threshold: 0.9 });
+  document.querySelectorAll('.tease').forEach((t) => teaseIO.observe(t));
+}
+const animateCardsTease = animateCards;
+animateCards = function () { animateCardsTease(); watchTeasers(); };
 const renderPage = render;
-render = function () { renderPage(); twFit(); twSync(); if (S.view === 'how' && howShownFor !== 'how') howAnimate(); howShownFor = S.view; };
+render = function () { renderPage(); twFit(); twSync(); statPop(); if (S.view === 'how' && howShownFor !== 'how') howAnimate(); howShownFor = S.view; };
 render();
 playWhenSeen();
 </script>
