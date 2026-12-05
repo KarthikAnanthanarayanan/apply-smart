@@ -50,6 +50,22 @@ anything querying roles/titles is tested; step 5 alone at the end.
   gemini-3.6-flash (429: one retry <=5s then fallback; both refuse -> user sentence). 50 simultaneous uploads (mock
   300ms parse): slowest ready at 327ms. Real smoke parse on gemini-3.6-flash: 200, 3.9s. Follow-ups sent to schema
   stream: env.ts default 300 -> drop/150 + checkSettings, pg-boss notify for parse queue, sharedJobs test flake.
+- ui stream MERGED (c7b827f): Why you're ahead / How we shortlist jobs, Full-time hero chip, motivating lines, status
+  card on stream progress, optimistic Apply/Undo/Move back/profile saves with rollback, useLiveScoring over
+  GET /matches/stream (reconnect 1,2,4,8,8s), mock api.failNext. Mocked e2e on main 32 passed (40 skipped by design);
+  axe 390/1280 clean; perf FCP/TTI 752ms, CLS 0.007, slow 4G 1288ms. Kept the prototype's "LinkedIn on steroids" line
+  (names a brand: flag in report).
+- schema stream MERGED (4fd4a55): 0090 user_role_summaries (+ position for chip order; wanted_roles dropped), 0091
+  settings dropped, 0092 match_cards(); weights in server/src/matching/weights.ts (v5, 2026-12-05; matching:retrain --
+  --save rewrites it); discovery always newest crawl index; confirm embeds new summaries (on conflict do nothing) and the
+  profile, scoring calls no Gemini (tested); parallel read-only scoring statement, best 30 saved first then batches of
+  100; NOTIFY 'scoring' -> SSE /matches/stream; parse + score queues use pg-boss notify. Snapshot of 20 profiles
+  identical before/after. Times (local, 4 personas x 3): confirm -> first 30 median 118ms (was 1947ms), full list 155ms
+  (was 1947ms; "before" emulated: notify off, 2s polling). Live profile embedding adds ~0.3-0.6s at confirm.
+  1,190 server + 116 frontend tests pass on main. Worktrees and stream branches removed. STEP 5 NEXT (alone).
+  Left for step 5: port-checklist.md (still says How we score) deleted with LAST B; old worktrees scratchpad/old and
+  ~/apply-smart-clean; user branches backup-before-squash (4 unmerged commits, 2026-11-29) and free-tier-limits
+  (merged) are the user's: leave, mention in report.
 - Final report (short): what was stopped/rewritten in step 0, what changed, Gemini limits found + concurrency set, time
   to first 30 jobs and full list, manual Supabase/Google/Azure settings.
 
