@@ -9,7 +9,7 @@ import { coreWords, type RoleSignals } from "./signals.js";
 // anyway), its chance of being a good match worked out with the model's weights (matchFormula.ts), then its score:
 // 100p, scaled under the cap of any hard requirement the user doesn't meet. Yours is every job not applied to that
 // scores the cutoff or more, topped up with the next best to minYours. Those and the jobs the user applied to are saved
-// to job_matches (a row only when its score or matched title changes, so Realtime sends only changes) and every other
+// to job_matches (a row only when its score changes, so Realtime sends only changes) and every other
 // match not applied to is deleted. Sent as SQL from here, built for the number of roles, rather than kept as a database
 // function.
 
@@ -18,9 +18,6 @@ export interface Role {
   // Its words, field and summary (roleSignals), the summary as confirming saved it (null while it isn't worked out: the
   // role then has no summary similarity).
   signals: Omit<RoleSignals, "summary"> & { summary: string | null };
-  // What a match nearest this role shows as its matched title: the user's own wording, the intern title they chose for
-  // an internship when they have one for this role, and its plain title for any other job.
-  shown: { internship: string; other: string };
 }
 
 export interface ScoringArgs {
@@ -142,7 +139,7 @@ const FIXED_TYPES: Record<(typeof FIXED)[number], string> = {
 // A fixed parameter, typed: read straight from the statement's parameters (not the params row), a subquery using it is
 // worked out once for the statement rather than once per job.
 const fixedParam = (name: (typeof FIXED)[number]) => `$${FIXED.indexOf(name) + 1}::${FIXED_TYPES[name]}`;
-const ROLE_FIELDS = ["words", "field", "summary", "shown_internship", "shown_other"] as const;
+const ROLE_FIELDS = ["words", "field", "summary"] as const;
 const FIRST_ROLE = FIXED.length + FEATURES.length + 1;
 const roleParam = (i: number, which: (typeof ROLE_FIELDS)[number]) =>
   `$${FIRST_ROLE + ROLE_FIELDS.length * i + ROLE_FIELDS.indexOf(which)}`;
@@ -268,9 +265,7 @@ featured as (
          case when not params.has_home then true when params.remote_only then m.remote
               else m.remote or coalesce(m.state = params.home_state, false) end as in_your_state,
          (params.has_home and not params.remote_only and not m.remote and m.state is null) as place_unknown,
-         (m.level_gap is null and params.grade <= 1) as level_unknown_for_beginner,
-         case when m.stage = 'internship' then ${ofNearest(roleCount, "shown_internship")} else ${ofNearest(roleCount, "shown_other")} end
-           as matched_title
+         (m.level_gap is null and params.grade <= 1) as level_unknown_for_beginner
   from matched m cross join own o cross join params
 ),
 scored as (
@@ -310,15 +305,15 @@ function scoringSql(wordCounts: number[]): string {
   const roles = Array.from({ length: wordCounts.length }, (_, i) => i);
   return `${scoredCtes(wordCounts)},
 ranked as (
-  select g.id, g.score, g.matched_title, row_number() over (order by g.score desc, g.chance desc, g.id desc) as rank
+  select g.id, g.score, row_number() over (order by g.score desc, g.chance desc, g.id desc) as rank
   from graded g
   where g.id not in (select id from applied)
 ),
 kept as (
-  select r.id, r.score, r.matched_title, true as in_yours from ranked r, params
+  select r.id, r.score, true as in_yours from ranked r, params
   where r.score >= params.cutoff or r.rank <= params.min_yours
   union all
-  select g.id, g.score, g.matched_title, false from graded g where g.id in (select id from applied)
+  select g.id, g.score, false from graded g where g.id in (select id from applied)
 )
 select json_build_object(
          'best', json_build_array(${roles.map((i) => `o.best${i}`).join(", ")}),
@@ -328,19 +323,19 @@ select json_build_object(
          'scored', (select count(*) from graded)::int,
          'overCutoff', (select count(*) from ranked, params where ranked.score >= params.cutoff)::int
        ) as stats,
-       (select coalesce(json_agg(json_build_array(k.id, k.score, k.matched_title, k.in_yours)
+       (select coalesce(json_agg(json_build_array(k.id, k.score, k.in_yours)
                                  order by k.in_yours desc, k.score desc, k.id desc), '[]')
         from kept k) as kept
 from own o`;
 }
 
-// Saves these matches of the user, each a row only when its score or matched title changes (so Realtime sends only
-// changes), all stamped with the run's time. How many rows it wrote.
-const SAVE_SQL = `insert into job_matches as m (user_id, job_id, match_score, matched_title, scored_at)
-  select $1::uuid, k.id, k.score, k.title, $5::timestamptz from unnest($2::uuid[], $3::smallint[], $4::text[]) as k (id, score, title)
+// Saves these matches of the user, each a row only when its score changes (so Realtime sends only changes), all stamped
+// with the run's time. How many rows it wrote.
+const SAVE_SQL = `insert into job_matches as m (user_id, job_id, match_score, scored_at)
+  select $1::uuid, k.id, k.score, $4::timestamptz from unnest($2::uuid[], $3::smallint[]) as k (id, score)
   on conflict (user_id, job_id) do update
-    set match_score = excluded.match_score, matched_title = excluded.matched_title, scored_at = excluded.scored_at
-    where m.match_score is distinct from excluded.match_score or m.matched_title is distinct from excluded.matched_title`;
+    set match_score = excluded.match_score, scored_at = excluded.scored_at
+    where m.match_score is distinct from excluded.match_score`;
 
 // Deletes the user's matches not applied to that this run doesn't keep.
 const REMOVE_SQL = `delete from job_matches where user_id = $1::uuid and applied_at is null and not (job_id = any ($2::uuid[]))`;
@@ -368,13 +363,7 @@ function values(args: ScoringArgs): unknown[] {
   return [
     ...FIXED.map((name) => fixed[name]),
     ...FEATURES.map((feature) => args.formula.weights[feature]),
-    ...args.roles.flatMap((role) => [
-      role.signals.words,
-      role.signals.field,
-      role.signals.summary,
-      role.shown.internship,
-      role.shown.other,
-    ]),
+    ...args.roles.flatMap((role) => [role.signals.words, role.signals.field, role.signals.summary]),
   ];
 }
 
@@ -383,7 +372,6 @@ const wordCounts = (args: ScoringArgs) => args.roles.map((role) => role.signals.
 export interface Kept {
   id: string;
   score: number;
-  matchedTitle: string | null;
   inYours: boolean;
 }
 
@@ -418,16 +406,15 @@ export async function scoreAndSave(
 ): Promise<ScoringStats> {
   const { rows } = await (db.queryAll ?? db.query)<{
     stats: Omit<ScoringStats, "yours" | "applied" | "saved" | "removed"> & { scored: number };
-    kept: [string, number, string | null, boolean][];
+    kept: [string, number, boolean][];
   }>(scoringSql(wordCounts(args)), values(args));
   const { stats, kept: keptRows } = rows[0]!;
-  const kept: Kept[] = keptRows.map(([id, score, matchedTitle, inYours]) => ({ id, score, matchedTitle, inYours }));
+  const kept: Kept[] = keptRows.map(([id, score, inYours]) => ({ id, score, inYours }));
   const save = async (batch: Kept[]) => {
     const result = (await db.query(SAVE_SQL, [
       args.userId,
       batch.map((k) => k.id),
       batch.map((k) => k.score),
-      batch.map((k) => k.matchedTitle),
       at.toISOString(),
     ])) as { rowCount?: number | null };
     return result.rowCount ?? 0;

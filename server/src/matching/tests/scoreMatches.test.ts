@@ -118,7 +118,7 @@ describe("scoreMatches", () => {
   });
 
   it("tells the run's start, then each batch of Yours saved and how far it's got", async () => {
-    const kept = (id: string, inYours = true) => ({ id, score: 50, matchedTitle: "Registered Nurse", inYours });
+    const kept = (id: string, inYours = true) => ({ id, score: 50, inYours });
     const { deps } = fakes({
       scoreAndSave: async (_args, onSaved) => {
         await onSaved({ scored: 880, saved: [kept("a"), kept("b")], found: 2 });
@@ -159,23 +159,23 @@ describe("scoreMatches", () => {
 });
 
 describe("scoringRoles", () => {
-  it("shows a student's intern title on an internship nearest either title, and the plain title on any other job", () => {
+  it("keeps each role in the user's order, an intern title beside its plain one", () => {
     const roles = scoringRoles(["Software Engineer Intern", "Software Engineer", "Data Analyst"], ["a", "b", "c"]);
     assert.deepEqual(
-      roles.map((role) => [role.title, role.shown]),
+      roles.map((role) => [role.title, role.signals.summary]),
       [
-        ["software engineer intern", { internship: "Software Engineer Intern", other: "Software Engineer" }],
-        ["software engineer", { internship: "Software Engineer Intern", other: "Software Engineer" }],
-        ["data analyst", { internship: "Data Analyst", other: "Data Analyst" }],
+        ["software engineer intern", "a"],
+        ["software engineer", "b"],
+        ["data analyst", "c"],
       ],
     );
   });
 
-  it("drops blanks and repeats, keeping the user's first wording and its summary", () => {
+  it("drops blanks and repeats, keeping the user's first wording's summary", () => {
     const roles = scoringRoles([" Data  Analyst", "", "data analyst"], ["first", null, "second"]);
     assert.deepEqual(
-      roles.map((role) => [role.title, role.shown.other, role.signals.summary]),
-      [["data analyst", "Data Analyst", "first"]],
+      roles.map((role) => [role.title, role.signals.summary]),
+      [["data analyst", "first"]],
     );
   });
 

@@ -86,13 +86,12 @@ const BY_TITLE = (over: Partial<Formula> = {}): Formula => ({
   ...over,
 });
 
-// Each role as scoringRoles would give it for these tests: its own words, the field the table below gives it, a summary
-// of its own (embedded in role_summaries by each test), and its own title shown on its matches.
+// Each role as scoringRoles would give it for these tests: its own words, the field the table below gives it, and a
+// summary of its own (embedded in role_summaries by each test).
 const FIELD: Record<string, Field> = { nurse: "health", midwife: "health", astronaut: "engineering", chef: "hospitality" };
-const roleOf = (role: string, shown: Partial<Role["shown"]> = {}): Role => ({
+const roleOf = (role: string): Role => ({
   title: role,
   signals: { words: role.split(" ").filter(Boolean), field: FIELD[role] ?? "other", summary: `Role: ${role}.` },
-  shown: { internship: role, other: role, ...shown },
 });
 
 // Runs the scoring SQL against temporary tables of the same names, which the session reads before the real ones, so the
@@ -167,8 +166,8 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
   const score = (roles: (string | Role)[], over: Partial<ScoringArgs> = {}) => scoreAndSave(db, args(roles, over));
   const matches = async (userId = user) =>
     new Map(
-      (await q("select job_id, match_score, matched_title, applied_at, scored_at from job_matches where user_id = $1", [userId])).rows.map(
-        (row) => [names.get(row.job_id)!, row as { match_score: number; matched_title: string | null; applied_at: Date | null }],
+      (await q("select job_id, match_score, applied_at, scored_at from job_matches where user_id = $1", [userId])).rows.map(
+        (row) => [names.get(row.job_id)!, row as { match_score: number; applied_at: Date | null }],
       ),
     );
 
@@ -181,8 +180,8 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
              on commit drop`);
     await q("create temporary table role_summaries (summary text primary key, embedding halfvec(128)) on commit drop");
     await q("create temporary table profiles (id uuid primary key, profile_embedding vector(768)) on commit drop");
-    await q(`create temporary table job_matches (user_id uuid, job_id uuid, match_score smallint, matched_title text,
-             scored_at timestamptz, applied_at timestamptz, primary key (user_id, job_id)) on commit drop`);
+    await q(`create temporary table job_matches (user_id uuid, job_id uuid, match_score smallint, scored_at timestamptz,
+             applied_at timestamptz, primary key (user_id, job_id)) on commit drop`);
   });
 
   after(async () => {
@@ -319,7 +318,6 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
     const role = (name: string, summary: string): Role => ({
       title: name,
       signals: { words: titleWords(name), field: titleField(name), summary },
-      shown: { internship: name, other: name },
     });
     const roles = [role("software engineer intern", "Role: nurse."), role("backend developer", "Role: midwife.")];
     const titles = [
@@ -415,16 +413,6 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
     assert.deepEqual(await caps({ graduationYear: null }), { licence: 99, window: 99, "final year": 99, recent: 99, both: 99, free: 99 });
   });
 
-  it("shows the user's intern title on an internship nearest it, and the plain title on any other job", async () => {
-    await job("internship", title({ nurse: 0.9 }), null, { level: "entry", stage: "internship" });
-    await job("graduate", title({ nurse: 0.9 }), null, { level: "entry", stage: "graduate" });
-    await job("astronaut job", title({ astronaut: 0.9 }), null);
-    const shown = { internship: "Nurse Intern", other: "Nurse" };
-    await score([roleOf("nurse intern", shown), roleOf("nurse", shown), roleOf("astronaut", { other: "Astronaut" })]);
-    const titles = Object.fromEntries([...(await matches())].map(([n, m]) => [n, m.matched_title]));
-    assert.deepEqual(titles, { internship: "Nurse Intern", graduate: "Nurse", "astronaut job": "Astronaut" });
-  });
-
   // n jobs whose titles step down from 0.95 near "nurse" by 0.001: under BY_TITLE the first 31 score 30 or more.
   async function steppedJobs(n: number) {
     for (let i = 0; i < n; i++) await job(`t${String(i).padStart(3, "0")}`, title({ nurse: 0.95 - i / 1000 }), null);
@@ -484,9 +472,6 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
     assert.notEqual(mine.get("t000")!.applied_at, null, "the applied job stays, graded");
     assert.ok(!mine.has("t001") || mine.get("t001")!.applied_at === null);
     assert.equal((await matches(other)).size, 1, "another user's match is untouched");
-    // A renamed role changes every matched title, so every match is saved again.
-    const renamed = await score([roleOf("nurse", { other: "Registered Nurse" })], { formula: { ...formula, minYours: 10 } });
-    assert.equal(renamed.saved, 11);
   });
 
   it("keeps Yours at its size after an Apply, an Undo and a Move back, once the top-up run scores again", async () => {
@@ -649,7 +634,7 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
             .map((k) => k.score),
         ),
     );
-    assert.deepEqual(all.at(-1)!, { id: ids.get("t299"), score: all.at(-1)!.score, matchedTitle: "nurse", inYours: false });
+    assert.deepEqual(all.at(-1)!, { id: ids.get("t299"), score: all.at(-1)!.score, inYours: false });
     assert.equal(stats.yours, 250);
     assert.equal(stats.applied, 1);
     assert.equal(stats.saved, 251, "every batch's rows counted, the batches saved at once");

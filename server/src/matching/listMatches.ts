@@ -43,7 +43,6 @@ export interface Match {
   logoUrl: string | null;
   applyUrl: string | null;
   matchScore: number | null; // null for a More roles job applied to before it was scored
-  matchedTitle: string | null; // the user's role it came from, as they wrote it
   appliedAt: string | null;
   workMode: string | null;
   employmentType: string | null;
@@ -127,7 +126,6 @@ function toMatch(row: MatchRow, listing: boolean): Match {
     ...cardDetails(row),
     applyUrl: row.apply_url,
     matchScore: row.match_score,
-    matchedTitle: row.matched_title,
     appliedAt: row.applied_at,
     workMode: row.work_mode,
     employmentType: row.employment_type,

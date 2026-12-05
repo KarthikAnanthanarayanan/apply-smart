@@ -1,6 +1,5 @@
 import { loadProfileForScoring } from "../../../database/queries/profiles.js";
 import { normaliseTitle } from "../../../database/queries/titles.js";
-import { baseTitle } from "../jobs/ingest/baseTitle.js";
 import { homeOf, type Home } from "../jobs/location/nearby.js";
 import type { ResumeProfile } from "../resumes/profile.js";
 import { loadLatestResumeProfile } from "../resumes/resumes.js";
@@ -130,29 +129,15 @@ export function scoringArgs(userId: string, inputs: ScoringInputs, formula: Matc
   };
 }
 
-const INTERN = /\bintern(ship)?s?\b/i;
-
 // The user's roles as scoring compares them: normalised, without blanks or repeats (the first wording of a role kept),
-// each with its words, field and saved summary (summaries[i] is wanted[i]'s, null while it isn't worked out) and the
-// title a match nearest it shows. A student's intern title ("Software Engineer Intern") and its plain title share a
-// base (baseTitle): an internship nearest either shows the intern title, any other job the plain one.
+// each with its words, field and saved summary (summaries[i] is wanted[i]'s, null while it isn't worked out).
 export function scoringRoles(wanted: ScoringProfile["wanted_roles"], summaries: (string | null)[]): Role[] {
-  const seen = new Map<string, { shown: string; summary: string | null }>(); // normalised title -> as the user wrote it
+  const summaryOf = new Map<string, string | null>(); // normalised title -> its first wording's summary
   wanted.forEach((role, i) => {
     const title = normaliseTitle(role);
-    if (title && !seen.has(title)) seen.set(title, { shown: role.trim().replace(/\s+/g, " "), summary: summaries[i] ?? null });
+    if (title && !summaryOf.has(title)) summaryOf.set(title, summaries[i] ?? null);
   });
-  const titles = [...seen.keys()];
-  return titles.map((title) => {
-    const sameBase = titles.filter((other) => baseTitle(other) === baseTitle(title));
-    const intern = sameBase.find((other) => INTERN.test(other));
-    const plain = sameBase.find((other) => !INTERN.test(other));
-    return {
-      title,
-      signals: { words: titleWords(title), field: titleField(title), summary: seen.get(title)!.summary },
-      shown: { internship: seen.get(intern ?? title)!.shown, other: seen.get(plain ?? title)!.shown },
-    };
-  });
+  return [...summaryOf].map(([title, summary]) => ({ title, signals: { words: titleWords(title), field: titleField(title), summary } }));
 }
 
 // One line for a run's log.
