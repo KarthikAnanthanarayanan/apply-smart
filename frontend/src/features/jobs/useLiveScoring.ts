@@ -5,7 +5,8 @@ import { readScoringStream, type ScoringEvent, type ScoringProgress } from "../.
 import { stillMotion, wait } from "../../lib/motion";
 
 export const RELEASE_MS = 90; // one card every 90ms, so they arrive one by one
-const CATCH_UP_TICKS = 30; // a long queue goes out a few cards a tick, so it's never more than ~30 ticks behind
+const CATCH_UP_TICKS = 30; // a long queue goes out a few cards a tick, so the first screen fills within a few ticks
+export const FIRST_SCREEN = 30; // the cards a page shows first: once they're out, the rest (below them) go at once
 export const RETRY_MS = [1000, 2000, 4000, 8000, 8000]; // the waits before opening a dropped stream again
 export const LOST = "We lost touch with your scoring run. Your matches will be here when you come back.";
 
@@ -19,8 +20,8 @@ interface Options {
 }
 
 // A scoring run, live (GET /matches/stream): progress drives the status card, and the matches join a queue as they're
-// saved, best first, and are released one at a time, so the cards come in one by one; the first event brings the
-// best 30. A connection that drops before the run ends is opened again (the server sends the progress and the matches
+// saved, best first, and are released a few at a time, so the first screen's cards come in one by one; the first event
+// brings the best 30, and the rest, below them, join the list at once. A connection that drops before the run ends is opened again (the server sends the progress and the matches
 // saved so far, and those already here are skipped). done ends the run once every card is out; failed ends it at once.
 export function useLiveScoring({ token, onDone, onFailed }: Options) {
   const [running, setRunning] = useState(false);
@@ -31,6 +32,7 @@ export function useLiveScoring({ token, onDone, onFailed }: Options) {
   const [progress, setProgress] = useState<ScoringProgress>(NO_PROGRESS);
   const [runs, setRuns] = useState(0);
   const queue = useRef<Match[]>([]);
+  const shown = useRef(0); // cards released this run
   const known = useRef<Set<string>>(new Set());
   const finished = useRef<MatchCounts | null>(null);
   const gate = useRef<Promise<unknown>>(Promise.resolve()); // the stream opens once this has passed
@@ -92,8 +94,10 @@ export function useLiveScoring({ token, onDone, onFailed }: Options) {
     if (!running) return;
     const tick = () => {
       if (queue.current.length) {
-        const count = stillMotion() ? queue.current.length : Math.ceil(queue.current.length / CATCH_UP_TICKS);
+        const room = FIRST_SCREEN - shown.current;
+        const count = stillMotion() || room <= 0 ? queue.current.length : Math.min(room, Math.ceil(queue.current.length / CATCH_UP_TICKS));
         const next = queue.current.splice(0, count);
+        shown.current += next.length;
         setReleased((r) => [...r, ...next]);
         return;
       }
@@ -109,6 +113,7 @@ export function useLiveScoring({ token, onDone, onFailed }: Options) {
 
   const begin = useCallback((next: "fresh" | "resume", after: Promise<unknown> = Promise.resolve()) => {
     queue.current = [];
+    shown.current = 0;
     known.current = new Set();
     finished.current = null;
     gate.current = after;

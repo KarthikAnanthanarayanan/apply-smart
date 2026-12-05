@@ -2,7 +2,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Match } from "../../api/matches";
 import { sse, streamOf } from "../../test/stream";
-import { useLiveScoring } from "./useLiveScoring";
+import { FIRST_SCREEN, useLiveScoring } from "./useLiveScoring";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -19,11 +19,17 @@ function serve(...bodies: ((string | "drop")[] | Response)[]) {
   return fetchMock;
 }
 
+// renders: the released cards' ids at every render, so a test sees each step however late it looks.
 function setup() {
   const onDone = vi.fn();
   const onFailed = vi.fn();
-  const hook = renderHook(() => useLiveScoring({ token: "tok", onDone, onFailed }));
-  return { hook, onDone, onFailed };
+  const renders: string[][] = [];
+  const hook = renderHook(() => {
+    const live = useLiveScoring({ token: "tok", onDone, onFailed });
+    if (live.released.length !== renders.at(-1)?.length) renders.push(live.released.map((m) => m.jobId));
+    return live;
+  });
+  return { hook, onDone, onFailed, renders };
 }
 
 describe("useLiveScoring", () => {
@@ -35,16 +41,31 @@ describe("useLiveScoring", () => {
       sse("matches", { matches: [match("c", 40)] }),
       sse("done", { counts: COUNTS }),
     ]);
-    const { hook, onDone, onFailed } = setup();
+    const { hook, onDone, onFailed, renders } = setup();
     act(() => hook.result.current.start());
     expect(hook.result.current.running).toBe(true);
-    await waitFor(() => expect(hook.result.current.released.length).toBeGreaterThan(0));
-    expect(hook.result.current.released.map((m) => m.jobId)).toEqual(["a"]); // one at a time, the best first
     await waitFor(() => expect(onDone).toHaveBeenCalledWith(COUNTS));
-    expect(hook.result.current.released.map((m) => m.jobId)).toEqual(["a", "b", "c"]);
+    expect(renders).toEqual([[], ["a"], ["a", "b"], ["a", "b", "c"]]); // one at a time, the best first
     expect(hook.result.current.progress).toEqual({ scored: 40, total: 40, found: 3 });
     expect(hook.result.current.running).toBe(false);
     expect(onFailed).not.toHaveBeenCalled();
+  });
+
+  it("brings the first screen in a few cards at a time, then everything below it at once", async () => {
+    const all = Array.from({ length: 250 }, (_, i) => match(`j${i}`, 100 - i * 0.2));
+    serve([
+      sse("matches", { matches: all.slice(0, FIRST_SCREEN) }),
+      sse("matches", { matches: all.slice(FIRST_SCREEN) }),
+      sse("done", { counts: COUNTS }),
+    ]);
+    const { hook, onDone, renders } = setup();
+    act(() => hook.result.current.start());
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(hook.result.current.released.map((m) => m.jobId)).toEqual(all.map((m) => m.jobId));
+    const sizes = renders.map((ids) => ids.length);
+    const firstScreen = sizes.filter((size) => size > 0 && size <= FIRST_SCREEN);
+    expect(firstScreen.length).toBeGreaterThan(1); // the first screen isn't all at once
+    expect(sizes.filter((size) => size > FIRST_SCREEN)).toEqual([250]); // the rest in one step
   });
 
   it("opens the stream only once the profile it follows is saved, and not at all if the save fails", async () => {

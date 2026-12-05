@@ -38,7 +38,8 @@ test.afterAll(async () => {
   if (error && !/not.?found/i.test(error.message)) throw error;
 });
 
-// Against the real API, database and Gemini: needs migrations 0057 to 0059 applied.
+// Against the real local API, worker, database and Gemini (the resume parse and the embeddings when the profile is
+// confirmed); scoring streams to the page.
 test("a visitor browses, signs in, adds a resume, gets scored matches, clicks Apply and undoes, edits the profile, signs out and logs in again", async ({
   page,
 }) => {
@@ -47,7 +48,7 @@ test("a visitor browses, signs in, adds a resume, gets scored matches, clicks Ap
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1, name: "Your next role starts here" })).toBeVisible();
   await expect(page.locator("article.job").first()).toBeVisible();
-  await expect(page.getByRole("button", { name: /See your match score for/ }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: /^See score for/ }).first()).toBeVisible();
 
   await nav.getByRole("button", { name: "Why you’re ahead" }).click();
   await expect(page.getByRole("heading", { name: "How we shortlist jobs" })).toBeVisible();
