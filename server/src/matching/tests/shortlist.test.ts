@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { after, before, beforeEach, describe, it } from "node:test";
 import "../../../../database/env.js";
 import pg from "pg";
-import { DEFAULT_MATCH_FORMULA, FEATURES, matchScore, probability, type Feature } from "../matchFormula.js";
+import { MATCH_FORMULA, FEATURES, matchScore, probability, type Feature } from "../matchFormula.js";
 import { featuresOf, loadFeatures, scoreAndSave, type Role, type ScoredJob, type ScoringArgs } from "../shortlist.js";
 import type { Field } from "../signals.js";
 
@@ -41,7 +41,7 @@ const close = (actual: number | null | undefined, expected: number, message?: st
 type Formula = ScoringArgs["formula"];
 const zero = Object.fromEntries(FEATURES.map((feature) => [feature, 0])) as Record<Feature, number>;
 const MODEL: Formula = {
-  ...DEFAULT_MATCH_FORMULA,
+  ...MATCH_FORMULA,
   intercept: -10,
   weights: {
     roleMatch: 12,
@@ -63,7 +63,7 @@ const MODEL: Formula = {
 };
 // p rises with the title alone: a title 0.95 near the role scores 95 - 91.5 = 3.5 logits, about 97.
 const BY_TITLE = (over: Partial<Formula> = {}): Formula => ({
-  ...DEFAULT_MATCH_FORMULA,
+  ...MATCH_FORMULA,
   intercept: -91.5,
   weights: { ...zero, roleMatch: 100 },
   ...over,

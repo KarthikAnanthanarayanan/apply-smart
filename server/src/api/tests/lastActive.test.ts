@@ -87,7 +87,7 @@ describe("confirming a profile", { skip: !DATABASE_URL && "DATABASE_URL isn't se
   });
 
   it("counts as activity, so a profile confirmed before any upload is scored from the next night", async () => {
-    await saveProfile(user, { wanted_roles: ["Nurse"], level: "mid" });
+    await saveProfile(user, { level: "mid" });
     const { rows } = await client.query("select last_active_at > now() - interval '1 minute' as fresh from profiles where id = $1", [user]);
     assert.equal(rows[0].fresh, true);
   });

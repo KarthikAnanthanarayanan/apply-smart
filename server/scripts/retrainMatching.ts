@@ -1,10 +1,18 @@
+import { writeFileSync } from "node:fs";
+import path from "node:path";
 import { loadProfileForScoring } from "../../database/queries/profiles.js";
-import { getSetting, MATCH_FORMULA, setSetting } from "../../database/queries/settings.js";
-import { candidateFacts } from "../src/matching/factChecks.js";
-import { FEATURES, matchScore, probability, readMatchFormula, type Feature, type MatchFormula } from "../src/matching/matchFormula.js";
+import {
+  FEATURES,
+  MATCH_FORMULA,
+  matchScore,
+  probability,
+  weightsFile,
+  type Feature,
+  type MatchFormula,
+} from "../src/matching/matchFormula.js";
 import { fitPairOrder, type TrainingPerson } from "../src/matching/pairFit.js";
-import { profileDetails, profileHash, profileText, ScoringProfileSchema } from "../src/matching/profileText.js";
-import { scoreMatches, scoringArgs, scoringRoles } from "../src/matching/scoreMatches.js";
+import { scoreMatches, scoringArgs, scoringInputs } from "../src/matching/scoreMatches.js";
+import { MODEL } from "../src/matching/weights.js";
 import { featuresOf, loadFeatures, type ScoredJob } from "../src/matching/shortlist.js";
 import { loadLatestResumeProfile } from "../src/resumes/resumes.js";
 import { queryInParallel } from "../src/shared/database.js";
@@ -28,14 +36,15 @@ import {
 // penalty and sharpness are picked by 5-fold cross-validation over those labels (folds by profile and label, seeded,
 // three times over):
 // each setting is fitted on four folds and judged on the fifth as Yours would order it, caps and all, and the live
-// model is judged on the same held-out jobs. The best setting is then fitted on every training label. It's saved to
-// the match_formula setting only when asked, and only when its cross-validated loss isn't above the live model's
-// (which, when the live model was fitted on these labels, has seen them: retraining on the same labels keeps it).
+// model is judged on the same held-out jobs. The best setting is then fitted on every training label. It's written to
+// server/src/matching/weights.ts as the next version only when asked, and only when its cross-validated loss isn't
+// above the live model's (which, when the live model was fitted on these labels, has seen them: retraining on the same
+// labels keeps it); it ships as a code change, and each user's next scoring run uses it.
 // TEST and FINAL are left for calibrate:check. Users' applies aren't used: they give no job a user wouldn't want, so
 // they can't order anything. Throwaway users are made for the calibration profiles (embedding each profile, nothing
 // generated) and deleted at the end; real users aren't read.
 //   npm run matching:retrain [-- --save] [--force]
-//   --save: write the new model to the setting; --force: even when its cross-validated loss is above the live one's
+//   --save: write the new model to weights.ts; --force: even when its cross-validated loss is above the live one's
 const args = process.argv.slice(2);
 const SAVE = args.includes("--save");
 const FORCE = args.includes("--force");
@@ -44,6 +53,7 @@ const SETTINGS = [0.003, 0.01, 0.03].flatMap((lambda) => [0.25, 0.5].map((tau) =
 const FOLDS = 5;
 const SEEDS = [11, 12, 13]; // cross-validation is repeated with each seed's folds and averaged: one split's loss is noisy
 const db = { query: queryInParallel };
+const WEIGHTS_FILE = path.resolve(import.meta.dirname, "../src/matching/weights.ts");
 
 // A user's open jobs with their features and the caps their facts set, as one scoring run sees them.
 interface Person {
@@ -60,13 +70,9 @@ const vector = (job: ScoredJob) => {
 // What a scoring run would ask the shortlist for, without embedding anything.
 async function personOf(key: string, userId: string, formula: MatchFormula, now: Date): Promise<Person> {
   const [loaded, parsed] = await Promise.all([loadProfileForScoring(userId), loadLatestResumeProfile(userId)]);
-  const profile = ScoringProfileSchema.safeParse(loaded);
-  if (!profile.success) throw new Error(`${key} has no confirmed profile`);
-  const details = profileDetails(profile.data, parsed);
-  const candidate = candidateFacts(details, now);
-  const roles = scoringRoles(profile.data.wanted_roles, candidate);
-  const useProfile = profile.data.profile_hash === profileHash(profileText(details));
-  const jobs = await loadFeatures(db, scoringArgs(userId, roles, candidate, useProfile, formula, now));
+  const inputs = scoringInputs(loaded, parsed, now);
+  if (!inputs) throw new Error(`${key} has no confirmed profile`);
+  const jobs = await loadFeatures(db, scoringArgs(userId, inputs, formula, now));
   return { key, jobs, index: new Map(jobs.map((job, i) => [job.job_id, i])) };
 }
 
@@ -175,15 +181,14 @@ function crossValidate(people: Person[], live: MatchFormula, settings: { lambda:
 
 async function main() {
   const now = new Date();
-  const setting = await getSetting<unknown>(MATCH_FORMULA);
-  const live = readMatchFormula(setting);
+  const live = MATCH_FORMULA;
   const created: string[] = [];
   try {
     const people: Person[] = [];
     for (const p of CALIBRATION_PROFILES) {
       const userId = await createUser(p);
       created.push(userId);
-      // A run embeds the profile and its role summaries, which loadFeatures compares each job with.
+      // Confirming (createUser) embedded the profile and its role summaries, which loadFeatures compares each job with.
       const result = await scoreMatches(userId);
       if (result.errors.length > 0) throw new Error(`scoring ${p.key} failed: ${result.errors.join("; ")}`);
       people.push(await personOf(p.key, userId, live, now));
@@ -223,7 +228,7 @@ async function main() {
       );
 
     if (!SAVE) {
-      console.log("\nnot saved: run with --save to make it the match_formula setting");
+      console.log("\nnot saved: run with --save to write it to weights.ts");
       return;
     }
     if (bestCv.loss > cv.live.loss && !FORCE) {
@@ -231,24 +236,15 @@ async function main() {
       process.exitCode = 1;
       return;
     }
-    const value = {
-      ...(setting && typeof setting === "object" ? setting : {}),
-      intercept: model.intercept,
-      weights: model.weights,
-      trained: {
-        at: now.toISOString(),
-        method: "pair order (pairFit.ts)",
-        lambda: best.lambda,
-        tau: best.tau,
-        labels,
-        cv: Number(bestCv.loss.toFixed(4)),
-        liveCv: Number(cv.live.loss.toFixed(4)),
-      },
-    };
-    // Cross-validation keeps the event loop busy for minutes, long enough for the API to close the idle connection
-    // the save would reuse: one retry.
-    await setSetting(MATCH_FORMULA, value).catch(() => setSetting(MATCH_FORMULA, value));
-    console.log("\nsaved to the match_formula setting: the next scoring run of each user uses it");
+    const version = MODEL.version + 1;
+    const about =
+      `refitted on ${labels} calibration labels (lambda ${best.lambda}, tau ${best.tau}, cross-validated ` +
+      `${bestCv.loss.toFixed(4)} against version ${MODEL.version}'s ${cv.live.loss.toFixed(4)} on the same jobs).`;
+    writeFileSync(
+      WEIGHTS_FILE,
+      weightsFile({ version, trained: now.toISOString().slice(0, 10), intercept: model.intercept, weights: model.weights }, about),
+    );
+    console.log(`\nwrote version ${version} to ${WEIGHTS_FILE}: commit it, and each user's next scoring run uses it`);
   } finally {
     await deleteUsers(created);
   }

@@ -13,8 +13,8 @@ import { deleteUsers } from "./calibration.js";
 
 // Regrades the test personas in server/src/test-resumes/personas against the live jobs, as throwaway users: parses
 // and confirms each resume, runs scoring once, and prints the persona's best matches with their scores.
-// Parsing is the only Gemini generation request; scoring embeds the profile and any new title, and a run that asks
-// Gemini to generate anything fails the regrade. The users are deleted at the end.
+// Parsing is the only Gemini generation request and confirming embeds the profile and any new role summary; scoring
+// calls no AI, so a scoring run that sends Gemini any request fails the regrade. The users are deleted at the end.
 //   npm run regrade [-- persona_key ...] [--top <matches shown>] [--out <file>]
 // Results, with every persona's top matches, go to server/data/regrade/ (or --out) for review.
 const PERSONAS_DIR = path.resolve(import.meta.dirname, "../src/test-resumes/personas");
@@ -92,8 +92,8 @@ async function regrade(persona: Persona, created: string[]) {
   const started = Date.now();
   const result = await scoreMatches(userId);
   const seconds = (Date.now() - started) / 1000;
-  const generated = used("generate", persona.key, "score");
-  if (generated > 0) throw new Error(`scoring ${persona.key} made ${generated} Gemini generation requests`);
+  const sent = used("generate", persona.key, "score") + used("embed", persona.key, "score");
+  if (sent > 0) throw new Error(`scoring ${persona.key} sent Gemini ${sent} requests`);
 
   const page = await listMatches(userId, { view: "yours", limit: String(Math.min(top, 100)) });
   if (!page.ok) throw new Error(`listing ${persona.key}'s matches failed: ${page.reason}`);
@@ -107,7 +107,7 @@ async function regrade(persona: Persona, created: string[]) {
   }));
   console.log(
     `\n${persona.label} (${persona.roles.join(", ")}; ${persona.level}): ${result.outcome}, ${result.stats?.yours ?? 0} in Yours ` +
-      `in ${seconds.toFixed(1)}s, ${used("embed", persona.key, "score")} embedding requests` +
+      `in ${seconds.toFixed(1)}s, ${used("embed", persona.key, "confirm")} embedding requests on confirming` +
       (result.errors.length > 0 ? `, errors: ${result.errors.join("; ")}` : ""),
   );
   for (const match of matches)

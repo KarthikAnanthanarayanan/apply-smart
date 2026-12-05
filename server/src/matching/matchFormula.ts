@@ -1,7 +1,8 @@
 import { z } from "zod";
+import { MODEL } from "./weights.js";
 
 // How a user's matches are picked and graded, with no AI call: a logistic regression learned from labelled jobs
-// (npm run matching:retrain), worked out in Postgres for every open job (shortlist.ts). A job's features, for one user:
+// (npm run matching:retrain, weights.ts), worked out in Postgres for every open job (shortlist.ts). A job's features, for one user:
 //   roleMatch     the cosine similarity of its summary (its title without stage and seniority words, field, level and
 //                 required credentials: jobSummaryText) to the nearest of the user's role summaries (the role, its field,
 //                 their level and credentials: roleSummaryText)
@@ -48,34 +49,16 @@ export const FEATURES = [
 export type Feature = (typeof FEATURES)[number];
 export type Weights = Record<Feature, number>;
 
-// Fitted on the labelled jobs of server/src/test-resumes/calibration (labels.json: tune, validate and pool) by npm run
-// matching:retrain (pairFit.ts), as it prints them. v5 (2026-12-05): the model without title embeddings, its role match
-// read from the job's summary, refitted (lambda 0.03, tau 0.25, cross-validated 0.231). TEST 0.169 against v4's 0.157
-// on the same jobs: a little worse, for a model with one embedding less to make, store and compare.
-export const DEFAULT_MATCH_FORMULA = {
-  intercept: -29.8947,
-  weights: {
-    roleMatch: 29.7055,
-    roleMatchGap: -11.483,
-    fitZ: 0.735,
-    hasAd: -1.7678,
-    levelBelow: 0.4243,
-    levelFits: 0.2086,
-    levelOneAbove: -0.0004,
-    levelTwoAbove: -0.4722,
-    levelThreeAbove: -2.9314,
-    titleWordOverlap: 1.4201,
-    fieldMatch: 0.1809,
-    stagePreferred: 0.0622,
-    stageOther: -3.5284,
-    internshipAfterStudy: -0.6249,
-  } as Weights,
+// The model's weights are the trained ones in weights.ts; the rest of how Yours is picked and capped is fixed here.
+export const MATCH_FORMULA = {
+  intercept: MODEL.intercept,
+  weights: MODEL.weights as Weights,
   minYours: 250,
   cutoff: 30,
   credentialCap: 40,
   windowCap: 35,
 };
-export type MatchFormula = typeof DEFAULT_MATCH_FORMULA;
+export type MatchFormula = typeof MATCH_FORMULA;
 
 const FormulaSchema = z
   .object({
@@ -85,22 +68,45 @@ const FormulaSchema = z
     cutoff: z.number().min(0).max(100),
     credentialCap: z.number().min(0).max(100),
     windowCap: z.number().min(0).max(100),
-    trained: z.record(z.string(), z.unknown()), // what retraining recorded: when, on what, how it did
   })
   .partial()
   .strict();
 
-// The formula with the match_formula setting's values over the defaults. A setting that isn't a valid override is
-// ignored, with a warning, so a typo in it never stops scoring.
-export function readMatchFormula(setting: unknown): MatchFormula {
-  if (setting === null || setting === undefined) return DEFAULT_MATCH_FORMULA;
-  const parsed = FormulaSchema.safeParse(setting);
-  if (!parsed.success) {
-    console.warn(`The match_formula setting isn't valid, so the default formula is used: ${JSON.stringify(setting)}`);
-    return DEFAULT_MATCH_FORMULA;
+// The formula with a formula file's values over the live one (calibrate:check --formula measures another model so).
+export function formulaWith(override: unknown): MatchFormula {
+  return { ...MATCH_FORMULA, ...FormulaSchema.parse(override) };
+}
+
+// weights.ts with this model in it, as npm run matching:retrain -- --save writes it. about: the comment's sentence on
+// how it was trained.
+export function weightsFile(model: { version: number; trained: string; intercept: number; weights: Weights }, about: string): string {
+  const words = `Version ${model.version}, trained ${model.trained}: ${about}`.split(" ");
+  const lines: string[] = [];
+  let line = "//";
+  for (const word of words) {
+    if (`${line} ${word}`.length > 120) {
+      lines.push(line);
+      line = "//";
+    }
+    line += ` ${word}`;
   }
-  const { trained: _, ...override } = parsed.data;
-  return { ...DEFAULT_MATCH_FORMULA, ...override };
+  lines.push(line);
+  return [
+    "// The match model (matchFormula.ts) as trained: written by npm run matching:retrain -- --save, which bumps the version,",
+    "// so a new model ships as a code change.",
+    ...lines,
+    'import type { Weights } from "./matchFormula.js";',
+    "",
+    "export const MODEL = {",
+    `  version: ${model.version},`,
+    `  trained: ${JSON.stringify(model.trained)},`,
+    `  intercept: ${model.intercept},`,
+    "  weights: {",
+    ...FEATURES.map((feature) => `    ${feature}: ${model.weights[feature]},`),
+    "  } satisfies Weights,",
+    "};",
+    "",
+  ].join("\n");
 }
 
 // The chance a job with these features is a good match.

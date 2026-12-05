@@ -19,7 +19,8 @@ describe("browser privileges", { skip: !DATABASE_URL && "DATABASE_URL isn't set"
     await client.query("begin");
     for (const id of [user, other]) {
       await client.query("insert into auth.users (id, email) values ($1, $2)", [id, `${id}@example.test`]);
-      await client.query("insert into profiles (id, wanted_roles) values ($1, '{Nurse}')", [id]);
+      await client.query("insert into profiles (id, level) values ($1, 'mid')", [id]);
+      await client.query("insert into user_role_summaries (user_id, role_title, position) values ($1, 'Nurse', 0)", [id]);
     }
     const company = (
       await client.query("insert into companies (name, job_board, company_board_id) values ('Acme', 'lever', $1) returning id", [
@@ -61,13 +62,17 @@ describe("browser privileges", { skip: !DATABASE_URL && "DATABASE_URL isn't set"
   });
 
   it("reads nothing else straight from the database: the API reads it", async () => {
-    for (const table of ["profiles", "resumes", "companies", "jobs", "role_summaries", "settings"])
+    for (const table of ["profiles", "user_role_summaries", "resumes", "companies", "jobs", "role_summaries"])
       assert.match((await attempt(`select 1 from ${table} limit 1`)) ?? "", /permission denied/, table);
     assert.match((await attempt("select text_array('[]'::jsonb)")) ?? "", /permission denied/);
   });
 
-  it("can't write its profile, which only the API does", async () => {
-    assert.match((await attempt("update profiles set wanted_roles = '{x}' where id = $1", [user])) ?? "", /permission denied/);
+  it("can't write its profile or roles, which only the API does", async () => {
+    assert.match((await attempt("update profiles set level = 'senior' where id = $1", [user])) ?? "", /permission denied/);
+    assert.match(
+      (await attempt("insert into user_role_summaries (user_id, role_title, position) values ($1, 'x', 1)", [user])) ?? "",
+      /permission denied/,
+    );
     assert.match((await attempt("insert into profiles (id) values ($1)", [randomUUID()])) ?? "", /permission denied/);
   });
 });

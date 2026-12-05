@@ -71,19 +71,28 @@ describe("confirmProfile", () => {
   const ACCOUNTANT = { wanted_roles: ["Accountant"], level: "mid" as const, ...PARSED };
   const SAVED = ACCOUNTANT;
 
-  // A profile in memory. lastRunFailed: the user's newest scoring job failed.
-  function fakeStore(saved: object | null = { ...SAVED, profile_hash: "h" }, lastRunFailed = false) {
+  // A profile in memory. lastRunFailed: the user's newest scoring job failed; prepared: what preparing scoring found.
+  function fakeStore(
+    saved: object | null = { ...SAVED, profile_hash: "h" },
+    lastRunFailed = false,
+    prepared: { changed: boolean; errors: string[] } = { changed: false, errors: [] },
+  ) {
     const db = { profile: saved as Record<string, unknown> | null };
+    const preparedWith: { profile: unknown; saved: unknown }[] = [];
     const store: ProfileStore = {
       loadMatchedFields: async () => db.profile,
       loadParsedResume: async () => PARSED,
       saveProfile: async (_userId, profile) => {
         db.profile = { ...db.profile, ...profile };
       },
+      prepareScoring: async (_userId, profile, before) => {
+        preparedWith.push({ profile: structuredClone(profile), saved: before });
+        return prepared;
+      },
     };
     const queued: { userId: string }[] = [];
     const queue: ScoringQueue = { queue: async (userId) => void queued.push({ userId }), lastRunFailed: async () => lastRunFailed };
-    return { db, store, queued, queue };
+    return { db, store, queued, queue, preparedWith };
   }
 
   it("saves the details the user confirmed, or the newest parse's when the body leaves them out", async () => {
@@ -149,7 +158,7 @@ describe("confirmProfile", () => {
     assert.deepEqual(queued, [{ userId: "u1" }, { userId: "u1" }]);
   });
 
-  it("queues a run when the experience, education, projects or level changes, leaving the profile hash to the run", async () => {
+  it("queues a run when the experience, education, projects or level changes", async () => {
     for (const edited of [
       { ...ACCOUNTANT, experience: [{ ...PARSED.experience[0]!, highlights: ["Prepared statements", "Ran payroll"] }] },
       { ...ACCOUNTANT, education: [{ ...PARSED.education[0]!, qualification: "Master of Accounting" }] },
@@ -164,10 +173,26 @@ describe("confirmProfile", () => {
     }
   });
 
-  it("embeds nothing itself and leaves no role unmapped: the scoring run embeds each new role summary", async () => {
-    const { store, queued, queue } = fakeStore(null);
-    const result = await confirmProfile(queue, "u1", { ...ACCOUNTANT, wanted_roles: ["Accountant", " Astronaut"] }, store);
+  it("prepares scoring with the confirmed profile, its details filled in, and what was saved before, before queueing", async () => {
+    const before = { ...SAVED, profile_hash: "h", role_summaries: ["Role: accountant."] };
+    const { store, queued, queue, preparedWith } = fakeStore(before);
+    const { education: _e, experience: _x, projects: _p, ...withoutDetails } = ACCOUNTANT;
+    const result = await confirmProfile(queue, "u1", { ...withoutDetails, wanted_roles: ["Accountant", " Astronaut"] }, store);
     assert.deepEqual(result, { ok: true, unmappedRoles: [], errors: [] });
+    assert.deepEqual(preparedWith, [{ profile: { ...ACCOUNTANT, wanted_roles: ["Accountant", "Astronaut"] }, saved: before }]);
+    assert.deepEqual(queued, [{ userId: "u1" }]);
+  });
+
+  it("queues a run when preparing made a new summary or profile embedding, though nothing the user sees changed", async () => {
+    const { store, queued, queue } = fakeStore(undefined, false, { changed: true, errors: [] });
+    await confirmProfile(queue, "u1", ACCOUNTANT, store);
+    assert.deepEqual(queued, [{ userId: "u1" }]);
+  });
+
+  it("passes on what couldn't be embedded, and still queues the run", async () => {
+    const { store, queued, queue } = fakeStore(null, false, { changed: false, errors: ["embedding their role summaries failed: quota"] });
+    const result = await confirmProfile(queue, "u1", ACCOUNTANT, store);
+    assert.deepEqual(result, { ok: true, unmappedRoles: [], errors: ["embedding their role summaries failed: quota"] });
     assert.deepEqual(queued, [{ userId: "u1" }]);
   });
 });

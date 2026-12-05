@@ -1,7 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { gunzipSync } from "node:zlib";
 import { loadSavedBoards, upsertCompanies } from "../../../../database/queries/companies.js";
-import { getSetting, LAST_CC_INDEX, setSetting } from "../../../../database/queries/settings.js";
 import { fetchJobs } from "../boards/index.js";
 import type { JobBoard } from "../boards/shared/http.js";
 import { isTransientFailure, type FetchJobsResult } from "../boards/shared/http.js";
@@ -457,29 +456,17 @@ async function verifyEach(
 
 interface DiscoveryResult {
   indexId: string;
-  skippedAsProcessed: boolean; // the newest snapshot was already searched
   discovered: number; // boards in the snapshot not already in companies
   kept: number; // with an Australian job
   skipped: number; // fetch failed
   inserted: number;
 }
 
-// Searches Common Crawl's newest snapshot for job boards, once per snapshot
+// Searches Common Crawl's newest snapshot for job boards and saves those with an Australian job. Each week's run
+// searches the newest snapshot, whether or not an earlier run searched it: boards already in companies are left out
+// before anything is fetched, and saving is idempotent, so nothing is kept between runs.
 export async function discoverCompanies(): Promise<DiscoveryResult> {
   const indexId = await getNewestIndexId();
-  const lastProcessed = await getSetting<string>(LAST_CC_INDEX);
-  if (lastProcessed === indexId) {
-    console.log(`Common Crawl's newest index ${indexId} was already processed, nothing to discover`);
-    return {
-      indexId,
-      skippedAsProcessed: true,
-      discovered: 0,
-      kept: 0,
-      skipped: 0,
-      inserted: 0,
-    };
-  }
-
   const saved = await loadSavedBoards();
   const candidates = (await discoverCandidates(indexId)).filter((c) => !saved.has(`${c.job_board}:${c.company_board_id.toLowerCase()}`));
   console.log(`${indexId}: ${candidates.length} boards not in companies yet, verifying`);
@@ -487,16 +474,8 @@ export async function discoverCompanies(): Promise<DiscoveryResult> {
   const { inserted, failedBatches, failedRows } = await upsertCompanies(kept);
   if (failedBatches > 0) throw new Error(`${indexId}: ${failedRows} of ${kept.length} verified boards failed to save`);
 
-  await setSetting(LAST_CC_INDEX, indexId);
   console.log(`${indexId}: ${candidates.length} discovered, ${kept.length} with an Australian job, ${skipped} skipped, ${inserted} new`);
-  return {
-    indexId,
-    skippedAsProcessed: false,
-    discovered: candidates.length,
-    kept: kept.length,
-    skipped,
-    inserted,
-  };
+  return { indexId, discovered: candidates.length, kept: kept.length, skipped, inserted };
 }
 
 // The board ids in urls captured from jobBoard's sources, as discovery reads them.

@@ -8,6 +8,7 @@ import { discoverCompanies } from "../jobs/discovery/discoverCompanies.js";
 import { refreshLogos } from "../jobs/logos/refreshLogos.js";
 import { logoStorageBytes } from "../../../database/queries/logos.js";
 import { scoreMatches } from "../matching/scoreMatches.js";
+import { fillMissingSummaries } from "../matching/userRoles.js";
 import { parseResume } from "../resumes/parseResume.js";
 import { PARSE_CONCURRENCY } from "../resumes/parseConcurrency.js";
 import type { ParseResumeData } from "../resumes/resumes.js";
@@ -164,6 +165,16 @@ await boss.work(DISPATCH_MATCH_SCORING, () =>
     console.log(`Queued ${queued}/${userIds.length} users in ${SCORE_MATCHES}`);
   }),
 );
+
+// A role whose summary isn't worked out (moved from profiles.wanted_roles by migration 0090, or not embedded when its
+// user confirmed) gets it before any scoring run starts here, so runs stay SQL alone.
+try {
+  const filled = await fillMissingSummaries();
+  if (filled.users > 0) console.log(`Worked out the role summaries of ${filled.users} users`);
+  for (const error of filled.errors) console.error(`Working out role summaries: ${error}`);
+} catch (err) {
+  console.error("Working out role summaries failed:", err);
+}
 
 // On demand queue connection (user facing, whole differnet pipeline)
 const scoreMatchesJob = async ([job]: JobWithMetadata<{

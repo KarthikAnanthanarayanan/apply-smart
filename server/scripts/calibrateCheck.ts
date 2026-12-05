@@ -1,13 +1,10 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { loadProfileForScoring } from "../../database/queries/profiles.js";
-import { getSetting, MATCH_FORMULA } from "../../database/queries/settings.js";
 import { baseTitle } from "../src/jobs/ingest/baseTitle.js";
 import { listMatches } from "../src/matching/listMatches.js";
-import { readMatchFormula, type MatchFormula } from "../src/matching/matchFormula.js";
-import { candidateFacts } from "../src/matching/factChecks.js";
-import { profileDetails, ScoringProfileSchema } from "../src/matching/profileText.js";
-import { scoreMatches, scoringDeps, scoringRoles } from "../src/matching/scoreMatches.js";
+import { formulaWith, MATCH_FORMULA } from "../src/matching/matchFormula.js";
+import { scoreMatches, scoringInputs } from "../src/matching/scoreMatches.js";
 import type { ScoringStats } from "../src/matching/shortlist.js";
 import { loadLatestResumeProfile } from "../src/resumes/resumes.js";
 import { queryInParallel } from "../src/shared/database.js";
@@ -31,14 +28,14 @@ import {
 
 // Reruns every calibration check against the jobs open now, without tuning anything: for each labelled profile in
 // server/src/test-resumes/calibration it creates a throwaway user with that profile's parsed resume, scores them with
-// the real scoring run and the match_formula setting, reads their Yours list through the matches API page by page,
+// the real scoring run and the trained model (weights.ts), reads their Yours list through the matches API page by page,
 // and judges the order against the frozen labels (labels.json) of the split asked for. Labelled jobs no longer open
 // are left out. Each formula in baseline.json (the old formula as it ran before calibration, and any run recorded with
-// --record) is shown beside it, and Q1 compares the live formula with the old one. Scoring embeds each profile and
-// any new role title; a run that asks Gemini to generate anything fails. The users are deleted at the end. Each split
+// --record) is shown beside it, and Q1 compares the live formula with the old one. Confirming each profile embeds it
+// and any new role summary; a run that asks Gemini to generate anything fails. The users are deleted at the end. Each split
 // also shows how the pairs of each kind of job (labels.json categories) are ordered. The final split is the FINAL
-// held-out set (final.json): run it once, on a finished model. --formula scores with a formula file (match_formula's
-// shape) instead of the setting, to measure another model the same way.
+// held-out set (final.json): run it once, on a finished model. --formula scores with a formula file (any of
+// matchFormula.ts's MATCH_FORMULA values) over the trained model (weights.ts), to measure another model the same way.
 //   npm run calibrate:check [-- --split validate,test|pool|final] [--formula <file>] [--record <name>] [--out <file>] [profile key ...]
 // Q1 (beats the old formula overall on test), Q8 and D1 must pass: the exit code is 1 when one doesn't. Every other
 // check is reported only. The logic checks L1-L5 are unit tests (npm test).
@@ -50,7 +47,7 @@ const option = (name: string) => {
 const splits = (option("--split") ?? "validate,test").split(",");
 const record = option("--record");
 const formulaFile = option("--formula");
-const FORMULA: unknown = formulaFile ? JSON.parse(readFileSync(formulaFile, "utf8")) : undefined;
+const FORMULA = formulaFile ? formulaWith(JSON.parse(readFileSync(formulaFile, "utf8"))) : MATCH_FORMULA;
 const out =
   option("--out") ??
   path.resolve(import.meta.dirname, `../data/calibration/${new Date().toISOString().slice(0, 16).replace(/:/g, "")}.json`);
@@ -90,10 +87,7 @@ interface Ranked {
 }
 
 async function rank(p: CalibrationProfile, userId: string): Promise<Ranked> {
-  const result = await scoreMatches(userId, {
-    ...scoringDeps,
-    ...(FORMULA === undefined ? {} : { loadFormula: async () => FORMULA }),
-  });
+  const result = await scoreMatches(userId, undefined, { formula: FORMULA });
   const stats: ScoringStats | null = result.stats;
   if (result.errors.length > 0 || !stats) throw new Error(`scoring ${p.key} failed: ${result.errors.join("; ")}`);
 
@@ -107,8 +101,7 @@ async function rank(p: CalibrationProfile, userId: string): Promise<Ranked> {
   }
 
   const [loaded, parsed] = await Promise.all([loadProfileForScoring(userId), loadLatestResumeProfile(userId)]);
-  const profile = ScoringProfileSchema.parse(loaded);
-  const scoring = scoringRoles(profile.wanted_roles, candidateFacts(profileDetails(profile, parsed), new Date()));
+  const scoring = scoringInputs(loaded, parsed, new Date())!.roles;
   const roles = scoring.map((role) => role.title);
   const { rows } = await queryInParallel<{ id: string; title: string; t: (number | null)[]; r: number | null; facts: unknown }>(
     `select j.id, j.title,
@@ -430,7 +423,7 @@ function print(split: string, result: ReturnType<typeof checkSplit>) {
 
 async function main() {
   mkdirSync(path.dirname(out), { recursive: true });
-  const { minYours } = readMatchFormula(FORMULA === undefined ? await getSetting(MATCH_FORMULA) : FORMULA) as MatchFormula;
+  const { minYours } = FORMULA;
   const created: string[] = [];
   const ranked: Ranked[] = [];
   try {

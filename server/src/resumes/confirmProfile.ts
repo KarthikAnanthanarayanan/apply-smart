@@ -1,4 +1,5 @@
 import { loadProfileForScoring, saveProfile } from "../../../database/queries/profiles.js";
+import { prepareScoring } from "../matching/userRoles.js";
 import { ConfirmedProfileSchema, type ConfirmedProfile, type ResumeProfile } from "./profile.js";
 import { normaliseTitle } from "../../../database/queries/titles.js";
 import { validationMessage } from "../shared/errors.js";
@@ -12,6 +13,8 @@ type MatchedFields = Pick<ConfirmedProfile, "wanted_roles" | "level"> & {
   experience?: unknown[] | null;
   projects?: unknown[] | null;
 };
+// A saved profile: with its roles' summaries and its embedding's hash.
+type SavedProfile = MatchedFields & { role_summaries?: (string | null)[] | null; profile_hash?: string | null };
 
 // The user's scoring runs, through pg-boss.
 export interface ScoringQueue {
@@ -19,9 +22,11 @@ export interface ScoringQueue {
   lastRunFailed: (userId: string) => Promise<boolean>; // their newest run failed its last attempt
 }
 
-// Saves what the user confirmed and queues a scoring run when anything that decides their matches changed. Nothing is
-// embedded here: the scoring run embeds the profile and any new role summary. unmappedRoles stays in the answer for the
-// API's shape, always empty: every role is matched by its summary.
+// Saves what the user confirmed, with what scoring compares (userRoles.ts: their roles' summaries and their profile's
+// embedding, each embedded only when new), then queues a scoring run when anything that decides their matches changed.
+// The run is SQL alone, so it starts at once. errors: what couldn't be embedded (the run scores without it, and the
+// next confirm tries again). unmappedRoles stays in the answer for the API's shape, always empty: every role is matched
+// by its summary.
 export async function confirmProfile(
   scoring: ScoringQueue,
   userId: string,
@@ -43,14 +48,14 @@ export async function confirmProfile(
     confirmed.projects ??= resume?.projects ?? [];
   }
 
-  const previous = (await store.loadMatchedFields(userId)) as MatchedFields | null;
+  const previous = (await store.loadMatchedFields(userId)) as SavedProfile | null;
   const changed = !previous || !previous.level || (previous.wanted_roles ?? []).length === 0 || matchedFieldsChanged(previous, confirmed);
   await store.saveProfile(userId, confirmed);
+  const prepared = await store.prepareScoring(userId, confirmed, previous);
 
-  // Any change rescores the user's whole list: it takes a second and calls no AI but the new profile's embedding, so it
-  // starts straight away. A run that last failed is tried again on any save.
-  if (changed || (await scoring.lastRunFailed(userId))) await scoring.queue(userId);
-  return { ok: true, unmappedRoles: [], errors: [] };
+  // Any change rescores the user's whole list. A run that last failed is tried again on any save.
+  if (changed || prepared.changed || (await scoring.lastRunFailed(userId))) await scoring.queue(userId);
+  return { ok: true, unmappedRoles: [], errors: prepared.errors };
 }
 
 // The user's roles normalised, without blanks or repeats.
@@ -76,12 +81,18 @@ export interface ProfileStore {
   loadMatchedFields: (userId: string) => Promise<unknown>;
   loadParsedResume: (userId: string) => Promise<Pick<ResumeProfile, "education" | "experience" | "projects"> | null>;
   saveProfile: (userId: string, profile: ConfirmedProfile) => Promise<void>;
+  prepareScoring: (
+    userId: string,
+    profile: ConfirmedProfile,
+    saved: SavedProfile | null,
+  ) => Promise<{ changed: boolean; errors: string[] }>;
 }
 
 const profileStore: ProfileStore = {
   loadMatchedFields: loadProfileForScoring,
   loadParsedResume: loadLatestResumeProfile,
   saveProfile,
+  prepareScoring: (userId, profile, saved) => prepareScoring(userId, profile, saved),
 };
 
 // Whether the roles (in any order), level or details changed (spacing alone isn't a change). A profile stored before it had details

@@ -1,48 +1,54 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { readFileSync } from "node:fs";
 import {
-  DEFAULT_MATCH_FORMULA,
+  MATCH_FORMULA,
   FEATURES,
   MAX_SCORE,
   MIN_SCORE,
+  formulaWith,
   matchScore,
   probability,
-  readMatchFormula,
+  weightsFile,
   type Feature,
 } from "../matchFormula.js";
+import { MODEL } from "../weights.js";
 
 const zero = Object.fromEntries(FEATURES.map((feature) => [feature, 0])) as Record<Feature, number>;
 const STEPS = Array.from({ length: 101 }, (_, i) => i / 100);
 
-describe("readMatchFormula", () => {
-  it("is the defaults without a setting", () => {
-    assert.equal(readMatchFormula(null), DEFAULT_MATCH_FORMULA);
-    assert.equal(readMatchFormula(undefined), DEFAULT_MATCH_FORMULA);
-  });
-
-  it("takes the setting's values over the defaults, and what retraining recorded isn't part of the formula", () => {
+describe("formulaWith", () => {
+  it("is the trained model with a formula file's values over it", () => {
     const weights = { ...zero, roleMatch: 10 };
-    const formula = readMatchFormula({ intercept: -5, weights, minYours: 300, trained: { at: "2026-12-04", validate: 0.2 } });
-    assert.deepEqual(formula, { ...DEFAULT_MATCH_FORMULA, intercept: -5, weights, minYours: 300 });
+    assert.deepEqual(formulaWith({ intercept: -5, weights, minYours: 300 }), { ...MATCH_FORMULA, intercept: -5, weights, minYours: 300 });
+    assert.deepEqual(formulaWith({}), MATCH_FORMULA);
   });
 
-  it("ignores a setting that isn't a valid override, such as the formula before the model, or weights missing one", () => {
-    const warn = console.warn;
-    const warned: unknown[] = [];
-    console.warn = (...args: unknown[]) => warned.push(args);
-    try {
-      assert.equal(readMatchFormula({ margin: 0.1, floor: 0.8, titleWeight: 0.6, resumeWeight: 0.4 }), DEFAULT_MATCH_FORMULA);
-      const { fitZ: _, ...missing } = DEFAULT_MATCH_FORMULA.weights;
-      assert.equal(readMatchFormula({ weights: missing }), DEFAULT_MATCH_FORMULA);
-      assert.equal(readMatchFormula({ minYours: -1 }), DEFAULT_MATCH_FORMULA);
-    } finally {
-      console.warn = warn;
-    }
-    assert.equal(warned.length, 3);
+  it("refuses a file that isn't a formula, such as weights missing one", () => {
+    const { fitZ: _, ...missing } = MATCH_FORMULA.weights;
+    assert.throws(() => formulaWith({ weights: missing }));
+    assert.throws(() => formulaWith({ minYours: -1 }));
+    assert.throws(() => formulaWith({ margin: 0.1 }));
+  });
+});
+
+describe("the trained model", () => {
+  it("is weights.ts's, with every feature weighted", () => {
+    assert.equal(MATCH_FORMULA.intercept, MODEL.intercept);
+    assert.deepEqual(Object.keys(MATCH_FORMULA.weights).sort(), [...FEATURES].sort());
+    assert.ok(Number.isInteger(MODEL.version) && /^\d{4}-\d{2}-\d{2}$/.test(MODEL.trained));
   });
 
-  it("reads its own defaults back as they are", () => {
-    assert.deepEqual(readMatchFormula(JSON.parse(JSON.stringify(DEFAULT_MATCH_FORMULA))), DEFAULT_MATCH_FORMULA);
+  it("is weights.ts as retraining writes it, so a retrain changes only the model", () => {
+    const file = readFileSync(new URL("../weights.ts", import.meta.url), "utf8");
+    const about = file
+      .split("\n")
+      .filter((line) => line.startsWith("//"))
+      .slice(2)
+      .map((line) => line.slice(3))
+      .join(" ")
+      .replace(/^Version \d+, trained \S+: /, "");
+    assert.equal(weightsFile(MODEL, about), file);
   });
 });
 
@@ -77,8 +83,8 @@ describe("matchScore", () => {
   });
 
   it("scales a capped job into the range below its cap: credential 40, graduation window 35", () => {
-    assert.equal(matchScore(0.9, DEFAULT_MATCH_FORMULA.credentialCap), 36); // 90 * 40 / 99
-    assert.equal(matchScore(0.9, DEFAULT_MATCH_FORMULA.windowCap), 32); // 90 * 35 / 99
+    assert.equal(matchScore(0.9, MATCH_FORMULA.credentialCap), 36); // 90 * 40 / 99
+    assert.equal(matchScore(0.9, MATCH_FORMULA.windowCap), 32); // 90 * 35 / 99
     assert.equal(matchScore(1, 40), 40);
     assert.equal(matchScore(1, 60), 60);
   });

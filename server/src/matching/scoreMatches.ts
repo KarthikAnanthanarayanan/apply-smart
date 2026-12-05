@@ -1,28 +1,21 @@
-import { loadProfileForScoring, saveProfileEmbedding } from "../../../database/queries/profiles.js";
-import { getSetting, MATCH_FORMULA } from "../../../database/queries/settings.js";
+import { loadProfileForScoring } from "../../../database/queries/profiles.js";
 import { normaliseTitle } from "../../../database/queries/titles.js";
-import { embedProfile, embedRoleSummaries } from "../ai/embeddings/embeddings.js";
 import { baseTitle } from "../jobs/ingest/baseTitle.js";
-import type { Credential } from "../jobs/ingest/jobFacts.js";
-import type { Level } from "../resumes/profile.js";
+import type { ResumeProfile } from "../resumes/profile.js";
 import { loadLatestResumeProfile } from "../resumes/resumes.js";
 import { queryInParallel } from "../shared/database.js";
 import { errorMessage } from "../shared/errors.js";
 import { candidateFacts, missingCredentials, personGrade, type CandidateFacts } from "./factChecks.js";
-import { readMatchFormula, type MatchFormula } from "./matchFormula.js";
+import { MATCH_FORMULA, type MatchFormula } from "./matchFormula.js";
 import { profileDetails, profileHash, profileText, ScoringProfileSchema, type ScoringProfile } from "./profileText.js";
 import { scoreAndSave, type Role, type ScoringArgs, type ScoringStats } from "./shortlist.js";
-import { roleSignals } from "./signals.js";
+import { titleField, titleWords } from "./signals.js";
 
-// Database and embedding calls, passed in so tests can run without them. Scoring itself calls no AI: the only requests
-// a run makes embed the user's profile and role summaries when they're new (each is looked up first).
+// Database calls, passed in so tests can run without them. A scoring run is SQL with the trained weights (weights.ts)
+// and calls no AI: confirming the profile embedded what it compares (userRoles.ts).
 export const scoringDeps = {
   loadProfile: loadProfileForScoring,
   loadLatestResumeProfile,
-  embedProfile: (text: string) => embedProfile(text),
-  saveProfileEmbedding,
-  embedRoleSummaries: (summaries: string[]) => embedRoleSummaries(summaries),
-  loadFormula: () => getSetting<unknown>(MATCH_FORMULA),
   scoreAndSave: (args: ScoringArgs) => scoreAndSave({ query: queryInParallel }, args),
 };
 
@@ -35,43 +28,57 @@ interface ScoringResult {
   errors: string[];
 }
 
+// What a run scores the user with: their roles, what their profile shows, and whether their profile has an embedding.
+export interface ScoringInputs {
+  roles: Role[];
+  candidate: CandidateFacts;
+  useProfile: boolean;
+  staleProfile: boolean; // its embedding is of text the profile no longer has (a resume parsed since they confirmed)
+}
+
+// The user's scoring inputs, or null without a confirmed profile.
+export function scoringInputs(loaded: unknown, parsed: ResumeProfile | null, now: Date): ScoringInputs | null {
+  const profile = ScoringProfileSchema.safeParse(loaded);
+  if (!profile.success) return null;
+  const details = profileDetails(profile.data, parsed);
+  const candidate = candidateFacts(details, now);
+  const saved = profile.data.profile_hash;
+  return {
+    roles: scoringRoles(profile.data.wanted_roles, profile.data.role_summaries),
+    candidate,
+    // The embedding of the text the profile had when it was last confirmed; without one no job's ad counts (fitZ 0).
+    useProfile: saved !== null,
+    staleProfile: saved !== null && saved !== profileHash(profileText(details)),
+  };
+}
+
 // Scores every open job for the user and saves their matches (shortlist.ts: Yours and the jobs they applied to; each
 // change reaches their feed through Realtime). Every profile change runs it again over the whole list. A run with
 // errors fails its queue job (worker/index.ts), so pg-boss tries it again.
-export async function scoreMatches(userId: string, deps = scoringDeps, { now = new Date() }: { now?: Date } = {}): Promise<ScoringResult> {
+// formula: the trained model unless another is being measured (calibrate:check --formula).
+export async function scoreMatches(
+  userId: string,
+  deps = scoringDeps,
+  { now = new Date(), formula = MATCH_FORMULA }: { now?: Date; formula?: MatchFormula } = {},
+): Promise<ScoringResult> {
   const errors: string[] = [];
-  const [loaded, parsed, formula] = await Promise.all([
+  const [loaded, parsed] = await Promise.all([
     deps.loadProfile(userId),
     deps.loadLatestResumeProfile(userId).catch((err) => {
       errors.push(`loading their resume failed: ${errorMessage(err)}`);
       return null;
     }),
-    deps.loadFormula().then(readMatchFormula, (err) => {
-      errors.push(`loading the formula failed: ${errorMessage(err)}`);
-      return readMatchFormula(null);
-    }),
   ]);
-  const profile = ScoringProfileSchema.safeParse(loaded);
-  if (!profile.success) {
+  const inputs = scoringInputs(loaded, parsed, now);
+  if (!inputs) {
     console.log(`user ${userId}: no confirmed profile, nothing to score`);
     return { outcome: "nothing to score", stats: null, errors };
   }
-  const details = profileDetails(profile.data, parsed);
-  const candidate = candidateFacts(details, now);
-  const roles = scoringRoles(profile.data.wanted_roles, candidate);
-  // Each role summary is embedded on the first run with it, so this is normally a lookup only.
-  const [hash] = await Promise.all([
-    embeddedProfileHash(userId, profileText(details), profile.data.profile_hash, errors, deps),
-    deps.embedRoleSummaries(roles.map((role) => role.signals.summary)).then(
-      (embedded) => errors.push(...embedded.errors.map((error) => `embedding their role summaries failed: ${error}`)),
-      (err) => errors.push(`embedding their role summaries failed: ${errorMessage(err)}`),
-    ),
-  ]);
+  if (inputs.staleProfile) console.log(`user ${userId}: their profile's embedding is of the profile they last confirmed`);
 
   try {
-    // Without the profile's embedding of its current text, no job's ad counts: every fitZ is 0.
-    const stats = await deps.scoreAndSave(scoringArgs(userId, roles, candidate, hash !== null, formula, now));
-    console.log(`user ${userId}: ${describe(stats, roles)}`);
+    const stats = await deps.scoreAndSave(scoringArgs(userId, inputs, formula, now));
+    console.log(`user ${userId}: ${describe(stats, inputs.roles)}`);
     return { outcome: "scored", stats, errors };
   } catch (err) {
     errors.push(`scoring failed: ${errorMessage(err)}`);
@@ -79,14 +86,8 @@ export async function scoreMatches(userId: string, deps = scoringDeps, { now = n
   }
 }
 
-export function scoringArgs(
-  userId: string,
-  roles: Role[],
-  candidate: CandidateFacts,
-  useProfile: boolean,
-  formula: MatchFormula,
-  now: Date,
-): ScoringArgs {
+export function scoringArgs(userId: string, inputs: ScoringInputs, formula: MatchFormula, now: Date): ScoringArgs {
+  const { roles, candidate, useProfile } = inputs;
   return {
     userId,
     roles,
@@ -105,25 +106,25 @@ export function scoringArgs(
 
 const INTERN = /\bintern(ship)?s?\b/i;
 
-// The user's roles as scoring compares them: normalised, without blanks or repeats, each with its signals and the
+// The user's roles as scoring compares them: normalised, without blanks or repeats (the first wording of a role kept),
+// each with its words, field and saved summary (summaries[i] is wanted[i]'s, null while it isn't worked out) and the
 // title a match nearest it shows. A student's intern title ("Software Engineer Intern") and its plain title share a
 // base (baseTitle): an internship nearest either shows the intern title, any other job the plain one.
-export function scoringRoles(wanted: ScoringProfile["wanted_roles"], candidate: CandidateFacts): Role[] {
-  const seen = new Map<string, string>(); // normalised title -> as the user wrote it
-  for (const role of wanted) {
+export function scoringRoles(wanted: ScoringProfile["wanted_roles"], summaries: (string | null)[]): Role[] {
+  const seen = new Map<string, { shown: string; summary: string | null }>(); // normalised title -> as the user wrote it
+  wanted.forEach((role, i) => {
     const title = normaliseTitle(role);
-    if (title && !seen.has(title)) seen.set(title, role.trim().replace(/\s+/g, " "));
-  }
+    if (title && !seen.has(title)) seen.set(title, { shown: role.trim().replace(/\s+/g, " "), summary: summaries[i] ?? null });
+  });
   const titles = [...seen.keys()];
-  const signals = roleSignals(titles, personGrade(candidate, titles), candidate.credentials);
-  return titles.map((title, i) => {
+  return titles.map((title) => {
     const sameBase = titles.filter((other) => baseTitle(other) === baseTitle(title));
     const intern = sameBase.find((other) => INTERN.test(other));
     const plain = sameBase.find((other) => !INTERN.test(other));
     return {
       title,
-      signals: signals[i]!,
-      shown: { internship: seen.get(intern ?? title)!, other: seen.get(plain ?? title)! },
+      signals: { words: titleWords(title), field: titleField(title), summary: seen.get(title)!.summary },
+      shown: { internship: seen.get(intern ?? title)!.shown, other: seen.get(plain ?? title)!.shown },
     };
   });
 }
@@ -137,24 +138,4 @@ export function describe(stats: ScoringStats, roles: Role[]): string {
     `${stats.saved} saved, ${stats.removed} removed; ${best}; ${stats.ads} ads, resume similarity mean ` +
     `${n(stats.resumeMean)} sd ${n(stats.resumeSd)}`
   );
-}
-
-// The profile's hash when its saved embedding is of its current text, embedding it first when it's new. Null when it
-// couldn't be embedded.
-async function embeddedProfileHash(
-  userId: string,
-  text: string,
-  saved: string | null,
-  errors: string[],
-  deps: typeof scoringDeps,
-): Promise<string | null> {
-  const hash = profileHash(text);
-  if (hash === saved) return hash;
-  try {
-    await deps.saveProfileEmbedding(userId, await deps.embedProfile(text), hash);
-    return hash;
-  } catch (err) {
-    errors.push(`embedding their profile failed: ${errorMessage(err)}`);
-    return null;
-  }
 }

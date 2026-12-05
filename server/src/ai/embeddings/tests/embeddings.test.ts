@@ -219,6 +219,19 @@ describe("embedRoleSummaries", () => {
     assert.equal(result.embedded, 2);
     assert.equal(store.get("Role: nurse."), kept);
     assert.equal(store.get("Role: chef."), "[1]", "a known summary keeps its embedding");
+    assert.deepEqual([...result.stored].sort(), ["Role: chef.", "Role: midwife.", "Role: nurse."]);
+  });
+
+  it("says which summaries are stored when embedding some failed", async () => {
+    const { deps } = fakeRoles(["Role: chef."]);
+    const result = await embedRoleSummaries(["Role: chef.", "Role: nurse."], {
+      ...deps,
+      embed: async () => {
+        throw new Error("Gemini is down");
+      },
+    });
+    assert.deepEqual([...result.stored], ["Role: chef."]);
+    assert.equal(result.errors.length, 1);
   });
 
   it("makes no call when every summary is known, nor for none", async () => {

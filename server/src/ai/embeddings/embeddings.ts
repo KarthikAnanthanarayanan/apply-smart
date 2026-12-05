@@ -110,17 +110,26 @@ export const roleSummaryEmbeddingDeps = {
 };
 
 // Embeds the role summaries (signals.ts) role_summaries doesn't have yet, as job summaries are embedded, so the two
-// compare. Normally a lookup only: a summary is embedded when the first user with it saves their profile.
-export async function embedRoleSummaries(summaries: string[], deps = roleSummaryEmbeddingDeps): Promise<EmbedResult> {
+// compare, and says which of them role_summaries has now (stored). A summary is looked up first and embedded only
+// when it's new: the first user with it confirming their profile embeds it, once. Saving one another save added
+// meanwhile keeps the first (insert, on conflict do nothing).
+export async function embedRoleSummaries(
+  summaries: string[],
+  deps = roleSummaryEmbeddingDeps,
+): Promise<EmbedResult & { stored: Set<string> }> {
   const distinct = [...new Set(summaries)];
-  const known = distinct.length > 0 ? await deps.loadRoleSummaries(distinct) : new Set<string>();
-  return embedInBatches(
-    distinct.filter((summary) => !known.has(summary)),
+  const stored = distinct.length > 0 ? await deps.loadRoleSummaries(distinct) : new Set<string>();
+  const result = await embedInBatches(
+    distinct.filter((summary) => !stored.has(summary)),
     similarityText,
-    (batch, vectors) => deps.saveRoleSummaries(batch.map((summary, i) => ({ summary, embedding: summaryVector(vectors[i]!) }))),
+    async (batch, vectors) => {
+      await deps.saveRoleSummaries(batch.map((summary, i) => ({ summary, embedding: summaryVector(vectors[i]!) })));
+      for (const summary of batch) stored.add(summary);
+    },
     "role summaries",
     deps.embed,
   );
+  return { ...result, stored };
 }
 
 // Jobs and Gemini, passed in so tests can run without them.

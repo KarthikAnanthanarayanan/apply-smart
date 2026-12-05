@@ -14,7 +14,9 @@ import type { RoleSignals } from "./signals.js";
 
 export interface Role {
   title: string; // normalised (normaliseTitle)
-  signals: RoleSignals; // its words, field and summary (roleSignals)
+  // Its words, field and summary (roleSignals), the summary as confirming saved it (null while it isn't worked out: the
+  // role then has no summary similarity).
+  signals: Omit<RoleSignals, "summary"> & { summary: string | null };
   // What a match nearest this role shows as its matched title: the user's own wording, the intern title they chose for
   // an internship when they have one for this role, and its plain title for any other job.
   shown: { internship: string; other: string };

@@ -94,7 +94,7 @@ async function query<T>(run: PromiseLike<{ data: unknown; error: { message: stri
 }
 
 // A user with the profile's parsed resume, roles and level, confirmed as the profile page confirms one (which embeds
-// any new role title), without queueing a scoring run.
+// the profile and any new role summary), without queueing a scoring run.
 export async function createUser(p: CalibrationProfile): Promise<string> {
   const { data, error } = await supabase.auth.admin.createUser({
     email: `calibration-${p.key}-${randomUUID().slice(0, 8)}@example.com`,
