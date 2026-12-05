@@ -38,7 +38,7 @@ export interface ScoringResult {
 }
 
 // What a run scores the user with: their roles, what their profile shows, and whether their profile has an embedding.
-interface ScoringInputs {
+export interface ScoringInputs {
   roles: Role[];
   candidate: CandidateFacts;
   useProfile: boolean;
@@ -46,7 +46,7 @@ interface ScoringInputs {
 }
 
 // The user's scoring inputs, or null without a confirmed profile.
-function scoringInputs(loaded: unknown, parsed: ResumeProfile | null, now: Date): ScoringInputs | null {
+export function scoringInputs(loaded: unknown, parsed: ResumeProfile | null, now: Date): ScoringInputs | null {
   const profile = ScoringProfileSchema.safeParse(loaded);
   if (!profile.success) return null;
   const details = profileDetails(profile.data, parsed);
@@ -107,7 +107,7 @@ export async function scoreMatches(
   }
 }
 
-function scoringArgs(userId: string, inputs: ScoringInputs, formula: MatchFormula, now: Date): ScoringArgs {
+export function scoringArgs(userId: string, inputs: ScoringInputs, formula: MatchFormula, now: Date): ScoringArgs {
   const { roles, candidate, useProfile } = inputs;
   return {
     userId,

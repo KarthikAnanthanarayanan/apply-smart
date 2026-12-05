@@ -134,10 +134,43 @@ export const GRADE_WORDS = ["entry", "junior", "mid", "senior", "lead", "executi
 
 // What a job's summary embedding is made from: its title without stage and seniority words, its field, its level (a
 // senior job leading a team or an organisation as lead or executive) and the credentials it requires. Jobs alike in all
-// four share one text, so one embedding.
+// four share one text, so one embedding. An internship's or graduate program's title is cut to the role it names first
+// (stageRoleTitle), so it reads as near the role a student wants as that role's plain job does.
 export function jobSummaryText(normalisedTitle: string, facts: JobFacts): string {
   const level = facts.leads === "exec" ? "executive" : (facts.leads ?? facts.level ?? "any");
-  return summary(normalisedTitle, level, facts.credentials ?? []);
+  const title = facts.stage ? stageRoleTitle(normalisedTitle) : normalisedTitle;
+  return summary(title, level, facts.credentials ?? []);
+}
+
+// Words that, alone, name no role in a student program's title: when it is, what season and year, and the program.
+const PROGRAM_FILLER = new Set(
+  (
+    "summer winter seasonal vacation vacationer program programme intake scheme placement student students cadet " +
+    "cadetship clerk clerkship work integrated learning wil career careers pathway pathways expression expressions " +
+    "interest eoi graduate graduates grad grads undergraduate undergraduates intern interns internship internships " +
+    "trainee new early opportunity opportunities identified rotational"
+  ).split(" "),
+);
+// Lead-ins left once the stage words go: "internship for a software engineer" is "for a software engineer".
+const LEAD_IN = /^(?:(?:for|in|as|with|at)\s+)?(?:an?|the)\s+|^(?:for|in|as|with|new)\s+/;
+const PLACE_BASED = /\s+based$/;
+
+// The role an internship or graduate program names, without the program around it (a normalised title): its brackets
+// go, and of the parts between separators ("|", " - ", ",", ":") the first that names a role is kept, without its stage
+// words or lead-in. "internship for a software engineer (algorithms) - newcastle based" is "software engineer", and
+// "summer 2027 internship - hydrocarbons" is "hydrocarbons". A title naming no role is read as baseTitle reads it.
+export function stageRoleTitle(normalised: string): string {
+  const parts = normalised
+    .replace(/\([^)]*\)|\[[^\]]*\]/g, " ")
+    .split(/\s*[|,:–—]\s*|\s+-\s*|\s*-\s+/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  for (const part of parts) {
+    const role = baseTitle(part).replace(LEAD_IN, "").replace(PLACE_BASED, "").trim();
+    const named = titleWords(role).filter((word) => !PROGRAM_FILLER.has(word));
+    if (named.length > 0) return role;
+  }
+  return baseTitle(normalised);
 }
 
 // The same for one of a user's roles: the role, its field, the user's grade and the credentials they hold.

@@ -59,6 +59,7 @@ const app = createApp(
       ),
     listMatches: (userId, query, filterQuery) => listMatches(userId, query, undefined, filterQuery),
     setApplied: (userId, jobId, applied) => setApplied(userId, jobId, applied ? new Date().toISOString() : null),
+    topUpYours: (userId) => queueMatchScoring(boss, userId, SCORE_MATCHES),
     feedback: { seen: recordJobsSeen, outcome: recordJobOutcome },
     loadProfile: async (userId) => {
       const [saved, matches, scoring] = await Promise.all([loadProfile(userId), countMatches(userId), isScoring(boss, userId)]);

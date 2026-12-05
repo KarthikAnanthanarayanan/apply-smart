@@ -25,6 +25,7 @@ function app(overrides: Partial<ApiDeps & PublicDeps> = {}, options: Parameters<
       listMatches: async () => ({ ok: true, matches: [], nextCursor: null, counts: { yours: 0, more: 0, applied: 0 } }),
       listOtherJobs: async () => ({ ok: true, jobs: [], nextCursor: null, total: null }),
       setApplied: async () => undefined,
+      topUpYours: async () => {},
       feedback: { seen: async () => 0, outcome: async () => {} },
       loadProfile: async () => ({ profile: null, matches: 0, scoring: false, shortlist: 0 }),
       scoring: {
@@ -835,6 +836,26 @@ describe("feedback for retraining", () => {
       ["alice", JOB, 1],
       ["alice", JOB, -1],
     ]);
+  });
+
+  it("tops Yours up after Apply, Undo and Move back by queueing a scoring run for the signed-in user", async () => {
+    const queued: string[] = [];
+    const api = app({
+      setApplied: async (_, __, applied) => (applied ? "2026-12-05T00:00:00Z" : null),
+      topUpYours: async (userId) => void queued.push(userId),
+    });
+    await api.request(`/api/v1/matches/${JOB}/applied`, { method: "POST", headers: auth("alice-token") });
+    await api.request(`/api/v1/matches/${JOB}/applied`, { method: "DELETE", headers: auth("alice-token") });
+    assert.deepEqual(queued, ["alice", "alice"]);
+  });
+
+  it("queues no top-up for a job that isn't open", async () => {
+    const queued: string[] = [];
+    await app({ setApplied: async () => undefined, topUpYours: async (userId) => void queued.push(userId) }).request(
+      `/api/v1/matches/${JOB}/applied`,
+      { method: "POST", headers: auth("alice-token") },
+    );
+    assert.deepEqual(queued, []);
   });
 
   it("records nothing for a job that isn't open, and a failed recording never fails the move", async () => {

@@ -60,6 +60,7 @@ export interface ScoredJob {
   stage_preferred: boolean;
   stage_other: boolean;
   internship_after_study: boolean;
+  student_plain_role: boolean;
 }
 
 // The model's features for a job, as the SQL works them out, its level one-hot.
@@ -80,6 +81,8 @@ export function featuresOf(job: ScoredJob): Record<Feature, number> {
     stagePreferred: job.stage_preferred ? 1 : 0,
     stageOther: job.stage_other ? 1 : 0,
     internshipAfterStudy: job.internship_after_study ? 1 : 0,
+    studentPlainRole: job.student_plain_role ? 1 : 0,
+    levelUnknown: gap === null ? 1 : 0,
   };
 }
 
@@ -232,6 +235,7 @@ featured as (
          coalesce((m.stage = 'graduate' and params.person_stage = 'early') or (m.stage = 'internship' and params.person_stage = 'final'), false)
            as stage_other,
          coalesce(m.stage = 'internship' and params.person_stage = 'graduated', false) as internship_after_study,
+         (m.stage is null and params.person_stage in ('early', 'final')) as student_plain_role,
          case when m.stage = 'internship' then ${ofNearest(roleCount, "shown_internship")} else ${ofNearest(roleCount, "shown_other")} end
            as matched_title
   from matched m cross join own o cross join params
@@ -243,7 +247,9 @@ scored as (
            + ${weight("titleWordOverlap")} * f.title_word_overlap
            + ${weight("fieldMatch")} * f.field_match::int + ${levelTermSql("f.level_gap")}
            + ${weight("stagePreferred")} * f.stage_preferred::int + ${weight("stageOther")} * f.stage_other::int
-           + ${weight("internshipAfterStudy")} * f.internship_after_study::int)))) as p
+           + ${weight("internshipAfterStudy")} * f.internship_after_study::int
+           + ${weight("studentPlainRole")} * f.student_plain_role::int
+           + ${weight("levelUnknown")} * (f.level_gap is null)::int)))) as p
   from featured f cross join params
 ),
 capped as (
@@ -449,7 +455,8 @@ export async function loadFeatures(db: Queryable, args: ScoringArgs): Promise<Sc
   const { rows } = await db.query<ScoredJob>(
     `${scoredCtes(wordCounts(args))}
      select g.id as job_id, g.p, g.cap, g.role_match, g.role_match_gap, g.fit_z, g.has_ad, g.title_word_overlap,
-            g.field_match, g.level_gap, g.stage_preferred, g.stage_other, g.internship_after_study
+            g.field_match, g.level_gap, g.stage_preferred, g.stage_other, g.internship_after_study,
+            g.student_plain_role
      from graded g`,
     values(args),
   );

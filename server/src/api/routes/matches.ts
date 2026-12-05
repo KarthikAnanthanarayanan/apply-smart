@@ -42,6 +42,9 @@ export function matchesRoutes(deps: ApiDeps): Hono<ApiEnv> {
     const userId = c.get("userId");
     const appliedAt = await deps.setApplied(userId, jobId.data, applied);
     if (appliedAt === undefined) return c.json({ error: NO_JOB }, 404);
+    // Apply takes a job out of Yours and Undo or Move back puts one in: a scoring run tops Yours back up to its size
+    // rule (or trims it) at once. A failure to queue it is logged; the nightly run does it anyway.
+    await deps.topUpYours(userId).catch((err: unknown) => console.error("Queueing a top-up of Yours failed:", err));
     // Recorded for retraining before answering, so an Apply and its Undo are recorded in order (the page doesn't wait
     // on the answer); a failure is logged and never fails the move.
     await deps.feedback

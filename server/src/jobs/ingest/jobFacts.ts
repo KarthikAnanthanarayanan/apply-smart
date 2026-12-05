@@ -14,7 +14,8 @@ import { PAY_UNITS, readPay, type Pay } from "./pay.js";
 const SENIORITIES = ["intern", "graduate", "entry", "mid", "senior", "lead", "exec"] as const;
 type Seniority = (typeof SENIORITIES)[number];
 
-// Whether the job is for students (an internship, vacation program or cadetship) or new graduates (a graduate program).
+// Whether the job is for students (an internship, vacation program, clerkship, cadetship, placement or work integrated
+// learning) or new graduates (a graduate program or intake).
 const STAGES = ["internship", "graduate"] as const;
 type Stage = (typeof STAGES)[number];
 const LEADS = ["lead", "exec"] as const;
@@ -299,7 +300,7 @@ function requiresCredential(statement: Statement, key: Credential): boolean {
 // Tried in order: the first that matches the title gives its level, and null a title that names no level of its own.
 const TITLE_LEVELS: [RegExp, Seniority | null][] = [
   [
-    /\b(interns?|internships?|vacation (student|program|programme|placement)s?|vacationers?|summer (intern|student|clerk)s?|clerkships?|cadets?|cadetships?|work experience|industry placements?|co-?ops?)\b/i,
+    /\b(interns?|internships?|vacation (student|program|programme|placement)s?|vacationers?|(summer|winter|seasonal) (intern|student|clerk)s?|clerkships?|cadets?|cadetships?|work experience|(industry |student |clinical |professional )?placements?|work[- ]integrated learning|WIL|co-?ops?)\b/i,
     "intern",
   ],
   [/\bfuneral director\b/i, null],
@@ -331,8 +332,16 @@ const TITLE_LEVELS: [RegExp, Seniority | null][] = [
   [/\b(intermediate|mid[- ]level|mid[- ]weight|(level|grade) (2|ii)|APS ?[4-6]|II)\b/, "mid"],
 ];
 
+// A placement or work integrated learning named beside a staff role ("Placement Coordinator", "Advisor Employability
+// and Work Integrated Learning (WIL)", "Placement Support Consultant") is a job running the program, not a place in it,
+// and an "interim placement" is a recruiter's temporary role: neither makes the title a student's.
+const PROGRAM_WORDS = /\b((industry |student |clinical |professional |interim )?placements?|work[- ]integrated learning|WIL)\b/gi;
+const PROGRAM_STAFF =
+  /\b(advis[eo]rs?|coordinators?|co-ordinators?|officers?|managers?|facilitators?|supervisors?|consultants?|specialists?|support|administrators?|recruiters?|lead|leaders?)\b|\binterim placements?\b/i;
+
 export function titleSeniority(title: string): Seniority | null {
-  for (const [pattern, level] of TITLE_LEVELS) if (pattern.test(title)) return level;
+  const read = PROGRAM_STAFF.test(title) ? title.replace(PROGRAM_WORDS, " ") : title;
+  for (const [pattern, level] of TITLE_LEVELS) if (pattern.test(read)) return level;
   return null;
 }
 

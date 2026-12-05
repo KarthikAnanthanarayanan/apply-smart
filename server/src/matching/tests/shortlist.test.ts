@@ -67,6 +67,8 @@ const MODEL: Formula = {
     stagePreferred: 0.7,
     stageOther: -2,
     internshipAfterStudy: -1.2,
+    studentPlainRole: -0.9,
+    levelUnknown: -0.2,
   },
   minYours: 10,
 };
@@ -259,12 +261,21 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
       Object.fromEntries(
         [...(await features(["nurse"], { stage }))].map(([n, j]) => [
           n,
-          [j.stage_preferred, j.stage_other, j.internship_after_study].map(Number).join(""),
+          [j.stage_preferred, j.stage_other, j.internship_after_study, j.student_plain_role].map(Number).join(""),
         ]),
       );
-    assert.deepEqual(await flags("early"), { internship: "100", graduate: "010", plain: "000" });
-    assert.deepEqual(await flags("final"), { internship: "010", graduate: "100", plain: "000" });
-    assert.deepEqual(await flags("graduated"), { internship: "001", graduate: "000", plain: "000" });
+    // The fourth flag, studentPlainRole: a student shown a job that's neither an internship nor a graduate program.
+    assert.deepEqual(await flags("early"), { internship: "1000", graduate: "0100", plain: "0001" });
+    assert.deepEqual(await flags("final"), { internship: "0100", graduate: "1000", plain: "0001" });
+    assert.deepEqual(await flags("graduated"), { internship: "0010", graduate: "0000", plain: "0000" });
+  });
+
+  it("marks a job that states no level as levelUnknown", async () => {
+    await job("none", title({ nurse: 0.9 }), null, {});
+    await job("entry", title({ nurse: 0.9 }), null, { level: "entry" });
+    const jobs = await features(["nurse"]);
+    assert.equal(featuresOf(jobs.get("none")!).levelUnknown, 1);
+    assert.equal(featuresOf(jobs.get("entry")!).levelUnknown, 0);
   });
 
   it("caps a job needing a credential the user lacks at 40, and a graduation window they're outside at 35", async () => {
@@ -368,6 +379,24 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
     // A renamed role changes every matched title, so every match is saved again.
     const renamed = await score([roleOf("nurse", { other: "Registered Nurse" })], { formula: { ...formula, minYours: 10 } });
     assert.equal(renamed.saved, 11);
+  });
+
+  it("keeps Yours at its size after an Apply, an Undo and a Move back, once the top-up run scores again", async () => {
+    await steppedJobs(30);
+    const formula = BY_TITLE({ minYours: 20, cutoff: 101 }); // nothing reaches the cutoff: Yours is exactly 20
+    const yours = async () => [...(await matches())].filter(([, m]) => m.applied_at === null).length;
+    await score(["nurse"], { formula });
+    assert.equal(await yours(), 20);
+    // Apply: the job leaves Yours (19 left) until the top-up run brings the next best in.
+    await q("update job_matches set applied_at = now() where user_id = $1 and job_id = $2", [user, ids.get("t000")]);
+    assert.equal(await yours(), 19);
+    await score(["nurse"], { formula });
+    assert.equal(await yours(), 20);
+    // Undo (or Move back): it rejoins Yours (21) until the run trims the last one off.
+    await q("update job_matches set applied_at = null where user_id = $1 and job_id = $2", [user, ids.get("t000")]);
+    assert.equal(await yours(), 21);
+    await score(["nurse"], { formula });
+    assert.equal(await yours(), 20);
   });
 
   it("gives a job the user applied to no place in Yours, however good, nor counts it at the cutoff", async () => {

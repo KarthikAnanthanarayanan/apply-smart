@@ -66,7 +66,8 @@ describe("withReadFacts", () => {
     const read = withReadFacts("Graduate Delivery Driver - Sydney", { descriptionPlain: DRIVER_AD });
     assert.deepEqual(read.title_words, ["delivery", "driver"]);
     assert.equal(read.title_field, "trades");
-    assert.equal(read.summary, "Role: delivery driver - sydney. Field: trades. Level: entry. Must-haves: driver licence.");
+    // A graduate job: its summary names the role without the program around it (stageRoleTitle).
+    assert.equal(read.summary, "Role: delivery driver. Field: trades. Level: entry. Must-haves: driver licence.");
   });
 
   it("reads the title signals again rather than keeping a saved job's", () => {

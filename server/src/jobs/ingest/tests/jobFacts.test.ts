@@ -242,6 +242,41 @@ describe("titleSeniority", () => {
   }
 });
 
+// Real Australian job titles: internships and graduate programs, and look-alikes that are neither.
+describe("titleSeniority: student stages in real titles", () => {
+  for (const [title, level] of [
+    ["Software Engineering Intern", "intern"],
+    ["Software Developer Internship | Application Development", "intern"],
+    ["Summer 2027 Internship - Hydrocarbons", "intern"],
+    ["Vacation Program - Canberra", "intern"],
+    ["2026/27 Summer Vacationer Program - Engineering", "intern"],
+    ["Summer Clerk 2027 - Corporate", "intern"],
+    ["Winter Clerkship Program 2027", "intern"],
+    ["Winter Clerk - Banking & Finance", "intern"],
+    ["Civil Cadet", "intern"],
+    ["Cadetship | Civil Construction", "intern"],
+    ["Student Placement", "intern"],
+    ["Student Placement Program", "intern"],
+    ["Industry Placement - Data Analytics", "intern"],
+    ["Work Integrated Learning Student - Software", "intern"],
+    ["WIL Student - Environmental Science", "intern"],
+    ["2027 DXC Technology Graduate Program Australia", "graduate"],
+    ["Graduate Program - Commercial Graduate", "graduate"],
+    ["2027 Graduate Intake - Software Engineering", "graduate"],
+    ["Grad Program 2027 - Technology", "graduate"],
+    ["Fieldwork Placement Coordinator - Community Services", null],
+    ["Advisor Employability and Work Integrated Learning (WIL)", null],
+    ["Placement Support Consultant", null],
+    ["Interim Placement Opportunities", null],
+    ["Territory Manager - Joint Replacement", null],
+    ["Patient Services Clerk", null],
+    ["Graduate Program Coordinator", null],
+    ["Senior Placement Coordinator", "senior"],
+  ] as const) {
+    it(`reads "${title}" as ${level ?? "no level"}`, () => assert.equal(titleSeniority(title), level));
+  }
+});
+
 describe("readJobFacts", () => {
   it("keeps what it knows and drops what it doesn't, a citizenship saved before it stopped counting included", () => {
     assert.deepEqual(

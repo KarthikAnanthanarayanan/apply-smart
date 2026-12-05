@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { jobSummaryText, roleSignals, roleSummaryText, titleField, titleWords, wordOverlap } from "../signals.js";
+import { jobSummaryText, roleSignals, roleSummaryText, stageRoleTitle, titleField, titleWords, wordOverlap } from "../signals.js";
 
 describe("titleWords", () => {
   it("keeps a title's meaningful words without its stage and seniority words, places and work terms, singular", () => {
@@ -88,6 +88,45 @@ describe("summaries", () => {
     const role = roleSummaryText("registered nurse", 0, new Set(["ahpra"] as const));
     assert.equal(role, jobSummaryText("registered nurse", { level: "entry", credentials: ["ahpra"] }));
     assert.match(roleSummaryText("registered nurse", 1, []), /Level: junior\./);
+  });
+});
+
+describe("stageRoleTitle", () => {
+  // Real internship and graduate program titles, normalised.
+  for (const [title, role] of [
+    ["software developer internship | application development", "software developer"],
+    ["internship for a software engineer (algorithms) - newcastle based", "software engineer"],
+    ["graduate software engineer (sydney)", "software engineer"],
+    ["software engineer, eos (early-career/mid-level) - sydney", "software engineer"],
+    ["sports consultancy and data analyst intern (futures sport & entertainment)", "sports consultancy and data analyst"],
+    ["summer 2027 internship - hydrocarbons", "hydrocarbons"],
+    ["graduate - service sales", "service sales"],
+    ["graduate program - commercial graduate", "commercial"],
+    ["intern, quantum applications", "quantum applications"],
+    ["residential sales cadet | career pathway program", "residential sales"],
+    ["new graduate community physiotherapist 2027 | sunshine coast", "community physiotherapist"],
+  ] as const) {
+    it(`reads "${title}" as "${role}"`, () => assert.equal(stageRoleTitle(title), role));
+  }
+
+  it("cuts only an internship's or graduate program's title in its summary", () => {
+    const title = "software developer internship | application development";
+    assert.equal(
+      jobSummaryText(title, { level: "entry", stage: "internship" }),
+      "Role: software developer. Field: tech. Level: entry. Must-haves: none.",
+    );
+    assert.equal(
+      jobSummaryText("software developer | application development", { level: "entry" }),
+      "Role: software developer | application development. Field: tech. Level: entry. Must-haves: none.",
+    );
+  });
+
+  it("matches a plain job's summary when the internship names the same role", () => {
+    const facts = { level: "entry" as const };
+    assert.equal(
+      jobSummaryText("internship for a software engineer (algorithms) - newcastle based", { ...facts, stage: "internship" }),
+      jobSummaryText("software engineer", facts),
+    );
   });
 });
 

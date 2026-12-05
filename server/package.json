@@ -11,6 +11,7 @@
     "api": "tsx src/api/index.ts",
     "typecheck": "tsc --noEmit -p config/tsconfig.json",
     "migrate": "tsx src/maintenance/migrate.ts",
+    "retrain": "tsx src/maintenance/retrain.ts",
     "test": "APP_ENV=local tsx --test 'src/**/*.test.ts'"
   },
   "dependencies": {

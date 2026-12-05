@@ -1,5 +1,3 @@
-import { MODEL } from "./weights.js";
-
 // How a user's matches are picked and graded, with no AI call: a logistic regression learned from labelled jobs
 // (weights.ts), worked out in Postgres for every open job (shortlist.ts). A job's features, for one user:
 //   roleMatch     the cosine similarity of its summary (its title without stage and seniority words, field, level and
@@ -21,6 +19,9 @@ import { MODEL } from "./weights.js";
 //   stageOther    1 when it's the other student stage: a graduate program for an early student, an internship for a
 //                 final-year one
 //   internshipAfterStudy  1 when it's an internship and the user isn't studying
+//   studentPlainRole  1 when the user is an early or final-year student and the job is neither an internship nor a
+//                 graduate program
+//   levelUnknown  1 when the job states no level
 // p = 1 / (1 + e^-(intercept + the sum of each weight times its feature)), the chance the job is a good match.
 // Its score is 100p, between MIN_SCORE and MAX_SCORE: no job is a sure thing or hopeless. A hard requirement then
 // scales it into the range below its cap, so capped jobs keep their order: a credential they don't show to
@@ -44,11 +45,44 @@ export const FEATURES = [
   "stagePreferred",
   "stageOther",
   "internshipAfterStudy",
+  "studentPlainRole",
+  "levelUnknown",
 ] as const;
 export type Feature = (typeof FEATURES)[number];
 export type Weights = Record<Feature, number>;
 
-// The model's weights are the trained ones in weights.ts; the rest of how Yours is picked and capped is fixed here.
+// The model as trained: its version, when it was trained, and its intercept and weights. Retraining rewrites this block
+// (between the markers) and nothing else in the file.
+// MODEL START
+// Version 5, trained 2026-12-05: the model without title embeddings, its role match read from the job's summary (lambda
+// 0.03, tau 0.25, cross-validated 0.231; TEST 0.169 against v4's 0.157).
+export const MODEL = {
+  version: 5,
+  trained: "2026-12-05",
+  intercept: -29.8947,
+  weights: {
+    roleMatch: 29.7055,
+    roleMatchGap: -11.483,
+    fitZ: 0.735,
+    hasAd: -1.7678,
+    levelBelow: 0.4243,
+    levelFits: 0.2086,
+    levelOneAbove: -0.0004,
+    levelTwoAbove: -0.4722,
+    levelThreeAbove: -2.9314,
+    titleWordOverlap: 1.4201,
+    fieldMatch: 0.1809,
+    stagePreferred: 0.0622,
+    stageOther: -3.5284,
+    internshipAfterStudy: -0.6249,
+    studentPlainRole: 0,
+    levelUnknown: 0,
+  } satisfies Weights,
+  learnedWith: { weightRestraint: 0.03, sharpness: 0.25 },
+};
+// MODEL END
+
+// The model's weights are the trained ones above; the rest of how Yours is picked and capped is fixed here.
 export const MATCH_FORMULA = {
   intercept: MODEL.intercept,
   weights: MODEL.weights as Weights,

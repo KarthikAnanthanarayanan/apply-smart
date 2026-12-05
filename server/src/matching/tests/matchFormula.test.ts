@@ -1,13 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { MATCH_FORMULA, FEATURES, MAX_SCORE, MIN_SCORE, matchScore, probability, type Feature } from "../matchFormula.js";
-import { MODEL } from "../weights.js";
+import { MATCH_FORMULA, FEATURES, MAX_SCORE, MIN_SCORE, MODEL, matchScore, probability, type Feature } from "../matchFormula.js";
 
 const zero = Object.fromEntries(FEATURES.map((feature) => [feature, 0])) as Record<Feature, number>;
 const STEPS = Array.from({ length: 101 }, (_, i) => i / 100);
 
 describe("the trained model", () => {
-  it("is weights.ts's, with every feature weighted", () => {
+  it("is MODEL's, with every feature weighted", () => {
     assert.equal(MATCH_FORMULA.intercept, MODEL.intercept);
     assert.deepEqual(Object.keys(MATCH_FORMULA.weights).sort(), [...FEATURES].sort());
     assert.ok(Number.isInteger(MODEL.version) && /^\d{4}-\d{2}-\d{2}$/.test(MODEL.trained));
