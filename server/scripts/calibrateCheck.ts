@@ -1,12 +1,15 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { loadProfileForScoring } from "../../database/queries/profiles.js";
 import { getSetting, MATCH_FORMULA } from "../../database/queries/settings.js";
 import { baseTitle } from "../src/jobs/ingest/baseTitle.js";
 import { listMatches } from "../src/matching/listMatches.js";
 import { readMatchFormula, type MatchFormula } from "../src/matching/matchFormula.js";
-import { scoreMatches, scoringDeps } from "../src/matching/scoreMatches.js";
+import { candidateFacts } from "../src/matching/factChecks.js";
+import { profileDetails, ScoringProfileSchema } from "../src/matching/profileText.js";
+import { scoreMatches, scoringDeps, scoringRoles } from "../src/matching/scoreMatches.js";
 import type { ScoringStats } from "../src/matching/shortlist.js";
-import { roleTitles } from "../src/resumes/confirmProfile.js";
+import { loadLatestResumeProfile } from "../src/resumes/resumes.js";
 import { queryInParallel } from "../src/shared/database.js";
 import {
   BASELINE,
@@ -66,7 +69,7 @@ const BANDS: [number, number][] = [
   [150, 250],
 ];
 
-// Every open job's similarity to each role and to the profile, as the shortlist SQL works them out.
+// Every open job's summary similarity to each role's and its ad's to the profile, as the shortlist SQL works them out.
 interface Job {
   id: string;
   title: string;
@@ -103,14 +106,17 @@ async function rank(p: CalibrationProfile, userId: string): Promise<Ranked> {
     cursor = page.nextCursor;
   }
 
-  const roles = roleTitles(p.roles);
+  const [loaded, parsed] = await Promise.all([loadProfileForScoring(userId), loadLatestResumeProfile(userId)]);
+  const profile = ScoringProfileSchema.parse(loaded);
+  const scoring = scoringRoles(profile.wanted_roles, candidateFacts(profileDetails(profile, parsed), new Date()));
+  const roles = scoring.map((role) => role.title);
   const { rows } = await queryInParallel<{ id: string; title: string; t: (number | null)[]; r: number | null; facts: unknown }>(
     `select j.id, j.title,
-            array[${roles.map((_, i) => `1 - (j.title_embedding <=> (select embedding from custom_titles where title = $${i + 2}))`).join(", ")}]::float8[] as t,
+            array[${scoring.map((_, i) => `1 - (j.summary_embedding <=> (select embedding from role_summaries where summary = $${i + 2}))`).join(", ")}]::float8[] as t,
             1 - (j.content_embedding <=> (select profile_embedding from profiles where id = $1)) as r,
             j.raw_data->'facts' as facts
-     from jobs j where j.title_embedding is not null`,
-    [userId, ...roles],
+     from jobs j where j.summary_embedding is not null`,
+    [userId, ...scoring.map((role) => role.signals.summary)],
   );
   const jobs = new Map(rows.map((row) => [row.id, row]));
   const best = roles.map((_, i) => Math.max(...rows.map((row) => row.t[i] ?? -1)));
@@ -284,7 +290,7 @@ function checkSplit(ranked: Ranked[], split: string[], minYours: number) {
     // Q7
     const missed = goods.filter((job) => !score.has(job.id));
     if (missed.length >= 2) fails.Q7!.push(`${r.key}: ${missed.map((j) => name(j.id)).join("; ")}`);
-    // Q9: a job's role is the one its title is nearest
+    // Q9: a job's role is the one its summary is nearest
     const roleOf = (id: string) => {
       const t = r.jobs.get(id)!.t.map((x) => x ?? -1);
       return t.indexOf(Math.max(...t));

@@ -4,7 +4,7 @@ import type { Level } from "../resumes/profile.js";
 
 // Rule-based signals the match model weighs beside its embedding similarities (matchFormula.ts), read from a job's
 // title and facts and from the user's roles: the words of a title, its field, and the one-line summary whose embedding
-// role_summary_match compares. Nothing here calls an AI model. The model was fitted on these as they are: a change to
+// role_match compares. Nothing here calls an AI model. The model was fitted on these as they are: a change to
 // any of them means retraining (npm run matching:retrain) and, for a job's, saving every job again (backfillTitleSignals).
 
 // ---- Title words ----

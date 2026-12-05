@@ -3,8 +3,8 @@ import type { PersonStage } from "./factChecks.js";
 import type { RoleSignals } from "./signals.js";
 
 // Every open job scored for one user in one statement against the database, and their matches saved: no vector leaves
-// it. Each open job is read once, its title and summary compared with each of the user's roles and its ad with their
-// profile (there's no vector index, and the user's best title and the mean and spread of their ads need every job
+// it. Each open job is read once, its summary and title words compared with each of the user's roles and its ad with
+// their profile (there's no vector index, and the user's best summary and the mean and spread of their ads need every job
 // anyway), its chance p of being a good match worked out with the model's weights (matchFormula.ts), then its score:
 // 100p, scaled under the cap of any hard requirement the user doesn't meet. Yours is every job not applied to that
 // scores the cutoff or more, topped up with the next best to minYours. Those and the jobs the user applied to are saved
@@ -13,7 +13,7 @@ import type { RoleSignals } from "./signals.js";
 // function.
 
 export interface Role {
-  title: string; // normalised, as custom_titles keys it
+  title: string; // normalised (normaliseTitle)
   signals: RoleSignals; // its words, field and summary (roleSignals)
   // What a match nearest this role shows as its matched title: the user's own wording, the intern title they chose for
   // an internship when they have one for this role, and its plain title for any other job.
@@ -33,7 +33,7 @@ export interface ScoringArgs {
 }
 
 export interface ScoringStats {
-  best: (number | null)[]; // each role's best job title similarity; null when the role has no embedding
+  best: (number | null)[]; // each role's best job summary similarity; null when the role's summary has no embedding
   ads: number; // open jobs with an ad
   resumeMean: number | null; // the mean of the user's resume similarities over every ad: a fitZ of 0
   resumeSd: number | null; // their standard deviation: a fitZ of 1 above the mean
@@ -53,7 +53,6 @@ export interface ScoredJob {
   fit_z: number;
   has_ad: boolean;
   title_word_overlap: number;
-  role_summary_match: number;
   field_match: boolean;
   level_gap: number | null; // levels above the user's (below 0 when below it), null when the job states none
   stage_preferred: boolean;
@@ -75,7 +74,6 @@ export function featuresOf(job: ScoredJob): Record<Feature, number> {
     levelTwoAbove: gap !== null && gap >= 2 ? 1 : 0,
     levelThreeAbove: gap !== null && gap >= 3 ? 1 : 0,
     titleWordOverlap: job.title_word_overlap,
-    roleSummaryMatch: job.role_summary_match,
     fieldMatch: job.field_match ? 1 : 0,
     stagePreferred: job.stage_preferred ? 1 : 0,
     stageOther: job.stage_other ? 1 : 0,
@@ -115,7 +113,7 @@ const FIXED_TYPES: Record<(typeof FIXED)[number], string> = {
   cutoff: "float8",
   intercept: "float8",
 };
-const ROLE_FIELDS = ["title", "words", "field", "summary", "shown_internship", "shown_other"] as const;
+const ROLE_FIELDS = ["words", "field", "summary", "shown_internship", "shown_other"] as const;
 const FIRST_ROLE = FIXED.length + FEATURES.length + 1;
 const roleParam = (i: number, which: (typeof ROLE_FIELDS)[number]) =>
   `$${FIRST_ROLE + ROLE_FIELDS.length * i + ROLE_FIELDS.indexOf(which)}`;
@@ -155,9 +153,9 @@ function wordOverlapSql(i: number, count: number): string {
   return `case when j.title_words && ${words} then (${hits.join(" + ")})::float8 / ${count} else 0.0 end`;
 }
 
-// The index of the role the job's title is nearest (the first such role on a tie, 0 for one without a title).
+// The index of the role the job's summary is nearest (the first such role on a tie, 0 for one without an embedding).
 function nearestSql(roleCount: number): string {
-  const t = (i: number) => `coalesce(s.t${i}, -2)`;
+  const t = (i: number) => `coalesce(s.s${i}, -2)`;
   if (roleCount <= 1) return "0";
   const branches = Array.from({ length: roleCount - 1 }, (_, i) => {
     const beats = Array.from({ length: roleCount - i - 1 }, (_, k) => `${t(i)} >= ${t(i + k + 1)}`).join(" and ");
@@ -202,29 +200,27 @@ sims as materialized (
   select j.id, j.content_embedding is not null as has_ad, j.title_field, j.stage, j.leads, j.credentials, j.graduation,
          ${levelGapSql("j", "params.grade")} as level_gap,
          ${roleCount === 0 ? "0.0::float8" : `greatest(${each((i) => wordOverlapSql(i, wordCounts[i]!), ", ")})`} as title_word_overlap,
-         ${each((i) => `1 - (j.title_embedding <=> (select c.embedding from custom_titles c where c.title = ${roleParam(i, "title")})) as t${i}`)}${comma}
          ${each((i) => `1 - (j.summary_embedding <=> (select r.embedding from role_summaries r where r.summary = ${roleParam(i, "summary")})) as s${i}`)}${comma}
          1 - (j.content_embedding <=> (select p.profile_embedding from profiles p where p.id = params.user_id and params.use_profile)) as resume
   from jobs j cross join params
-  where j.title_embedding is not null
+  where j.summary_embedding is not null
 ),
 matched as (
   select s.id, s.has_ad, s.resume, s.level_gap, s.stage, s.credentials, s.graduation, s.title_field,
          coalesce(s.title_word_overlap, 0.0) as title_word_overlap,
-         ${each((i) => `s.t${i}`, ", ")}${comma}
-         ${greatest("t")} as role_match,
-         ${greatest("s")} as role_summary_match,
+         ${each((i) => `s.s${i}`, ", ")}${comma}
+         ${greatest("s")} as role_match,
          ${nearestSql(roleCount)} as nearest
   from sims s
 ),
 own as (
   select count(m.resume)::int as ads, avg(m.resume) as resume_mean, stddev_pop(m.resume) as resume_sd, max(m.role_match) as best${comma}
-         ${each((i) => `max(m.t${i}) as best${i}`)}
+         ${each((i) => `max(m.s${i}) as best${i}`)}
   from matched m
 ),
 featured as (
   select m.id, m.has_ad, m.role_match, m.role_match - o.best as role_match_gap,
-         m.title_word_overlap, m.role_summary_match, m.level_gap, m.credentials, m.graduation,
+         m.title_word_overlap, m.level_gap, m.credentials, m.graduation,
          coalesce(m.title_field = ${ofNearest(roleCount, "field")}, false) as field_match,
          case when m.resume is null or not (o.resume_sd > 0) then 0.0 else (m.resume - o.resume_mean) / o.resume_sd end as fit_z,
          coalesce((m.stage = 'internship' and params.person_stage = 'early') or (m.stage = 'graduate' and params.person_stage = 'final'), false)
@@ -240,7 +236,7 @@ scored as (
   select f.*, 1 / (1 + exp(-least(${LOGIT_LIMIT}, greatest(-${LOGIT_LIMIT},
            params.intercept + ${weight("roleMatch")} * f.role_match + ${weight("roleMatchGap")} * f.role_match_gap
            + ${weight("fitZ")} * f.fit_z + ${weight("hasAd")} * f.has_ad::int
-           + ${weight("titleWordOverlap")} * f.title_word_overlap + ${weight("roleSummaryMatch")} * f.role_summary_match
+           + ${weight("titleWordOverlap")} * f.title_word_overlap
            + ${weight("fieldMatch")} * f.field_match::int + ${levelTermSql("f.level_gap")}
            + ${weight("stagePreferred")} * f.stage_preferred::int + ${weight("stageOther")} * f.stage_other::int
            + ${weight("internshipAfterStudy")} * f.internship_after_study::int)))) as p
@@ -324,7 +320,6 @@ function values(args: ScoringArgs): unknown[] {
     ...FIXED.map((name) => fixed[name]),
     ...FEATURES.map((feature) => args.formula.weights[feature]),
     ...args.roles.flatMap((role) => [
-      role.title,
       role.signals.words,
       role.signals.field,
       role.signals.summary,
@@ -347,7 +342,7 @@ export async function loadFeatures(db: Queryable, args: ScoringArgs): Promise<Sc
   const { rows } = await db.query<ScoredJob>(
     `${scoredCtes(wordCounts(args))}
      select g.id as job_id, g.p, g.cap, g.role_match, g.role_match_gap, g.fit_z, g.has_ad, g.title_word_overlap,
-            g.role_summary_match, g.field_match, g.level_gap, g.stage_preferred, g.stage_other, g.internship_after_study
+            g.field_match, g.level_gap, g.stage_preferred, g.stage_other, g.internship_after_study
      from graded g`,
     values(args),
   );

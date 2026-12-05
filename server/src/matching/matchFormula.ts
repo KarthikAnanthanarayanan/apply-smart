@@ -2,9 +2,10 @@ import { z } from "zod";
 
 // How a user's matches are picked and graded, with no AI call: a logistic regression learned from labelled jobs
 // (npm run matching:retrain), worked out in Postgres for every open job (shortlist.ts). A job's features, for one user:
-//   roleMatch     the cosine similarity of its title, without stage and seniority words (baseTitle), to the nearest of
-//                 the user's roles
-//   roleMatchGap  roleMatch less the user's best roleMatch over every open job (0 for their best title, below 0 else)
+//   roleMatch     the cosine similarity of its summary (its title without stage and seniority words, field, level and
+//                 required credentials: jobSummaryText) to the nearest of the user's role summaries (the role, its field,
+//                 their level and credentials: roleSummaryText)
+//   roleMatchGap  roleMatch less the user's best roleMatch over every open job (0 for their best job, below 0 else)
 //   fitZ          how far its ad's similarity to their profile sits from the mean over every open job's ad, in standard
 //                 deviations of those (0 when it has no ad)
 //   hasAd         1 when it has an ad
@@ -14,9 +15,7 @@ import { z } from "zod";
 //                 above it; all 0 when it states no level
 //   titleWordOverlap  the share of the words of the user's role its title has, the most over their roles (signals.ts:
 //                 titleWords, wordOverlap)
-//   roleSummaryMatch  the cosine similarity of its summary (role, field, level, required credentials: jobSummaryText)
-//                 to the nearest of the user's role summaries (the role, its field, their level and credentials)
-//   fieldMatch    1 when its title's field (titleField) is the field of the role its title is nearest
+//   fieldMatch    1 when its title's field (titleField) is the field of the role its summary is nearest
 //   stagePreferred    1 when it's the stage a student wants first: an internship for an early student, a graduate
 //                 program for a final-year one (factChecks' personStage, jobFacts' stage)
 //   stageOther    1 when it's the other student stage: a graduate program for an early student, an internship for a
@@ -41,7 +40,6 @@ export const FEATURES = [
   "levelTwoAbove",
   "levelThreeAbove",
   "titleWordOverlap",
-  "roleSummaryMatch",
   "fieldMatch",
   "stagePreferred",
   "stageOther",
@@ -51,26 +49,26 @@ export type Feature = (typeof FEATURES)[number];
 export type Weights = Record<Feature, number>;
 
 // Fitted on the labelled jobs of server/src/test-resumes/calibration (labels.json: tune, validate and pool) by npm run
-// matching:retrain (pairFit.ts), as it prints them. v4: v3's weights, which cross-validate better than a full refit,
-// with the stage weights of the 2026-12-05 refit (TEST 0.155 against v3's 0.162 on the same labels).
+// matching:retrain (pairFit.ts), as it prints them. v5 (2026-12-05): the model without title embeddings, its role match
+// read from the job's summary, refitted (lambda 0.03, tau 0.25, cross-validated 0.231). TEST 0.169 against v4's 0.157
+// on the same jobs: a little worse, for a model with one embedding less to make, store and compare.
 export const DEFAULT_MATCH_FORMULA = {
-  intercept: -17.608,
+  intercept: -29.8947,
   weights: {
-    roleMatch: 3.0434,
-    roleMatchGap: -0.6944,
-    fitZ: 0.7667,
-    hasAd: -1.8459,
-    levelBelow: 0.354,
-    levelFits: 0.3512,
-    levelOneAbove: -0.0089,
-    levelTwoAbove: -0.6606,
-    levelThreeAbove: -3.3395,
-    titleWordOverlap: 1.3837,
-    roleSummaryMatch: 14.1959,
-    fieldMatch: 0.2274,
-    stagePreferred: 0.3178,
-    stageOther: -3.3953,
-    internshipAfterStudy: -0.7313,
+    roleMatch: 29.7055,
+    roleMatchGap: -11.483,
+    fitZ: 0.735,
+    hasAd: -1.7678,
+    levelBelow: 0.4243,
+    levelFits: 0.2086,
+    levelOneAbove: -0.0004,
+    levelTwoAbove: -0.4722,
+    levelThreeAbove: -2.9314,
+    titleWordOverlap: 1.4201,
+    fieldMatch: 0.1809,
+    stagePreferred: 0.0622,
+    stageOther: -3.5284,
+    internshipAfterStudy: -0.6249,
   } as Weights,
   minYours: 250,
   cutoff: 30,

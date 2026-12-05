@@ -9,8 +9,8 @@ import type { Field } from "../signals.js";
 
 const { DATABASE_URL } = process.env;
 
-// Axes: "nurse" and "astronaut" are each one axis, "midwife" is 0.6 nurse and 0.8 the next axis (so one job's title
-// can be near both), and each profile is one axis. A job's title and ad are made of them.
+// Axes: "nurse" and "astronaut" are each one axis, "midwife" is 0.6 nurse and 0.8 the next axis (so one job's summary
+// can be near both), and each profile is one axis. A job's summary and ad are made of them.
 const NURSE = 0;
 const MIDWIFE_AXIS = 1;
 const ASTRONAUT = 2;
@@ -30,7 +30,7 @@ function vec(parts: Record<number, number>, dimensions = 768): string {
   return `[${values.join(",")}]`;
 }
 
-// A job title this similar to each role: to "midwife", by default, only what its nurse part gives.
+// A job summary this similar to each role's: to "midwife", by default, only what its nurse part gives.
 function title({ nurse = 0, midwife = 0.6 * nurse, astronaut = 0 }: { nurse?: number; midwife?: number; astronaut?: number }) {
   return { [NURSE]: nurse, [MIDWIFE_AXIS]: (midwife - 0.6 * nurse) / 0.8, [ASTRONAUT]: astronaut };
 }
@@ -54,7 +54,6 @@ const MODEL: Formula = {
     levelTwoAbove: -1.5,
     levelThreeAbove: -1,
     titleWordOverlap: 0.8,
-    roleSummaryMatch: 3,
     fieldMatch: 0.3,
     stagePreferred: 0.7,
     stageOther: -2,
@@ -97,29 +96,25 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
     credentials?: string[];
     graduation?: object;
   }
-  // A job with this title and ad (similarities as vec makes them), facts, and title signals: its title's words and
-  // field and its summary's embedding (by default none of them).
+  // A job with this summary and ad (similarities as vec makes them), facts, and title signals: its title's words and
+  // field (by default neither).
   async function job(
     name: string,
-    titled: Record<number, number> | null,
+    summary: Record<number, number> | null,
     ad: Record<number, number> | null,
     facts: Facts = {},
-    {
-      words = null,
-      field = null,
-      summary = null,
-    }: { words?: string[] | null; field?: string | null; summary?: Record<number, number> | null } = {},
+    { words = null, field = null }: { words?: string[] | null; field?: string | null } = {},
   ) {
     const id = randomUUID();
     ids.set(name, id);
     names.set(id, name);
     await q(
-      `insert into jobs (id, title_embedding, content_embedding, title_words, title_field, level, stage, leads, credentials, graduation,
-                         summary_embedding)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+      `insert into jobs (id, summary_embedding, content_embedding, title_words, title_field, level, stage, leads, credentials,
+                         graduation)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
       [
         id,
-        titled && vec(titled),
+        summary && vec(summary, 128),
         ad && vec(ad),
         words,
         field,
@@ -128,7 +123,6 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
         facts.leads ?? null,
         facts.credentials ?? null,
         facts.graduation ?? null,
-        summary && vec(summary, 128),
       ],
     );
   }
@@ -158,11 +152,10 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
   before(async () => {
     await client.connect();
     await q("begin");
-    await q(`create temporary table jobs (id uuid primary key, title_embedding vector(768), content_embedding vector(768),
-             title_words text[], title_field text, level text, stage text, leads text, credentials text[], graduation jsonb,
-             summary_embedding halfvec(128)) on commit drop`);
+    await q(`create temporary table jobs (id uuid primary key, summary_embedding halfvec(128), content_embedding vector(768),
+             title_words text[], title_field text, level text, stage text, leads text, credentials text[], graduation jsonb)
+             on commit drop`);
     await q("create temporary table role_summaries (summary text primary key, embedding halfvec(128)) on commit drop");
-    await q("create temporary table custom_titles (title text primary key, embedding vector(768)) on commit drop");
     await q("create temporary table profiles (id uuid primary key, profile_embedding vector(768)) on commit drop");
     await q(`create temporary table job_matches (user_id uuid, job_id uuid, match_score smallint, matched_title text,
              scored_at timestamptz, applied_at timestamptz, primary key (user_id, job_id)) on commit drop`);
@@ -174,24 +167,18 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
   });
 
   beforeEach(async () => {
-    await q("truncate jobs, custom_titles, role_summaries, profiles, job_matches");
+    await q("truncate jobs, role_summaries, profiles, job_matches");
     ids.clear();
     names.clear();
-    await q("insert into custom_titles values ('nurse', $1), ('midwife', $2), ('astronaut', $3), ('nurse intern', $1)", [
-      vec({ [NURSE]: 1 }),
-      vec({ [NURSE]: 0.6, [MIDWIFE_AXIS]: 0.8 }),
-      vec({ [ASTRONAUT]: 1 }),
-    ]);
     await q("insert into profiles values ($1, $2), ($3, $4)", [user, vec({ [USER_PROFILE]: 1 }), other, vec({ [OTHER_PROFILE]: 1 })]);
-    // Summaries on the same axes as titles: "Role: midwife." is 0.6 nurse and 0.8 the next axis.
-    await q("insert into role_summaries values ('Role: nurse.', $1), ('Role: midwife.', $2), ('Role: astronaut.', $3)", [
-      vec({ [NURSE]: 1 }, 128),
-      vec({ [NURSE]: 0.6, [MIDWIFE_AXIS]: 0.8 }, 128),
-      vec({ [ASTRONAUT]: 1 }, 128),
-    ]);
+    // "Role: midwife." is 0.6 nurse and 0.8 the next axis; an intern nurse's summary is a nurse's.
+    await q(
+      "insert into role_summaries values ('Role: nurse.', $1), ('Role: midwife.', $2), ('Role: astronaut.', $3), ('Role: nurse intern.', $1)",
+      [vec({ [NURSE]: 1 }, 128), vec({ [NURSE]: 0.6, [MIDWIFE_AXIS]: 0.8 }, 128), vec({ [ASTRONAUT]: 1 }, 128)],
+    );
   });
 
-  // a: the user's best title; b: near both roles, nurse the nearer, with their best ad; c: a weak title and ad; d: no ad.
+  // a: the user's best summary; b: near both roles, nurse the nearer, with their best ad; c: a weak summary and ad; d: no ad.
   async function fourJobs() {
     await job("a", title({ nurse: 0.95 }), { [USER_PROFILE]: 0.5, [OTHER_PROFILE]: 0.1 });
     await job("b", title({ nurse: 0.9, midwife: 0.85 }), { [USER_PROFILE]: 0.7, [OTHER_PROFILE]: 0.1 });
@@ -206,14 +193,15 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
     assert.equal(stats.ads, 3);
     close(stats.resumeMean, 0.5, "mean");
     close(stats.resumeSd, sd, "sd");
-    close(stats.best[0], 0.95, "nurse's best");
-    close(stats.best[1], 0.85, "midwife's best");
+    // Summaries are halfvecs: their similarities are good to about three places.
+    close(stats.best[0], 0.95, "nurse's best", 1e-3);
+    close(stats.best[1], 0.85, "midwife's best", 1e-3);
     const jobs = await features(["nurse", "midwife"]);
     const expect = { a: [0.95, 0, 0, true], b: [0.9, -0.05, 0.2 / sd, true], c: [0.4, -0.55, -0.2 / sd, true], d: [0.8, -0.15, 0, false] };
     for (const [name, [match, gap, z, ad]] of Object.entries(expect)) {
       const j = jobs.get(name)!;
-      close(j.role_match, match as number, `${name} role_match`);
-      close(j.role_match_gap, gap as number, `${name} role_match_gap`);
+      close(j.role_match, match as number, `${name} role_match`, 1e-3);
+      close(j.role_match_gap, gap as number, `${name} role_match_gap`, 1e-3);
       close(j.fit_z, z as number, `${name} fit_z`);
       assert.equal(j.has_ad, ad, `${name} has_ad`);
     }
@@ -344,7 +332,7 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
     assert.deepEqual(
       order.map(([n]) => n),
       [...order.map(([n]) => n)].sort(),
-      "best title first",
+      "best summary first",
     );
   });
 
@@ -396,19 +384,16 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
     assert.deepEqual(await overlap([""]), { both: 0, one: 0, none: 0, empty: 0, unread: 0 });
   });
 
-  it("gives each job its summary's similarity to the nearest role summary, 0 without a summary embedding", async () => {
-    await job("near", title({ nurse: 0.9 }), null, {}, { summary: { [NURSE]: 0.9 } });
-    await job("between", title({ nurse: 0.9 }), null, {}, { summary: { [NURSE]: 0.6, [MIDWIFE_AXIS]: 0.8 } });
-    await job("none", title({ nurse: 0.9 }), null);
+  it("gives each job its summary's similarity to the nearest role summary, 0 for a role whose summary isn't embedded", async () => {
+    await job("near", { [NURSE]: 0.9 }, null);
+    await job("between", { [NURSE]: 0.6, [MIDWIFE_AXIS]: 0.8 }, null);
     const jobs = await features(["nurse", "midwife"]);
-    close(jobs.get("near")!.role_summary_match, 0.9, "near nurse", 1e-3);
-    close(jobs.get("between")!.role_summary_match, 1, "exactly midwife", 1e-3);
-    assert.equal(jobs.get("none")!.role_summary_match, 0);
-    // A role whose summary isn't embedded counts for nothing.
-    assert.equal((await features(["chef"])).get("near")!.role_summary_match, 0);
+    close(jobs.get("near")!.role_match, 0.9, "near nurse", 1e-3);
+    close(jobs.get("between")!.role_match, 1, "exactly midwife", 1e-3);
+    assert.equal((await features(["chef"])).get("near")!.role_match, 0);
   });
 
-  it("matches a job's field when it is the field of the role its title is nearest", async () => {
+  it("matches a job's field when it is the field of the role its summary is nearest", async () => {
     await job("nurse health", title({ nurse: 0.95 }), null, {}, { field: "health" });
     await job("nurse other", title({ nurse: 0.95 }), null, {}, { field: "engineering" });
     await job("astronaut engineering", title({ astronaut: 0.9, nurse: 0.1 }), null, {}, { field: "engineering" });
@@ -465,10 +450,10 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
     close((await features(["nurse", "chef"])).get("a")!.role_match, 0.95);
   });
 
-  it("leaves out a job with no title embedding, its ad not counting in the user's mean", async () => {
+  it("leaves out a job with no summary embedding, its ad not counting in the user's mean", async () => {
     await fourJobs();
-    await job("untitled", null, { [USER_PROFILE]: 0.99 });
-    assert.ok(!(await features(["nurse"])).has("untitled"));
+    await job("unsummarised", null, { [USER_PROFILE]: 0.99 });
+    assert.ok(!(await features(["nurse"])).has("unsummarised"));
     const stats = await score(["nurse"]);
     assert.equal(stats.ads, 3);
     close(stats.resumeMean, 0.5);
