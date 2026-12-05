@@ -157,10 +157,17 @@ export const QUEUE_SETTINGS: Record<string, QueueSettings> = {
   },
 };
 
-// The worker's pg-boss: it holds one LISTEN connection, so a queue with notify wakes its idle workers at once; they
-// still poll, every NOTIFY_POLLING_SECONDS, in case a notification is lost. Production's DATABASE_URL is Supabase's
-// session pooler, which keeps LISTEN (the transaction pooler wouldn't).
-export const WORKER_BOSS_OPTIONS = { useListenNotify: true } as const;
+// Production's DATABASE_URL is Supabase's session pooler, which keeps LISTEN (the transaction pooler wouldn't) and lets
+// SESSION_POOLER_CLIENTS clients in at once across every process. The worker and the API stay SCRIPT_CLIENTS below
+// it, so a script such as migrate or queueRun still gets in; at pg-boss's default pool of 10 a busy worker didn't.
+export const SESSION_POOLER_CLIENTS = 15;
+export const SCRIPT_CLIENTS = 2;
+
+// The worker's pg-boss: it holds one LISTEN connection besides its pool, so a queue with notify wakes its idle workers
+// at once; they still poll, every NOTIFY_POLLING_SECONDS, in case a notification is lost.
+export const WORKER_BOSS_OPTIONS = { useListenNotify: true, max: 6 } as const;
+// The API's pg-boss only sends jobs and reads their state: a small pool, no maintenance or scheduling.
+export const API_BOSS_OPTIONS = { max: 2, supervise: false, schedule: false } as const;
 export const NOTIFY_POLLING_SECONDS = 30;
 
 // Starts everything

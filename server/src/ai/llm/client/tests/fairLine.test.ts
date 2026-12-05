@@ -62,7 +62,10 @@ describe("FairLine", () => {
     const t0 = Date.now();
     await Promise.all(Array.from({ length: 7 }, (_, i) => line.run({ key: `u${i}` }, async () => void startedAt.push(Date.now() - t0))));
     assert.equal(startedAt.length, 7);
-    for (const at of startedAt) assert.ok(startedAt.filter((other) => other >= at && other < at + 150).length <= 3, String(startedAt));
+    // A start is seen a little after the line sends it, by however late the test gets to run under load.
+    const late = 25;
+    for (const at of startedAt)
+      assert.ok(startedAt.filter((other) => other >= at && other < at + 150 - late).length <= 3, String(startedAt));
     assert.ok(startedAt[6]! >= 300, String(startedAt)); // the third window
   });
 

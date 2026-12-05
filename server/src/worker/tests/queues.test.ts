@@ -3,7 +3,9 @@ import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import { PgBoss } from "pg-boss";
 import { numberSettings } from "../../shared/env.js";
+import { SCORING_CONNECTIONS } from "../../shared/database.js";
 import {
+  API_BOSS_OPTIONS,
   MONTHLY_LOGOS_CRON,
   NIGHTLY_CRON,
   PARSE_RESUME,
@@ -14,6 +16,8 @@ import {
   SYNC_JOBS_QUEUES,
   WEEKLY_DISCOVERY_CRON,
   NOTIFY_POLLING_SECONDS,
+  SCRIPT_CLIENTS,
+  SESSION_POOLER_CLIENTS,
   WORKER_BOSS_OPTIONS,
   isScoring,
   lastScoringFailed,
@@ -68,6 +72,14 @@ function timesShownPerDay(hour: number, minute: number, timeZone: string, start:
   }
   return shown;
 }
+
+describe("connections", () => {
+  it("leave room under the session pooler's limit for a script beside the worker and the API", () => {
+    const worker = WORKER_BOSS_OPTIONS.max + 1 + SCORING_CONNECTIONS; // pg-boss's pool and LISTEN, scoring's pool
+    const api = API_BOSS_OPTIONS.max + 1; // pg-boss's pool, the scoring events LISTEN
+    assert.ok(worker + api <= SESSION_POOLER_CLIENTS - SCRIPT_CLIENTS, `${worker} + ${api}`);
+  });
+});
 
 describe("schedules", () => {
   it("start at a local time that happens exactly once every day, daylight saving changes included", () => {
