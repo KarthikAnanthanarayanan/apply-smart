@@ -25,6 +25,10 @@ TEST; back up prod before changing it; migrations local first, then prod.
 | 7 efficiency audit | todo | + 7b (added mid-run): data quality in the ingest code (cross-source duplicates keeping the employer copy, company-name suffix normalising, drop no-title/no-link/closed/non-AU), rerun existing jobs through it, fixture tests; speed on phones (FCP<1.5s, TTI<2.5s, tab/search<100ms, CLS<0.05; prebuilt cached visitor feed, first 30 rows, lazy logos, preloaded fonts with metric fallback, code splitting) proven by throttled Lighthouse + timing tests that fail on a miss. |
 | 8 test, fix, push (prod) | todo | |
 | 9 Prosple key | todo | |
+| LAST A: drop title embeddings if quality holds | todo | after all above pass. Candidate set must not use title embeddings; job and role summaries contain the role title (stage words removed; fix + retrain first if not); drop title-vs-title embedding + derived features, keep title_word_overlap; CV retrain; keep only if TEST loss <= +0.01, avg top-20 precision >= -1pt, no profile loss > +0.03, intern titles/stage/Yours rule/tests hold; else undo fully. If kept: migration drops custom_titles + jobs.title_embedding, remove all code for them. |
+| LAST B: clean up | todo | delete all scratch/one-off/backfill scripts, experiments, compare folders, reports, docs/finish-state.md, docs/design/compare/, overnight + calibration state files, scratchpads. ONE calibration script (npm run calibrate, flag for check-only or retrain) + frozen labels only. Keep unit/e2e tests, messy-data fixtures, resume golden set. Dead npm scripts and .gitignore entries out. Keep only the newest prod backup, outside the repo; no dump in the repo. |
+| LAST C: group config | todo | npm workspaces at root (one node_modules, one lockfile); every config file into a config/ folder in its own directory (root, frontend, server, database...), tools pointed at it; list each top-level exception with its reason; real .env files stay out of git. |
+| LAST D: verify and ship | todo | fresh clone, root npm install, rebuild local DB from migrations; unit, e2e, typecheck, lint, calibrate pass; README (structure, commands, calibrate) + config/architecture.svg; if simpler model kept: back up prod, confirm, apply, rescore everyone, verify prod = local; push. Final report adds: winning model with TEST loss + top-20 precision vs current, what was deleted, final folder structure. |
 
 ## Log
 
@@ -54,3 +58,10 @@ TEST; back up prod before changing it; migrations local first, then prod.
   (old 0.162), no TEST profile worse. Recorded as v4 in baseline.json; DEFAULT_MATCH_FORMULA = v4; 0083 deletes the
   match_formula setting. TEST was run 7 times this session while diagnosing (note for the report).
 - jobs.leads is text (lead/exec) in 0083; locally recreated and facts rewritten; summaries recomputed (1,844).
+- 1h golden set (scratchpad golden/): 2 real resumes + 18 synthetic (two-column PDF, DOCX tables), hand answers. Parse
+  is fully deterministic (seed 7 and 8 give identical answers). Baseline: input 44,615 / output 10,310 tokens over 20,
+  no thinking, no cache hits, $1.331 per 1,000 parses; level 20/20, years 14/18, education 99/100, dates 76/76, roles
+  valid 71/73, distinct 16/20, ordered 17/20, skills 72/73, licences 34/34, credentials 13/13. Rejected so far: c tidy
+  (level 19, distinct 15), d 12k cap (long resume loses education + skills), e compact+no summary (level 19, valid
+  64/67), e1 no summary (level 19, valid 70/76), e2 compact keys (dates 74, distinct 15), f 3 highlights (distinct 13),
+  g short instruction (valid 65/68: "Data Assistant", "Warehouse Assistant"), g2 short + prod roles text (valid 61/66).
