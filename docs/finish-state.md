@@ -16,7 +16,7 @@ TEST; back up prod before changing it; migrations local first, then prod.
 
 | step | status | notes |
 | --- | --- | --- |
-| 1 profiles and parse | in progress | 1h (added mid-run by the user): cut parse tokens with a 20-resume golden set, changes a-h one at a time, keep only zero-loss; 5 parses/user/day; skip identical hashes. Report table. |
+| 1 profiles and parse | in progress | 1h DONE (nothing adopted, see log). Left: re-parse resumes local+prod, personas.json, frontend parts with step 5. 1h (added mid-run by the user): cut parse tokens with a 20-resume golden set, changes a-h one at a time, keep only zero-loss; 5 parses/user/day; skip identical hashes. Report table. |
 | 2 job data (pay, types, tidy, backfill) | todo | |
 | 3 logos | todo | |
 | 4 scoring (Yours rule, rescore rule, no blockers) | todo | |
@@ -65,3 +65,21 @@ TEST; back up prod before changing it; migrations local first, then prod.
   (level 19, distinct 15), d 12k cap (long resume loses education + skills), e compact+no summary (level 19, valid
   64/67), e1 no summary (level 19, valid 70/76), e2 compact keys (dates 74, distinct 15), f 3 highlights (distinct 13),
   g short instruction (valid 65/68: "Data Assistant", "Warehouse Assistant"), g2 short + prod roles text (valid 61/66).
+- 1h finished, nothing adopted (no change met "every score equal or better"). Table for the report ($ per 1,000
+  parses; scores level/years/edu/dates/valid/distinct/ordered/skills/licences/credentials):
+  baseline 1.331 | 20/20 14/18 99/100 76/76 71/73 16/20 17/20 72/73 34/34 13/13 (runs 1 and 2 identical)
+  c tidy text 1.333 | 19 15 99 76 71/73 15 18 73 34 13
+  d 12k cap: no golden resume over 3.8k chars; a 13k resume with education last loses education 4/4->0/4, skills 3/3->0/3
+  e compact keys + no summary 1.188 | 19 17 99 76 64/67 17 19 73 34 13
+  e1 no summary/name 1.204 | 19 17 100 76 70/76 18 18 72 34 13
+  e2 compact keys 1.304 | 20 16 99 74 65/66 15 18 73 34 13
+  e0 minified JSON (pretty-print is 41% of output tokens) 1.020 | 20 12 99 74 69/72 15 16 73 34 13
+  f 3 highlights + 1-sentence summary 1.299 | 20 15 100 76 75/76 13 17 73 34 13
+  g short instruction (1,925 -> ~1,200 tokens) 1.146 | 20 16 100 76 65/68 16 19 73 34 13
+  g2 short + prod roles text 1.190 | 20 16 100 76 61/66 15 19 73 34 13
+  g3 short + sharper roles rules 1.153 | 20 17 100 76 66/68 15 19 73 34 13
+  h fixed prefix: gemini-3.1-flash-lite gives no implicit cache hits (20 identical-prefix requests: 0 cached) and
+  refuses explicit caches (404), so no saving is possible. a thinking MINIMAL and b extracted text were already live.
+  Thinking tokens 0. Seed 7 vs 8 identical. Every prompt change reshuffles role picks at the edges; the strict rule
+  rejects all. Instruction trials stopped at g3 to avoid fitting the instruction to the 20 resumes.
+  Golden set to keep as a fixture (LAST B): 18 synthetic + long case; the user's 2 real resumes stay out of the repo.
