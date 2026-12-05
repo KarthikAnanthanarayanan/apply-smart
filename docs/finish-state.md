@@ -22,12 +22,14 @@ migrations, no pushes while streams run; small commits, tests passing.
 
 | stream | branch | worktree | owns | status |
 | --- | --- | --- | --- | --- |
-| backend | stream/backend | (removed) | server/, database/ | MERGED into main (5b314b5), 1,147 tests pass. Logos 651/1,156 companies (49.7% of open jobs), 1.06 MB. 7b: 16,233 -> 16,210 jobs. LAST A: NOT kept (TEST 0.1568 -> 0.1687, +0.0119 > 0.01; graduate_nurse +0.053, data_analyst +0.031; top-20 70.5% -> 70.3%), v4 stays, title embeddings stay. Prod still needs migrations 0083-0087. architecture.svg still shows Delete account/heartbeats/Sentry (LAST D). Full report: scratchpad/streams/backend.md |
-| frontend | stream/frontend | /private/tmp/claude-502/s/540816734131/scratchpad/wt/frontend | frontend/ only; mocked API (e2e/mockApi.ts), never the DB | started: 5 UI, 7b speed, 6 frontend |
+| backend | (merged, removed) | | server/, database/ | MERGED. Then LAST A redone on the user's override: v5 without title embeddings (TEST 0.1687 vs v4 0.1568, VALIDATE 0.1659 vs 0.1567, top-20 70.3% vs 70.5% TEST, 71.9% both VALIDATE; graduate_nurse +0.053, data_analyst +0.031), 0088 drops custom_titles + jobs.title_embedding (local DB 297 -> 184 MB after vacuum full), embed-job-titles queue -> embed-jobs. Logos 651/1,156 companies (49.7% of open jobs), 1.06 MB. 7b: 16,233 -> 16,210 jobs. Prod needs 0083-0088. |
+| frontend | (merged, removed) | | frontend/ | MERGED (92be2bf). Prototype CSS verbatim + app block; Lighthouse mobile median FCP/LCP/TTI 751ms, CLS 0.007; throttled Playwright FCP 1260ms; tab 9-43ms, search 13-21ms; main JS 159 -> 96 KB gz (`npm run perf`). Mocked e2e 21 pass/18 skip, axe 0. Open: POST applied 404s for More roles jobs (fix in step 8); public/privacy.html + terms.html kept for OAuth consent screens; Privacy wording changes need the user's review. |
 
 Logo WIP notes handed to backend: trial of 60 companies gave 33 logos in 47s; ICON matched the wrong icon.com.au (guess
 check too weak for short names); Wall Fabrics' near-white circle passed the blank check; Westpac, Clayton Utz, Hitachi,
 Iluka, Accenture, Workday, Estia Health got none although their sites answer (debug).
+
+After both merges on main: server 1,135 tests, frontend 91 unit, build, mocked e2e all pass. Step 8 next (prod parts deferred to LAST D so prod is migrated once).
 
 ## Steps
 
