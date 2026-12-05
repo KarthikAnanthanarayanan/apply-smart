@@ -209,7 +209,7 @@ const waiting = new Map<string, (() => void)[]>();
 const nextSendAt = new Map<string, number>(); // for a host whose robots.txt asks for a crawl delay
 
 // A site asking for a longer gap than this between requests is too slow to read: its pages are left alone.
-export const MAX_CRAWL_DELAY_MS = 30_000;
+const MAX_CRAWL_DELAY_MS = 30_000;
 
 async function limited<T>(host: string, fn: () => Promise<T>, crawlDelayMs = 0): Promise<T> {
   while ((active.get(host) ?? 0) >= MAX_PER_HOST) {

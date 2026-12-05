@@ -308,12 +308,12 @@ const FAILED_SENTENCES: Record<Failure, string> = {
   "stream-refused": "Your session has ended. Sign in again.",
 };
 
-export interface MockOptions {
+interface MockOptions {
   first?: number; // matches in the stream's first matches event (the contract's best 30)
   stepMs?: number; // the wait between a run's steps
 }
 
-export interface MockState {
+interface MockState {
   profile: Record<string, unknown> | null;
   scored: number; // how many of SHORTLIST the scoring run has saved
   scoring: boolean;

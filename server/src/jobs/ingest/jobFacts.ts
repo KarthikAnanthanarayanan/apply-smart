@@ -15,10 +15,10 @@ const SENIORITIES = ["intern", "graduate", "entry", "mid", "senior", "lead", "ex
 type Seniority = (typeof SENIORITIES)[number];
 
 // Whether the job is for students (an internship, vacation program or cadetship) or new graduates (a graduate program).
-export const STAGES = ["internship", "graduate"] as const;
-export type Stage = (typeof STAGES)[number];
-export const LEADS = ["lead", "exec"] as const;
-export type Leads = (typeof LEADS)[number];
+const STAGES = ["internship", "graduate"] as const;
+type Stage = (typeof STAGES)[number];
+const LEADS = ["lead", "exec"] as const;
+type Leads = (typeof LEADS)[number];
 
 const SENIORITY_LEVEL: Record<Seniority, Level> = {
   intern: "entry",
@@ -146,7 +146,7 @@ type Side = "requires" | "involves" | "opening";
 
 // One sentence of the ad, with the section it's in: what the job requires, what it involves, or the opening before any
 // heading. desirable: under a heading for what's only wanted ("Desirable", "Nice to have").
-export interface Statement {
+interface Statement {
   text: string;
   side: Side;
   desirable: boolean;
@@ -160,7 +160,7 @@ const BULLET = /^\s*[-•*●▪◦·–]\s*/;
 const NOT_A_REQUIREMENT_LINE =
   /\b(without regard to|regardless of|discriminat\w*|equal (employment )?opportunit\w*|national origin|citizenship status|privacy (policy|statement|collection))\b/i;
 
-export function adStatements(raw: unknown): Statement[] {
+function adStatements(raw: unknown): Statement[] {
   const statements: Statement[] = [];
   let side: Side | "boilerplate" = "opening";
   let desirable = false;
@@ -286,7 +286,7 @@ const OBTAINED_LATER = new RegExp(
   "i",
 );
 
-export function requiresCredential(statement: Statement, key: Credential): boolean {
+function requiresCredential(statement: Statement, key: Credential): boolean {
   const pattern = CREDENTIAL_PATTERNS[key];
   const match = pattern.exec(statement.text);
   if (!match || (key === "cpa_ca" && !ACCOUNTING.test(statement.text))) return false;

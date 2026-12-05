@@ -10,7 +10,7 @@ import type { ProfileDetails } from "./profileText.js";
 // Where the person is in their studies: early (a qualification in progress that they finish more than a year from
 // now), final-year (one they finish within a year) or graduated (none in progress). Students rank internships and
 // graduate programs differently (the match model's stage features).
-export const PERSON_STAGES = ["early", "final", "graduated"] as const;
+const PERSON_STAGES = ["early", "final", "graduated"] as const;
 export type PersonStage = (typeof PERSON_STAGES)[number];
 
 // What the profile shows, for comparing with jobs' facts.

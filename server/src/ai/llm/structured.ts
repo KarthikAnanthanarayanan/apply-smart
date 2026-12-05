@@ -11,7 +11,7 @@ export function responseJsonSchema(schema: z.ZodType): Record<string, unknown> {
 // A fixed seed with temperature 0, so the same request gets the same answer.
 const GENERATION_SEED = 7;
 
-export interface StructuredOptions {
+interface StructuredOptions {
   responseSchema?: z.ZodType; // the shape asked for, when it differs from what's validated
   requester?: Requester; // whose request it is, for its place in the line (fairLine.ts)
 }

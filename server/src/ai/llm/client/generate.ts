@@ -83,8 +83,3 @@ export function generationPausedUntil(): number | null {
   const resets = generationModels().map((model) => dailyLimitResetsAt("generation", model));
   return resets.every((at) => at !== null) ? Math.min(...(resets as number[])) : null;
 }
-
-// The line's state, for tests and logs.
-export function generationLine(): { inFlight: number; sentInWindow: number; waiting: number } {
-  return line.stats();
-}

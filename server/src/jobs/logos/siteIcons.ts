@@ -3,7 +3,7 @@
 // schema.org logo, a social image whose address says "logo"), and /favicon.ico last. A mask-icon is one colour on
 // nothing, so it's left out; an icon declared under 64px is too small to use, so it isn't fetched.
 
-export interface IconLink {
+interface IconLink {
   url: string;
   size: number; // the size the page declares, 0 when it doesn't say
 }

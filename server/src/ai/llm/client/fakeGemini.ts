@@ -179,7 +179,7 @@ async function faultResponse(fault: MockFault, signal: AbortSignal | undefined, 
 
 // ---- Answers built from the response schema ----
 
-export interface JsonSchema {
+interface JsonSchema {
   type?: string | string[];
   properties?: Record<string, JsonSchema>;
   required?: string[];
@@ -194,7 +194,7 @@ export interface JsonSchema {
   default?: unknown;
 }
 
-export function mockAnswer(body: GeminiRequestBody): unknown {
+function mockAnswer(body: GeminiRequestBody): unknown {
   const schema = body.generationConfig?.responseJsonSchema ?? { type: "object", properties: {} };
   const text = requestText(body);
   const context: AnswerContext = { text, system: (body.systemInstruction?.parts ?? []).map((p) => p.text ?? "").join("\n") };

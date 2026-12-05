@@ -6,7 +6,7 @@ import sharp, { type Metadata, type Sharp } from "sharp";
 // faint grey circle) are refused.
 
 export const LOGO_SIZE = 96;
-export const MIN_ICON_SIZE = 64;
+const MIN_ICON_SIZE = 64;
 const MIN_ASPECT = 0.8;
 const MAX_ASPECT = 1.25;
 const VECTOR_RENDER = 2 * LOGO_SIZE; // a vector icon is drawn this big before it's shrunk, so it stays sharp

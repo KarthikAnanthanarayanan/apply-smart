@@ -263,7 +263,7 @@ graded as materialized (
 // The statement for roles of these numbers of words: scores every open job, saving nothing, and gives the matches to
 // save (kept: Yours, best first as the list shows a run's matches, then the jobs applied to) with what it found. Saving
 // nothing, Postgres can scan the jobs with parallel workers.
-export function scoringSql(wordCounts: number[]): string {
+function scoringSql(wordCounts: number[]): string {
   const roles = Array.from({ length: wordCounts.length }, (_, i) => i);
   return `${scoredCtes(wordCounts)},
 ranked as (
@@ -347,12 +347,12 @@ export interface SavingProgress {
   found: number; // matches saved so far, this batch included
 }
 
-export const FIRST_SAVED = 30; // saved and told first, so the best cards show at once
+const FIRST_SAVED = 30; // saved and told first, so the best cards show at once
 const BATCH = 100; // matches saved by each later statement
 
 // The database: queryAll runs the scoring statement, which reads every open job (queryInParallel lets it use parallel
 // workers); query runs the saves, up to concurrency at once (each on its own pooled connection).
-export interface ScoringDb extends Queryable {
+interface ScoringDb extends Queryable {
   queryAll?: Queryable["query"];
 }
 

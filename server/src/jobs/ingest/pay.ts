@@ -5,7 +5,7 @@
 // a missing figure is better than a wrong one.
 
 export const PAY_UNITS = ["year", "hour", "day"] as const;
-export type PayUnit = (typeof PAY_UNITS)[number];
+type PayUnit = (typeof PAY_UNITS)[number];
 
 export interface Pay {
   min?: number;

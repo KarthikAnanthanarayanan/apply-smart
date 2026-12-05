@@ -222,7 +222,7 @@ export function workModeFromText(value: unknown): WorkMode | null {
 const AD_EMPLOYMENT = /\b(full time|part time|casual|fixed term|temporary)( permanent)? (position|role|opportunity|contract|basis)s?\b/g;
 const AD_EITHER = /\b(full time|part time|casual) (or|and) (full time|part time|casual)\b/;
 
-export function employmentFromAd(words: string): EmploymentType | null {
+function employmentFromAd(words: string): EmploymentType | null {
   if (AD_EITHER.test(words)) return null;
   return single([...words.matchAll(AD_EMPLOYMENT)].map((match) => employmentFromText(match[0])));
 }
@@ -232,7 +232,7 @@ export function employmentFromAd(words: string): EmploymentType | null {
 const AD_HYBRID = /\bhybrid (work|working|role|position|arrangement|model|environment)\b/;
 const AD_REMOTE = /\b(fully|100%) remote\b|(?<!\bnot (a |an )?)\bremote (role|position)\b/;
 
-export function workModeFromAd(words: string): WorkMode | null {
+function workModeFromAd(words: string): WorkMode | null {
   const hybrid = AD_HYBRID.test(words);
   const remote = AD_REMOTE.test(words);
   if (hybrid === remote) return null;

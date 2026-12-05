@@ -35,9 +35,9 @@ export interface LogoDeps {
   now: () => number;
 }
 
-export const DEFAULT_DEPS: LogoDeps = { fetch: fetchOnce, saveLogo, removeLogo, now: Date.now };
+const DEFAULT_DEPS: LogoDeps = { fetch: fetchOnce, saveLogo, removeLogo, now: Date.now };
 
-export interface LogoRun {
+interface LogoRun {
   companies: number;
   checked: number;
   saved: number;

@@ -52,7 +52,7 @@ function words(name: string): string[] {
     .filter(Boolean);
 }
 
-export interface CompanyNames {
+interface CompanyNames {
   full: string; // every word run together: "shellenergy"
   short: string; // without legal words, a leading "the" or a trailing "australia": "nielsen" for The Nielsen Company
   acronym: string; // first letters of the short name's words but "of", "and"...: "ey" for Ernst & Young, "" for one word

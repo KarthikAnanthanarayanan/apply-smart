@@ -18,7 +18,7 @@ export type ScoringEvent =
   | { type: "failed"; error: string };
 
 // How a connection ended: the run finished (done or failed), or the connection closed before it did.
-export type StreamEnd = "finished" | "dropped";
+type StreamEnd = "finished" | "dropped";
 
 const FAILED = "We couldn’t finish scoring your jobs. Save your profile again to try once more.";
 

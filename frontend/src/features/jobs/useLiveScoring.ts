@@ -4,11 +4,11 @@ import type { Match, MatchCounts } from "../../api/matches";
 import { readScoringStream, type ScoringEvent, type ScoringProgress } from "../../api/scoringStream";
 import { stillMotion, wait } from "../../lib/motion";
 
-export const RELEASE_MS = 90; // one card every 90ms, so they arrive one by one
+const RELEASE_MS = 90; // one card every 90ms, so they arrive one by one
 const CATCH_UP_TICKS = 30; // a long queue goes out a few cards a tick, so the first screen fills within a few ticks
 export const FIRST_SCREEN = 30; // the cards a page shows first: once they're out, the rest (below them) go at once
-export const RETRY_MS = [1000, 2000, 4000, 8000, 8000]; // the waits before opening a dropped stream again
-export const LOST = "We lost touch with your scoring run. Your matches will be here when you come back.";
+const RETRY_MS = [1000, 2000, 4000, 8000, 8000]; // the waits before opening a dropped stream again
+const LOST = "We lost touch with your scoring run. Your matches will be here when you come back.";
 
 const NO_PROGRESS: ScoringProgress = { scored: 0, total: 0, found: 0 };
 const byScore = (a: Match, b: Match) => (b.matchScore ?? 0) - (a.matchScore ?? 0);

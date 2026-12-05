@@ -129,7 +129,7 @@ export async function prepareScoring(
 
 // The users with a role whose summary isn't worked out: those whose roles were moved from profiles.wanted_roles by
 // migration 0090, and any whose embedding failed when they confirmed.
-export async function loadUsersMissingSummaries(): Promise<string[]> {
+async function loadUsersMissingSummaries(): Promise<string[]> {
   const { data, error } = await supabase.from("user_role_summaries").select("user_id").is("summary", null);
   if (error) throw new Error(`Could not load roles without a summary: ${error.message}`);
   return [...new Set(data.map((row) => row.user_id as string))];

@@ -12,7 +12,7 @@ export interface Progress {
   found: number;
 }
 
-export interface RunState {
+interface RunState {
   runId: string;
   progress: Progress | null;
   saved: string[]; // job ids, in the order saved
@@ -73,13 +73,13 @@ export interface ScoringStreamDeps {
   timing?: StreamTiming;
 }
 
-export interface StreamTiming {
+interface StreamTiming {
   progressMs: number; // progress at most this often
   checkMs: number; // how often pg-boss is asked whether the run is still going, in case its last event was missed
   keepAliveMs: number; // a comment this often, so proxies keep the connection open
 }
 
-export const STREAM_TIMING: StreamTiming = { progressMs: 250, checkMs: 2_000, keepAliveMs: 15_000 };
+const STREAM_TIMING: StreamTiming = { progressMs: 250, checkMs: 2_000, keepAliveMs: 15_000 };
 
 export const RUN_FAILED = "We couldn't finish finding your matches. Confirm your profile to try again, or they'll update tonight.";
 

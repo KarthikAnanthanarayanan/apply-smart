@@ -100,7 +100,7 @@ export async function withHostLock<T>(host: string, fn: () => Promise<T>): Promi
 
 // refetchAds: fetch again the ad of every job on a board whose ads are fetched one by one, instead of keeping the one
 // saved: for reading every ad afresh after a change to how ads are read.
-export interface IngestOptions {
+interface IngestOptions {
   refetchAds?: boolean;
 }
 
@@ -224,7 +224,7 @@ export function employerKey(row: Pick<JobRow, "company_name">, companyName: stri
 }
 
 // The paragraphs each employer repeats across these ads (repeatedParagraphs).
-export function repeatedByEmployer(rows: Pick<JobRow, "company_name" | "raw_data">[], companyName: string): Map<string, Set<string>> {
+function repeatedByEmployer(rows: Pick<JobRow, "company_name" | "raw_data">[], companyName: string): Map<string, Set<string>> {
   const ads = new Map<string, unknown[]>();
   for (const row of rows) {
     const key = employerKey(row, companyName);

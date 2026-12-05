@@ -4,7 +4,7 @@ import dotenv from "dotenv";
 // Which project/env/server/.env.<name> the server, worker, scripts and tests load: local (the Docker Supabase) unless
 // APP_ENV names production. Imported for its side effect before anything reads process.env or connects.
 const ENVIRONMENTS = ["local", "production"] as const;
-export type AppEnv = (typeof ENVIRONMENTS)[number];
+type AppEnv = (typeof ENVIRONMENTS)[number];
 
 const named = process.env.APP_ENV?.trim() || "local";
 if (!(ENVIRONMENTS as readonly string[]).includes(named)) {

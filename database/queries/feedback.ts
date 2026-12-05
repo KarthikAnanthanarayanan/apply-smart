@@ -3,7 +3,7 @@ import { supabase } from "../client.js";
 // What users do with the jobs they're shown (user_job_feedback, migration 0093), kept to retrain the match
 // model on. One row per user and job, updated in place.
 
-export type Outcome = 1 | -1; // applied and kept; taken back (Undo or Move back)
+type Outcome = 1 | -1; // applied and kept; taken back (Undo or Move back)
 
 // The jobs the user saw in a session: each in the top 20 of their Yours list counts one more sighting at its place.
 // The number recorded.

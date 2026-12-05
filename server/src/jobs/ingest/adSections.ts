@@ -6,7 +6,7 @@ import { htmlToText, jobDescription } from "./jobDescription.js";
 export const MIN_AD_CHARS = 300; // fewer left than this and the job counts as having no ad
 export const MAX_AD_CHARS = 6_000;
 // A paragraph in this many of a company's ads is the company's, not the job's.
-export const REPEATED_IN_ADS = 3;
+const REPEATED_IN_ADS = 3;
 
 type Side = "involves" | "requires" | "boilerplate";
 

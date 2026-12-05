@@ -10,7 +10,7 @@ export const DEFAULT_GENERATE_REQUESTS_PER_MINUTE = 150;
 export const DEFAULT_GENERATE_MAX_IN_FLIGHT = 60;
 // Asked when GEMINI_MODEL refuses a request (429): a stable paid model that takes the same request, thinking level
 // minimal included (gemini-3.8-flash and Gemini 4 refuse minimal).
-export const DEFAULT_FALLBACK_MODEL = "gemini-3.6-flash";
+const DEFAULT_FALLBACK_MODEL = "gemini-3.6-flash";
 
 // Read on every use, so a test can change them.
 export function generationLimits(): LineLimits {

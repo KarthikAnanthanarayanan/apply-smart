@@ -47,18 +47,7 @@ export function wordOverlap(roleWords: readonly string[], jobWords: readonly str
 
 // ---- Field ----
 
-export const FIELDS = [
-  "tech",
-  "health",
-  "trades",
-  "business",
-  "marketing",
-  "education",
-  "hospitality",
-  "design",
-  "engineering",
-  "other",
-] as const;
+const FIELDS = ["tech", "health", "trades", "business", "marketing", "education", "hospitality", "design", "engineering", "other"] as const;
 export type Field = (typeof FIELDS)[number];
 
 // Tried in order on a title: the first that matches gives its field.

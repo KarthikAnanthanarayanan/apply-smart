@@ -3,7 +3,7 @@ import { rateLimit } from "../middleware/rateLimit.js";
 import type { ApiEnv, PublicDeps } from "../types.js";
 import { isFirstPage } from "../../jobs/search/listFeed.js";
 
-export const FIRST_PAGE_CACHE = "public, max-age=60, stale-while-revalidate=600";
+const FIRST_PAGE_CACHE = "public, max-age=60, stale-while-revalidate=600";
 
 export function publicRoutes(deps: PublicDeps): Hono<ApiEnv> {
   const routes = new Hono<ApiEnv>();

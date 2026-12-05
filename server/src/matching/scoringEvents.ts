@@ -7,7 +7,7 @@ import { scoreMatches, type RunEvent, type ScoringResult } from "./scoreMatches.
 // How a scoring run tells the API what it's doing, so the API can stream it to the user (GET /matches/stream): the
 // worker sends each event with Postgres's NOTIFY on CHANNEL, and the API LISTENs. An event names the user and the run
 // (its pg-boss job), so a retry or a new run starts afresh.
-export const CHANNEL = "scoring";
+const CHANNEL = "scoring";
 
 export type ScoringEvent = { userId: string; runId: string } & (
   | { kind: "progress"; scored: number; total: number; found: number } // jobs scored, jobs the run scores, matches saved

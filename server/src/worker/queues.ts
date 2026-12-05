@@ -31,7 +31,7 @@ export const EMBED_JOBS = "embed-jobs";
 export const EMBED_SINGLETON_KEY = "embed-jobs";
 // Queues no longer used, deleted at start (with any job still in them): embed-job-titles became embed-jobs when job
 // titles stopped being embedded.
-export const RETIRED_QUEUES = ["embed-job-titles"];
+const RETIRED_QUEUES = ["embed-job-titles"];
 export const CLEANSE_DATA = "cleanse-data";
 export const CLEANSE_SINGLETON_KEY = "cleanse-data";
 export const SCORE_MATCHES = "score-matches";

@@ -3,7 +3,7 @@ import { payLabel } from "./ingest/pay.js";
 import { jobLocation } from "./location/jobLocation.js";
 
 // A listed job's row, as the feed and the match lists return it.
-export interface CardRow {
+interface CardRow {
   city: string | null;
   state: string | null;
   more_places: number;

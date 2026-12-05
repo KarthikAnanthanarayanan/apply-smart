@@ -5,7 +5,7 @@ import type { Draft } from "../profile/draft";
 // Where someone was when they left for Google or Microsoft, and what they were doing, so the page can carry on when
 // they come back. It's kept for the tab (sessionStorage); a resume they chose waits in the browser's IndexedDB,
 // which holds files too big for sessionStorage.
-export interface SignInReturn {
+interface SignInReturn {
   view: View;
   draft: Draft;
   pending: "file" | "basics" | null; // a resume to upload, or the basics to save as their profile
