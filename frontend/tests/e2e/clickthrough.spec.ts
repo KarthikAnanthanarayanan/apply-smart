@@ -641,3 +641,37 @@ test.describe("layout", () => {
     });
   }
 });
+
+test.describe("score rings", () => {
+  desktopOnly();
+
+  test("a ring sweeps the first time it comes into view, then shows its full score at once", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 420 }); // the last match starts below the fold
+    await mockApi(page);
+    await signUp(page);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const last = SHORTLIST.at(-1)!;
+    const ring = card(page, last.title).locator(".ring");
+    const isStill = async () => {
+      await expect(ring).toBeVisible();
+      expect(await ring.getAttribute("class"), "shown full at once, not swept again").toBe("ring sweep instant");
+      expect(await ring.locator(".num").textContent()).toBe(String(last.score));
+    };
+
+    // Not seen yet: empty. In view: the arc sweeps and the number counts up, then it's still.
+    await expect(ring).toHaveClass("ring");
+    await ring.scrollIntoViewIfNeeded();
+    await expect(ring).toHaveClass("ring sweep");
+    await expect(ring.locator(".num")).toHaveText(String(last.score));
+    await expect(ring).toHaveClass("ring sweep instant");
+
+    // Scrolled away and back, and after a tab switch: full from the first frame.
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await ring.scrollIntoViewIfNeeded();
+    await isStill();
+    await page.getByRole("tab", { name: "Applied" }).click();
+    await page.getByRole("tab", { name: "Yours" }).click();
+    await ring.scrollIntoViewIfNeeded();
+    await isStill();
+  });
+});

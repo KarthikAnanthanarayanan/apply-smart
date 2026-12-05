@@ -265,7 +265,7 @@ main::after{background:radial-gradient(30% 46% at 22% 24%, color-mix(in srgb, va
 .ring{position:relative;width:52px;height:52px}
 .ring svg{display:block;width:52px;height:52px}
 .ring circle{stroke-width:6px}
-/* each time a score scrolls into view, its arc sweeps round from empty until it reaches the score */
+/* the first time a job's score comes into view in a visit, its arc sweeps round from empty to the score (useRingSweep) */
 .tile .ring:not(.sweep) .arc{stroke-dashoffset:188.5}
 .tile .ring.sweep .arc{animation:arcSweep 1400ms var(--ease) 100ms both}
 .tile .ring.sweep.instant .arc{animation:none}

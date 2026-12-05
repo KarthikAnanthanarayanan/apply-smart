@@ -6,9 +6,9 @@ const CIRCUMFERENCE = 188.5;
 
 // A scored job's ring: 52px, brand from 75, slate below, faded under 50. matchedTitle, the role it was matched to, is
 // in its label and tooltip.
-export function ScoreRing({ score, matchedTitle }: { score: number; matchedTitle: string | null }) {
+export function ScoreRing({ jobId, score, matchedTitle }: { jobId: string; score: number; matchedTitle: string | null }) {
   const ring = useRef<HTMLSpanElement>(null);
-  const { sweep, instant, shown } = useRingSweep(ring, score);
+  const { sweep, instant, shown } = useRingSweep(ring, jobId, score);
   const { colour, opacity } = ringStyle(score);
   const offset = (CIRCUMFERENCE * (1 - score / 100)).toFixed(1);
   const label = `Match score ${score} out of 100${matchedTitle ? ` for ${matchedTitle}` : ""}`;

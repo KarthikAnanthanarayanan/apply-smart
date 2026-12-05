@@ -5,6 +5,7 @@ const STAGGER_MS = 45;
 const MAX_STAGGERED = 7;
 const COUNT_MS = 900;
 const COUNT_AFTER_MS = 120; // the arc starts sweeping first
+const ARC_SWEEP_MS = 1500; // app.css: .tile .ring.sweep .arc
 const BEAT_AFTER_MS = 500;
 const BEAT_STEP_MS = 180;
 const MAX_BEAT_STEPS = 5;
@@ -74,38 +75,57 @@ export function useCardMotion(ref: RefObject<HTMLElement | null>, key: string) {
   return phase;
 }
 
-// Each time a score ring scrolls into view, its arc sweeps round from empty to the score and the number counts up with
-// it (quartic, 900ms, after 120ms). With reduced motion the ring shows its score at once.
-export function useRingSweep(ref: RefObject<HTMLElement | null>, score: number) {
-  const still = stillMotion();
-  const [state, setState] = useState<{ sweep: boolean; shown: number }>({ sweep: still, shown: still ? score : 0 });
-  const raf = useRef(0);
+// Jobs whose ring has swept this visit. Kept until the page reloads, whatever happens to the scores: a ring sweeps once.
+const sweptRings = new Set<string>();
+
+type RingPhase = "waiting" | "sweeping" | "still";
+
+// The first time a job's score ring comes into view in a visit, its arc sweeps round from empty to the score (the
+// .sweep animation in app.css: 1400ms after 100ms) while the number counts up with it (quartic, 900ms, after 120ms).
+// After that the ring is full and still: scrolling back, switching tabs, redrawing and new scores never replay it. With
+// reduced motion it's still from the start.
+export function useRingSweep(ref: RefObject<HTMLElement | null>, jobId: string, score: number) {
+  const [phase, setPhase] = useState<RingPhase>(() => (stillMotion() || sweptRings.has(jobId) ? "still" : "waiting"));
+  const [counted, setCounted] = useState(0);
+  const latestScore = useRef(score);
+  useLayoutEffect(() => {
+    latestScore.current = score;
+  }, [score]);
 
   useEffect(() => {
-    if (still || !ref.current) return;
-    const el = ref.current;
-    const stop = watchRings(el, (entry) => {
-      cancelAnimationFrame(raf.current);
-      if (!entry.isIntersecting) {
-        setState({ sweep: false, shown: 0 });
-        return;
-      }
-      setState({ sweep: true, shown: 0 });
-      const start = performance.now();
-      const step = (now: number) => {
-        const k = Math.min(1, Math.max(0, (now - start - COUNT_AFTER_MS) / COUNT_MS));
-        setState({ sweep: true, shown: Math.round(score * (1 - Math.pow(1 - k, 4))) });
-        if (k < 1) raf.current = requestAnimationFrame(step);
-      };
-      raf.current = requestAnimationFrame(step);
-    });
-    return () => {
+    if (phase !== "waiting" || !ref.current) return;
+    const stop = watchRings(ref.current, (entry) => {
+      if (!entry.isIntersecting) return;
       stop();
-      cancelAnimationFrame(raf.current);
-    };
-  }, [still, score, ref]);
+      sweptRings.add(jobId);
+      setPhase("sweeping");
+    });
+    return stop;
+  }, [phase, jobId, ref]);
 
-  return { sweep: state.sweep, instant: still, shown: still ? score : state.shown };
+  useEffect(() => {
+    if (phase !== "sweeping") return;
+    let raf = 0;
+    const start = performance.now();
+    const step = (now: number) => {
+      const k = Math.min(1, Math.max(0, (now - start - COUNT_AFTER_MS) / COUNT_MS));
+      setCounted(Math.round(latestScore.current * (1 - Math.pow(1 - k, 4))));
+      if (k < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    // Still once the arc has finished too, so a later score shows at once rather than counting up again.
+    const done = setTimeout(() => setPhase("still"), ARC_SWEEP_MS);
+    return () => {
+      cancelAnimationFrame(raf);
+      clearTimeout(done);
+    };
+  }, [phase]);
+
+  return {
+    sweep: phase !== "waiting",
+    instant: phase === "still",
+    shown: phase === "still" ? score : phase === "sweeping" ? Math.min(counted, score) : 0,
+  };
 }
 
 let wave = 0;
