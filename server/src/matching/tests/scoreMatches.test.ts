@@ -8,30 +8,21 @@ import {
   titleEmbeddingDeps,
 } from "../../ai/embeddings/embeddings.js";
 import { mockFetch } from "../../ai/llm/client/fakeGemini.js";
-import { saveRetryPacing } from "../../shared/retrySave.js";
 import type { ResumeProfile } from "../../resumes/profile.js";
-import { profileDetails, profileHash, profileText } from "../profileText.js";
-import { describeShortlist, scoreMatches, scoringDeps } from "../scoreMatches.js";
-import type { Shortlist, ShortlistArgs, ShortlistedJob } from "../shortlist.js";
+import { candidateFacts } from "../factChecks.js";
 import { DEFAULT_MATCH_FORMULA } from "../matchFormula.js";
-import type { SavedMatch } from "../../../../database/queries/matches.js";
+import { profileDetails, profileHash, profileText } from "../profileText.js";
+import { describe as describeRun, scoreMatches, scoringDeps, scoringRoles } from "../scoreMatches.js";
+import type { ScoringArgs, ScoringStats } from "../shortlist.js";
 
 process.env.GEMINI_API_KEY ||= "test-key";
 
 const NOW = new Date("2026-12-04T00:00:00.000Z");
 const PROFILE = {
-  wanted_roles: ["Registered Nurse", " midwife "],
+  wanted_roles: ["Registered Nurse", " midwife ", "registered nurse"],
   level: "entry",
-  education: ["Bachelor of Nursing, Deakin University (2025)"],
-  experience: [
-    {
-      title: "Assistant in Nursing",
-      company: "Epworth",
-      start: "2024",
-      end: null,
-      highlights: ["Cared for patients"],
-    },
-  ],
+  education: [{ qualification: "Bachelor of Nursing", institution: "Deakin University", graduation_year: 2025, completed: true }],
+  experience: [{ title: "Assistant in Nursing", company: "Epworth", start: "2024-02", end: null, highlights: ["Cared for patients"] }],
   projects: [],
   profile_hash: null as string | null,
 };
@@ -46,54 +37,27 @@ const RESUME: ResumeProfile = {
   projects: [],
 };
 const HASH = profileHash(profileText(profileDetails({ ...PROFILE, level: "entry" }, RESUME)));
-// The model as the setting gives it: the run passes it to the shortlist SQL, which works out each job's p.
-const SETTING = { ...DEFAULT_MATCH_FORMULA, intercept: -20, weights: { ...DEFAULT_MATCH_FORMULA.weights, roleMatch: 22 }, minYours: 3 };
-
-const job = (job_id: string, p: number, over: Partial<ShortlistedJob> = {}): ShortlistedJob => ({
-  job_id,
-  p,
-  role_match: 0.9,
-  role_match_gap: 0,
-  fit_z: 0,
-  has_ad: true,
-  title_word_overlap: 1,
-  role_summary_match: 0.9,
-  field_match: true,
-  level_gap: null,
-  in_yours: true,
-  facts: {},
-  ...over,
-});
-// a: the user's best job; d: a midwife title whose ad is their best; r: a weak one, still in Yours.
-const JOBS = [job("a", 0.9), job("d", 0.555, { role_match: 0.8, role_match_gap: -0.1, fit_z: 2.5 }), job("r", 0.2, { role_match: 0.3 })];
-const STATS: Shortlist["stats"] = {
-  roles: [
-    { title: "registered nurse", best: 0.92 },
-    { title: "midwife", best: 0.84 },
-  ],
+const SETTING = { intercept: -20, weights: { ...DEFAULT_MATCH_FORMULA.weights, roleMatch: 22 }, minYours: 3 };
+const STATS: ScoringStats = {
+  best: [0.92, 0.84],
   ads: 900,
   resumeMean: 0.6,
   resumeSd: 0.03,
-  likely: 2,
+  overCutoff: 2,
+  yours: 3,
+  applied: 1,
+  saved: 3,
+  removed: 0,
 };
-// As saved by an earlier run with this profile: a, d and r grade 90, 56 and 20.
-const saved = (job_id: string, match_score: number, over: Partial<SavedMatch> = {}): SavedMatch => ({
-  job_id,
-  match_score,
-  applied_at: null,
-  ...over,
-});
 
 // Database and embedding stand-ins.
 function fakes(over: Partial<typeof scoringDeps> = {}) {
   const calls = {
     embeddedProfiles: [] as string[],
+    embeddedTitles: [] as string[][],
     embeddedSummaries: [] as string[][],
     savedHashes: [] as string[],
-    shortlistArgs: [] as ShortlistArgs[],
-    saved: [] as Record<string, unknown>[][],
-    deleted: [] as string[][],
-    shortlist: [] as number[],
+    scored: [] as ScoringArgs[],
   };
   const deps: typeof scoringDeps = {
     loadProfile: async () => PROFILE,
@@ -105,90 +69,65 @@ function fakes(over: Partial<typeof scoringDeps> = {}) {
     saveProfileEmbedding: async (_userId, _embedding, hash) => {
       calls.savedHashes.push(hash);
     },
-    embedTitles: async () => ({ embedded: 0, errors: [], quotaReached: false }),
+    embedTitles: async (titles) => {
+      calls.embeddedTitles.push(titles);
+      return { embedded: 0, errors: [], quotaReached: false };
+    },
     embedRoleSummaries: async (summaries) => {
       calls.embeddedSummaries.push(summaries);
       return { embedded: 0, errors: [], quotaReached: false };
     },
     loadFormula: async () => SETTING,
-    loadShortlist: async (args) => {
-      calls.shortlistArgs.push(args);
-      return { stats: STATS, jobs: JOBS };
+    scoreAndSave: async (args) => {
+      calls.scored.push(args);
+      return STATS;
     },
-    loadUserMatches: async () => [],
-    saveShortlistSize: async (_userId, size) => {
-      calls.shortlist.push(size);
-    },
-    saveMatches: async (rows) => {
-      calls.saved.push(rows as Record<string, unknown>[]);
-      return null;
-    },
-    deleteUnappliedMatches: async (_userId, ids) => {
-      calls.deleted.push(ids);
-    },
-    loadExistingJobIds: async (ids) => new Set(ids),
     ...over,
   };
   return { deps, calls };
 }
 
-const scores = (rows: Record<string, unknown>[]) => Object.fromEntries(rows.map((row) => [row.job_id, row.match_score]));
-
 describe("scoreMatches", () => {
-  it("grades every job Yours lists, 100 times its p, saving score and time", async () => {
+  it("scores every job in one run with the user's normalised roles, grade, stage, credentials and the setting's model", async () => {
     const { deps, calls } = fakes();
     const result = await scoreMatches("u1", deps, { now: NOW });
-    assert.deepEqual(result, { outcome: "scored", graded: 3, saved: 3, removed: 0, errors: [] });
-    assert.deepEqual(calls.shortlist, [3]);
-    assert.deepEqual(calls.saved[0]![0], { user_id: "u1", job_id: "a", match_score: 90, scored_at: NOW.toISOString() });
-    assert.deepEqual(scores(calls.saved[0]!), { a: 90, d: 56, r: 20 });
-  });
-
-  it("asks for the list of the user's normalised roles at their level, with the setting's model and minimum", async () => {
-    const { deps, calls } = fakes({ loadProfile: async () => ({ ...PROFILE, level: "mid" }) });
-    await scoreMatches("u1", deps, { now: NOW });
-    assert.equal(calls.shortlistArgs.length, 1);
-    const { userId, roles, signals, useProfile, levelAt, formula } = calls.shortlistArgs[0]!;
+    assert.deepEqual(result, { outcome: "scored", stats: STATS, errors: [] });
+    assert.equal(calls.scored.length, 1);
+    const { roles, formula, ...args } = calls.scored[0]!;
     assert.deepEqual(
-      { userId, roles, useProfile, levelAt },
-      {
-        userId: "u1",
-        roles: ["registered nurse", "midwife"],
-        useProfile: true,
-        levelAt: 2,
-      },
+      roles.map((role) => role.title),
+      ["registered nurse", "midwife"],
     );
-    // Each role's title signals at the user's level, with the credentials their resume shows (AHPRA registration).
-    assert.deepEqual(signals, [
-      {
-        words: ["registered", "nurse"],
-        field: "health",
-        summary: "Role: registered nurse. Field: health. Level: mid. Must-haves: AHPRA registration.",
-      },
-      { words: ["midwife"], field: "health", summary: "Role: midwife. Field: health. Level: mid. Must-haves: AHPRA registration." },
+    assert.equal(args.userId, "u1");
+    assert.equal(args.useProfile, true);
+    assert.equal(args.grade, 1, "entry with a year of experience: junior");
+    assert.equal(args.stage, "graduated");
+    assert.equal(args.graduationYear, 2025);
+    assert.equal(args.thisYear, 2026);
+    assert.ok(!args.missingCredentials.includes("ahpra"), "their resume shows AHPRA registration");
+    assert.ok(args.missingCredentials.includes("white_card"));
+    assert.deepEqual(
+      { intercept: formula.intercept, weights: formula.weights, minYours: formula.minYours, cutoff: formula.cutoff },
+      { intercept: -20, weights: SETTING.weights, minYours: 3, cutoff: DEFAULT_MATCH_FORMULA.cutoff },
+    );
+    // Each role's summary at the user's grade, with the credentials their resume shows, embedded or looked up.
+    assert.deepEqual(calls.embeddedSummaries, [
+      [
+        "Role: registered nurse. Field: health. Level: junior. Must-haves: AHPRA registration, practising certificate.",
+        "Role: midwife. Field: health. Level: junior. Must-haves: AHPRA registration, practising certificate.",
+      ],
     ]);
-    assert.deepEqual(calls.embeddedSummaries, [signals.map((role) => role.summary)], "each role summary embedded or looked up");
-    assert.deepEqual(
-      {
-        intercept: formula.intercept,
-        weights: formula.weights,
-        minYours: formula.minYours,
-      },
-      { intercept: -20, weights: SETTING.weights, minYours: 3 },
-    );
+    assert.deepEqual(calls.embeddedTitles, [["registered nurse", "midwife"]]);
   });
 
   it("still scores when the role summaries can't be embedded, and reports it", async () => {
-    const { deps, calls } = fakes({
-      embedRoleSummaries: async () => ({ embedded: 0, errors: ["quota"], quotaReached: true }),
-    });
+    const { deps, calls } = fakes({ embedRoleSummaries: async () => ({ embedded: 0, errors: ["quota"], quotaReached: true }) });
     const result = await scoreMatches("u1", deps, { now: NOW });
     assert.deepEqual(result.errors, ["embedding their role summaries failed: quota"]);
-    assert.equal(calls.shortlistArgs.length, 1);
-    assert.equal(result.graded, 3);
+    assert.equal(calls.scored.length, 1);
   });
 
-  it("embeds a changed profile once, as a query of its text without the summary or highlights, and saves its hash", async () => {
+  it("embeds a changed profile once, as its text without the summary or highlights, and saves its hash", async () => {
     const { deps, calls } = fakes();
     await scoreMatches("u1", deps, { now: NOW });
     assert.equal(calls.embeddedProfiles.length, 1);
@@ -198,19 +137,10 @@ describe("scoreMatches", () => {
     const unchanged = fakes({ loadProfile: async () => ({ ...PROFILE, profile_hash: HASH }) });
     await scoreMatches("u1", unchanged.deps, { now: NOW });
     assert.deepEqual(unchanged.calls.embeddedProfiles, []);
-    assert.equal(unchanged.calls.shortlistArgs[0]!.useProfile, true);
+    assert.equal(unchanged.calls.scored[0]!.useProfile, true);
   });
 
-  it("embeds again a profile whose embedding is from before profiles were embedded as queries", async () => {
-    const { createHash } = await import("node:crypto");
-    const text = profileText(profileDetails({ ...PROFILE, level: "entry" }, RESUME));
-    const oldHash = createHash("sha256").update(text).digest("hex");
-    const { deps, calls } = fakes({ loadProfile: async () => ({ ...PROFILE, profile_hash: oldHash }) });
-    await scoreMatches("u1", deps, { now: NOW });
-    assert.equal(calls.embeddedProfiles.length, 1);
-  });
-
-  it("asks for the list without the profile's ad fits when the profile can't be embedded", async () => {
+  it("scores without the profile's ad fits when the profile can't be embedded", async () => {
     const { deps, calls } = fakes({
       embedProfile: async () => {
         throw new Error("Gemini is down");
@@ -218,128 +148,76 @@ describe("scoreMatches", () => {
     });
     const result = await scoreMatches("u1", deps, { now: NOW });
     assert.deepEqual(result.errors, ["embedding their profile failed: Gemini is down"]);
-    assert.equal(calls.shortlistArgs[0]!.useProfile, false);
-    assert.deepEqual(scores(calls.saved[0]!), { a: 90, d: 56, r: 20 });
-  });
-
-  it("saves only the matches new or graded differently, and deletes those off the list the user didn't apply to", async () => {
-    const { deps, calls } = fakes({
-      loadUserMatches: async () => [
-        saved("a", 90),
-        saved("d", 65), // graded differently
-        saved("r", 20),
-        saved("gone", 50),
-        saved("applied", 50, { applied_at: "2026-12-01T00:00:00Z" }),
-      ],
-    });
-    const result = await scoreMatches("u1", deps, { now: NOW });
-    assert.deepEqual(result, { outcome: "scored", graded: 3, saved: 1, removed: 1, errors: [] });
-    assert.deepEqual(scores(calls.saved[0]!), { d: 56 });
-    assert.deepEqual(calls.deleted, [["gone"]]);
-  });
-
-  it("saves nothing and deletes nothing when every match already has this run's grade", async () => {
-    const { deps, calls } = fakes({
-      loadProfile: async () => ({ ...PROFILE, profile_hash: HASH }),
-      loadUserMatches: async () => [saved("a", 90), saved("d", 56), saved("r", 20)],
-    });
-    const result = await scoreMatches("u1", deps, { now: NOW });
-    assert.deepEqual(result, { outcome: "nothing new", graded: 3, saved: 0, removed: 0, errors: [] });
-    assert.deepEqual(calls.saved, []);
-    assert.deepEqual(calls.deleted, []);
-    assert.deepEqual(calls.shortlist, [3]);
-  });
-
-  it("caps scores by the job's facts against the profile, after p: a level is in p already", async () => {
-    const { deps, calls } = fakes({
-      loadShortlist: async () => ({
-        stats: STATS,
-        jobs: [
-          job("a", 0.9, { facts: { credentials: ["security_clearance"] } }),
-          job("d", 0.9, { facts: { citizenship: "citizen" } }),
-          job("c", 0.9, { facts: { seniority: "senior" }, level_gap: 3 }),
-        ],
-      }),
-    });
-    await scoreMatches("u1", deps, { now: NOW });
-    // a: a clearance they don't show, scaled under the cap of 40 (40 * 90 / 99); d: a citizenship saved before it
-    // stopped counting, so no cap even for a permanent resident; c: three levels above entry, which its p weighs.
-    assert.deepEqual(scores(calls.saved[0]!), { a: 36, d: 90, c: 90 });
+    assert.equal(calls.scored[0]!.useProfile, false);
   });
 
   it("uses the formula's defaults when the setting can't be loaded", async () => {
     const { deps, calls } = fakes({
       loadFormula: async () => {
-        throw new Error("503");
+        throw new Error("settings unreachable");
       },
     });
     const result = await scoreMatches("u1", deps, { now: NOW });
-    assert.deepEqual(result.errors, ["loading the formula failed: 503"]);
-    assert.equal(calls.saved[0]!.length, 3);
+    assert.deepEqual(result.errors, ["loading the formula failed: settings unreachable"]);
+    assert.equal(calls.scored[0]!.formula, DEFAULT_MATCH_FORMULA);
   });
 
-  it("follows the match_formula setting's caps", async () => {
-    const { deps, calls } = fakes({
-      loadFormula: async () => ({ ...SETTING, credentialCap: 60 }),
-      loadShortlist: async () => ({ stats: STATS, jobs: [job("a", 0.99, { facts: { credentials: ["security_clearance"] } })] }),
-    });
-    await scoreMatches("u1", deps, { now: NOW });
-    assert.deepEqual(scores(calls.saved[0]!), { a: 60 });
-  });
-
-  it("saves and deletes nothing when the shortlist can't be loaded, and reports the error", async () => {
-    const { deps, calls } = fakes({
-      loadShortlist: async () => {
-        throw new Error("connection refused");
+  it("reports a failed scoring statement, so the queue tries the run again", async () => {
+    const { deps } = fakes({
+      scoreAndSave: async () => {
+        throw new Error("statement timeout");
       },
-      loadUserMatches: async () => [saved("gone", 50)],
     });
     const result = await scoreMatches("u1", deps, { now: NOW });
-    assert.deepEqual(result.errors, ["loading their shortlist failed: connection refused"]);
-    assert.deepEqual(calls.saved, []);
-    assert.deepEqual(calls.deleted, []);
+    assert.deepEqual(result, { outcome: "scored", stats: null, errors: ["scoring failed: statement timeout"] });
   });
 
   it("scores nothing without a confirmed profile", async () => {
     const { deps, calls } = fakes({ loadProfile: async () => null });
     assert.equal((await scoreMatches("u1", deps, { now: NOW })).outcome, "nothing to score");
-    assert.deepEqual(calls.shortlistArgs, []);
+    assert.deepEqual(calls.scored, []);
+  });
+});
+
+describe("scoringRoles", () => {
+  const student = candidateFacts({
+    level: "entry",
+    years_experience: 0,
+    summary: "",
+    skills: [],
+    experience: [],
+    education: [{ qualification: "Bachelor of Computer Science", institution: "UNSW", graduation_year: 2028, completed: false }],
+    projects: [],
   });
 
-  it("leaves out jobs deleted while it graded", async () => {
-    saveRetryPacing.wait = async () => {};
-    const { deps, calls } = fakes({
-      saveMatches: async (rows) => {
-        calls.saved.push(rows as Record<string, unknown>[]);
-        return rows.some((row) => (row as { job_id: string }).job_id === "d")
-          ? 'violates foreign key constraint "job_matches_job_id_fkey"'
-          : null;
-      },
-      loadExistingJobIds: async (ids) => new Set(ids.filter((id) => id !== "d")),
-    });
-    const result = await scoreMatches("u1", deps, { now: NOW });
-    assert.deepEqual(result, { outcome: "scored", graded: 3, saved: 2, removed: 0, errors: [] });
+  it("shows a student's intern title on an internship nearest either title, and the plain title on any other job", () => {
+    const roles = scoringRoles(["Software Engineer Intern", "Software Engineer", "Data Analyst"], student);
     assert.deepEqual(
-      calls.saved.at(-1)!.map((row) => row.job_id),
-      ["a", "r"],
+      roles.map((role) => [role.title, role.shown]),
+      [
+        ["software engineer intern", { internship: "Software Engineer Intern", other: "Software Engineer" }],
+        ["software engineer", { internship: "Software Engineer Intern", other: "Software Engineer" }],
+        ["data analyst", { internship: "Data Analyst", other: "Data Analyst" }],
+      ],
+    );
+  });
+
+  it("drops blanks and repeats, keeping the user's first wording", () => {
+    const roles = scoringRoles([" Data  Analyst", "", "data analyst"], student);
+    assert.deepEqual(
+      roles.map((role) => [role.title, role.shown.other]),
+      [["data analyst", "Data Analyst"]],
     );
   });
 });
 
-describe("describeShortlist", () => {
-  it("counts the jobs listed, in Yours and at a p of 0.5, and names each role's best and the user's ads", () => {
-    const applied = job("x", 0.1, { in_yours: false });
+describe("describe", () => {
+  it("counts Yours, the jobs at the cutoff, applied, saved and removed, and names each role's best and the user's ads", () => {
+    const roles = scoringRoles(["Registered Nurse", "Astronaut"], candidateFacts(profileDetails({ ...PROFILE, level: "entry" }, RESUME)));
     assert.equal(
-      describeShortlist({ stats: STATS, jobs: [...JOBS, applied] }),
-      '4 listed (3 in Yours, 2 with p >= 0.5, 1 applied to); "registered nurse" best 0.920, "midwife" best 0.840; ' +
-        "900 ads, resume similarity mean 0.600 sd 0.030",
-    );
-    assert.equal(
-      describeShortlist({
-        stats: { ...STATS, roles: [{ title: "astronaut", best: null }], ads: 0, resumeMean: null, resumeSd: null, likely: 0 },
-        jobs: [],
-      }),
-      '0 listed (0 in Yours, 0 with p >= 0.5, 0 applied to); "astronaut" best none; 0 ads, resume similarity mean none sd none',
+      describeRun({ ...STATS, best: [0.92, null] }, roles),
+      '3 in Yours (2 at the cutoff or more), 1 applied to; 3 saved, 0 removed; "registered nurse" best 0.920, ' +
+        '"astronaut" best none; 900 ads, resume similarity mean 0.600 sd 0.030',
     );
   });
 });
@@ -371,7 +249,6 @@ describe("scoreMatches and Gemini", () => {
     });
     const result = await scoreMatches("u1", deps, { now: NOW });
     assert.deepEqual(result.errors, []);
-    assert.equal(result.graded, 3);
     assert.ok(urls.length >= 3, "the profile, the titles and the role summaries are embedded");
     assert.ok(
       urls.every((url) => /:(batchEmbedContents|embedContent)\b/.test(url)),

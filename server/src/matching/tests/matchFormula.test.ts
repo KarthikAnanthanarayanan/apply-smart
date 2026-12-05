@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { FactCheck } from "../factChecks.js";
 import {
   DEFAULT_MATCH_FORMULA,
   FEATURES,
@@ -12,11 +11,6 @@ import {
   type Feature,
 } from "../matchFormula.js";
 
-const NONE: FactCheck = { level: null, unmet: [] };
-const unmet = (kind: "graduation" | "credential", caps = true): FactCheck => ({
-  level: null,
-  unmet: [{ kind, blocker: "", caps }],
-});
 const zero = Object.fromEntries(FEATURES.map((feature) => [feature, 0])) as Record<Feature, number>;
 const STEPS = Array.from({ length: 101 }, (_, i) => i / 100);
 
@@ -71,43 +65,27 @@ describe("probability", () => {
 
 describe("matchScore", () => {
   it("is 100p, rounded, never 0 or 100", () => {
-    assert.equal(matchScore(DEFAULT_MATCH_FORMULA, 0.73, NONE), 73);
-    assert.equal(matchScore(DEFAULT_MATCH_FORMULA, 0.734, NONE), 73);
-    assert.equal(matchScore(DEFAULT_MATCH_FORMULA, 0, NONE), MIN_SCORE);
-    assert.equal(matchScore(DEFAULT_MATCH_FORMULA, 0.004, NONE), MIN_SCORE);
-    assert.equal(matchScore(DEFAULT_MATCH_FORMULA, 1, NONE), MAX_SCORE);
+    assert.equal(matchScore(0.73), 73);
+    assert.equal(matchScore(0.734), 73);
+    assert.equal(matchScore(0), MIN_SCORE);
+    assert.equal(matchScore(0.004), MIN_SCORE);
+    assert.equal(matchScore(1), MAX_SCORE);
     for (const p of STEPS) {
-      const score = matchScore(DEFAULT_MATCH_FORMULA, p, NONE);
+      const score = matchScore(p);
       assert.ok(score >= MIN_SCORE && score <= MAX_SCORE, `${p}: ${score}`);
     }
   });
 
-  it("isn't moved by the job's level: that's in p already", () => {
-    for (const level of ["fits", "below", 1, 3] as const) assert.equal(matchScore(DEFAULT_MATCH_FORMULA, 0.73, { level, unmet: [] }), 73);
-  });
-
   it("scales a capped job into the range below its cap: credential 40, graduation window 35", () => {
-    assert.equal(matchScore(DEFAULT_MATCH_FORMULA, 0.9, unmet("credential")), 36); // 90 * 40 / 99
-    assert.equal(matchScore(DEFAULT_MATCH_FORMULA, 0.9, unmet("graduation")), 32); // 90 * 35 / 99
-    assert.equal(matchScore(DEFAULT_MATCH_FORMULA, 1, unmet("credential")), 40);
-    assert.equal(matchScore({ ...DEFAULT_MATCH_FORMULA, credentialCap: 60 }, 1, unmet("credential")), 60);
-  });
-
-  it("caps at the lowest of several, and not for a requirement only unknown", () => {
-    const both: FactCheck = {
-      level: null,
-      unmet: [
-        { kind: "credential", blocker: "", caps: true },
-        { kind: "graduation", blocker: "", caps: true },
-      ],
-    };
-    assert.equal(matchScore(DEFAULT_MATCH_FORMULA, 1, both), 35);
-    assert.equal(matchScore(DEFAULT_MATCH_FORMULA, 0.9, unmet("graduation", false)), 90);
+    assert.equal(matchScore(0.9, DEFAULT_MATCH_FORMULA.credentialCap), 36); // 90 * 40 / 99
+    assert.equal(matchScore(0.9, DEFAULT_MATCH_FORMULA.windowCap), 32); // 90 * 35 / 99
+    assert.equal(matchScore(1, 40), 40);
+    assert.equal(matchScore(1, 60), 60);
   });
 
   it("keeps capped jobs in the order of their p", () => {
-    for (const check of [NONE, unmet("credential"), unmet("graduation")]) {
-      const scores = STEPS.map((p) => matchScore(DEFAULT_MATCH_FORMULA, p, check));
+    for (const cap of [MAX_SCORE, 40, 35]) {
+      const scores = STEPS.map((p) => matchScore(p, cap));
       assert.ok(
         scores.every((s, i) => i === 0 || s >= scores[i - 1]!),
         scores.join(" "),

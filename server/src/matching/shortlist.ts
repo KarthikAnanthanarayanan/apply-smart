@@ -1,38 +1,53 @@
-import { SENIORITY_LEVELS } from "./factChecks.js";
-import { FEATURES, type Feature, type MatchFormula } from "./matchFormula.js";
+import { FEATURES, MAX_SCORE, MIN_SCORE, type Feature, type MatchFormula } from "./matchFormula.js";
+import type { PersonStage } from "./factChecks.js";
 import type { RoleSignals } from "./signals.js";
 
-// Every open job's features and chance of being a good match for one user (matchFormula.ts has the model), worked out
-// in one statement against the database, and the jobs that make their Yours list. No vector leaves it. Every open job
-// is read once, its title and summary compared with each of the user's roles and its ad with their profile: there's no
-// vector index, and the user's best title and the mean and spread of their ads need every job anyway. Sent as SQL from
-// here rather than kept as a database function.
+// Every open job scored for one user in one statement against the database, and their matches saved: no vector leaves
+// it. Each open job is read once, its title and summary compared with each of the user's roles and its ad with their
+// profile (there's no vector index, and the user's best title and the mean and spread of their ads need every job
+// anyway), its chance p of being a good match worked out with the model's weights (matchFormula.ts), then its score:
+// 100p, scaled under the cap of any hard requirement the user doesn't meet. Yours is every job not applied to that
+// scores the cutoff or more, topped up with the next best to minYours. Those and the jobs the user applied to are saved
+// to job_matches (a row only when its score or matched title changes, so Realtime sends only changes) and every other
+// match not applied to is deleted. Sent as SQL from here, built for the number of roles, rather than kept as a database
+// function.
 
-export interface ShortlistArgs {
+export interface Role {
+  title: string; // normalised, as custom_titles keys it
+  signals: RoleSignals; // its words, field and summary (roleSignals)
+  // What a match nearest this role shows as its matched title: the user's own wording, the intern title they chose for
+  // an internship when they have one for this role, and its plain title for any other job.
+  shown: { internship: string; other: string };
+}
+
+export interface ScoringArgs {
   userId: string;
-  roles: string[]; // normalised, as custom_titles keys them
-  signals: RoleSignals[]; // each role's words, field and summary (roleSignals), in the order of roles
+  roles: Role[];
   useProfile: boolean; // false while the profile's embedding is for text it no longer has: every fitZ is 0
-  levelAt: number; // the user's level as an index of LEVELS
-  formula: Pick<MatchFormula, "intercept" | "weights" | "minYours">;
+  grade: number; // how senior the user is (personGrade), 0 to 5
+  stage: PersonStage;
+  missingCredentials: string[]; // the capping credentials (CAPPING_CREDENTIALS) the profile doesn't show
+  graduationYear: number | null;
+  thisYear: number;
+  formula: Pick<MatchFormula, "intercept" | "weights" | "minYours" | "cutoff" | "credentialCap" | "windowCap">;
 }
 
-export interface RoleStats {
-  title: string;
-  best: number | null; // its best job title's similarity; null when the role has no embedding
-}
-
-export interface ShortlistStats {
-  roles: RoleStats[];
+export interface ScoringStats {
+  best: (number | null)[]; // each role's best job title similarity; null when the role has no embedding
   ads: number; // open jobs with an ad
   resumeMean: number | null; // the mean of the user's resume similarities over every ad: a fitZ of 0
   resumeSd: number | null; // their standard deviation: a fitZ of 1 above the mean
-  likely: number; // open jobs not applied to with a p of 0.5 or more
+  overCutoff: number; // jobs not applied to scoring the cutoff or more
+  yours: number; // jobs in Yours
+  applied: number;
+  saved: number; // matches new or graded differently
+  removed: number; // matches off Yours, deleted
 }
 
 export interface ScoredJob {
   job_id: string;
   p: number;
+  cap: number; // MAX_SCORE when the job asks for nothing the user lacks
   role_match: number;
   role_match_gap: number;
   fit_z: number;
@@ -40,8 +55,10 @@ export interface ScoredJob {
   title_word_overlap: number;
   role_summary_match: number;
   field_match: boolean;
-  level_gap: number | null; // levels above the user's (-1 below it), null when the job states none
-  facts: unknown;
+  level_gap: number | null; // levels above the user's (below 0 when below it), null when the job states none
+  stage_preferred: boolean;
+  stage_other: boolean;
+  internship_after_study: boolean;
 }
 
 // The model's features for a job, as the SQL works them out, its level one-hot.
@@ -56,45 +73,55 @@ export function featuresOf(job: ScoredJob): Record<Feature, number> {
     levelFits: gap === 0 ? 1 : 0,
     levelOneAbove: gap === 1 ? 1 : 0,
     levelTwoAbove: gap !== null && gap >= 2 ? 1 : 0,
-    titleWordOverlap: job.title_word_overlap,
     levelThreeAbove: gap !== null && gap >= 3 ? 1 : 0,
+    titleWordOverlap: job.title_word_overlap,
     roleSummaryMatch: job.role_summary_match,
     fieldMatch: job.field_match ? 1 : 0,
+    stagePreferred: job.stage_preferred ? 1 : 0,
+    stageOther: job.stage_other ? 1 : 0,
+    internshipAfterStudy: job.internship_after_study ? 1 : 0,
   };
-}
-
-export interface ShortlistedJob extends ScoredJob {
-  in_yours: boolean; // false for a job the user applied to: graded, but taking no place in Yours
-}
-
-export interface Shortlist {
-  stats: ShortlistStats;
-  jobs: ShortlistedJob[]; // Yours, and the jobs the user applied to
 }
 
 export interface Queryable {
   query: <R extends object>(text: string, values: unknown[]) => Promise<{ rows: R[] }>;
 }
 
-// $1 user, $2 use the profile, $3 minimum Yours, $4 the user's level, $5 intercept, then the weights in FEATURES order,
-// then for each role its title, words, field and summary (ROLE_PARAMS of them)
-const FIRST_ROLE = 6 + FEATURES.length;
-const ROLE_PARAMS = 4;
-const roleParam = (i: number, which: "title" | "words" | "field" | "summary") =>
-  `$${FIRST_ROLE + ROLE_PARAMS * i + ["title", "words", "field", "summary"].indexOf(which)}`;
+const FIXED = [
+  "user_id",
+  "use_profile",
+  "min_yours",
+  "grade",
+  "person_stage",
+  "missing_credentials",
+  "graduation_year",
+  "this_year",
+  "credential_cap",
+  "window_cap",
+  "cutoff",
+  "intercept",
+] as const;
+const FIXED_TYPES: Record<(typeof FIXED)[number], string> = {
+  user_id: "uuid",
+  use_profile: "boolean",
+  min_yours: "int",
+  grade: "int",
+  person_stage: "text",
+  missing_credentials: "text[]",
+  graduation_year: "int",
+  this_year: "int",
+  credential_cap: "float8",
+  window_cap: "float8",
+  cutoff: "float8",
+  intercept: "float8",
+};
+const ROLE_FIELDS = ["title", "words", "field", "summary", "shown_internship", "shown_other"] as const;
+const FIRST_ROLE = FIXED.length + FEATURES.length + 1;
+const roleParam = (i: number, which: (typeof ROLE_FIELDS)[number]) =>
+  `$${FIRST_ROLE + ROLE_FIELDS.length * i + ROLE_FIELDS.indexOf(which)}`;
 const LOGIT_LIMIT = 50; // past this p is 0 or 1 to float precision, and e^x can't overflow
 
-const weight = (feature: (typeof FEATURES)[number]) => `params.w_${feature}`;
-
-// A job's levels above the user's (-1 below it, null stating none), from its seniority and the user's level (an index of
-// LEVELS): SENIORITY_LEVELS in SQL.
-function levelGapSql(seniority: string, levelAt: string): string {
-  const ranges = Object.entries(SENIORITY_LEVELS).map(
-    ([name, [low, high]]) =>
-      `when '${name}' then case when ${levelAt} < ${low} then ${low} - ${levelAt} when ${levelAt} > ${high} then -1 else 0 end`,
-  );
-  return `(case ${seniority} ${ranges.join(" ")} end)`;
-}
+const weight = (feature: Feature) => `params.w_${feature}`;
 
 // What a job's level adds to its logit.
 function levelTermSql(gap: string): string {
@@ -106,59 +133,88 @@ function levelTermSql(gap: string): string {
   );
 }
 
+// A job's grades: the people it suits on the scale personGrade puts the user on. An internship or graduate program
+// suits 0, any other entry job 0 or 1, mid 2, senior 3, and a senior job leading a team or an organisation 4 or 5.
+const GRADES = `case when j.stage is not null then int4range(0, 0, '[]') when j.level = 'entry' then int4range(0, 1, '[]')
+    when j.level = 'mid' then int4range(2, 2, '[]') when j.leads = 'exec' then int4range(5, 5, '[]')
+    when j.leads = 'lead' then int4range(4, 4, '[]') when j.level = 'senior' then int4range(3, 3, '[]') end`;
+
+// A job's grades above the user's (-1 when it's for people below them, null when it states no level).
+function levelGapSql(job: string, grade: string): string {
+  const grades = GRADES.replaceAll("j.", `${job}.`);
+  return `(select case when g is null then null when lower(g) > ${grade} then lower(g) - ${grade} when upper(g) - 1 < ${grade} then -1 else 0 end
+    from (select ${grades} as g) grades)`;
+}
+
 // The share of role i's words (count of them) the job's title has (wordOverlap in signals.ts), 0 for a role of no
 // words (whose parameter is still read, so it has a type): each word tested on its own.
 function wordOverlapSql(i: number, count: number): string {
   const words = `${roleParam(i, "words")}::text[]`;
-  if (count === 0) return `(0.0 * cardinality(${words}))`;
+  if (count === 0) return `(0.0 * cardinality(${words}))::float8`;
   const hits = Array.from({ length: count }, (_, k) => `coalesce(((${words})[${k + 1}] = any (j.title_words))::int, 0)`);
   return `case when j.title_words && ${words} then (${hits.join(" + ")})::float8 / ${count} else 0.0 end`;
 }
 
-// Whether the job's title field is that of the role its title is nearest (the first such role on a tie).
-function fieldMatchSql(roleCount: number): string {
-  if (roleCount === 0) return "false";
+// The index of the role the job's title is nearest (the first such role on a tie, 0 for one without a title).
+function nearestSql(roleCount: number): string {
   const t = (i: number) => `coalesce(s.t${i}, -2)`;
+  if (roleCount <= 1) return "0";
   const branches = Array.from({ length: roleCount - 1 }, (_, i) => {
     const beats = Array.from({ length: roleCount - i - 1 }, (_, k) => `${t(i)} >= ${t(i + k + 1)}`).join(" and ");
-    return `when ${beats} then ${roleParam(i, "field")}::text`;
+    return `when ${beats} then ${i}`;
   });
-  const nearest =
-    roleCount === 1 ? `${roleParam(0, "field")}::text` : `case ${branches.join(" ")} else ${roleParam(roleCount - 1, "field")}::text end`;
-  return `coalesce(s.title_field = ${nearest}, false)`;
+  return `case ${branches.join(" ")} else ${roleCount - 1} end`;
 }
 
-// The statements' common part: params, applied, own (the user's bests and ads), then scored: every open job with its
-// features and p. A job's level comes from its seniority column (its facts' seniority), so no stored ad is read here:
-// the facts of a listed job are read as it's listed.
+// role i's parameter, of the role the job is nearest.
+function ofNearest(roleCount: number, which: (typeof ROLE_FIELDS)[number]): string {
+  if (roleCount === 0) return "null::text";
+  const cases = Array.from({ length: roleCount }, (_, i) => `when ${i} then ${roleParam(i, which)}::text`);
+  return `(case m.nearest ${cases.join(" ")} end)`;
+}
+
+// Whether the job's graduation window (jobFacts' GraduationWindow) takes the user's graduation year: factChecks' rules.
+const MEETS_WINDOW = `(
+  (g.graduation ? 'from' and g.graduation ? 'to'
+     and params.graduation_year between (g.graduation->>'from')::int and (g.graduation->>'to')::int)
+  or (g.graduation @> '{"penultimate": true}' and params.graduation_year - params.this_year between 1 and 2)
+  or (g.graduation @> '{"finalYear": true}' and params.graduation_year - params.this_year between 0 and 1)
+  or (g.graduation ? 'recentYears' and params.graduation_year <= params.this_year
+      and params.graduation_year >= params.this_year - (g.graduation->>'recentYears')::int))`;
+
+// The statement's common part: params, applied, then scored: every open job with its features, p, cap and score.
 function scoredCtes(wordCounts: number[]): string {
   const roleCount = wordCounts.length;
   const roles = Array.from({ length: roleCount }, (_, i) => i);
   const each = (make: (i: number) => string, join = ",\n") => roles.map(make).join(join);
   const comma = roleCount > 0 ? "," : "";
+  const greatest = (column: string) =>
+    roleCount === 0 ? "0.0::float8" : `coalesce(greatest(${each((i) => `s.${column}${i}`, ", ")}), 0.0)`;
   return `
 with params as (
-  select $1::uuid as user_id, $2::boolean as use_profile, $3::int as min_yours, $4::int as level_at, $5::float8 as intercept,
-         ${FEATURES.map((feature, i) => `$${6 + i}::float8 as w_${feature}`).join(", ")}
+  select ${FIXED.map((name, i) => `$${i + 1}::${FIXED_TYPES[name]} as ${name}`).join(", ")},
+         ${FEATURES.map((feature, i) => `$${FIXED.length + 1 + i}::float8 as w_${feature}`).join(", ")}
 ),
 applied as (
   select m.job_id as id from job_matches m, params where m.user_id = params.user_id and m.applied_at is not null
 ),
 sims as materialized (
-  select j.id, j.content_embedding is not null as has_ad, j.title_field, ${levelGapSql("j.seniority", "$4::int")} as level_gap,
+  select j.id, j.content_embedding is not null as has_ad, j.title_field, j.stage, j.leads, j.credentials, j.graduation,
+         ${levelGapSql("j", "params.grade")} as level_gap,
          ${roleCount === 0 ? "0.0::float8" : `greatest(${each((i) => wordOverlapSql(i, wordCounts[i]!), ", ")})`} as title_word_overlap,
          ${each((i) => `1 - (j.title_embedding <=> (select c.embedding from custom_titles c where c.title = ${roleParam(i, "title")})) as t${i}`)}${comma}
          ${each((i) => `1 - (j.summary_embedding <=> (select r.embedding from role_summaries r where r.summary = ${roleParam(i, "summary")})) as s${i}`)}${comma}
-         1 - (j.content_embedding <=> (select p.profile_embedding from profiles p, params where p.id = params.user_id and params.use_profile)) as resume
-  from jobs j
+         1 - (j.content_embedding <=> (select p.profile_embedding from profiles p where p.id = params.user_id and params.use_profile)) as resume
+  from jobs j cross join params
   where j.title_embedding is not null
 ),
 matched as (
-  select s.id, s.has_ad, s.resume, s.level_gap, coalesce(s.title_word_overlap, 0.0) as title_word_overlap,
+  select s.id, s.has_ad, s.resume, s.level_gap, s.stage, s.credentials, s.graduation, s.title_field,
+         coalesce(s.title_word_overlap, 0.0) as title_word_overlap,
          ${each((i) => `s.t${i}`, ", ")}${comma}
-         ${roleCount === 0 ? "0.0::float8" : `coalesce(greatest(${each((i) => `s.t${i}`, ", ")}), 0.0)`} as role_match,
-         ${roleCount === 0 ? "0.0::float8" : `coalesce(greatest(${each((i) => `s.s${i}`, ", ")}), 0.0)`} as role_summary_match,
-         ${fieldMatchSql(roleCount)} as field_match
+         ${greatest("t")} as role_match,
+         ${greatest("s")} as role_summary_match,
+         ${nearestSql(roleCount)} as nearest
   from sims s
 ),
 own as (
@@ -168,85 +224,131 @@ own as (
 ),
 featured as (
   select m.id, m.has_ad, m.role_match, m.role_match - o.best as role_match_gap,
-         m.title_word_overlap, m.role_summary_match, m.field_match,
+         m.title_word_overlap, m.role_summary_match, m.level_gap, m.credentials, m.graduation,
+         coalesce(m.title_field = ${ofNearest(roleCount, "field")}, false) as field_match,
          case when m.resume is null or not (o.resume_sd > 0) then 0.0 else (m.resume - o.resume_mean) / o.resume_sd end as fit_z,
-         m.level_gap
+         coalesce((m.stage = 'internship' and params.person_stage = 'early') or (m.stage = 'graduate' and params.person_stage = 'final'), false)
+           as stage_preferred,
+         coalesce((m.stage = 'graduate' and params.person_stage = 'early') or (m.stage = 'internship' and params.person_stage = 'final'), false)
+           as stage_other,
+         coalesce(m.stage = 'internship' and params.person_stage = 'graduated', false) as internship_after_study,
+         case when m.stage = 'internship' then ${ofNearest(roleCount, "shown_internship")} else ${ofNearest(roleCount, "shown_other")} end
+           as matched_title
   from matched m cross join own o cross join params
 ),
-scored as materialized (
+scored as (
   select f.*, 1 / (1 + exp(-least(${LOGIT_LIMIT}, greatest(-${LOGIT_LIMIT},
            params.intercept + ${weight("roleMatch")} * f.role_match + ${weight("roleMatchGap")} * f.role_match_gap
            + ${weight("fitZ")} * f.fit_z + ${weight("hasAd")} * f.has_ad::int
            + ${weight("titleWordOverlap")} * f.title_word_overlap + ${weight("roleSummaryMatch")} * f.role_summary_match
-           + ${weight("fieldMatch")} * f.field_match::int + ${levelTermSql("f.level_gap")})))) as p
+           + ${weight("fieldMatch")} * f.field_match::int + ${levelTermSql("f.level_gap")}
+           + ${weight("stagePreferred")} * f.stage_preferred::int + ${weight("stageOther")} * f.stage_other::int
+           + ${weight("internshipAfterStudy")} * f.internship_after_study::int)))) as p
   from featured f cross join params
+),
+capped as (
+  select g.*,
+         least(case when g.credentials && params.missing_credentials then params.credential_cap else ${MAX_SCORE} end,
+               case when g.graduation is null or params.graduation_year is null or ${MEETS_WINDOW} then ${MAX_SCORE}
+                    else params.window_cap end) as cap
+  from scored g cross join params
+),
+graded as materialized (
+  select c.*, round(least(${MAX_SCORE}, greatest(${MIN_SCORE},
+           least(${MAX_SCORE}, greatest(${MIN_SCORE}, 100 * c.p)) * c.cap / ${MAX_SCORE}))::numeric)::smallint as score
+  from capped c
 )`;
 }
 
-const JOB_FIELDS = (alias: string) =>
-  `'job_id', ${alias}.id, 'p', ${alias}.p, 'role_match', ${alias}.role_match, 'role_match_gap', ${alias}.role_match_gap,
-   'fit_z', ${alias}.fit_z, 'has_ad', ${alias}.has_ad, 'title_word_overlap', ${alias}.title_word_overlap,
-   'role_summary_match', ${alias}.role_summary_match, 'field_match', ${alias}.field_match, 'level_gap', ${alias}.level_gap,
-   'facts', (select j.raw_data->'facts' from jobs j where j.id = ${alias}.id)`;
-
-// The statement for roles of these numbers of words.
-export function shortlistSql(wordCounts: number[]): string {
+// The statement for roles of these numbers of words: scores and saves, then says what it did.
+export function scoringSql(wordCounts: number[]): string {
   const roles = Array.from({ length: wordCounts.length }, (_, i) => i);
   return `${scoredCtes(wordCounts)},
-likely as (
-  select count(*)::int as n from scored where p >= 0.5 and id not in (select id from applied)
+ranked as (
+  select g.id, g.score, g.matched_title, row_number() over (order by g.score desc, g.p desc, g.id desc) as rank
+  from graded g
+  where g.id not in (select id from applied)
 ),
-yours as (
-  select s.id from scored s where s.id not in (select id from applied)
-  order by s.p desc, s.id desc limit greatest((select min_yours from params), (select n from likely))
+over_cutoff as (
+  select count(*)::int as n from ranked, params where ranked.score >= params.cutoff
 ),
-listed as (
-  select s.*, s.id in (select id from yours) as in_yours
-  from scored s
-  where s.id in (select id from yours) or s.id in (select id from applied)
+kept as (
+  select r.id, r.score, r.matched_title, true as in_yours from ranked r, params
+  where r.score >= params.cutoff or r.rank <= params.min_yours
+  union all
+  select g.id, g.score, g.matched_title, false from graded g where g.id in (select id from applied)
+),
+removed as (
+  delete from job_matches m using params
+  where m.user_id = params.user_id and m.applied_at is null and not exists (select 1 from kept k where k.id = m.job_id)
+  returning m.job_id
+),
+saved as (
+  insert into job_matches as m (user_id, job_id, match_score, matched_title, scored_at)
+  select params.user_id, k.id, k.score, k.matched_title, now() from kept k cross join params
+  on conflict (user_id, job_id) do update
+    set match_score = excluded.match_score, matched_title = excluded.matched_title, scored_at = excluded.scored_at
+    where m.match_score is distinct from excluded.match_score or m.matched_title is distinct from excluded.matched_title
+  returning m.job_id
 )
 select json_build_object(
+         'best', json_build_array(${roles.map((i) => `o.best${i}`).join(", ")}),
          'ads', o.ads,
          'resumeMean', o.resume_mean,
          'resumeSd', o.resume_sd,
-         'likely', (select n from likely),
-         'best', json_build_array(${roles.map((i) => `o.best${i}`).join(", ")})
-       ) as stats,
-       coalesce((select json_agg(json_build_object(${JOB_FIELDS("l")}, 'in_yours', l.in_yours) order by l.id) from listed l), '[]'::json) as jobs
+         'overCutoff', (select n from over_cutoff),
+         'yours', (select count(*) from kept where in_yours)::int,
+         'applied', (select count(*) from kept where not in_yours)::int,
+         'saved', (select count(*) from saved)::int,
+         'removed', (select count(*) from removed)::int
+       ) as stats
 from own o`;
 }
 
-function values({ userId, roles, signals, useProfile, levelAt, formula }: ShortlistArgs): unknown[] {
+function values(args: ScoringArgs): unknown[] {
+  const fixed: Record<(typeof FIXED)[number], unknown> = {
+    user_id: args.userId,
+    use_profile: args.useProfile,
+    min_yours: args.formula.minYours,
+    grade: args.grade,
+    person_stage: args.stage,
+    missing_credentials: args.missingCredentials,
+    graduation_year: args.graduationYear,
+    this_year: args.thisYear,
+    credential_cap: args.formula.credentialCap,
+    window_cap: args.formula.windowCap,
+    cutoff: args.formula.cutoff,
+    intercept: args.formula.intercept,
+  };
   return [
-    userId,
-    useProfile,
-    formula.minYours,
-    levelAt,
-    formula.intercept,
-    ...FEATURES.map((feature) => formula.weights[feature]),
-    ...roles.flatMap((title, i) => [title, signals[i]!.words, signals[i]!.field, signals[i]!.summary]),
+    ...FIXED.map((name) => fixed[name]),
+    ...FEATURES.map((feature) => args.formula.weights[feature]),
+    ...args.roles.flatMap((role) => [
+      role.title,
+      role.signals.words,
+      role.signals.field,
+      role.signals.summary,
+      role.shown.internship,
+      role.shown.other,
+    ]),
   ];
 }
 
-const wordCounts = (args: ShortlistArgs) => args.signals.map((role) => role.words.length);
+const wordCounts = (args: ScoringArgs) => args.roles.map((role) => role.signals.words.length);
 
-// The user's Yours list and the jobs they applied to, each with its features and p, and what they were worked out from.
-export async function loadShortlist(db: Queryable, args: ShortlistArgs): Promise<Shortlist> {
-  const { rows } = await db.query<{
-    stats: Omit<ShortlistStats, "roles"> & { best: (number | null)[] };
-    jobs: ShortlistedJob[];
-  }>(shortlistSql(wordCounts(args)), values(args));
-  const { best, ...stats } = rows[0]!.stats;
-  return { stats: { ...stats, roles: args.roles.map((title, i) => ({ title, best: best[i] ?? null })) }, jobs: rows[0]!.jobs };
+// Scores every open job for the user and saves their matches: what it found and did.
+export async function scoreAndSave(db: Queryable, args: ScoringArgs): Promise<ScoringStats> {
+  const { rows } = await db.query<{ stats: ScoringStats }>(scoringSql(wordCounts(args)), values(args));
+  return rows[0]!.stats;
 }
 
-// Every open job with its features and p for the user, for retraining the model and checking it.
-export async function loadFeatures(db: Queryable, args: ShortlistArgs): Promise<ScoredJob[]> {
+// Every open job with its features, p and cap for the user, saving nothing: for retraining the model and checking it.
+export async function loadFeatures(db: Queryable, args: ScoringArgs): Promise<ScoredJob[]> {
   const { rows } = await db.query<ScoredJob>(
     `${scoredCtes(wordCounts(args))}
-     select s.id as job_id, s.p, s.role_match, s.role_match_gap, s.fit_z, s.has_ad, s.title_word_overlap, s.role_summary_match,
-            s.field_match, s.level_gap, j.raw_data->'facts' as facts
-     from scored s join jobs j on j.id = s.id`,
+     select g.id as job_id, g.p, g.cap, g.role_match, g.role_match_gap, g.fit_z, g.has_ad, g.title_word_overlap,
+            g.role_summary_match, g.field_match, g.level_gap, g.stage_preferred, g.stage_other, g.internship_after_study
+     from graded g`,
     values(args),
   );
   return rows;

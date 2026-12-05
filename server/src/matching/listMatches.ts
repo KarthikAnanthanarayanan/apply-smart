@@ -4,11 +4,6 @@ import { validationMessage } from "../shared/errors.js";
 import { jobLocation } from "../jobs/location/jobLocation.js";
 import { readJobFilters } from "../jobs/search/filters.js";
 import { loadListedJobIds, type JobFilterArgs } from "../../../database/queries/feed.js";
-import { loadProfileForScoring } from "../../../database/queries/profiles.js";
-import { readJobFacts } from "../jobs/ingest/jobFacts.js";
-import { loadLatestResumeProfile } from "../resumes/resumes.js";
-import { blockers, candidateFacts, checkFacts, type CandidateFacts } from "./factChecks.js";
-import { profileDetails, ScoringProfileSchema } from "./profileText.js";
 
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 100;
@@ -39,7 +34,7 @@ interface Match {
   location: string | null; // what the card shows; null shows nothing
   applyUrl: string | null;
   matchScore: number;
-  blockers: string[]; // hard requirements their profile doesn't show they meet, at most two (factChecks)
+  matchedTitle: string | null; // the user's role it came from, as they wrote it
   appliedAt: string | null;
   workMode: string | null;
   employmentType: string | null;
@@ -67,7 +62,7 @@ export type LoadMatchRows = (args: {
 // One page of one view of the user's matches with their jobs, and how many matches each view holds. query is the
 // request's query string: view ("open", the default, or "yours": every match not applied to, best score first; or
 // "applied": most recently applied first), limit (default 50, at most 100) and cursor (nextCursor from the page before,
-// in the same view). Each match's blockers compare its job's facts with the user's profile as it is now.
+// in the same view).
 export async function listMatches(
   userId: string,
   query: unknown,
@@ -75,7 +70,6 @@ export async function listMatches(
   filterQuery: Record<string, string[] | undefined> = {},
   countViews: (userId: string) => Promise<MatchCounts> = countMatchViews,
   loadListed: (jobIds: string[]) => Promise<Set<string>> = loadListedJobIds,
-  loadCandidate: (userId: string) => Promise<CandidateFacts | null> = loadCandidateFacts,
 ): Promise<MatchPage> {
   const parsed = MatchQuerySchema.safeParse(query);
   if (!parsed.success) return { ok: false, reason: validationMessage(parsed.error) };
@@ -90,33 +84,19 @@ export async function listMatches(
   }
 
   // One more than the page, to know whether another page follows.
-  const [rows, counts, candidate] = await Promise.all([
-    load({ userId, view, limit: limit + 1, after, filters: filters.args }),
-    countViews(userId),
-    loadCandidate(userId),
-  ]);
+  const [rows, counts] = await Promise.all([load({ userId, view, limit: limit + 1, after, filters: filters.args }), countViews(userId)]);
   const page = rows.slice(0, limit);
   const last = page.at(-1);
   const listed = await loadListed(page.map((row) => row.job_id));
-  const now = new Date();
   return {
     ok: true,
-    matches: page.map((row) =>
-      toMatch(row, listed.has(row.job_id), candidate ? blockers(checkFacts(readJobFacts(row.facts), candidate, now)) : []),
-    ),
+    matches: page.map((row) => toMatch(row, listed.has(row.job_id))),
     nextCursor: rows.length > limit && last ? encodeCursor(view, last) : null,
     counts,
   };
 }
 
-// What the user's profile shows, for their matches' blockers: null without a confirmed profile.
-async function loadCandidateFacts(userId: string): Promise<CandidateFacts | null> {
-  const [row, parsed] = await Promise.all([loadProfileForScoring(userId), loadLatestResumeProfile(userId)]);
-  const profile = ScoringProfileSchema.safeParse(row);
-  return profile.success ? candidateFacts(profileDetails(profile.data, parsed)) : null;
-}
-
-function toMatch(row: MatchRow, listing: boolean, blockers: string[]): Match {
+function toMatch(row: MatchRow, listing: boolean): Match {
   return {
     jobId: row.job_id,
     title: row.title,
@@ -126,7 +106,7 @@ function toMatch(row: MatchRow, listing: boolean, blockers: string[]): Match {
     location: jobLocation(row.city, row.state, row.work_mode === "remote"),
     applyUrl: row.apply_url,
     matchScore: row.match_score,
-    blockers,
+    matchedTitle: row.matched_title,
     appliedAt: row.applied_at,
     workMode: row.work_mode,
     employmentType: row.employment_type,

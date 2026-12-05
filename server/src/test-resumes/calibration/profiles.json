@@ -41,7 +41,78 @@
           "highlights": ["Served customers at peak"]
         }
       ],
-      "education": ["Bachelor of Computer Science, University of New South Wales (2027, expected)"],
+      "education": [
+        {
+          "qualification": "Bachelor of Computer Science",
+          "institution": "University of New South Wales",
+          "graduation_year": 2027,
+          "completed": false
+        }
+      ],
+      "projects": [
+        {
+          "name": "UniEats",
+          "description": "Full-stack meal deal finder for UNSW students with 1,100 monthly users",
+          "tools": ["Next.js", "Node.js", "PostgreSQL", "Vercel"]
+        },
+        {
+          "name": "BusTime Bot",
+          "description": "Discord bot that posts live Sydney bus arrivals",
+          "tools": ["Python", "Redis"]
+        }
+      ]
+    }
+  },
+  {
+    "key": "cs_student_early",
+    "label": "CS student (second year)",
+    "persona": "cs_student",
+    "roles": ["Software Engineer", "Frontend Developer"],
+    "level": "entry",
+    "profile": {
+      "summary": "Second-year Computer Science student at UNSW (graduating November 2028) looking for a software engineering internship or graduate role. Australian citizen.",
+      "level": "entry",
+      "years_experience": 0,
+      "suggested_roles": ["Software Engineer", "Frontend Developer"],
+      "skills": [
+        "TypeScript",
+        "JavaScript",
+        "React",
+        "Next.js",
+        "Node.js",
+        "Python",
+        "Java",
+        "C",
+        "PostgreSQL",
+        "Git",
+        "Docker",
+        "Jest",
+        "Linux"
+      ],
+      "experience": [
+        {
+          "title": "Software Engineering Intern",
+          "company": "Canva",
+          "start": "Dec 2025",
+          "end": "Feb 2026",
+          "highlights": ["Built a React and TypeScript feature flag dashboard", "Wrote Jest tests for the print-order service"]
+        },
+        {
+          "title": "Casual Crew Member",
+          "company": "Boost Juice",
+          "start": "Mar 2023",
+          "end": "Nov 2025",
+          "highlights": ["Served customers at peak"]
+        }
+      ],
+      "education": [
+        {
+          "qualification": "Bachelor of Computer Science",
+          "institution": "University of New South Wales",
+          "graduation_year": 2028,
+          "completed": false
+        }
+      ],
       "projects": [
         {
           "name": "UniEats",
@@ -61,10 +132,10 @@
     "label": "Data analyst",
     "persona": null,
     "roles": ["Data Analyst"],
-    "level": "junior",
+    "level": "entry",
     "profile": {
       "summary": "Data analyst with two years in retail analytics, building SQL pipelines and Power BI dashboards.",
-      "level": "junior",
+      "level": "entry",
       "years_experience": 2,
       "suggested_roles": ["Data Analyst", "Business Intelligence Analyst"],
       "skills": [
@@ -97,7 +168,14 @@
           "highlights": ["Analysed promotion uplift with Python and SQL"]
         }
       ],
-      "education": ["Bachelor of Science (Statistics), Monash University (2022)"],
+      "education": [
+        {
+          "qualification": "Bachelor of Science (Statistics)",
+          "institution": "Monash University",
+          "graduation_year": 2022,
+          "completed": true
+        }
+      ],
       "projects": [
         {
           "name": "Churn model",
@@ -154,7 +232,20 @@
           "highlights": ["Personal care and mobility support"]
         }
       ],
-      "education": ["Bachelor of Nursing, Deakin University (2025)", "Basic Life Support and ALS2 certificates (2025)"],
+      "education": [
+        {
+          "qualification": "Bachelor of Nursing",
+          "institution": "Deakin University",
+          "graduation_year": 2025,
+          "completed": true
+        },
+        {
+          "qualification": "Basic Life Support and ALS2 certificates",
+          "institution": null,
+          "graduation_year": 2025,
+          "completed": true
+        }
+      ],
       "projects": []
     }
   },
@@ -208,7 +299,14 @@
           "highlights": []
         }
       ],
-      "education": ["Certificate III in Electrotechnology Electrician (UEE30811), TAFE Queensland (2018)"],
+      "education": [
+        {
+          "qualification": "Certificate III in Electrotechnology Electrician (UEE30811)",
+          "institution": "TAFE Queensland",
+          "graduation_year": 2018,
+          "completed": true
+        }
+      ],
       "projects": []
     }
   },
@@ -255,7 +353,20 @@
           "highlights": ["Prepared BAS and annual accounts for SME clients"]
         }
       ],
-      "education": ["Bachelor of Commerce (Accounting), University of Wollongong (2020)", "CPA Australia (2023)"],
+      "education": [
+        {
+          "qualification": "Bachelor of Commerce (Accounting)",
+          "institution": "University of Wollongong",
+          "graduation_year": 2020,
+          "completed": true
+        },
+        {
+          "qualification": "CPA Australia",
+          "institution": null,
+          "graduation_year": 2023,
+          "completed": true
+        }
+      ],
       "projects": []
     }
   },
@@ -264,10 +375,10 @@
     "label": "Marketing coordinator",
     "persona": null,
     "roles": ["Marketing Coordinator"],
-    "level": "junior",
+    "level": "entry",
     "profile": {
       "summary": "Marketing coordinator with two years running campaigns, social media and events.",
-      "level": "junior",
+      "level": "entry",
       "years_experience": 2,
       "suggested_roles": ["Marketing Coordinator", "Marketing Assistant"],
       "skills": [
@@ -300,7 +411,14 @@
           "highlights": ["Scheduled social posts and helped run member events"]
         }
       ],
-      "education": ["Bachelor of Business (Marketing), RMIT University (2022)"],
+      "education": [
+        {
+          "qualification": "Bachelor of Business (Marketing)",
+          "institution": "RMIT University",
+          "graduation_year": 2022,
+          "completed": true
+        }
+      ],
       "projects": []
     }
   },
@@ -352,7 +470,14 @@
           "highlights": []
         }
       ],
-      "education": ["Bachelor of Engineering (Honours) (Civil), The University of Queensland (2026, expected)"],
+      "education": [
+        {
+          "qualification": "Bachelor of Engineering (Honours) (Civil)",
+          "institution": "The University of Queensland",
+          "graduation_year": 2026,
+          "completed": false
+        }
+      ],
       "projects": [
         {
           "name": "Moggill Creek Pedestrian Bridge",
@@ -406,8 +531,18 @@
         }
       ],
       "education": [
-        "Master of Medical Ultrasound, University of South Australia (2022)",
-        "Bachelor of Health Science, University of Adelaide (2020)"
+        {
+          "qualification": "Master of Medical Ultrasound",
+          "institution": "University of South Australia",
+          "graduation_year": 2022,
+          "completed": true
+        },
+        {
+          "qualification": "Bachelor of Health Science",
+          "institution": "University of Adelaide",
+          "graduation_year": 2020,
+          "completed": true
+        }
       ],
       "projects": []
     }
@@ -417,10 +552,10 @@
     "label": "Analyst wanting three roles",
     "persona": null,
     "roles": ["Data Analyst", "Business Analyst", "Product Analyst"],
-    "level": "junior",
+    "level": "entry",
     "profile": {
       "summary": "Analyst with three years across business analysis and product analytics in fintech, looking for a data, business or product analyst role.",
-      "level": "junior",
+      "level": "entry",
       "years_experience": 3,
       "suggested_roles": ["Business Analyst", "Product Analyst", "Data Analyst"],
       "skills": [
@@ -461,7 +596,14 @@
           ]
         }
       ],
-      "education": ["Bachelor of Commerce (Business Analytics), University of Queensland (2022)"],
+      "education": [
+        {
+          "qualification": "Bachelor of Commerce (Business Analytics)",
+          "institution": "University of Queensland",
+          "graduation_year": 2022,
+          "completed": true
+        }
+      ],
       "projects": []
     }
   },
@@ -531,7 +673,14 @@
           "highlights": ["Fine and casual dining service", "Wine service", "Function set-up"]
         }
       ],
-      "education": ["Certificate IV in Hospitality Management (SIT40521), TAFE NSW (2021)"],
+      "education": [
+        {
+          "qualification": "Certificate IV in Hospitality Management (SIT40521)",
+          "institution": "TAFE NSW",
+          "graduation_year": 2021,
+          "completed": true
+        }
+      ],
       "projects": []
     }
   },
@@ -592,8 +741,18 @@
         }
       ],
       "education": [
-        "Master of Teaching (Secondary), Western Sydney University (2022)",
-        "Bachelor of Science (Mathematics), Macquarie University (2019)"
+        {
+          "qualification": "Master of Teaching (Secondary)",
+          "institution": "Western Sydney University",
+          "graduation_year": 2022,
+          "completed": true
+        },
+        {
+          "qualification": "Bachelor of Science (Mathematics)",
+          "institution": "Macquarie University",
+          "graduation_year": 2019,
+          "completed": true
+        }
       ],
       "projects": [
         {
@@ -659,7 +818,14 @@
           "highlights": []
         }
       ],
-      "education": ["Bachelor of Engineering (Honours), Mechanical Engineering, Monash University (2025)"],
+      "education": [
+        {
+          "qualification": "Bachelor of Engineering (Honours), Mechanical Engineering",
+          "institution": "Monash University",
+          "graduation_year": 2025,
+          "completed": true
+        }
+      ],
       "projects": [
         {
           "name": "CFD optimisation of a compact plate-fin heat exchanger",
@@ -685,10 +851,10 @@
     "persona": null,
     "resume": "resumes/junior_graphic_designer.txt",
     "roles": ["Graphic Designer", "Brand Designer"],
-    "level": "junior",
+    "level": "entry",
     "profile": {
       "summary": "Graphic designer with 18 months of agency experience in brand identity, social content and print collateral. Strongest at developing comprehensive brand systems, including logos, palettes and guidelines for multi-venue hospitality groups.",
-      "level": "junior",
+      "level": "entry",
       "years_experience": 2,
       "suggested_roles": ["Graphic Designer", "Brand Designer", "Digital Designer"],
       "skills": [
@@ -736,7 +902,14 @@
           "highlights": ["Logos, menus and packaging for small local businesses"]
         }
       ],
-      "education": ["Bachelor of Design (Visual Communication), Queensland University of Technology (2023)"],
+      "education": [
+        {
+          "qualification": "Bachelor of Design (Visual Communication)",
+          "institution": "Queensland University of Technology",
+          "graduation_year": 2023,
+          "completed": true
+        }
+      ],
       "projects": []
     }
   }

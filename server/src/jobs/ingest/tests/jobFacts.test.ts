@@ -98,49 +98,53 @@ const LEGAL = plain(`What you'll need
 describe("jobFacts", () => {
   it("reads a tech graduate program's window, and no citizenship or residency, which no longer counts", () => {
     assert.deepEqual(jobFacts("Graduate Software Engineer", TECH_GRADUATE), {
-      seniority: "graduate",
+      level: "entry",
+      stage: "graduate",
       graduation: { from: 2025, to: 2026 },
     });
   });
 
   it("requires no clearance that can be obtained once hired", () => {
-    assert.deepEqual(jobFacts("Senior Software Engineer", TECH_DEFENCE), { seniority: "senior" });
+    assert.deepEqual(jobFacts("Senior Software Engineer", TECH_DEFENCE), { level: "senior" });
   });
 
   it("reads an internship's penultimate year and leaves out a licence that's only a bonus", () => {
     assert.deepEqual(jobFacts("Software Engineering Intern", TECH_INTERNSHIP), {
-      seniority: "intern",
+      level: "entry",
+      stage: "internship",
       graduation: { penultimate: true },
     });
   });
 
   it("reads a nurse's registration and checks, and a duty that names a licence", () => {
     assert.deepEqual(jobFacts("Registered Nurse - Medical Ward", NURSING), {
-      seniority: "mid",
+      level: "mid",
       credentials: ["ahpra", "driver_licence", "police_check", "wwcc"],
     });
   });
 
   it("reads a graduate nursing window and no registration they can still be eligible for", () => {
     assert.deepEqual(jobFacts("Transition to Practice Registered Nurse", GRADUATE_NURSING), {
-      seniority: "graduate",
+      level: "entry",
+      stage: "graduate",
       graduation: { recentYears: 2 },
     });
   });
 
   it("gives an accounting graduate a final-year-or-recent window and no CPA they only intend to start", () => {
     assert.deepEqual(jobFacts("Graduate Accountant", ACCOUNTING_GRADUATE), {
-      seniority: "graduate",
+      level: "entry",
+      stage: "graduate",
       graduation: { finalYear: true, recentYears: 2 },
     });
   });
 
   it("requires CA or CPA from a senior accountant, read as one credential", () => {
-    assert.deepEqual(jobFacts("Financial Controller", ACCOUNTING_SENIOR), { seniority: "senior", credentials: ["cpa_ca"] });
+    assert.deepEqual(jobFacts("Financial Controller", ACCOUNTING_SENIOR), { level: "senior", credentials: ["cpa_ca"] });
   });
 
   it("doesn't read cost per acquisition as a CPA", () => {
-    assert.deepEqual(jobFacts("Paid Social Specialist", MARKETING), { seniority: "mid" });
+    assert.deepEqual(jobFacts("Paid Social Specialist", MARKETING), { level: "mid" });
   });
 
   it("reads an electrician's licences and leaves out what's only advantageous", () => {
@@ -154,21 +158,40 @@ describe("jobFacts", () => {
   });
 
   it("reads a government role's APS level, and a must under a desirable heading", () => {
-    assert.deepEqual(jobFacts("APS 5 Policy Officer", GOVERNMENT), { seniority: "mid" });
+    assert.deepEqual(jobFacts("APS 5 Policy Officer", GOVERNMENT), { level: "mid" });
   });
 
   it("reads a credential beside a work rights line", () => {
-    assert.deepEqual(jobFacts("Bartender", HOSPITALITY), { seniority: "entry", credentials: ["rsa"] });
+    assert.deepEqual(jobFacts("Bartender", HOSPITALITY), { level: "entry", credentials: ["rsa"] });
   });
 
   it("reads a lawyer's practising certificate", () => {
-    assert.deepEqual(jobFacts("Lawyer", LEGAL), { seniority: "mid", credentials: ["practising_certificate"] });
+    assert.deepEqual(jobFacts("Lawyer", LEGAL), { level: "mid", credentials: ["practising_certificate"] });
   });
 
   it("reads nothing from a job without a description", () => {
     assert.deepEqual(jobFacts("Software Engineer", { key_skills: ["React"] }), {});
   });
 });
+
+describe("jobFacts stage from the job type", () => {
+  it("gives a job its type's stage when its title names none, at entry level", () => {
+    assert.deepEqual(jobFacts("Software Engineer", {}, "internship"), { level: "entry", stage: "internship" });
+    assert.deepEqual(jobFacts("Cadet Surveyor", {}, "cadetship"), { level: "entry", stage: "internship" });
+    assert.deepEqual(jobFacts("Analyst", {}, "graduate"), { level: "entry", stage: "graduate" });
+    assert.deepEqual(jobFacts("Analyst", {}, "full_time"), {});
+  });
+});
+
+const LEVEL_FACTS = {
+  intern: { level: "entry", stage: "internship" },
+  graduate: { level: "entry", stage: "graduate" },
+  entry: { level: "entry" },
+  mid: { level: "mid" },
+  senior: { level: "senior" },
+  lead: { level: "senior", leads: "lead" },
+  exec: { level: "senior", leads: "exec" },
+} as const;
 
 describe("jobFacts seniority from title words", () => {
   const years = (n: number) => plain(`Requirements\n- You must have at least ${n} years of experience in a similar role`);
@@ -190,7 +213,7 @@ describe("jobFacts seniority from title words", () => {
     ["Junior Developer", years(5), "entry", "an entry title stays entry"],
     ["Apprentice Electrician", {}, "entry", "the title's level"],
   ] as const) {
-    it(`reads "${title}" as ${level}: ${why}`, () => assert.equal(jobFacts(title, ad).seniority, level));
+    it(`reads "${title}" as ${level}: ${why}`, () => assert.deepEqual(jobFacts(title, ad), { ...LEVEL_FACTS[level] }));
   }
 });
 
@@ -222,9 +245,24 @@ describe("titleSeniority", () => {
 describe("readJobFacts", () => {
   it("keeps what it knows and drops what it doesn't, a citizenship saved before it stopped counting included", () => {
     assert.deepEqual(
-      readJobFacts({ seniority: "senior", credentials: ["ahpra", "pilot_licence"], graduation: { from: "soon" }, citizenship: "citizen" }),
-      { seniority: "senior", credentials: ["ahpra"] },
+      readJobFacts({
+        level: "senior",
+        leads: "boss",
+        credentials: ["ahpra", "pilot_licence"],
+        graduation: { from: "soon" },
+        citizenship: "citizen",
+      }),
+      { level: "senior", credentials: ["ahpra"] },
     );
+  });
+
+  it("reads a job saved before levels as the level, stage and leads its seniority gives", () => {
+    assert.deepEqual(readJobFacts({ seniority: "intern" }), { level: "entry", stage: "internship" });
+    assert.deepEqual(readJobFacts({ seniority: "exec", credentials: ["cpa_ca"] }), {
+      level: "senior",
+      leads: "exec",
+      credentials: ["cpa_ca"],
+    });
   });
 
   it("reads missing or broken facts as none", () => {

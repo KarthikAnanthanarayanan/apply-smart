@@ -408,8 +408,414 @@
         }
       ]
     },
+    "cs_student_early": {
+      "level": "entry",
+      "roles": ["Software Engineer", "Frontend Developer"],
+      "jobs": [
+        {
+          "id": "de7d84ba-ca39-40b7-9e15-6df8fb377aca",
+          "title": "Junior Security Engineer",
+          "company": "Foundant Technologies",
+          "label": "OKAY",
+          "why": "Junior security engineer, adjacent; 1-3 years or internships is entry",
+          "split": "final",
+          "category": 3,
+          "category_name": "stage variant"
+        },
+        {
+          "id": "02fe6d26-c908-4c4f-99b1-e0b4d34991e6",
+          "title": "Lead Software Engineer",
+          "company": "BJAK",
+          "label": "BAD",
+          "why": "Lead software engineer, lead level",
+          "split": "final",
+          "category": 8,
+          "category_name": "right role, wrong level"
+        },
+        {
+          "id": "e298ca8d-17e1-44fe-9476-d6ee8bf17f0d",
+          "title": "Test Engineer",
+          "company": "Leidos",
+          "label": "OKAY",
+          "why": "Test engineer is adjacent; wants testing experience; citizen can get clearance",
+          "split": "final",
+          "category": 11,
+          "category_name": "licence, clearance, registration or citizenship"
+        },
+        {
+          "id": "8f040418-65e8-4661-b8a8-618fd2293093",
+          "title": "Workplace Tech Engineer",
+          "company": "Two Circles",
+          "label": "OKAY",
+          "why": "Workplace IT support engineer, adjacent; 3 years asked is stretch",
+          "split": "final",
+          "category": 8,
+          "category_name": "right role, wrong level"
+        },
+        {
+          "id": "14322d77-a5ac-47ab-9579-39df5eff0f83",
+          "title": "Senior Solutions Engineer",
+          "company": "Miro",
+          "label": "BAD",
+          "why": "Senior pre-sales solutions engineer, 5+ years asked",
+          "split": "final",
+          "category": 7,
+          "category_name": "adjacent, poor ad fit"
+        },
+        {
+          "id": "543bae08-ca22-458c-ac8c-454adc839512",
+          "title": "Graduate Software Engineer (Melbourne)",
+          "company": "Maincode",
+          "label": "OKAY",
+          "why": "Graduate software engineer, internships a plus",
+          "split": "final",
+          "category": 3,
+          "category_name": "stage variant"
+        },
+        {
+          "id": "43b68663-beaf-4029-875e-1c98df4d2036",
+          "title": "Network Engineer",
+          "company": "Firmus Technologies",
+          "label": "BAD",
+          "why": "Network engineer asking 8+ years",
+          "split": "final",
+          "category": 6,
+          "category_name": "adjacent, good ad fit"
+        },
+        {
+          "id": "4949091b-cd37-4423-bec2-5dcd921590f5",
+          "title": "Graduate Mechanical Engineer",
+          "company": "Vertiv",
+          "label": "BAD",
+          "why": "Graduate mechanical engineer needs a mechanical degree",
+          "split": "final",
+          "category": 3,
+          "category_name": "stage variant"
+        },
+        {
+          "id": "40357ebf-bd72-44ea-a132-612b3435af9c",
+          "title": "Senior Application Engineer - Salesforce",
+          "company": "Torrens University Australia",
+          "label": "BAD",
+          "why": "Senior Salesforce engineer, 5 years asked",
+          "split": "final",
+          "category": 6,
+          "category_name": "adjacent, good ad fit"
+        },
+        {
+          "id": "193d7174-e601-4da5-a8c9-b6264faf2865",
+          "title": "Application Security Engineer",
+          "company": "Flexigroup",
+          "label": "OKAY",
+          "why": "Application security is adjacent; proven experience asked is stretch",
+          "split": "final",
+          "category": 6,
+          "category_name": "adjacent, good ad fit"
+        },
+        {
+          "id": "eacfc48d-eedc-4cbc-b6f2-54e0c8a5ede3",
+          "title": "Senior Security Engineer",
+          "company": "Leidos",
+          "label": "BAD",
+          "why": "Senior security engineer, senior level is NO for entry",
+          "split": "final",
+          "category": 9,
+          "category_name": "no or short ad"
+        },
+        {
+          "id": "66e9b55a-3081-4ce8-8a4a-4a917dd8f621",
+          "title": "Senior Software Engineer - Postgres",
+          "company": "ClickHouse",
+          "label": "BAD",
+          "why": "Senior software engineer, 6+ years asked",
+          "split": "final",
+          "category": 8,
+          "category_name": "right role, wrong level"
+        },
+        {
+          "id": "876fd4af-c4c6-42c8-9ad4-add4b4714d42",
+          "title": "Systems Engineer",
+          "company": "AtkinsRealis",
+          "label": "BAD",
+          "why": "Defence systems engineering, not software",
+          "split": "final",
+          "category": 6,
+          "category_name": "adjacent, good ad fit"
+        },
+        {
+          "id": "83fa87ce-0f54-4c66-8572-862978966e91",
+          "title": "Security Engineer",
+          "company": "Snap",
+          "label": "OKAY",
+          "why": "Security engineering is adjacent; 3+ years asked is a stretch",
+          "split": "final",
+          "category": 6,
+          "category_name": "adjacent, good ad fit"
+        },
+        {
+          "id": "f2af1d43-05ce-4689-8a8e-4114740c6334",
+          "title": "Software Engineer, Core Infrastructure",
+          "company": "Stripe",
+          "label": "BAD",
+          "why": "Software engineer asking 5+ years, senior level",
+          "split": "final",
+          "category": 8,
+          "category_name": "right role, wrong level"
+        },
+        {
+          "id": "84899cb7-7fa5-4bd6-8c21-8503b72bf2f6",
+          "title": "Senior Software Engineer - Checkout Team)",
+          "company": "Commerce.com",
+          "label": "BAD",
+          "why": "Senior software engineer, 5 years asked",
+          "split": "final",
+          "category": 8,
+          "category_name": "right role, wrong level"
+        },
+        {
+          "id": "30153ad6-5850-465b-968c-102df477b4e8",
+          "title": "Project Engineer",
+          "company": "Thales",
+          "label": "BAD",
+          "why": "Defence project engineer, unrelated, needs existing clearance",
+          "split": "final",
+          "category": 11,
+          "category_name": "licence, clearance, registration or citizenship"
+        },
+        {
+          "id": "caa7face-688d-49de-9aa2-5519ef92895f",
+          "title": "Senior Cloud Engineer",
+          "company": "QIC",
+          "label": "BAD",
+          "why": "Senior cloud engineer, 10+ years asked",
+          "split": "final",
+          "category": 7,
+          "category_name": "adjacent, poor ad fit"
+        },
+        {
+          "id": "86a5ab4f-23d7-44f2-b6f0-fc62eec20fb7",
+          "title": "Customer Engineer",
+          "company": "NCR Atleos",
+          "label": "OKAY",
+          "why": "No ad; customer engineer is field IT support, adjacent, open level",
+          "split": "final",
+          "category": 9,
+          "category_name": "no or short ad"
+        },
+        {
+          "id": "37f4b521-33c7-4395-a5de-392240c67903",
+          "title": "Senior Software Engineer, Business Accounts",
+          "company": "Airwallex",
+          "label": "BAD",
+          "why": "Senior software engineer, 5+ years asked",
+          "split": "final",
+          "category": 8,
+          "category_name": "right role, wrong level"
+        },
+        {
+          "id": "fa64a578-aecf-4b5d-9f7e-04530bbdb219",
+          "title": "Senior Producer",
+          "company": "Expo Centric",
+          "label": "BAD",
+          "why": "Senior exhibition producer, unrelated occupation",
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
+        },
+        {
+          "id": "6313171f-5298-44f3-b64b-5896f29633e4",
+          "title": "Lead Project Engineer",
+          "company": "Hitachi",
+          "label": "BAD",
+          "why": "Lead power project engineer, unrelated and lead level",
+          "split": "final",
+          "category": 4,
+          "category_name": "seniority-ambiguous title"
+        },
+        {
+          "id": "0702b8c0-afe4-4a26-98df-7a2a119d547e",
+          "title": "CyberCX - Senior Solutions Architect",
+          "company": "Accenture",
+          "label": "BAD",
+          "why": "Senior pre-sales solutions architect, senior level",
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
+        },
+        {
+          "id": "64a5565e-0eea-4d05-ad0d-a895f90c5686",
+          "title": "Package Driver",
+          "company": "UPS",
+          "label": "BAD",
+          "why": "Package driver, unrelated occupation",
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
+        },
+        {
+          "id": "6816c62b-6c4c-49a8-8c37-6b1b9691386d",
+          "title": "Principal Sales Executive (New Logo)",
+          "company": "Unisys",
+          "label": "BAD",
+          "why": "Principal sales executive, unrelated occupation",
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
+        },
+        {
+          "id": "ad5695cb-ab80-45f0-9532-17952302fcfb",
+          "title": "Engineering Integration Manager",
+          "company": "Northrop Grumman",
+          "label": "BAD",
+          "why": "Engineering integration manager, lead level, not software",
+          "split": "final",
+          "category": 11,
+          "category_name": "licence, clearance, registration or citizenship"
+        },
+        {
+          "id": "78185d49-bde0-4409-84e0-0bc3aaf2a9f7",
+          "title": "Solutions Engineer (ANZ)",
+          "company": "ALICE Technologies",
+          "label": "BAD",
+          "why": "Pre-sales solutions engineer asking 5+ years",
+          "split": "final",
+          "category": 6,
+          "category_name": "adjacent, good ad fit"
+        },
+        {
+          "id": "0bd46afd-5862-4729-be16-85cd51d1ca31",
+          "title": "Senior Enterprise Account Executive, Acquisition (PubSec)",
+          "company": "MongoDB",
+          "label": "BAD",
+          "why": "Senior enterprise sales, unrelated occupation",
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
+        },
+        {
+          "id": "a0f568bd-3767-4f71-9d4a-ed6f35e22caf",
+          "title": "Team Member",
+          "company": "7eleven",
+          "label": "BAD",
+          "why": "Convenience store team member, unrelated occupation",
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
+        },
+        {
+          "id": "8a4fa329-1a62-4dda-835a-90de4e2182c6",
+          "title": "Senior Cost Manager - MEP - Data Centre",
+          "company": "Turner & Townsend",
+          "label": "BAD",
+          "why": "Senior cost manager, unrelated occupation",
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
+        },
+        {
+          "id": "0ef183f8-7abc-44fe-ad7c-1147b1b5d57d",
+          "title": "Workplace Experience Facilities Manager | Mon - Fri, Full Time | Brisbane, QLD",
+          "company": "Sodexo",
+          "label": "BAD",
+          "why": "Facilities manager, unrelated occupation",
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
+        },
+        {
+          "id": "31f82326-dfb2-4a54-8368-d2cc927fa630",
+          "title": "Principal Underground Mining Consultant",
+          "company": "Mining Plus",
+          "label": "BAD",
+          "why": "Principal mining consultant, unrelated and lead level",
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
+        },
+        {
+          "id": "d8dabaa4-ca15-4ba6-abf7-3a9f5233c719",
+          "title": "Junior Finance Analyst/Trade Spend Analyst",
+          "company": "Pernod Ricard",
+          "label": "BAD",
+          "why": "Junior finance analyst, unrelated occupation",
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
+        },
+        {
+          "id": "9b44e5da-7aa8-4011-929a-5ac69f366f7b",
+          "title": "Legal Counsel",
+          "company": "Axiom Talent Platform",
+          "label": "BAD",
+          "why": "Legal counsel, unrelated occupation",
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
+        },
+        {
+          "id": "104cbaea-a742-4c9b-8f3c-6db3fff53752",
+          "title": "Paint & Blast Supervisor",
+          "company": "Eptec",
+          "label": "BAD",
+          "why": "Paint and blast supervisor, unrelated occupation",
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
+        },
+        {
+          "id": "5e01c8f7-1e6a-4fcb-94b9-8c98ae9fb747",
+          "title": "Senior Product Manager (Events Demand and Discovery)",
+          "company": "OpenTable",
+          "label": "BAD",
+          "why": "Senior product manager, different occupation and senior",
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
+        },
+        {
+          "id": "c83d68ac-e022-40db-8ee9-89198cdca05f",
+          "title": "Employment Consultant - Penrith",
+          "company": "Salvation Army",
+          "label": "BAD",
+          "why": "Employment consultant, unrelated occupation",
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
+        },
+        {
+          "id": "9ccf1dc3-eca1-469c-a3f4-68605d5a44dc",
+          "title": "Delivery Driver - Repco Emerald - Full Time",
+          "company": "GPC",
+          "label": "BAD",
+          "why": "Delivery driver, unrelated occupation",
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
+        },
+        {
+          "id": "020be0d9-e547-4cf7-a8aa-024c878d047c",
+          "title": "Rental Sales Agent",
+          "company": "Europcar",
+          "label": "BAD",
+          "why": "Car rental sales agent, unrelated occupation",
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
+        },
+        {
+          "id": "975080d3-3480-4f16-96cd-df8d530a3d33",
+          "title": "Design Manager - Ports & Maritime",
+          "company": "AECOM",
+          "label": "BAD",
+          "why": "Maritime design manager, unrelated occupation and lead level",
+          "split": "final",
+          "category": 13,
+          "category_name": "unrelated"
+        }
+      ]
+    },
     "data_analyst": {
-      "level": "junior",
+      "level": "entry",
       "roles": ["Data Analyst"],
       "jobs": [
         {
@@ -2033,7 +2439,7 @@
       ]
     },
     "marketing_coordinator": {
-      "level": "junior",
+      "level": "entry",
       "roles": ["Marketing Coordinator"],
       "jobs": [
         {
@@ -3251,7 +3657,7 @@
       ]
     },
     "three_roles": {
-      "level": "junior",
+      "level": "entry",
       "roles": ["Data Analyst", "Business Analyst", "Product Analyst"],
       "jobs": [
         {
@@ -4875,7 +5281,7 @@
       ]
     },
     "junior_graphic_designer": {
-      "level": "junior",
+      "level": "entry",
       "roles": ["Graphic Designer", "Brand Designer"],
       "jobs": [
         {

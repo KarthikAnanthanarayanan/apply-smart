@@ -21,12 +21,16 @@ export function contentKey(text: string): string {
 // The job's board data with what's read from it as it's saved: its facts; its cleaned ad, null when it has none; the
 // key of its content when it has an ad (jobs with the same key share one content embedding); and its title's words and
 // field and its summary (signals.ts), which the match model reads (jobs with the same summary share one summary
-// embedding). repeated: the paragraphs its company repeats across its ads (repeatedParagraphs), which its cleaned ad
-// leaves out.
-export function withReadFacts(title: string, raw: Record<string, unknown>, repeated?: ReadonlySet<string>): Record<string, unknown> {
+// embedding). employmentType: its job type (metadata.ts), which gives a stage its title doesn't. repeated: the paragraphs
+// its company repeats across its ads (repeatedParagraphs), which its cleaned ad leaves out.
+export function withReadFacts(
+  title: string,
+  raw: Record<string, unknown>,
+  { employmentType = null, repeated }: { employmentType?: string | null; repeated?: ReadonlySet<string> } = {},
+): Record<string, unknown> {
   const { facts: _facts, content_key: _key, ad: _ad, title_words: _words, title_field: _field, summary: _summary, ...board } = raw;
   const ad = cleanAd(board, repeated);
-  const facts = jobFacts(title, board);
+  const facts = jobFacts(title, board, employmentType);
   const normalised = normaliseTitle(title);
   const read = {
     ...board,

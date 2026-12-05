@@ -5,7 +5,7 @@ import { baseTitle } from "../src/jobs/ingest/baseTitle.js";
 import { listMatches } from "../src/matching/listMatches.js";
 import { readMatchFormula, type MatchFormula } from "../src/matching/matchFormula.js";
 import { scoreMatches, scoringDeps } from "../src/matching/scoreMatches.js";
-import type { Shortlist } from "../src/matching/shortlist.js";
+import type { ScoringStats } from "../src/matching/shortlist.js";
 import { roleTitles } from "../src/resumes/confirmProfile.js";
 import { queryInParallel } from "../src/shared/database.js";
 import {
@@ -83,17 +83,16 @@ interface Ranked {
   jobs: Map<string, Job>;
   best: number[];
   yours: { id: string; score: number }[];
-  likely: number; // open jobs with a p of 0.5 or more
+  likely: number; // open jobs not applied to scoring the cutoff or more
 }
 
 async function rank(p: CalibrationProfile, userId: string): Promise<Ranked> {
-  let shortlist: Shortlist | undefined;
   const result = await scoreMatches(userId, {
     ...scoringDeps,
-    loadShortlist: async (shortlistArgs) => (shortlist = await scoringDeps.loadShortlist(shortlistArgs)),
     ...(FORMULA === undefined ? {} : { loadFormula: async () => FORMULA }),
   });
-  if (result.errors.length > 0 || !shortlist) throw new Error(`scoring ${p.key} failed: ${result.errors.join("; ")}`);
+  const stats: ScoringStats | null = result.stats;
+  if (result.errors.length > 0 || !stats) throw new Error(`scoring ${p.key} failed: ${result.errors.join("; ")}`);
 
   const yours: { id: string; score: number }[] = [];
   for (let cursor: string | undefined; ; ) {
@@ -115,7 +114,7 @@ async function rank(p: CalibrationProfile, userId: string): Promise<Ranked> {
   );
   const jobs = new Map(rows.map((row) => [row.id, row]));
   const best = roles.map((_, i) => Math.max(...rows.map((row) => row.t[i] ?? -1)));
-  return { key: p.key, level: p.level, roles, jobs, best, yours, likely: shortlist.stats.likely };
+  return { key: p.key, level: p.level, roles, jobs, best, yours, likely: stats.overCutoff };
 }
 
 const median = (values: number[]) => {
@@ -405,7 +404,7 @@ function print(split: string, result: ReturnType<typeof checkSplit>) {
       return o ? [`${name} ${pct(o.goodOverBad)} ${pct(o.goodOverOkay)}`] : [];
     });
     console.log(
-      `  ${key.padEnd(22)} Yours ${p.yours} (${p.likely} with p >= 0.5) | GOOD>BAD ${pct(p.pairs.goodOverBad)} GOOD>OKAY ${pct(p.pairs.goodOverOkay)}` +
+      `  ${key.padEnd(22)} Yours ${p.yours} (${p.likely} scoring the cutoff or more) | GOOD>BAD ${pct(p.pairs.goodOverBad)} GOOD>OKAY ${pct(p.pairs.goodOverOkay)}` +
         (others.length ? ` (${others.join("; ")})` : "") +
         ` | 60+/40-59/<40 ${p.strongModerateWeak.join("/")} | top 20 ${p.literalTop20}`,
     );

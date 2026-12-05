@@ -14,8 +14,8 @@ describe("matchedFieldsChanged", () => {
     );
   });
 
-  it("is a change when the level changes, not a role", () => {
-    assert.equal(matchedFieldsChanged(PROFILE, { ...PROFILE, wanted_roles: ["Software Engineer"] }), false);
+  it("is a change when a role or the level changes", () => {
+    assert.equal(matchedFieldsChanged(PROFILE, { ...PROFILE, wanted_roles: ["Software Engineer"] }), true);
     assert.equal(matchedFieldsChanged(PROFILE, { ...PROFILE, level: "senior" }), true);
   });
 
@@ -25,12 +25,12 @@ describe("matchedFieldsChanged", () => {
 
   it("ignores edits that only add, remove or move whitespace in the details", () => {
     const details = {
-      education: ["Bachelor of Accounting, UTS (2021)"],
+      education: [{ qualification: "Bachelor of Accounting", institution: "UTS", graduation_year: 2021, completed: true }],
       experience: [{ title: "Graduate Accountant", company: "Hartley & Co", start: null, end: null, highlights: ["Prepared statements"] }],
       projects: [],
     };
     const spaced = {
-      education: ["  Bachelor of  Accounting,\tUTS (2021) "],
+      education: [{ qualification: "  Bachelor of  Accounting", institution: "\tUTS ", graduation_year: 2021, completed: true }],
       experience: [
         { title: "Graduate Accountant ", company: " Hartley  & Co", start: null, end: null, highlights: ["Prepared\nstatements"] },
       ],
@@ -38,7 +38,10 @@ describe("matchedFieldsChanged", () => {
     };
     assert.equal(matchedFieldsChanged({ ...PROFILE, ...details }, { ...PROFILE, ...spaced }), false);
     assert.equal(
-      matchedFieldsChanged({ ...PROFILE, ...details }, { ...PROFILE, ...details, education: ["Master of Accounting, UTS (2021)"] }),
+      matchedFieldsChanged(
+        { ...PROFILE, ...details },
+        { ...PROFILE, ...details, education: [{ ...details.education[0]!, qualification: "Master of Accounting" }] },
+      ),
       true,
     );
   });
@@ -51,7 +54,7 @@ describe("ConfirmedProfileSchema messages", () => {
     assert.deepEqual(messages([1, 2]), ["The body must be a JSON object."]);
     assert.deepEqual(messages({ wanted_roles: [], level: "boss" }), [
       "Choose at least 1 wanted role.",
-      "level must be one of entry, junior, mid, senior, lead, executive.",
+      "level must be one of entry, mid, senior.",
     ]);
     assert.deepEqual(messages({ wanted_roles: "Nurse", level: "mid" }), ["wanted_roles must be a list of roles."]);
   });
@@ -59,50 +62,24 @@ describe("ConfirmedProfileSchema messages", () => {
 
 describe("confirmProfile", () => {
   const PARSED = {
-    education: ["Bachelor of Accounting, UTS (2021)"],
+    education: [{ qualification: "Bachelor of Accounting", institution: "UTS", graduation_year: 2021, completed: true }],
     experience: [
-      { title: "Graduate Accountant", company: "Hartley & Co", start: "Feb 2021", end: "Jan 2022", highlights: ["Prepared statements"] },
+      { title: "Graduate Accountant", company: "Hartley & Co", start: "2021-02", end: "2022-01", highlights: ["Prepared statements"] },
     ],
     projects: [],
   };
   const ACCOUNTANT = { wanted_roles: ["Accountant"], level: "mid" as const, ...PARSED };
   const SAVED = ACCOUNTANT;
 
-  // A profile and its matches in memory. Each match has the user's title that found it and whether it was applied to;
-  // reaches says which of the user's titles are at least the cut-off similar to a job's title: the "auditor" job's
-  // title is close enough to "accountant" too.
-  // failRemoveAfterSave: the first removal once the new profile is saved fails, as a request to Supabase can.
-  // lastRunFailed: the user's newest scoring job failed.
-  function fakeStore(saved: object | null = { ...SAVED, profile_hash: "h" }, failRemoveAfterSave = false, lastRunFailed = false) {
-    const reaches: Record<string, string[]> = { auditor: ["auditor", "accountant"] };
-    const db = {
-      profile: saved as Record<string, unknown> | null,
-      matches: [] as { job: string; title: string; applied: boolean }[],
-      removals: [] as { removed: string[]; remaining: string[]; cutoff: number }[],
-      embedded: [] as string[][],
-    };
-    let fail = failRemoveAfterSave;
-    let savedOnce = false;
+  // A profile in memory. lastRunFailed: the user's newest scoring job failed.
+  function fakeStore(saved: object | null = { ...SAVED, profile_hash: "h" }, lastRunFailed = false) {
+    const db = { profile: saved as Record<string, unknown> | null, embedded: [] as string[][] };
     const store: ProfileStore = {
       loadMatchedFields: async () => db.profile,
       loadParsedResume: async () => PARSED,
       saveProfile: async (_userId, profile) => {
         db.profile = { ...db.profile, ...profile };
-        savedOnce = true;
       },
-      removeTitleMatches: async (_userId, removed, remaining, cutoff) => {
-        if (fail && savedOnce) {
-          fail = false;
-          throw new Error("Could not remove the removed titles' matches: 503");
-        }
-        db.removals.push({ removed, remaining, cutoff });
-        db.matches = db.matches.flatMap((m) => {
-          if (m.applied || !removed.includes(m.title)) return [m];
-          const keptBy = remaining.find((title) => reaches[m.job]?.includes(title));
-          return keptBy ? [{ ...m, title: keptBy }] : [];
-        });
-      },
-      loadFloor: async () => 0.8,
       embedTitles: async (titles) => {
         db.embedded.push(titles);
         return new Set(titles.filter((title) => title !== "astronaut"));
@@ -124,6 +101,14 @@ describe("confirmProfile", () => {
     assert.deepEqual(db.profile, { ...SAVED, experience: [], projects: [] });
   });
 
+  it("reads a level saved before there were three", async () => {
+    const { db, store, queue } = fakeStore(null);
+    await confirmProfile(queue, "u1", { ...ACCOUNTANT, level: "junior" }, store);
+    assert.equal(db.profile!.level, "entry");
+    await confirmProfile(queue, "u1", { ...ACCOUNTANT, level: "executive" }, store);
+    assert.equal(db.profile!.level, "senior");
+  });
+
   it("queues scoring on the user's first confirm", async () => {
     for (const saved of [null, { wanted_roles: [], level: null }]) {
       const { store, queued, queue } = fakeStore(saved);
@@ -132,146 +117,53 @@ describe("confirmProfile", () => {
     }
   });
 
-  it("ignores a city or state an older client still sends: neither clears nor queues", async () => {
+  it("ignores a city or state an older client still sends: no change, nothing queued", async () => {
     const { db, store, queued, queue } = fakeStore();
-    db.matches = [{ job: "j1", title: "accountant", applied: false }];
     await confirmProfile(queue, "u1", { ...ACCOUNTANT, city: "Parramatta", state: "VIC" }, store);
     assert.deepEqual(queued, []);
-    assert.deepEqual(db.removals, []);
-    assert.equal(db.matches.length, 1);
     assert.equal(db.profile!.profile_hash, "h");
   });
 
-  it("neither queues nor marks matches stale for an edit that only moves whitespace", async () => {
+  it("queues nothing for an edit that only moves whitespace", async () => {
     const { db, store, queued, queue } = fakeStore();
-    const spaced = { ...ACCOUNTANT, education: ["  Bachelor of Accounting,  UTS (2021)"] };
+    const spaced = { ...ACCOUNTANT, education: [{ ...PARSED.education[0]!, institution: "  UTS " }] };
     await confirmProfile(queue, "u1", spaced, store);
     assert.deepEqual(queued, []);
     assert.equal(db.profile!.profile_hash, "h");
   });
 
   it("queues scoring on a save with no change when the last run failed", async () => {
-    const { store, queued, queue } = fakeStore(undefined, false, true);
+    const { store, queued, queue } = fakeStore(undefined, true);
     await confirmProfile(queue, "u1", ACCOUNTANT, store);
     assert.deepEqual(queued, [{ userId: "u1" }]);
   });
 
-  it("keeps every match, embeds an added role and queues a run for it", async () => {
+  it("embeds only an added role's title and queues one run, which rescores the whole list", async () => {
     const { db, store, queued, queue } = fakeStore();
-    db.matches = [{ job: "j1", title: "accountant", applied: false }];
     await confirmProfile(queue, "u1", { ...ACCOUNTANT, wanted_roles: ["Accountant", "Bookkeeper"] }, store);
     assert.deepEqual(db.embedded, [["accountant", "bookkeeper"]]);
     assert.deepEqual(queued, [{ userId: "u1" }]);
-    assert.deepEqual(db.removals, []);
-    assert.deepEqual(db.matches, [{ job: "j1", title: "accountant", applied: false }]);
     assert.equal(db.profile!.profile_hash, "h");
   });
 
-  it("deletes only a removed role's matches, keeping applied ones and moving those a remaining role reaches at the floor, then queues a run", async () => {
-    const { db, store, queued, queue } = fakeStore({
-      ...SAVED,
-      wanted_roles: ["Accountant", "Nurse", "Auditor"],
-      profile_hash: "h",
-    });
-    db.matches = [
-      { job: "nurse", title: "nurse", applied: false },
-      { job: "nurse-applied", title: "nurse", applied: true },
-      { job: "auditor", title: "auditor", applied: false },
-      { job: "accountant", title: "accountant", applied: false },
-    ];
-    await confirmProfile(queue, "u1", { ...ACCOUNTANT, wanted_roles: ["Accountant"] }, store);
-    assert.deepEqual(queued, [{ userId: "u1" }]);
-    assert.deepEqual(db.removals[0], { removed: ["nurse", "auditor"], remaining: ["accountant"], cutoff: 0.8 });
-    assert.deepEqual(
-      db.matches.map((m) => [m.job, m.title]),
-      [
-        ["nurse-applied", "nurse"],
-        ["auditor", "accountant"],
-        ["accountant", "accountant"],
-      ],
-    );
-  });
-
-  it("removes a role's matches, then queues once, when one save removes a role and adds another", async () => {
-    const { db, store, queued, queue } = fakeStore({
-      ...SAVED,
-      wanted_roles: ["Accountant", "Nurse"],
-      profile_hash: "h",
-    });
-    db.matches = [{ job: "nurse", title: "nurse", applied: false }];
-    const order: string[] = [];
-    const remove = store.removeTitleMatches;
-    store.removeTitleMatches = async (...args) => {
-      order.push("remove");
-      return remove(...args);
-    };
-    await confirmProfile(
-      {
-        ...queue,
-        queue: async (userId) => {
-          order.push("queue");
-          await queue.queue(userId);
-        },
-      },
-      "u1",
-      { ...ACCOUNTANT, wanted_roles: ["Accountant", "Midwife"] },
-      store,
-    );
-    assert.deepEqual(db.matches, []);
-    assert.deepEqual(queued, [{ userId: "u1" }]);
-    assert.equal(order.at(-1), "queue");
-    assert.equal(order.filter((step) => step === "queue").length, 1);
-  });
-
-  it("queues a run for a role removed, and again when it's added back", async () => {
-    const { db, store, queued, queue } = fakeStore({
-      ...SAVED,
-      wanted_roles: ["Accountant", "Nurse"],
-      profile_hash: "h",
-    });
-    db.matches = [{ job: "nurse", title: "nurse", applied: false }];
+  it("queues one run for a removed role, and again when it's added back", async () => {
+    const { store, queued, queue } = fakeStore({ ...SAVED, wanted_roles: ["Accountant", "Nurse"], profile_hash: "h" });
     await confirmProfile(queue, "u1", ACCOUNTANT, store);
-    assert.deepEqual(db.matches, []);
     assert.deepEqual(queued, [{ userId: "u1" }]);
     await confirmProfile(queue, "u1", { ...ACCOUNTANT, wanted_roles: ["Accountant", "Nurse"] }, store);
     assert.deepEqual(queued, [{ userId: "u1" }, { userId: "u1" }]);
   });
 
-  it("removes a removed role's matches that a scoring run saved while the profile was being saved", async () => {
-    const { db, store, queue } = fakeStore({ ...SAVED, wanted_roles: ["Accountant", "Nurse"], profile_hash: "h" });
-    const save = store.saveProfile;
-    store.saveProfile = async (userId, profile) => {
-      db.matches.push({ job: "nurse", title: "nurse", applied: false });
-      await save(userId, profile);
-    };
-    await confirmProfile(queue, "u1", ACCOUNTANT, store);
-    assert.deepEqual(db.matches, []);
-  });
-
-  it("leaves no removed role's matches when a confirm failed after saving the profile and is tried again", async () => {
-    const { db, store, queue } = fakeStore({ ...SAVED, wanted_roles: ["Accountant", "Nurse"], profile_hash: "h" }, true);
-    db.matches = [{ job: "nurse", title: "nurse", applied: false }];
-    await assert.rejects(confirmProfile(queue, "u1", ACCOUNTANT, store), /503/);
-    // The retry finds the role already removed, so it sees nothing to remove.
-    assert.equal((await confirmProfile(queue, "u1", ACCOUNTANT, store)).ok, true);
-    assert.deepEqual(db.matches, []);
-  });
-
-  it("keeps matches and queues a run straight away when the experience changes, leaving the profile hash to the run", async () => {
-    const { db, store, queued, queue } = fakeStore();
-    db.matches = [{ job: "j1", title: "accountant", applied: false }];
-    const edited = { ...ACCOUNTANT, experience: [{ ...PARSED.experience[0]!, highlights: ["Prepared statements", "Ran payroll"] }] };
-    await confirmProfile(queue, "u1", edited, store);
-    assert.equal(db.matches.length, 1);
-    assert.deepEqual(db.removals, []);
-    assert.equal(db.profile!.profile_hash, "h");
-    assert.deepEqual(queued, [{ userId: "u1" }]);
-  });
-
-  it("queues a run straight away when the level changes", async () => {
-    const { store, queued, queue } = fakeStore();
-    await confirmProfile(queue, "u1", { ...ACCOUNTANT, level: "senior" }, store);
-    assert.deepEqual(queued, [{ userId: "u1" }]);
+  it("queues a run when the experience or the level changes, leaving the profile hash to the run", async () => {
+    for (const edited of [
+      { ...ACCOUNTANT, experience: [{ ...PARSED.experience[0]!, highlights: ["Prepared statements", "Ran payroll"] }] },
+      { ...ACCOUNTANT, level: "senior" as const },
+    ]) {
+      const { db, store, queued, queue } = fakeStore();
+      await confirmProfile(queue, "u1", edited, store);
+      assert.equal(db.profile!.profile_hash, "h");
+      assert.deepEqual(queued, [{ userId: "u1" }]);
+    }
   });
 
   it("names a role that couldn't be embedded and still queues scoring, whose run tries embedding it again", async () => {

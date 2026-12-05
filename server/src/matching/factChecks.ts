@@ -1,18 +1,25 @@
-import { CREDENTIALS, type Credential, type GraduationWindow, type JobFacts, type Seniority } from "../jobs/ingest/jobFacts.js";
-import { LEVELS } from "../resumes/profile.js";
+import { CREDENTIALS, titleSeniority, type Credential } from "../jobs/ingest/jobFacts.js";
+import type { Education, Level } from "../resumes/profile.js";
 import type { ProfileDetails } from "./profileText.js";
 
-// What a job's facts (jobFacts) say about a profile: how its seniority compares with their level, and the hard
-// requirements their profile doesn't show they meet. Scoring turns these into a level adjustment and caps; the matches
-// list shows the requirements as blockers. Experience is never one: a job asking for more years is only graded lower.
+// What a profile shows that jobs' facts (jobFacts) are compared with: its level, the credentials it names, its latest
+// graduation year and where it is in its studies. Scoring (shortlist.ts) turns the comparison into the level and stage
+// features and caps, and nothing shows them. Experience is never a requirement: a job asking for more years is only
+// graded lower, by its level.
 
-type Level = (typeof LEVELS)[number];
+// Where the person is in their studies: early (a qualification in progress that they finish more than a year from
+// now), final-year (one they finish within a year) or graduated (none in progress). Students rank internships and
+// graduate programs differently (the match model's stage features).
+export const PERSON_STAGES = ["early", "final", "graduated"] as const;
+export type PersonStage = (typeof PERSON_STAGES)[number];
 
 // What the profile shows, for comparing with jobs' facts.
 export interface CandidateFacts {
   level: Level;
+  yearsExperience: number | null;
   credentials: Set<Credential>;
   graduationYear: number | null; // the latest year of a degree or diploma, finished or expected
+  stage: PersonStage;
 }
 
 // Credentials a profile shows by naming them, or a role that needs them.
@@ -29,127 +36,87 @@ const PROFILE_CREDENTIALS: Partial<Record<Credential, RegExp>> = {
   rsa: /\bRSA\b|\bresponsible service of alcohol\b/i,
   teacher_registration:
     /\b(VIT|NESA|QCT|TRBWA?|TQI)\b|\bteacher(s|'s)? registration\b|\b(registered|accredited|provisional(ly)? registered) teacher\b/i,
-  practising_certificate: /\bpractising certificate\b|\badmitted\b|\b(solicitor|lawyer|barrister|legal practitioner)\b/i,
+  // A health practitioner's AHPRA registration is their practising certificate.
+  practising_certificate:
+    /\bpractising certificate\b|\badmitted\b|\b(solicitor|lawyer|barrister|legal practitioner)\b|\b(AHPRA|NMBA)\b|\bregistered (nurse|midwife)\b/i,
   security_clearance: /\b(NV-?[12]|negative vetting|positive vetting|TSPV|AGSVA)\b|\b(baseline|security|defence) clearance\b/i,
 };
 
-// A credential a job lists that profiles rarely mention however many hold it: a missing one is a blocker but no cap.
-const UNSTATED = new Set<Credential>(["driver_licence"]);
+// The credentials whose absence caps a job's score (matchFormula's credentialCap): a licence or registration a profile
+// names when its holder has one. A driver licence profiles rarely mention however many hold it, and checks (police,
+// Working with Children, NDIS) an employer arranges or a candidate gets in days, cap nothing.
+export const CAPPING_CREDENTIALS: readonly Credential[] = [
+  "ahpra",
+  "cpa_ca",
+  "electrical_licence",
+  "white_card",
+  "forklift_licence",
+  "rsa",
+  "teacher_registration",
+  "practising_certificate",
+  "security_clearance",
+];
 
 const SCHOOL = /\b(HSC|VCE|ATAR|QCE|WACE|SACE|high school|secondary|year 12)\b/i;
-const YEAR = /\b(19[5-9]\d|20[0-4]\d)\b/g;
 
-export function candidateFacts(details: ProfileDetails): CandidateFacts {
+// An education entry as one line: "Bachelor of Nursing, Deakin University (2025)", or "(expected 2027)" while studying.
+export function educationLine(entry: Education): string {
+  const named = [entry.qualification, entry.institution].filter(Boolean).join(", ");
+  if (entry.graduation_year === null) return named;
+  return `${named} (${entry.completed ? "" : "expected "}${entry.graduation_year})`;
+}
+
+// The year the academic year that's on now ends in: from November, when Australian degrees finish, the next one.
+function academicYear(now: Date): number {
+  return now.getMonth() >= 10 ? now.getFullYear() + 1 : now.getFullYear();
+}
+
+// A person's stage from their tertiary qualifications (school is left out): early while one in progress ends after the
+// current academic year (or gives no year), final-year while it ends in it, graduated with none in progress.
+export function personStage(education: Education[], now = new Date()): PersonStage {
+  const studying = education.filter((entry) => !entry.completed && !SCHOOL.test(entry.qualification));
+  if (studying.length === 0) return "graduated";
+  const ends = studying.map((entry) => entry.graduation_year ?? Infinity);
+  return Math.min(...ends) <= academicYear(now) ? "final" : "early";
+}
+
+export function candidateFacts(details: ProfileDetails, now = new Date()): CandidateFacts {
   const text = [
     details.summary,
     ...details.skills,
-    ...details.education,
+    ...details.education.map(educationLine),
     ...details.experience.flatMap((role) => [role.title, role.company ?? "", ...role.highlights]),
     ...details.projects.flatMap((project) => [project.name, project.description, ...project.tools]),
   ].join("\n");
   const credentials = new Set(CREDENTIALS.filter((key) => PROFILE_CREDENTIALS[key]?.test(text)));
   const years = details.education
-    .filter((entry) => !SCHOOL.test(entry))
-    .flatMap((entry) => [...entry.matchAll(YEAR)].map((m) => Number(m[1])));
+    .filter((entry) => !SCHOOL.test(entry.qualification) && entry.graduation_year !== null)
+    .map((entry) => entry.graduation_year!);
   return {
     level: details.level,
+    yearsExperience: details.years_experience,
     credentials,
     graduationYear: years.length > 0 ? Math.max(...years) : null,
+    stage: personStage(details.education, now),
   };
 }
 
-// A job's seniority as a range of profile levels (entry, junior, mid, senior, lead, executive as 0 to 5).
-export const SENIORITY_LEVELS: Record<Seniority, [number, number]> = {
-  intern: [0, 0],
-  graduate: [0, 0],
-  entry: [0, 1],
-  mid: [2, 2],
-  senior: [3, 3],
-  lead: [4, 4],
-  exec: [5, 5],
-};
-
-// A hard requirement the profile doesn't show it meets. caps: the profile shows it doesn't (a graduation year outside
-// the window, a credential it doesn't name), so it caps the score; otherwise it's only unknown.
-export interface Unmet {
-  kind: "graduation" | "credential";
-  blocker: string;
-  caps: boolean;
+// The capping credentials the profile doesn't show, which cap a job that requires one.
+export function missingCredentials(candidate: CandidateFacts): string[] {
+  return CAPPING_CREDENTIALS.filter((key) => !candidate.credentials.has(key));
 }
 
-export interface FactCheck {
-  // How the job's seniority sits with the profile's level: in its range, levels above it (1 or more), below it, or
-  // unknown when the job states none.
-  level: "fits" | "below" | number | null;
-  unmet: Unmet[]; // graduation, then credentials in CREDENTIALS order
+// How senior the person is on the finer scale scoring compares jobs on (shortlist.ts: GRADES): entry under a year of
+// experience 0 and from a year 1, mid 2, senior 3, and a senior whose roles lead a team or an organisation 4 or 5.
+export function personGrade(candidate: Pick<CandidateFacts, "level" | "yearsExperience">, roleTitles: string[]): number {
+  const grade = experienceGrade(candidate.level, candidate.yearsExperience);
+  if (grade < 3) return grade;
+  const leads = roleTitles.map(titleSeniority);
+  return leads.includes("exec") ? 5 : leads.includes("lead") ? 4 : 3;
 }
 
-export function checkFacts(facts: JobFacts, candidate: CandidateFacts, now = new Date()): FactCheck {
-  const unmet: Unmet[] = [];
-  if (facts.graduation) {
-    const meets = meetsWindow(facts.graduation, candidate.graduationYear, now);
-    if (meets !== true) unmet.push({ kind: "graduation", blocker: windowLabel(facts.graduation), caps: meets === false });
-  }
-  for (const key of facts.credentials ?? []) {
-    const label = CREDENTIAL_BLOCKERS[key];
-    if (label && !candidate.credentials.has(key)) unmet.push({ kind: "credential", blocker: label, caps: !UNSTATED.has(key) });
-  }
-  return { level: levelFit(facts.seniority, candidate.level), unmet };
+// The grade a level and years of experience give, before roles: a senior's is 3.
+export function experienceGrade(level: Level, yearsExperience: number | null): number {
+  if (level === "entry") return (yearsExperience ?? 0) >= 1 ? 1 : 0;
+  return level === "mid" ? 2 : 3;
 }
-
-// The blockers the matches list shows for a graded job: at most two hard requirements the profile doesn't show it meets.
-export function blockers(check: FactCheck, max = 2): string[] {
-  return check.unmet.slice(0, max).map((unmet) => unmet.blocker);
-}
-
-function levelFit(seniority: Seniority | undefined, level: Level): FactCheck["level"] {
-  if (!seniority) return null;
-  const [low, high] = SENIORITY_LEVELS[seniority];
-  const at = LEVELS.indexOf(level);
-  if (at < low) return low - at;
-  return at > high ? "below" : "fits";
-}
-
-// Whether a graduation year falls in the window: null when there's no year to tell. A student is in their final year
-// when they graduate this year or next, and their penultimate the year after, as programs that hire for next year ask
-// for both.
-function meetsWindow(window: GraduationWindow, year: number | null, now: Date): boolean | null {
-  if (year === null) return null;
-  const thisYear = now.getFullYear();
-  const ahead = year - thisYear;
-  return (
-    (window.from !== undefined && window.to !== undefined && year >= window.from && year <= window.to) ||
-    (window.penultimate === true && ahead >= 1 && ahead <= 2) ||
-    (window.finalYear === true && ahead >= 0 && ahead <= 1) ||
-    (window.recentYears !== undefined && year <= thisYear && year >= thisYear - window.recentYears)
-  );
-}
-
-function windowLabel(window: GraduationWindow): string {
-  if (window.from !== undefined && window.to !== undefined)
-    return window.from === window.to ? `For ${window.from} graduates` : `For ${window.from}–${window.to} graduates`;
-  const students =
-    window.penultimate && window.finalYear
-      ? "penultimate or final-year students"
-      : window.penultimate
-        ? "penultimate-year students"
-        : window.finalYear
-          ? "final-year students"
-          : "";
-  if (students && window.recentYears !== undefined) return `For ${students} or recent graduates`;
-  return students ? `For ${students}` : "For recent graduates";
-}
-
-// Checks (police, Working with Children, NDIS) an employer arranges or a candidate gets in days are no blockers.
-const CREDENTIAL_BLOCKERS: Partial<Record<Credential, string>> = {
-  ahpra: "Needs AHPRA registration",
-  cpa_ca: "Needs CPA or CA",
-  electrical_licence: "Needs an electrical licence",
-  white_card: "Needs a White Card",
-  driver_licence: "Needs a driver licence",
-  forklift_licence: "Needs a forklift licence",
-  rsa: "Needs an RSA",
-  teacher_registration: "Needs teacher registration",
-  practising_certificate: "Needs a practising certificate",
-  security_clearance: "Needs a security clearance",
-};

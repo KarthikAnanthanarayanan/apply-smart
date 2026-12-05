@@ -184,7 +184,10 @@ async function ingestOneCompany(company: Company, lastAttempt: boolean, { refetc
   // The hash covers every board field, so a change to one that isn't kept still saves the job again. A job's cleaned
   // ad leaves out the paragraphs its employer repeats across the ads fetched now.
   const repeated = repeatedByEmployer(rows, name);
-  for (const row of changed) row.raw_data = storedRaw(withReadFacts(row.title, row.raw_data, repeated.get(employerKey(row, name))));
+  for (const row of changed)
+    row.raw_data = storedRaw(
+      withReadFacts(row.title, row.raw_data, { employmentType: row.employment_type, repeated: repeated.get(employerKey(row, name)) }),
+    );
   for (let start = 0; start < changed.length; start += SAVE_BATCH_SIZE) {
     if (start > 0 && numberSettings.ingestSavePauseMs() > 0) await sleep(numberSettings.ingestSavePauseMs());
     const saveError = await saveBatch(changed.slice(start, start + SAVE_BATCH_SIZE));

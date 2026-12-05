@@ -62,7 +62,7 @@ describe("titleField", () => {
 describe("summaries", () => {
   it("give a job's role, field, level and required credentials, credentials in a fixed order", () => {
     assert.equal(
-      jobSummaryText("graduate registered nurse", { seniority: "graduate", credentials: ["wwcc", "ahpra"] }),
+      jobSummaryText("graduate registered nurse", { level: "entry", stage: "graduate", credentials: ["wwcc", "ahpra"] }),
       "Role: registered nurse. Field: health. Level: entry. Must-haves: AHPRA registration, working with children check.",
     );
   });
@@ -71,20 +71,29 @@ describe("summaries", () => {
     assert.equal(jobSummaryText("chef", {}), "Role: chef. Field: hospitality. Level: any. Must-haves: none.");
   });
 
-  it("map each seniority to the level words users choose", () => {
-    const level = (seniority: "intern" | "mid" | "exec") => jobSummaryText("accountant", { seniority }).match(/Level: (\w+)/)![1];
-    assert.deepEqual([level("intern"), level("mid"), level("exec")], ["entry", "mid", "executive"]);
+  it("give a senior job leading a team or an organisation as lead or executive", () => {
+    const level = (facts: Parameters<typeof jobSummaryText>[1]) => jobSummaryText("accountant", facts).match(/Level: (\w+)/)![1];
+    assert.deepEqual(
+      [
+        level({ level: "entry", stage: "internship" }),
+        level({ level: "mid" }),
+        level({ level: "senior", leads: "lead" }),
+        level({ level: "senior", leads: "exec" }),
+      ],
+      ["entry", "mid", "lead", "executive"],
+    );
   });
 
   it("give a role at the user's level with the credentials they hold, as a job like it would read", () => {
-    const role = roleSummaryText("registered nurse", "entry", new Set(["ahpra"] as const));
-    assert.equal(role, jobSummaryText("registered nurse", { seniority: "entry", credentials: ["ahpra"] }));
+    const role = roleSummaryText("registered nurse", 0, new Set(["ahpra"] as const));
+    assert.equal(role, jobSummaryText("registered nurse", { level: "entry", credentials: ["ahpra"] }));
+    assert.match(roleSummaryText("registered nurse", 1, []), /Level: junior\./);
   });
 });
 
 describe("roleSignals", () => {
   it("gives each role its words, field and summary, in order", () => {
-    assert.deepEqual(roleSignals(["data analyst", "chef"], "junior", []), [
+    assert.deepEqual(roleSignals(["data analyst", "chef"], 1, []), [
       { words: ["data", "analyst"], field: "tech", summary: "Role: data analyst. Field: tech. Level: junior. Must-haves: none." },
       { words: ["chef"], field: "hospitality", summary: "Role: chef. Field: hospitality. Level: junior. Must-haves: none." },
     ]);

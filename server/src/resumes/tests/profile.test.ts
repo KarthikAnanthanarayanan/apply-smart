@@ -16,7 +16,7 @@ const OLDER_PROFILE = {
   suggested_roles: ["Software Engineer"],
   skills: ["React"],
   experience: [],
-  education: ["Bachelor of IT, UTS (2025)"],
+  education: [{ qualification: "Bachelor of IT", institution: "UTS", graduation_year: 2025, completed: true }],
 };
 
 describe("ResumeProfileSchema", () => {
@@ -38,7 +38,10 @@ describe("ResumeProfileSchema", () => {
     const parsed = ResumeProfileSchema.parse({
       ...OLDER_PROFILE,
       skills: ["  React ", "", "   ", "Node.js"],
-      education: [" BIT, UTS (2025) ", ""],
+      education: [
+        { qualification: " BIT ", institution: " UTS ", graduation_year: 2025, completed: true },
+        { qualification: " ", institution: null, graduation_year: null, completed: true },
+      ],
       experience: [{ title: " Developer ", company: " Acme ", start: "2024-01", end: null, highlights: [" Built X ", "", " "] }],
       projects: [
         { name: " Scraper ", description: " Collects jobs ", tools: [" Node.js ", ""] },
@@ -46,7 +49,8 @@ describe("ResumeProfileSchema", () => {
       ],
     });
     assert.deepEqual(parsed.skills, ["React", "Node.js"]);
-    assert.deepEqual(parsed.education, ["BIT, UTS (2025)"]);
+    assert.deepEqual(parsed.education, [{ qualification: "BIT", institution: "UTS", graduation_year: 2025, completed: true }]);
+    assert.equal(parsed.level, "entry", "a junior saved before there were three levels");
     assert.deepEqual(parsed.experience, [{ title: "Developer", company: "Acme", start: "2024-01", end: null, highlights: ["Built X"] }]);
     assert.deepEqual(parsed.projects, [{ name: "Scraper", description: "Collects jobs", tools: ["Node.js"] }]);
   });
@@ -87,7 +91,8 @@ describe("buildResumeParsingInstruction", () => {
   it("keeps suggested roles at or above their current role, distinct, and at least 3", () => {
     assert.match(RESUME_PARSING_INSTRUCTION, /never a title more junior than their current one/);
     assert.match(RESUME_PARSING_INSTRUCTION, /Never return synonyms, spelling variants, abbreviations/);
-    assert.match(RESUME_PARSING_INSTRUCTION, /Always return at least 3\./);
+    assert.match(RESUME_PARSING_INSTRUCTION, /Always return at least 3 and at most 5\./);
+    assert.match(RESUME_PARSING_INSTRUCTION, /"Software Engineer Intern", "Software Engineer", "Data Analyst Intern", "Data Analyst"/);
   });
 
   it("asks for a summary without a subject, name or pronouns", () => {
@@ -131,10 +136,15 @@ describe("ParsedResumeSchema", () => {
 });
 
 describe("resume parsing of qualifications", () => {
-  it('asks the resume parser to keep "expected" on unfinished qualifications', () => {
+  it("asks for each qualification in parts, and whether it's finished", () => {
+    assert.match(RESUME_PARSING_INSTRUCTION, /qualification: the qualification as named/);
+    assert.match(RESUME_PARSING_INSTRUCTION, /completed: false while they're still studying for it/);
+  });
+
+  it("puts every licence and certification in skills, exactly as named", () => {
     assert.match(
-      buildResumeParsingInstruction(new Date("2026-12-02T01:00:00Z")),
-      /"Qualification, Institution \(expected year\)" when they're still studying for it/,
+      RESUME_PARSING_INSTRUCTION,
+      /Every licence, registration, clearance and certification the resume names always goes in skills/,
     );
   });
 });

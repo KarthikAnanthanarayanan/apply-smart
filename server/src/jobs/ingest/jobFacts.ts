@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { LEVELS, type Level } from "../../resumes/profile.js";
 import { headingSide } from "./adSections.js";
 import { jobDescription } from "./jobDescription.js";
 
@@ -7,8 +8,29 @@ import { jobDescription } from "./jobDescription.js";
 // list or one they can still be "working towards" or "eligible for" is no fact. A fact the ad doesn't state is left
 // out, so {} is an ad that states none.
 
-export const SENIORITIES = ["intern", "graduate", "entry", "mid", "senior", "lead", "exec"] as const;
-export type Seniority = (typeof SENIORITIES)[number];
+// How senior a title or ad reads, finest first: stored as a level (entry, mid or senior, as profiles have) and, for
+// interns and graduates, a stage.
+const SENIORITIES = ["intern", "graduate", "entry", "mid", "senior", "lead", "exec"] as const;
+type Seniority = (typeof SENIORITIES)[number];
+
+// Whether the job is for students (an internship, vacation program or cadetship) or new graduates (a graduate program).
+export const STAGES = ["internship", "graduate"] as const;
+export type Stage = (typeof STAGES)[number];
+export const LEADS = ["lead", "exec"] as const;
+export type Leads = (typeof LEADS)[number];
+
+const SENIORITY_LEVEL: Record<Seniority, Level> = {
+  intern: "entry",
+  graduate: "entry",
+  entry: "entry",
+  mid: "mid",
+  senior: "senior",
+  lead: "senior",
+  exec: "senior",
+};
+const SENIORITY_STAGE: Partial<Record<Seniority, Stage>> = { intern: "internship", graduate: "graduate" };
+// The job types (metadata.ts) that make a stage when the title names none.
+const TYPE_STAGE: Record<string, Stage> = { internship: "internship", cadetship: "internship", graduate: "graduate" };
 
 // Licences and registrations a job requires its people to hold, and the checks it runs before they start.
 export const CREDENTIALS = [
@@ -43,13 +65,20 @@ export interface GraduationWindow {
 }
 
 export interface JobFacts {
-  seniority?: Seniority;
+  level?: Level;
+  stage?: Stage;
+  leads?: Leads; // a senior title over people: lead (a team) or exec (head of, director, C-level)
+
   credentials?: Credential[];
   graduation?: GraduationWindow;
 }
 
-// Facts as stored: anything unreadable, or a credential this code no longer knows, is dropped rather than failing.
+// Facts as stored: anything unreadable, or a credential this code no longer knows, is dropped rather than failing. A
+// job saved before levels and stages has a seniority instead, read as the level and stage it maps to.
 const StoredFactsSchema = z.object({
+  level: z.enum(LEVELS).optional().catch(undefined),
+  stage: z.enum(STAGES).optional().catch(undefined),
+  leads: z.enum(LEADS).optional().catch(undefined),
   seniority: z.enum(SENIORITIES).optional().catch(undefined),
   credentials: z
     .array(z.string())
@@ -72,16 +101,27 @@ export function readJobFacts(stored: unknown): JobFacts {
   const parsed = StoredFactsSchema.safeParse(stored ?? {});
   if (!parsed.success) return {};
   const { seniority, credentials, graduation } = parsed.data;
-  return compact({ seniority, credentials: credentials?.length ? credentials : undefined, graduation });
+  return compact({
+    level: parsed.data.level ?? (seniority && SENIORITY_LEVEL[seniority]),
+    stage: parsed.data.stage ?? (seniority && SENIORITY_STAGE[seniority]),
+    leads: parsed.data.leads ?? (seniority === "lead" || seniority === "exec" ? seniority : undefined),
+    credentials: credentials?.length ? credentials : undefined,
+    graduation,
+  });
 }
 
-// The facts of a job with this title and stored board data.
-export function jobFacts(title: string, raw: unknown): JobFacts {
+// The facts of a job with this title, stored board data and job type (metadata.ts). Its stage is its title's or, when
+// the title names none, its job type's; a job with a stage is entry level unless its title says otherwise.
+export function jobFacts(title: string, raw: unknown, employmentType: string | null = null): JobFacts {
   const statements = adStatements(raw);
   const graduation = graduationWindow(statements);
   const credentials = CREDENTIALS.filter((key) => statements.some((statement) => requiresCredential(statement, key)));
+  const graded = seniority(title, textSeniority(statements, graduation));
+  const stage = (graded && SENIORITY_STAGE[graded]) ?? (employmentType ? TYPE_STAGE[employmentType] : undefined);
   return compact({
-    seniority: seniority(title, textSeniority(statements, graduation)),
+    level: graded ? SENIORITY_LEVEL[graded] : stage ? "entry" : undefined,
+    stage,
+    leads: graded === "lead" || graded === "exec" ? graded : undefined,
     credentials: credentials.length > 0 ? credentials : undefined,
     graduation,
   });

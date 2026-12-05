@@ -1,15 +1,17 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { queryText } from "../ai/embeddings/texts.js";
-import { LEVELS, type ResumeProfile } from "../resumes/profile.js";
+import { EducationSchema, LEVELS, readLevel, type ResumeProfile } from "../resumes/profile.js";
+import { educationLine, experienceGrade } from "./factChecks.js";
+import { GRADE_WORDS } from "./signals.js";
 
 // A saved profile as scoring and the matches list read it. The education, experience and projects are the ones the user
 // confirmed or edited, used instead of the resume parse's; a profile saved before it had them has them null.
 export const ScoringProfileSchema = z.object({
   wanted_roles: z.array(z.string()).min(1),
-  level: z.enum(LEVELS),
+  level: z.preprocess(readLevel, z.enum(LEVELS)),
   education: z
-    .array(z.string())
+    .array(EducationSchema)
     .nullish()
     .transform((value) => value ?? null),
   experience: z
@@ -35,12 +37,16 @@ export const ScoringProfileSchema = z.object({
 });
 export type ScoringProfile = z.infer<typeof ScoringProfileSchema>;
 
-export type ProfileDetails = Pick<ResumeProfile, "level" | "summary" | "skills" | "experience" | "education" | "projects">;
+export type ProfileDetails = Pick<
+  ResumeProfile,
+  "level" | "years_experience" | "summary" | "skills" | "experience" | "education" | "projects"
+>;
 
 // The profile's confirmed details with the resume parse's summary and skills, which only a resume has.
 export function profileDetails(profile: Omit<ScoringProfile, "profile_hash">, parsed: ResumeProfile | null): ProfileDetails {
   return {
     level: profile.level,
+    years_experience: parsed?.years_experience ?? null,
     summary: parsed?.summary ?? "",
     skills: parsed?.skills ?? [],
     experience: profile.experience ?? parsed?.experience ?? [],
@@ -64,8 +70,8 @@ export function profileText(details: ProfileDetails): string {
       (project.tools.length > 0 ? ` (${project.tools.join(", ")})` : ""),
   );
   return [
-    `Level: ${details.level}`,
-    details.education.length > 0 ? `Education: ${details.education.join("; ")}` : "",
+    `Level: ${GRADE_WORDS[experienceGrade(details.level, details.years_experience)]}`,
+    details.education.length > 0 ? `Education: ${details.education.map(educationLine).join("; ")}` : "",
     details.skills.length > 0 ? `Skills: ${details.skills.join(", ")}` : "",
     roles.length > 0 ? `Experience: ${roles.join("; ")}` : "",
     projects.length > 0 ? `Projects: ${projects.join("; ")}` : "",

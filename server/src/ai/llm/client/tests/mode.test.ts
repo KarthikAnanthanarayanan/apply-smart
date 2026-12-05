@@ -48,8 +48,10 @@ describe("mock Gemini", () => {
     };
     const first = await answer();
     assert.deepEqual(await answer(), first);
-    assert.deepEqual(first.suggested_roles, ["Registered Nurse", "Clinical Nurse"]);
-    assert.deepEqual(first.education, ["Bachelor of Nursing, Deakin University"]);
+    assert.deepEqual(first.suggested_roles, ["Registered Nurse", "Clinical Nurse", "Practice Nurse"]);
+    assert.deepEqual(first.education, [
+      { qualification: "Bachelor of Nursing", institution: "Deakin University", graduation_year: null, completed: true },
+    ]);
     assert.equal(first.candidate_name, null);
   });
 

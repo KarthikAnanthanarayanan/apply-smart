@@ -1,15 +1,11 @@
 import { loadProfileForScoring } from "../../database/queries/profiles.js";
 import { getSetting, MATCH_FORMULA, setSetting } from "../../database/queries/settings.js";
-import { readJobFacts } from "../src/jobs/ingest/jobFacts.js";
-import { candidateFacts, checkFacts, type FactCheck } from "../src/matching/factChecks.js";
+import { candidateFacts } from "../src/matching/factChecks.js";
 import { FEATURES, matchScore, probability, readMatchFormula, type Feature, type MatchFormula } from "../src/matching/matchFormula.js";
 import { fitPairOrder, type TrainingPerson } from "../src/matching/pairFit.js";
 import { profileDetails, profileHash, profileText, ScoringProfileSchema } from "../src/matching/profileText.js";
-import { scoreMatches } from "../src/matching/scoreMatches.js";
-import { featuresOf, loadFeatures, type ScoredJob, type ShortlistArgs } from "../src/matching/shortlist.js";
-import { roleSignals } from "../src/matching/signals.js";
-import { roleTitles } from "../src/resumes/confirmProfile.js";
-import { LEVELS } from "../src/resumes/profile.js";
+import { scoreMatches, scoringArgs, scoringRoles } from "../src/matching/scoreMatches.js";
+import { featuresOf, loadFeatures, type ScoredJob } from "../src/matching/shortlist.js";
 import { loadLatestResumeProfile } from "../src/resumes/resumes.js";
 import { queryInParallel } from "../src/shared/database.js";
 import {
@@ -53,7 +49,6 @@ const db = { query: queryInParallel };
 interface Person {
   key: string;
   jobs: ScoredJob[];
-  checks: FactCheck[];
   index: Map<string, number>; // job id to its place in jobs
 }
 
@@ -68,34 +63,24 @@ async function personOf(key: string, userId: string, formula: MatchFormula, now:
   const profile = ScoringProfileSchema.safeParse(loaded);
   if (!profile.success) throw new Error(`${key} has no confirmed profile`);
   const details = profileDetails(profile.data, parsed);
-  const candidate = candidateFacts(details);
-  const roles = roleTitles(profile.data.wanted_roles);
-  const shortlistArgs: ShortlistArgs = {
-    userId,
-    roles,
-    signals: roleSignals(roles, candidate.level, candidate.credentials),
-    useProfile: profile.data.profile_hash === profileHash(profileText(details)),
-    levelAt: LEVELS.indexOf(candidate.level),
-    formula,
-  };
-  const jobs = await loadFeatures(db, shortlistArgs);
-  return {
-    key,
-    jobs,
-    checks: jobs.map((job) => checkFacts(readJobFacts(job.facts), candidate, now)),
-    index: new Map(jobs.map((job, i) => [job.job_id, i])),
-  };
+  const candidate = candidateFacts(details, now);
+  const roles = scoringRoles(profile.data.wanted_roles, candidate);
+  const useProfile = profile.data.profile_hash === profileHash(profileText(details));
+  const jobs = await loadFeatures(db, scoringArgs(userId, roles, candidate, useProfile, formula, now));
+  return { key, jobs, index: new Map(jobs.map((job, i) => [job.job_id, i])) };
 }
 
-// The person's Yours list as a run with this model would save it, in the order list_matches shows it.
+// The person's Yours list as a run with this model would save it, in the order list_matches shows it: every job scoring
+// the cutoff or more, topped up with the next best to minYours.
 function yoursList(person: Person, formula: MatchFormula): { id: string; score: number }[] {
-  const scored = person.jobs.map((job, i) => ({ id: job.job_id, p: probability(formula, featuresOf(job)), check: person.checks[i]! }));
-  const likely = scored.filter((job) => job.p >= 0.5).length;
-  return scored
-    .sort((a, b) => b.p - a.p || (a.id < b.id ? 1 : -1))
-    .slice(0, Math.max(formula.minYours, likely))
-    .map((job) => ({ id: job.id, score: matchScore(formula, job.p, job.check) }))
-    .sort((a, b) => b.score - a.score || (a.id < b.id ? 1 : -1));
+  const scored = person.jobs
+    .map((job) => {
+      const p = probability(formula, featuresOf(job));
+      return { id: job.job_id, p, score: matchScore(p, job.cap) };
+    })
+    .sort((a, b) => b.score - a.score || b.p - a.p || (a.id < b.id ? 1 : -1));
+  const over = scored.filter((job) => job.score >= formula.cutoff).length;
+  return scored.slice(0, Math.max(formula.minYours, over)).map(({ id, score }) => ({ id, score }));
 }
 
 // The person's training labels on jobs open now.

@@ -102,24 +102,20 @@ async function regrade(persona: Persona, created: string[]) {
     title: match.title,
     company: match.company,
     location: match.location,
-    blockers: match.blockers,
+    matchedTitle: match.matchedTitle,
     jobId: match.jobId,
   }));
-  const { shortlist_size: shortlist } = await query<{ shortlist_size: number | null }>(
-    supabase.from("profiles").select("shortlist_size").eq("id", userId).single(),
-  );
-
   console.log(
-    `\n${persona.label} (${persona.roles.join(", ")}; ${persona.level}): ${result.outcome}, ${result.graded} graded of a shortlist of ` +
-      `${shortlist ?? 0} in ${seconds.toFixed(1)}s, ${used("embed", persona.key, "score")} embedding requests` +
+    `\n${persona.label} (${persona.roles.join(", ")}; ${persona.level}): ${result.outcome}, ${result.stats?.yours ?? 0} in Yours ` +
+      `in ${seconds.toFixed(1)}s, ${used("embed", persona.key, "score")} embedding requests` +
       (result.errors.length > 0 ? `, errors: ${result.errors.join("; ")}` : ""),
   );
   for (const match of matches)
     console.log(
       `  ${String(match.score).padStart(3)}  ${match.title} — ${match.company ?? "?"}${match.location ? `, ${match.location}` : ""}` +
-        (match.blockers.length > 0 ? `  [${match.blockers.join("; ")}]` : ""),
+        (match.matchedTitle ? `  (${match.matchedTitle})` : ""),
     );
-  return { ...persona, resume, result, shortlist, seconds, counts: page.counts, matches };
+  return { ...persona, resume, result, seconds, counts: page.counts, matches };
 }
 
 async function main() {

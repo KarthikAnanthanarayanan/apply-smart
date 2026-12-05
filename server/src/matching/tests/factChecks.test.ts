@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { readJobFacts } from "../../jobs/ingest/jobFacts.js";
-import { blockers, candidateFacts, checkFacts } from "../factChecks.js";
+import type { Education } from "../../resumes/profile.js";
+import { candidateFacts, educationLine, experienceGrade, missingCredentials, personGrade, personStage } from "../factChecks.js";
 import type { ProfileDetails } from "../profileText.js";
 
 const DEC_2026 = new Date("2026-12-04T00:00:00Z");
+const JUN_2026 = new Date("2026-06-04T00:00:00Z");
 const details = (over: Partial<ProfileDetails> = {}): ProfileDetails => ({
   level: "entry",
+  years_experience: null,
   summary: "",
   skills: [],
   experience: [],
@@ -14,88 +16,116 @@ const details = (over: Partial<ProfileDetails> = {}): ProfileDetails => ({
   projects: [],
   ...over,
 });
+const study = (
+  qualification: string,
+  graduation_year: number | null,
+  completed: boolean,
+  institution: string | null = null,
+): Education => ({
+  qualification,
+  institution,
+  graduation_year,
+  completed,
+});
 
 const NURSE = candidateFacts(
   details({
     summary: "Graduate nurse and Australian permanent resident.",
     skills: ["AHPRA registered", "Medication administration"],
-    education: ["Bachelor of Nursing, Deakin University (2025)", "VCE, Geelong High School (2021)"],
+    education: [study("Bachelor of Nursing", 2025, true, "Deakin University"), study("VCE", 2021, true, "Geelong High School")],
   }),
+  DEC_2026,
 );
 const STUDENT = candidateFacts(
-  details({ summary: "Australian citizen studying computer science.", education: ["Bachelor of Computer Science, UNSW (expected 2027)"] }),
+  details({
+    summary: "Australian citizen studying computer science.",
+    education: [study("Bachelor of Computer Science", 2027, false, "UNSW")],
+  }),
+  DEC_2026,
 );
 const ELECTRICIAN = candidateFacts(
   details({
     level: "senior",
+    years_experience: 12,
     skills: ["A-Grade Electrical Licence (QLD)", "White Card", "Driver licence C class"],
-    experience: [{ title: "Electrician", company: "Sparks Co", start: "2014", end: null, highlights: [] }],
+    experience: [{ title: "Electrician", company: "Sparks Co", start: "2014-02", end: null, highlights: [] }],
   }),
+  DEC_2026,
 );
 
 describe("candidateFacts", () => {
-  it("reads credentials and the latest tertiary graduation year", () => {
-    assert.deepEqual([...NURSE.credentials], ["ahpra"]);
+  it("reads credentials, the latest tertiary graduation year, years and stage", () => {
+    assert.deepEqual([...NURSE.credentials], ["ahpra", "practising_certificate"]);
     assert.equal(NURSE.graduationYear, 2025);
+    assert.equal(NURSE.stage, "graduated");
     assert.equal(STUDENT.graduationYear, 2027);
+    assert.equal(STUDENT.stage, "final");
     assert.deepEqual([...ELECTRICIAN.credentials], ["electrical_licence", "white_card", "driver_licence"]);
     assert.equal(ELECTRICIAN.graduationYear, null);
+    assert.equal(ELECTRICIAN.yearsExperience, 12);
+  });
+
+  it("counts a health practitioner's AHPRA registration as their practising certificate", () => {
+    assert.ok(!missingCredentials(NURSE).includes("practising_certificate"));
+    assert.ok(missingCredentials(STUDENT).includes("practising_certificate"));
   });
 });
 
-describe("checkFacts", () => {
-  it("blocks on a credential the profile doesn't show, capping all but a driver licence", () => {
-    const check = checkFacts({ credentials: ["ahpra", "driver_licence", "police_check"] }, STUDENT, DEC_2026);
-    assert.deepEqual(check.unmet, [
-      { kind: "credential", blocker: "Needs AHPRA registration", caps: true },
-      { kind: "credential", blocker: "Needs a driver licence", caps: false },
-    ]);
-    assert.deepEqual(checkFacts({ credentials: ["ahpra"] }, NURSE, DEC_2026).unmet, []);
-  });
-
-  it("caps a graduation window only when the profile's year is outside it", () => {
-    assert.deepEqual(checkFacts({ graduation: { from: 2024, to: 2025 } }, NURSE, DEC_2026).unmet, []);
-    assert.deepEqual(checkFacts({ graduation: { from: 2024, to: 2025 } }, STUDENT, DEC_2026).unmet, [
-      { kind: "graduation", blocker: "For 2024–2025 graduates", caps: true },
-    ]);
-    assert.deepEqual(checkFacts({ graduation: { recentYears: 2 } }, ELECTRICIAN, DEC_2026).unmet, [
-      { kind: "graduation", blocker: "For recent graduates", caps: false },
-    ]);
-  });
-
-  it("counts a student finishing next year as in their final or penultimate year", () => {
-    assert.deepEqual(checkFacts({ graduation: { penultimate: true } }, STUDENT, DEC_2026).unmet, []);
-    assert.deepEqual(checkFacts({ graduation: { finalYear: true } }, STUDENT, DEC_2026).unmet, []);
-    assert.deepEqual(checkFacts({ graduation: { penultimate: true, finalYear: true } }, NURSE, DEC_2026).unmet, [
-      { kind: "graduation", blocker: "For penultimate or final-year students", caps: true },
-    ]);
-    assert.equal(checkFacts({ graduation: { finalYear: true, recentYears: 2 } }, NURSE, DEC_2026).unmet.length, 0);
-  });
-
-  it("never blocks on or caps citizenship, even a job saved with it for a profile on a visa", () => {
-    const onVisa = candidateFacts(details({ summary: "Graduate on a 485 visa with full working rights." }));
-    for (const citizenship of ["citizen", "citizen_or_pr"])
-      assert.deepEqual(checkFacts(readJobFacts({ citizenship }), onVisa, DEC_2026).unmet, []);
-  });
-
-  it("places the job's seniority against the profile's level", () => {
-    assert.equal(checkFacts({ seniority: "graduate" }, STUDENT).level, "fits");
-    assert.equal(checkFacts({ seniority: "entry" }, STUDENT).level, "fits");
-    assert.equal(checkFacts({ seniority: "mid" }, STUDENT).level, 2);
-    assert.equal(checkFacts({ seniority: "lead" }, ELECTRICIAN).level, 1);
-    assert.equal(checkFacts({ seniority: "mid" }, ELECTRICIAN).level, "below");
-    assert.equal(checkFacts({}, ELECTRICIAN).level, null);
+describe("missingCredentials", () => {
+  it("lists only the capping credentials the profile doesn't show: no driver licence or checks", () => {
+    const missing = missingCredentials(ELECTRICIAN);
+    assert.ok(missing.includes("ahpra"));
+    assert.ok(!missing.includes("electrical_licence"));
+    for (const never of ["driver_licence", "police_check", "wwcc", "ndis_screening"]) assert.ok(!missing.includes(never));
   });
 });
 
-describe("blockers", () => {
-  it("shows at most two, window first, then credentials", () => {
-    const check = checkFacts(
-      { credentials: ["white_card", "police_check"], graduation: { from: 2025, to: 2025 } },
-      candidateFacts(details()),
-      DEC_2026,
+describe("personStage", () => {
+  it("is final-year when a degree in progress ends this academic year, which turns over in November", () => {
+    assert.equal(personStage([study("Bachelor of Science", 2026, false)], JUN_2026), "final");
+    assert.equal(personStage([study("Bachelor of Science", 2027, false)], JUN_2026), "early");
+    assert.equal(personStage([study("Bachelor of Science", 2027, false)], DEC_2026), "final");
+    assert.equal(personStage([study("Bachelor of Science", null, false)], DEC_2026), "early");
+  });
+
+  it("is graduated with nothing in progress, school left out", () => {
+    assert.equal(personStage([], DEC_2026), "graduated");
+    assert.equal(personStage([study("Bachelor of Arts", 2024, true), study("HSC", 2027, false)], DEC_2026), "graduated");
+  });
+
+  it("goes by the soonest of several in progress", () => {
+    assert.equal(personStage([study("Master of IT", 2029, false), study("Diploma of IT", 2026, false)], JUN_2026), "final");
+  });
+});
+
+describe("educationLine", () => {
+  it("joins the parts, marking a year still to come as expected", () => {
+    assert.equal(
+      educationLine(study("Bachelor of Nursing", 2025, true, "Deakin University")),
+      "Bachelor of Nursing, Deakin University (2025)",
     );
-    assert.deepEqual(blockers(check), ["For 2025 graduates", "Needs a White Card"]);
-    assert.deepEqual(blockers(checkFacts({ seniority: "exec" }, STUDENT)), []);
+    assert.equal(
+      educationLine(study("Bachelor of Computer Science", 2027, false, "UNSW")),
+      "Bachelor of Computer Science, UNSW (expected 2027)",
+    );
+    assert.equal(educationLine(study("Certificate III in Carpentry", null, true)), "Certificate III in Carpentry");
+  });
+});
+
+describe("personGrade", () => {
+  it("splits entry by a year of experience", () => {
+    assert.equal(experienceGrade("entry", null), 0);
+    assert.equal(experienceGrade("entry", 0), 0);
+    assert.equal(experienceGrade("entry", 2), 1);
+    assert.equal(experienceGrade("mid", 4), 2);
+    assert.equal(experienceGrade("senior", 9), 3);
+  });
+
+  it("raises a senior to lead or executive by the roles they want, and nobody else", () => {
+    const senior = { level: "senior" as const, yearsExperience: 10 };
+    assert.equal(personGrade(senior, ["senior software engineer"]), 3);
+    assert.equal(personGrade(senior, ["team leader", "senior software engineer"]), 4);
+    assert.equal(personGrade(senior, ["head of engineering", "team leader"]), 5);
+    assert.equal(personGrade({ level: "mid", yearsExperience: 4 }, ["head of engineering"]), 2);
   });
 });

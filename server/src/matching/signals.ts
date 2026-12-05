@@ -1,6 +1,6 @@
 import { baseTitle } from "../jobs/ingest/baseTitle.js";
-import type { Credential, JobFacts, Seniority } from "../jobs/ingest/jobFacts.js";
-import type { LEVELS } from "../resumes/profile.js";
+import type { Credential, JobFacts } from "../jobs/ingest/jobFacts.js";
+import type { Level } from "../resumes/profile.js";
 
 // Rule-based signals the match model weighs beside its embedding similarities (matchFormula.ts), read from a job's
 // title and facts and from the user's roles: the words of a title, its field, and the one-line summary whose embedding
@@ -126,16 +126,6 @@ const CREDENTIAL_NAMES: Record<Credential, string> = {
   ndis_screening: "NDIS screening",
 };
 
-const SENIORITY_WORD: Record<Seniority, string> = {
-  intern: "entry",
-  graduate: "entry",
-  entry: "entry",
-  mid: "mid",
-  senior: "senior",
-  lead: "lead",
-  exec: "executive",
-};
-
 function summary(title: string, level: string, credentials: readonly Credential[]): string {
   const base = baseTitle(title.toLowerCase());
   const musts =
@@ -148,15 +138,21 @@ function summary(title: string, level: string, credentials: readonly Credential[
   return `Role: ${base}. Field: ${titleField(title)}. Level: ${level}. Must-haves: ${musts}.`;
 }
 
-// What a job's summary embedding is made from: its title without stage and seniority words, its field, its level and
-// the credentials it requires. Jobs alike in all four share one text, so one embedding.
+// The words a summary gives seniority in, by grade (factChecks.ts: personGrade): finer than a level, so a junior and a
+// lead read apart from a new starter and a senior.
+export const GRADE_WORDS = ["entry", "junior", "mid", "senior", "lead", "executive"] as const;
+
+// What a job's summary embedding is made from: its title without stage and seniority words, its field, its level (a
+// senior job leading a team or an organisation as lead or executive) and the credentials it requires. Jobs alike in all
+// four share one text, so one embedding.
 export function jobSummaryText(normalisedTitle: string, facts: JobFacts): string {
-  return summary(normalisedTitle, facts.seniority ? SENIORITY_WORD[facts.seniority] : "any", facts.credentials ?? []);
+  const level = facts.leads === "exec" ? "executive" : (facts.leads ?? facts.level ?? "any");
+  return summary(normalisedTitle, level, facts.credentials ?? []);
 }
 
-// The same for one of a user's roles: the role, its field, the user's level and the credentials they hold.
-export function roleSummaryText(normalisedRole: string, level: (typeof LEVELS)[number], credentials: Iterable<Credential>): string {
-  return summary(normalisedRole, level, [...credentials]);
+// The same for one of a user's roles: the role, its field, the user's grade and the credentials they hold.
+export function roleSummaryText(normalisedRole: string, grade: number, credentials: Iterable<Credential>): string {
+  return summary(normalisedRole, GRADE_WORDS[grade] ?? "any", [...credentials]);
 }
 
 // ---- A user's roles ----
@@ -168,7 +164,7 @@ export interface RoleSignals {
 }
 
 // What the shortlist compares each of a user's roles (normalised) with: its words, its field and its summary.
-export function roleSignals(roles: readonly string[], level: (typeof LEVELS)[number], credentials: Iterable<Credential>): RoleSignals[] {
+export function roleSignals(roles: readonly string[], grade: number, credentials: Iterable<Credential>): RoleSignals[] {
   const held = [...credentials];
-  return roles.map((role) => ({ words: titleWords(role), field: titleField(role), summary: roleSummaryText(role, level, held) }));
+  return roles.map((role) => ({ words: titleWords(role), field: titleField(role), summary: roleSummaryText(role, grade, held) }));
 }

@@ -43,7 +43,7 @@ describe("withReadFacts", () => {
     const repeated = new Set([paragraphKey("We are a family business that has delivered for local shops for thirty years.")]);
     const raw = { descriptionPlain: DRIVER_AD.replace("About us\n", "") };
     assert.match(withReadFacts("Delivery Driver", raw).ad as string, /family business/);
-    assert.doesNotMatch(withReadFacts("Delivery Driver", raw, repeated).ad as string, /family business/);
+    assert.doesNotMatch(withReadFacts("Delivery Driver", raw, { repeated }).ad as string, /family business/);
   });
 
   it("saves a job with too little ad as having none: a null ad and no key, its facts still read", () => {

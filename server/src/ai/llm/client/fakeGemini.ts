@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { EMBEDDING_DIMENSIONS } from "./embed.js";
 import { readFileSync, writeFileSync } from "node:fs";
+import type { Level } from "../../../resumes/profile.js";
 
 // GEMINI_MODE=mock: answers Gemini's REST requests here, without the network. The same request always gets the same
 // answer. Generation answers are built from the request's responseJsonSchema, so they pass the same validation a
@@ -230,12 +231,15 @@ function valueFor(schema: JsonSchema, context: AnswerContext, key: string): unkn
   }
 }
 
-const ROLE_KEYWORDS: [RegExp, string[], (typeof LEVEL_ORDER)[number]][] = [
-  [/\bnurs(e|ing)\b/i, ["Registered Nurse", "Clinical Nurse"], "mid"],
-  [/\baccount(ant|ing)\b/i, ["Accountant", "Financial Accountant"], "mid"],
-  [/\b(computer science|software|developer|programming)\b/i, ["Software Engineer", "Graduate Software Engineer"], "entry"],
+const ROLE_KEYWORDS: [RegExp, string[], Level][] = [
+  [/\bnurs(e|ing)\b/i, ["Registered Nurse", "Clinical Nurse", "Practice Nurse"], "mid"],
+  [/\baccount(ant|ing)\b/i, ["Accountant", "Financial Accountant", "Management Accountant"], "mid"],
+  [
+    /\b(computer science|software|developer|programming)\b/i,
+    ["Software Engineer Intern", "Software Engineer", "Frontend Developer", "Data Analyst"],
+    "entry",
+  ],
 ];
-const LEVEL_ORDER = ["entry", "junior", "mid", "senior", "lead", "executive"] as const;
 
 // Answers for the fields whose value the app reads, so a mock run behaves like a real one.
 function semanticValue(schema: JsonSchema, context: AnswerContext, key: string): unknown {
@@ -247,10 +251,13 @@ function semanticValue(schema: JsonSchema, context: AnswerContext, key: string):
         ?.split(",")
         .map((r) => r.trim())
         .filter(Boolean);
-      return (stated ?? ROLE_KEYWORDS.find(([pattern]) => pattern.test(text))?.[1] ?? ["Administration Officer"]).slice(0, 5);
+      return (
+        stated ??
+        ROLE_KEYWORDS.find(([pattern]) => pattern.test(text))?.[1] ?? ["Administration Officer", "Receptionist", "Customer Service Officer"]
+      ).slice(0, 5);
     }
     case "level":
-      if (schema.enum) return ROLE_KEYWORDS.find(([pattern]) => pattern.test(text))?.[2] ?? "junior";
+      if (schema.enum) return ROLE_KEYWORDS.find(([pattern]) => pattern.test(text))?.[2] ?? "entry";
       return undefined;
     case "years_experience":
       return /\bstudent\b/i.test(text) ? 0 : 3;
@@ -266,7 +273,15 @@ function semanticValue(schema: JsonSchema, context: AnswerContext, key: string):
       return text
         .split("\n")
         .filter((line) => /\b(bachelor|master|diploma|university|degree|certificate)\b/i.test(line))
-        .map((l) => l.trim())
+        .map((line) => {
+          const year = line.match(/\b(19|20)\d{2}\b(?!.*\b(19|20)\d{2}\b)/)?.[0];
+          return {
+            qualification: line.split(/[,(]/)[0]!.trim(),
+            institution: line.split(",")[1]?.replace(/\(.*$/, "").trim() || null,
+            graduation_year: year ? Number(year) : null,
+            completed: !/\b(expected|current|in progress|present)\b/i.test(line),
+          };
+        })
         .slice(0, 4);
     case "experience":
     case "projects":

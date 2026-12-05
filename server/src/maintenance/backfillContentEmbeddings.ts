@@ -56,7 +56,7 @@ export function cleanCompany(rows: StoredJob[], companyName: string, all: boolea
   const cleaned: Cleaned = { updates: [], contents: new Map(), noAd: 0 };
   for (const row of jobs) {
     if (!all && "ad" in row.raw_data) continue;
-    const raw = storedRaw(withReadFacts(row.title, row.raw_data, repeated.get(employerKey(row, companyName))));
+    const raw = storedRaw(withReadFacts(row.title, row.raw_data, { repeated: repeated.get(employerKey(row, companyName)) }));
     const text = contentText(row.title, raw);
     if (!text) cleaned.noAd++;
     const changed = JSON.stringify(sortedKeys(raw)) !== JSON.stringify(sortedKeys(row.raw_data));

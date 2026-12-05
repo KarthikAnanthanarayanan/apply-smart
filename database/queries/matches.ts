@@ -12,7 +12,7 @@ export interface MatchRow {
   apply_url: string | null;
   last_updated: string;
   match_score: number;
-  facts: unknown; // what the job's ad requires, read as it was saved (jobFacts)
+  matched_title: string | null;
   scored_at: string;
   applied_at: string | null;
   work_mode: string | null;
@@ -53,51 +53,6 @@ export async function loadMatchRows({
   });
   if (error) throw new Error(`Could not load matches: ${error.message}`);
   return data as MatchRow[];
-}
-
-// Deletes the user's matches whose job title is nearest a removed title, keeping applied ones and any a remaining title
-// reaches at least cutoff similar, in one statement. How many went.
-export async function removeTitleMatches(userId: string, removed: string[], remaining: string[], cutoff: number): Promise<number> {
-  const { data, error } = await supabase.rpc("remove_title_matches", {
-    p_user_id: userId,
-    p_removed: removed,
-    p_remaining: remaining,
-    p_cutoff: cutoff,
-  });
-  if (error) throw new Error(`Could not remove the removed titles' matches: ${error.message}`);
-  return data as number;
-}
-
-// The error's message, or null when they saved.
-export async function saveMatches(rows: object[]): Promise<string | null> {
-  const { error } = await supabase.from("job_matches").upsert(rows, { onConflict: "user_id,job_id" });
-  return error ? error.message : null;
-}
-
-// Each of the user's matches as their last scoring run saved it, applied ones included.
-export interface SavedMatch {
-  job_id: string;
-  match_score: number;
-  applied_at: string | null;
-}
-
-export async function loadUserMatches(userId: string): Promise<SavedMatch[]> {
-  return allPages<SavedMatch>("matches", (from, to) =>
-    supabase.from("job_matches").select("job_id, match_score, applied_at").eq("user_id", userId).order("job_id").range(from, to),
-  );
-}
-
-// Deletes the user's matches for these jobs, leaving any they applied to.
-export async function deleteUnappliedMatches(userId: string, jobIds: string[]): Promise<void> {
-  for (const batch of inListBatches(jobIds)) {
-    const { error } = await supabase
-      .from("job_matches")
-      .delete()
-      .eq("user_id", userId)
-      .is("applied_at", null)
-      .filter("job_id", "in", inList(batch));
-    if (error) throw new Error(`Could not delete matches: ${error.message}`);
-  }
 }
 
 export async function countMatches(userId: string): Promise<number> {

@@ -123,40 +123,6 @@ describe("embedding matching SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't 
     await q("rollback to savepoint s");
   });
 
-  it("deletes only the matches nearest a removed title, keeping applied ones and those a remaining title reaches", async () => {
-    const removed = `removed ${tag}`;
-    const kept = `kept ${tag}`;
-    // A unit vector with these components, by axis.
-    const vector = (parts: Record<number, number>) => {
-      const values = new Array<number>(768).fill(0);
-      for (const [axis, value] of Object.entries(parts)) values[Number(axis)] = value;
-      return `[${values.join(",")}]`;
-    };
-    // A user of its own: the earlier tests' matches are nearest titles like these.
-    const owner = randomUUID();
-    await q("insert into auth.users (id, email) values ($1, $2)", [owner, `${owner}@example.test`]);
-    await q("insert into profiles (id) values ($1)", [owner]);
-    await custom(removed, at(1));
-    await custom(kept, at(0.5, 3));
-    const reached = await job(`reached ${tag}`, at(0.9, 3)); // 0.9 to removed, 0.83 to kept
-    const alone = await job(`alone ${tag}`, at(0.9, 5)); // 0.9 to removed, 0.45 to kept
-    const applied = await job(`applied ${tag}`, at(0.9, 6));
-    const otherTitle = await job(`other ${tag}`, vector({ 3: 0.6, 9: 0.8 })); // 0 to removed, 0.52 to kept
-    await q(
-      `insert into job_matches (user_id, job_id, match_score, applied_at) values
-       ($1, $2, 70, null), ($1, $3, 70, null), ($1, $4, 70, now()), ($1, $5, 70, null)`,
-      [owner, reached, alone, applied, otherTitle],
-    );
-
-    const { rows } = await q("select remove_title_matches($1, $2, $3, 0.75) as n", [owner, [removed], [kept]]);
-    assert.equal(rows[0].n, 1);
-    const left = new Set((await q("select job_id from job_matches where user_id = $1", [owner])).rows.map((row) => row.job_id));
-    assert.equal(left.has(alone), false, "a job nearest the removed title that no remaining title reaches is deleted");
-    assert.ok(left.has(reached), "a job a remaining title reaches at the cutoff stays");
-    assert.ok(left.has(applied), "an applied job stays in Clicked");
-    assert.ok(left.has(otherTitle), "a job nearest a remaining title stays, however far");
-  });
-
   it("shares one content embedding among jobs with the same content key, and lists the keys still without one", async (t) => {
     if (!migrated) return t.skip("migration 0070 isn't applied");
     const key = `key ${tag}`;
@@ -178,20 +144,36 @@ describe("embedding matching SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't 
     assert.notEqual(await contentOf(first), null, "a save that keeps the key keeps the embedding");
   });
 
-  it("reads a job's title words, field and seniority from its board data, as columns", async (t) => {
+  it("reads a job's title words, field, level, stage, leads, credentials and graduation from its board data, as columns", async (t) => {
     if (!signalsMigrated) return t.skip("migration 0080 isn't applied");
     const id = await job(`signals ${tag}`);
     await q("update jobs set raw_data = $2 where id = $1", [
       id,
-      { title_words: ["registered", "nurse"], title_field: "health", facts: { seniority: "graduate" } },
+      {
+        title_words: ["registered", "nurse"],
+        title_field: "health",
+        facts: { level: "entry", stage: "graduate", credentials: ["ahpra"], graduation: { recentYears: 2 } },
+      },
     ]);
-    const row = (await q("select title_words, title_field, seniority from jobs where id = $1", [id])).rows[0];
-    assert.deepEqual(row, { title_words: ["registered", "nurse"], title_field: "health", seniority: "graduate" });
-    await q("update jobs set raw_data = $2 where id = $1", [id, { title_words: "not a list" }]);
-    assert.deepEqual((await q("select title_words, title_field, seniority from jobs where id = $1", [id])).rows[0], {
+    const columns = "select title_words, title_field, level, stage, leads, credentials, graduation from jobs where id = $1";
+    assert.deepEqual((await q(columns, [id])).rows[0], {
+      title_words: ["registered", "nurse"],
+      title_field: "health",
+      level: "entry",
+      stage: "graduate",
+      leads: null,
+      credentials: ["ahpra"],
+      graduation: { recentYears: 2 },
+    });
+    await q("update jobs set raw_data = $2 where id = $1", [id, { title_words: "not a list", facts: { level: "senior", leads: "exec" } }]);
+    assert.deepEqual((await q(columns, [id])).rows[0], {
       title_words: null,
       title_field: null,
-      seniority: null,
+      level: "senior",
+      stage: null,
+      leads: "exec",
+      credentials: null,
+      graduation: null,
     });
   });
 

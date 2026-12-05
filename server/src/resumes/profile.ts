@@ -1,7 +1,16 @@
 import { z } from "zod";
 import { oneLine } from "../ai/prompts/promptText.js";
 
-export const LEVELS = ["entry", "junior", "mid", "senior", "lead", "executive"] as const;
+// Entry covers students, interns, graduates and juniors; senior covers leads, managers and executives.
+export const LEVELS = ["entry", "mid", "senior"] as const;
+export type Level = (typeof LEVELS)[number];
+
+// Levels saved before there were three, as they map now.
+const LEGACY_LEVELS: Record<string, Level> = { junior: "entry", lead: "senior", executive: "senior" };
+
+export function readLevel(value: unknown): unknown {
+  return typeof value === "string" && value in LEGACY_LEVELS ? LEGACY_LEVELS[value] : value;
+}
 
 // The most entries Gemini is asked for. The limit is checked again after empty entries are dropped.
 const withMax = <T extends z.ZodArray>(schema: T, max: number) => (Number.isFinite(max) ? schema.meta({ maxItems: max }) : schema);
@@ -17,7 +26,7 @@ const optionalText = text.nullable();
 const roleSchema = z.object({
   title: text,
   company: optionalText,
-  start: optionalText, // as written on the resume, e.g. "Mar 2021"
+  start: optionalText, // "YYYY-MM", or "YYYY" when the resume gives only the year
   end: optionalText, // null when it's the current role
   highlights: textList(4),
 });
@@ -30,30 +39,45 @@ const projectList = withMax(z.array(projectSchema), 6)
   .transform((projects) => projects.filter((project) => project.name || project.description))
   .refine((projects) => projects.length <= 6, "at most 6 projects");
 
-// Gemini's reading of a resume, saved to resumes.gemini_profile. The user confirms its roles, level, education,
-// experience and projects.
-// Keys it doesn't name, such as work_rights in older profiles, are dropped when it loads.
-export const ResumeProfileSchema = z.object({
+// One qualification, in the parts the profile shows: completed is false while they're still studying for it, and
+// graduation_year is then the year they expect to finish.
+export const EducationSchema = z.object({
+  qualification: text,
+  institution: optionalText,
+  graduation_year: z.number().int().min(1950).max(2100).nullable(),
+  completed: z.boolean(),
+});
+export type Education = z.infer<typeof EducationSchema>;
+const educationList = withMax(z.array(EducationSchema), 4)
+  .transform((entries) => entries.filter((entry) => entry.qualification || entry.institution))
+  .refine((entries) => entries.length <= 4, "at most 4 education entries");
+
+// Gemini's reading of a resume, as it's asked for it and saved to resumes.gemini_profile. The user confirms its roles,
+// level, education, experience and projects. candidate_name is only used to check the summary leaves it out, and isn't
+// saved. suggested_roles asks for 3 to 5; fewer is still kept, rather than failing a parse that found fewer.
+export const ParsedResumeSchema = z.object({
   summary: z.string(),
   level: z.enum(LEVELS),
   years_experience: z.number().min(0).max(60).nullable(),
-  suggested_roles: z.array(z.string().min(1)).min(1).max(5),
+  suggested_roles: z.array(z.string().min(1)).min(1).max(5).meta({ minItems: 3, maxItems: 5 }),
   skills: textList(30),
   experience: withMax(z.array(roleSchema), 8)
     // A role with neither a title nor a highlight says nothing, so it's dropped.
     .transform((roles) => roles.filter((role) => role.title || role.highlights.length > 0))
     .refine((roles) => roles.length <= 8, "at most 8 roles"),
-  education: textList(4),
-  projects: projectList.default([]),
-});
-
-export type ResumeProfile = z.infer<typeof ResumeProfileSchema>;
-
-// Gemini's answer. candidate_name is only used to check the summary leaves it out, and isn't saved.
-export const ParsedResumeSchema = ResumeProfileSchema.extend({
+  education: educationList,
   projects: projectList,
   candidate_name: z.string().nullable(),
 });
+
+// A saved parse. Keys it doesn't name are dropped when it loads.
+// A parse as stored: one saved before projects has none, and one saved with a level from before there were three reads
+// as the level it became.
+export const ResumeProfileSchema = ParsedResumeSchema.omit({ candidate_name: true }).extend({
+  level: z.preprocess(readLevel, z.enum(LEVELS)),
+  projects: projectList.default([]),
+});
+export type ResumeProfile = z.infer<typeof ResumeProfileSchema>;
 
 // What the user confirms on the confirm page, saved to profiles.
 export const ConfirmedProfileSchema = z.object(
@@ -78,12 +102,32 @@ export const ConfirmedProfileSchema = z.object(
       .min(1, { message: "Choose at least 1 wanted role." })
       .max(5, { message: "Choose at most 5 wanted roles." })
       .transform((roles) => [...new Set(roles)]),
-    level: z.enum(LEVELS, {
-      message: `level must be one of ${LEVELS.join(", ")}.`,
-    }),
+    level: z.preprocess(
+      readLevel,
+      z.enum(LEVELS, {
+        message: `level must be one of ${LEVELS.join(", ")}.`,
+      }),
+    ),
     // What the user confirmed or edited on their profile, in the parse's shapes. Left out, confirming takes them from
     // their newest parsed resume.
-    education: optionalList(z.array(editedText("Each education entry", 300)).max(8, { message: "Add at most 8 education entries." })),
+    education: optionalList(
+      z
+        .array(
+          z.object({
+            qualification: editedText("A qualification", 200),
+            institution: editedText("An institution", 200).nullable(),
+            graduation_year: z
+              .number({ message: "A graduation year must be a number." })
+              .int({ message: "A graduation year must be a whole year." })
+              .min(1950, { message: "A graduation year must be 1950 or later." })
+              .max(2100, { message: "A graduation year must be 2100 or earlier." })
+              .nullable(),
+            completed: z.boolean({ message: "completed must be true or false." }),
+          }),
+          { message: "education must be a list of qualifications." },
+        )
+        .max(8, { message: "Add at most 8 education entries." }),
+    ),
     experience: optionalList(
       z
         .array(
