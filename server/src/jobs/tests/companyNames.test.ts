@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { companyNameFor, renamedTo, tidyName } from "../companyNames.js";
+import { companyNameFor, normaliseCompanyName, renamedTo, tidyName } from "../companyNames.js";
 
 const withName = { ok: true as const, jobs: [], companyName: "Fulton Hogan" };
 const withoutName = { ok: true as const, jobs: [] };
@@ -11,6 +11,10 @@ describe("companyNameFor", () => {
 
   it("uses the board's own name first", () => {
     assert.equal(companyNameFor(board, withName), "Fulton Hogan");
+  });
+
+  it("without a legal form or a bracketed region", () => {
+    assert.equal(companyNameFor(board, { ...withName, companyName: "Fulton Hogan Pty Ltd" }), "Fulton Hogan");
   });
 
   it("then the tidied board id", () => {
@@ -48,8 +52,57 @@ describe("renamedTo", () => {
     assert.equal(renamedTo({ ...company, name: "Bellroy Australia" }, bellroy), null);
   });
 
+  it("drops a legal form or bracketed region from any name, the board's or one already set", () => {
+    assert.equal(renamedTo({ ...company, name: "Cleanaway Waste Management Ltd" }, withoutName), "Cleanaway Waste Management");
+    assert.equal(renamedTo(company, { ...withName, companyName: "Bellroy Pty. Ltd." }), "Bellroy");
+    assert.equal(renamedTo({ ...company, name: "Bellroy" }, { ...withName, companyName: "Bellroy Pty Ltd" }), null);
+  });
+
   it("keeps a placeholder when the board gives no name", () => {
     assert.equal(renamedTo(company, withoutName), null);
     assert.equal(renamedTo(company, failed), null);
+  });
+});
+
+describe("normaliseCompanyName", () => {
+  it("drops a legal form at the end", () => {
+    for (const [name, want] of [
+      ["Atlassian Pty Ltd", "Atlassian"],
+      ["Atlassian Pty. Ltd.", "Atlassian"],
+      ["ALDI Stores Pty Limited", "ALDI Stores"],
+      ["Acme Proprietary Limited", "Acme"],
+      ["Acme P/L", "Acme"],
+      ["Telstra Limited", "Telstra"],
+      ["Cleanaway Waste Management Ltd", "Cleanaway Waste Management"],
+      ["Stripe, Inc.", "Stripe"],
+      ["Canva Inc", "Canva"],
+      ["Rokt LLC", "Rokt"],
+      ["  Deloitte\n  Pty  Ltd ", "Deloitte"],
+    ])
+      assert.equal(normaliseCompanyName(name!), want, name);
+  });
+
+  it("drops a region in brackets or after a dash, and both together", () => {
+    assert.equal(normaliseCompanyName("KPMG (Australia)"), "KPMG");
+    assert.equal(normaliseCompanyName("Arup - Australia"), "Arup");
+    assert.equal(normaliseCompanyName("Jacobs (ANZ)"), "Jacobs");
+    assert.equal(normaliseCompanyName("Atlassian Pty Ltd (Australia)"), "Atlassian");
+  });
+
+  it("keeps Australia when it's a word of the name, and words that only look like a legal form", () => {
+    for (const name of [
+      "Tennis Australia",
+      "Commonwealth Bank of Australia",
+      "Bellroy Australia",
+      "WWF-Australia",
+      "Limitless Energy",
+      "Appian Corporation",
+      "Inc Magazine",
+    ])
+      assert.equal(normaliseCompanyName(name), name);
+  });
+
+  it("keeps a name of one word, whatever it is", () => {
+    assert.equal(normaliseCompanyName("Limited"), "Limited");
   });
 });

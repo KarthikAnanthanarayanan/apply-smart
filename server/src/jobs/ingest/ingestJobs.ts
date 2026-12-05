@@ -378,7 +378,9 @@ export function filterJobs(
   const seenKeys = new Set<string>();
   const rows: JobRow[] = [];
   for (const job of jobs) {
-    if (job.country === null) continue;
+    // A job outside Australia, or with no link to apply through, isn't listed. (A job with no title never gets here:
+    // every fetcher drops one, validJob.)
+    if (job.country === null || webUrlOrNull(job.applyUrl) === null) continue;
     // Every job still listed is kept, however old. One the board gives no date for (BambooHR lists none) is dated
     // when first stored, so its date stays the same while it's listed.
     const lastUpdated = job.updatedAt ?? storedDates.get(job.boardJobId) ?? new Date(now).toISOString();

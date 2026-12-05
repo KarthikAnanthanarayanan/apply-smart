@@ -1,6 +1,6 @@
 import { jobDescription } from "./jobDescription.js";
 
-// An ad that says it no longer takes applications. "Evaluated until the position has been filled" and "not accepting
+// An ad that says it no longer takes applications, or whose board says its closing date has passed. "Evaluated until the position has been filled" and "not accepting
 // applications from third party services" are open jobs, so only these exact forms count.
 const CLOSED_DESCRIPTION = [
   /\bapplications\b[^.\n]{0,60}?\b(are|have) (now |currently )?(closed|ended)\b/i,
@@ -19,7 +19,17 @@ const MONTH_DAY_YEAR = new RegExp(`\\b${MONTH}\\s+(\\d{1,2})(?:st|nd|rd|th)?,?\\
 const NUMERIC_DATE = /\b(\d{1,2})[/.](\d{1,2})[/.](\d{4})\b/;
 const CLOSED_AFTER_MS = 2 * 24 * 60 * 60_000;
 
+// The closing date a board gives in its own field: PageUp's closes, Prosple's closes_at.
+const CLOSING_FIELDS = ["closes", "closes_at"];
+
 export function saysApplicationsClosed(raw: unknown, now = Date.now()): boolean {
+  if (typeof raw === "object" && raw !== null) {
+    for (const field of CLOSING_FIELDS) {
+      const value = (raw as Record<string, unknown>)[field];
+      const closes = typeof value === "string" ? Date.parse(value) : NaN;
+      if (Number.isFinite(closes) && now - closes > CLOSED_AFTER_MS) return true;
+    }
+  }
   const text = jobDescription(raw, MAX_DESCRIPTION_CHARS);
   if (CLOSED_DESCRIPTION.some((pattern) => pattern.test(text))) return true;
   return [...text.matchAll(CLOSING)].some(([, after]) => {

@@ -14,7 +14,7 @@ function job(overrides: Partial<AtsJob>): AtsJob {
     city: null,
     state: null,
     country: "Australia",
-    applyUrl: null,
+    applyUrl: "https://jobs.example.com/1",
     raw: {},
     updatedAt: null,
     metadata: { workMode: null, employmentType: null, postedAt: null },
@@ -56,6 +56,19 @@ describe("filterJobs", () => {
     assert.deepEqual(
       rows.map((row) => row.board_job_id),
       ["1", "3"],
+    );
+  });
+
+  it("drops a job outside Australia or with no link to apply through", () => {
+    const rows = filterJobs("company", [
+      job({ boardJobId: "1", city: "Sydney" }),
+      job({ boardJobId: "2", city: "Auckland", country: null }),
+      job({ boardJobId: "3", city: "Perth", applyUrl: null }),
+      job({ boardJobId: "4", city: "Hobart", applyUrl: "mailto:jobs@example.com" }),
+    ]);
+    assert.deepEqual(
+      rows.map((row) => row.board_job_id),
+      ["1"],
     );
   });
 

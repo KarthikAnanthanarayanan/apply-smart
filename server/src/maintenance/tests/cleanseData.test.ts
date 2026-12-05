@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { flagIntermediaries } from "../cleanseData.js";
+import { flagIntermediaries, normaliseCompanyNames } from "../cleanseData.js";
 
 describe("flagIntermediaries", () => {
   it("flags agencies, unflags a company renamed since, and leaves the rest untouched", async () => {
@@ -32,5 +32,35 @@ describe("flagIntermediaries", () => {
       },
     });
     assert.equal(writes, 0);
+  });
+});
+
+describe("normaliseCompanyNames", () => {
+  it("renames every company with a legal form or bracketed region, and only those", async () => {
+    const renames: [string, string][] = [];
+    const renamed = await normaliseCompanyNames({
+      load: async () => [
+        { id: "a", name: "Cleanaway Waste Management Ltd", intermediary: false },
+        { id: "b", name: "Tennis Australia", intermediary: false },
+        { id: "c", name: "KPMG (Australia)", intermediary: false },
+      ],
+      rename: async (id, name) => {
+        renames.push([id, name]);
+        return null;
+      },
+    });
+    assert.deepEqual(renames, [
+      ["a", "Cleanaway Waste Management"],
+      ["c", "KPMG"],
+    ]);
+    assert.deepEqual(renamed, ["Cleanaway Waste Management Ltd -> Cleanaway Waste Management", "KPMG (Australia) -> KPMG"]);
+  });
+
+  it("leaves out a rename that failed", async () => {
+    const renamed = await normaliseCompanyNames({
+      load: async () => [{ id: "a", name: "Acme Pty Ltd", intermediary: false }],
+      rename: async () => "permission denied",
+    });
+    assert.deepEqual(renamed, []);
   });
 });

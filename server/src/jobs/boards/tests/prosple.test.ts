@@ -160,6 +160,11 @@ describe("prosple toJob", () => {
     assert.equal(job.updatedAt, "2026-11-18T00:00:00.000Z");
   });
 
+  it("names the employer without its legal form", () => {
+    const job = toJob({ ...graduate, parentEmployer: { title: "Acme Bank Pty Ltd" } }, ORIGIN, NOW)!;
+    assert.equal(job.companyName, "Acme Bank");
+  });
+
   it("keeps two employers' roles with the same title and place apart", () => {
     const other = { ...graduate, id: "40999", parentEmployer: { title: "Brightdata" } };
     const rows = filterJobs("prosple-company", [toJob(graduate, ORIGIN, NOW)!, toJob(other, ORIGIN, NOW)!], NOW);

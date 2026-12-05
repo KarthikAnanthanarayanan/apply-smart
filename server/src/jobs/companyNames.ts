@@ -6,16 +6,40 @@ interface NamedBoard {
   company_board_id: string;
 }
 
-// A company's name: the name its board gives, else its board id tidied.
-export function companyNameFor(candidate: NamedBoard, result: FetchJobsResult): string {
-  return (result.ok ? result.companyName : undefined) || tidyName(candidate.job_board, candidate.company_board_id);
+// A legal form at the end of a name ("Pty Ltd", "Pty. Limited", "Ltd", "Inc.", "LLC", "P/L"), and a country or region
+// in brackets or after a dash ("(Australia)", "- ANZ"). "Australia" as a word of the name stays: Tennis Australia,
+// Commonwealth Bank of Australia, Bellroy Australia.
+const LEGAL_SUFFIX = /[\s,]+(?:pty\.?\s*(?:ltd\.?|limited)|proprietary\s+limited|p\/l|limited|ltd\.?|inc\.?|incorporated|llc|plc)$/i;
+const REGION_SUFFIX =
+  /\s*(?:\(\s*(?:australia(?:\s*(?:&|and)\s*new\s*zealand)?|aust|au|anz|apac)\s*\)|\s[-\u2013\u2014]\s*(?:australia|au|anz))$/i;
+
+// A company's name as a card shows it: on one line, without its legal form or a bracketed region ("Atlassian Pty Ltd
+// (Australia)" -> "Atlassian"). A name that is nothing else stays as it is.
+export function normaliseCompanyName(name: string): string {
+  let tidied = name.replace(/\s+/g, " ").trim();
+  for (let before = ""; before !== tidied; ) {
+    before = tidied;
+    tidied = tidied
+      .replace(LEGAL_SUFFIX, "")
+      .replace(REGION_SUFFIX, "")
+      .replace(/[\s,]+$/, "");
+  }
+  return tidied || name.trim();
 }
 
-// The name the sync should save, or null to keep the current one. Only a placeholder name (the board id, or its tidied
-// form) is replaced, and only by a name the board gives: a name set by the backfill, the audit or by hand stays.
+// A company's name: the name its board gives, else its board id tidied.
+export function companyNameFor(candidate: NamedBoard, result: FetchJobsResult): string {
+  const given = result.ok && result.companyName ? normaliseCompanyName(result.companyName) : "";
+  return given || tidyName(candidate.job_board, candidate.company_board_id);
+}
+
+// The name the sync should save, or null to keep the current one. A placeholder name (the board id, or its tidied form)
+// is replaced by the name the board gives; any other name only loses a legal form or bracketed region
+// (normaliseCompanyName): a name set by the backfill, the audit or by hand otherwise stays.
 export function renamedTo(company: NamedBoard & { name: string }, result: FetchJobsResult): string | null {
-  if (!isPlaceholderName(company) || !(result.ok && result.companyName)) return null;
-  return result.companyName === company.name ? null : result.companyName;
+  const given = result.ok && result.companyName ? normaliseCompanyName(result.companyName) : "";
+  const next = isPlaceholderName(company) && given ? given : normaliseCompanyName(company.name);
+  return next === company.name ? null : next;
 }
 
 function isPlaceholderName(company: NamedBoard & { name: string }): boolean {

@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { isRecord, PAGE_INTERVAL_MS, records, stringOrNull, validJob, type AtsJob, type FetchJobsResult } from "./shared/http.js";
+import { normaliseCompanyName } from "../companyNames.js";
 import { withMetadata } from "../metadata.js";
 import { placeJob } from "../location/normalise.js";
 import { politeGet, type PoliteOptions, type PoliteResult } from "../web/politeFetch.js";
@@ -172,7 +173,7 @@ export function toJob(opportunity: Record<string, unknown>, origin: string, now:
     // A remote role open to people in Australia is Australia's, with no city.
     ...placeJob({ locations: [...raw.locations, ...remoteCountries].map((text) => ({ text })) }),
     ...withMetadata("prosple", raw, valid.title),
-    companyName: employer,
+    companyName: employer && normaliseCompanyName(employer),
     // Different employers' roles can share a title and place: each role is told apart by its own Prosple id.
     sharedId: `prosple:${valid.id}`,
     applyUrl: path ? new URL(path, origin).href : null,
