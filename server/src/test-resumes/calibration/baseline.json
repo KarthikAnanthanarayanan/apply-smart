@@ -54,7 +54,7 @@
         }
       },
       "validate": {
-        "loss": 0.3428,
+        "loss": 0.3856,
         "profiles": {
           "cs_student": {
             "goodOverBad": 0.9737,
@@ -206,7 +206,7 @@
         }
       },
       "validate": {
-        "loss": 0.3298,
+        "loss": 0.371,
         "profiles": {
           "cs_student": {
             "goodOverBad": 0.8728070175438597,
@@ -308,7 +308,7 @@
     },
     "v2": {
       "validate": {
-        "loss": 0.2181,
+        "loss": 0.2454,
         "profiles": {
           "cs_student": {
             "goodOverBad": 0.9254385964912281,
@@ -679,7 +679,7 @@
         }
       },
       "validate": {
-        "loss": 0.197,
+        "loss": 0.2216,
         "categories": {
           "unrelated": {
             "pairs": 659,
@@ -821,7 +821,7 @@
         }
       },
       "pool": {
-        "loss": 0.2312,
+        "loss": 0.2504,
         "categories": {
           "licence, clearance, registration or citizenship": {
             "pairs": 14813,

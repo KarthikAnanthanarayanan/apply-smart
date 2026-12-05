@@ -81,7 +81,8 @@ Top-20 precision: GOOD jobs out of the labelled jobs in each top 20.
 | three_roles | 3/5 (60%) | 3/6 (50%) |
 
 Other splits:
-- VALIDATE: v2 0.218, v3 0.197.
+- VALIDATE: v2 0.245, v3 0.222. (First recorded as 0.218 and 0.197, divided by all 9 profiles; sonographer has no
+  GOOD job in VALIDATE, and calibrate:check averages over the 8 that have pairs, as TEST and FINAL do.)
 - Pool, 5-fold cross-validation (3 seeds, held-out folds): v2's weights 0.292, v3 0.213.
 
 ## FINAL (run once, at the end; 7 of 13 profiles have GOOD jobs to order)
@@ -286,7 +287,7 @@ morning clean-up, along with the restored copy.
 - e2e journey passed earlier tonight, with 250+ in Yours and weak matches only at the end
 
 **Rollback, if needed:** set prod's `match_formula` to v2's weights in the 12-weight form, then rescore. These
-are the weights; the new pipeline reproduces v2 exactly with them (TEST 0.2495, VALIDATE 0.2181):
+are the weights; the new pipeline reproduces v2 exactly with them (TEST 0.2495, VALIDATE 0.2454):
 
 | weight | v2 value |
 | --- | --- |
