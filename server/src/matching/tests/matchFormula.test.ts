@@ -41,10 +41,9 @@ describe("the trained model", () => {
 
   it("is weights.ts as retraining writes it, so a retrain changes only the model", () => {
     const file = readFileSync(new URL("../weights.ts", import.meta.url), "utf8");
-    const about = file
-      .split("\n")
-      .filter((line) => line.startsWith("//"))
-      .slice(2)
+    const comments = file.split("\n").filter((line) => line.startsWith("//"));
+    const about = comments
+      .slice(comments.findIndex((line) => line.startsWith("// Version ")))
       .map((line) => line.slice(3))
       .join(" ")
       .replace(/^Version \d+, trained \S+: /, "");

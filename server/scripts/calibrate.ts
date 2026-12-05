@@ -11,12 +11,25 @@ import {
   FEATURES,
   formulaWith,
   MATCH_FORMULA,
+  MAX_SCORE,
   matchScore,
   probability,
   weightsFile,
   type Feature,
   type MatchFormula,
 } from "../src/matching/matchFormula.js";
+import {
+  clampToLive,
+  enoughData,
+  MIN_ACTIONS,
+  MIN_USERS,
+  passesGate,
+  splitByTime,
+  usableLabels,
+  userLabels,
+  type FeedbackLabel,
+  type FeedbackRow,
+} from "../src/matching/feedbackLabels.js";
 import { fitPairOrder, type TrainingPerson } from "../src/matching/pairFit.js";
 import { scoreMatches, scoringArgs, scoringInputs } from "../src/matching/scoreMatches.js";
 import { featuresOf, loadFeatures, type ScoredJob, type ScoringStats } from "../src/matching/shortlist.js";
@@ -30,8 +43,10 @@ import { queryInParallel } from "../src/shared/database.js";
 //   npm run calibrate [-- check options]: checks the trained model (weights.ts) against the labels, and fails when a
 //     must-pass check does (below);
 //   npm run calibrate -- --retrain [--save] [--force]: refits the model on the labels and, with --save, writes it to
-//     weights.ts as the next version (below).
-// Both make throwaway users for the calibration profiles and delete them at the end, and fail if anything asks Gemini
+//     weights.ts as the next version (below);
+//   npm run calibrate -- --with-feedback [--save]: refits it on the labels and real users' behaviour (user_job_feedback),
+//     and with --save writes it only when it's no worse on both holdouts (below).
+// All three make throwaway users for the calibration profiles and delete them at the end, and fail if anything asks Gemini
 // to generate text.
 
 // --- shared
@@ -48,6 +63,7 @@ interface LabelledJob {
   label: Label;
   split: string;
   category?: number; // the kind of case it is for its profile: an index of Labels.categories.names
+  weight?: number; // how much a real user's label counts (feedbackLabels.ts); a calibration label counts 1
 }
 interface Labels {
   profiles: Record<string, { level: string; roles: string[]; jobs: LabelledJob[] }>;
@@ -219,7 +235,7 @@ function pairs(labelled: LabelledJob[], pos: Map<string, number>): PairScores {
 //   npm run calibrate [-- --split validate,test|pool|final] [--formula <file>] [--record <name>] [--out <file>] [profile key ...]
 // Q1 (beats the old formula overall on test), Q8 and D1 must pass: the exit code is 1 when one doesn't. Every other
 // check is reported only. The logic checks L1-L5 are unit tests (npm test).
-const checkArgs = process.argv.slice(2).filter((arg) => arg !== "--retrain");
+const checkArgs = process.argv.slice(2).filter((arg) => !["--retrain", "--with-feedback", "--save"].includes(arg));
 const option = (name: string) => {
   const at = checkArgs.indexOf(name);
   return at === -1 ? undefined : checkArgs.splice(at, 2)[1];
@@ -660,25 +676,27 @@ async function check() {
 // server/src/matching/weights.ts as the next version only when asked, and only when its cross-validated loss isn't
 // above the live model's (which, when the live model was fitted on these labels, has seen them: retraining on the same
 // labels keeps it); it ships as a code change, and each user's next scoring run uses it.
-// TEST and FINAL are left for the check. Users' applies aren't used: they give no job a user wouldn't want, so
-// they can't order anything. Throwaway users are made for the calibration profiles (embedding each profile, nothing
-// generated) and deleted at the end; real users aren't read.
+// TEST and FINAL are left for the check. Real users' behaviour is used only with --with-feedback (below). Throwaway
+// users are made for the calibration profiles (embedding each profile, nothing generated) and deleted at the end; real
+// users aren't read.
 //   npm run calibrate -- --retrain [--save] [--force]
 //   --save: write the new model to weights.ts; --force: even when its cross-validated loss is above the live one's
 const SAVE = process.argv.includes("--save");
 const FORCE = process.argv.includes("--force");
-const TRAIN_SPLITS = new Set(["tune", "validate", "pool"]);
+const TRAIN_SPLITS = new Set(["tune", "validate", "pool", "feedback"]); // feedback: real users' (--with-feedback)
 const SETTINGS = [0.003, 0.01, 0.03].flatMap((lambda) => [0.25, 0.5].map((tau) => ({ lambda, tau })));
 const FOLDS = 5;
 const SEEDS = [11, 12, 13]; // cross-validation is repeated with each seed's folds and averaged: one split's loss is noisy
 const db = { query: queryInParallel };
 const WEIGHTS_FILE = path.resolve(import.meta.dirname, "../src/matching/weights.ts");
 
-// A user's open jobs with their features and the caps their facts set, as one scoring run sees them.
+// A user's open jobs with their features and the caps their facts set, as one scoring run sees them, and their labels:
+// a calibration profile's from labels.json, a real user's from what they did (--with-feedback).
 interface Person {
   key: string;
   jobs: ScoredJob[];
   index: Map<string, number>; // job id to its place in jobs
+  labels: LabelledJob[];
 }
 
 const vector = (job: ScoredJob) => {
@@ -687,7 +705,7 @@ const vector = (job: ScoredJob) => {
 };
 
 // What a scoring run would ask the shortlist for, without embedding anything.
-async function personOf(key: string, userId: string, formula: MatchFormula, now: Date): Promise<Person> {
+async function personOf(key: string, userId: string, formula: MatchFormula, now: Date): Promise<Omit<Person, "labels">> {
   const [loaded, parsed] = await Promise.all([loadProfileForScoring(userId), loadLatestResumeProfile(userId)]);
   const inputs = scoringInputs(loaded, parsed, now);
   if (!inputs) throw new Error(`${key} has no confirmed profile`);
@@ -709,8 +727,7 @@ function yoursList(person: Person, formula: MatchFormula): { id: string; score: 
 }
 
 // The person's training labels on jobs open now.
-const training = (person: Person): LabelledJob[] =>
-  LABELS.profiles[person.key]!.jobs.filter((job) => TRAIN_SPLITS.has(job.split) && person.index.has(job.id));
+const training = (person: Person): LabelledJob[] => person.labels.filter((job) => TRAIN_SPLITS.has(job.split) && person.index.has(job.id));
 
 const foldKey = (key: string, id: string) => `${key}|${id}`;
 
@@ -751,7 +768,7 @@ function fit(
   const weightOf = categoryWeights(kept.flat());
   const trainingPeople: TrainingPerson[] = people.map((person, i) => ({
     features: person.jobs.map(vector),
-    labelled: kept[i]!.map((job) => ({ job: person.index.get(job.id)!, label: job.label, weight: weightOf(job) })),
+    labelled: kept[i]!.map((job) => ({ job: person.index.get(job.id)!, label: job.label, weight: weightOf(job) * (job.weight ?? 1) })),
   }));
   const fitted = fitPairOrder(trainingPeople, { ...setting, top: base.minYours });
   return {
@@ -761,11 +778,17 @@ function fit(
   };
 }
 
-// The mean pair loss over the profiles with pairs among the labels keep accepts, and each one's.
-function evaluate(people: Person[], formula: MatchFormula, keep: (key: string, job: LabelledJob) => boolean) {
+// The mean pair loss over the profiles with pairs among the labels keep accepts, and each one's: among their training
+// labels, or the labels labelsOf gives (a holdout).
+function evaluate(
+  people: Person[],
+  formula: MatchFormula,
+  keep: (key: string, job: LabelledJob) => boolean,
+  labelsOf: (person: Person) => LabelledJob[] = training,
+) {
   const profiles: Record<string, number> = {};
   for (const person of people) {
-    const labelled = training(person).filter((job) => keep(person.key, job));
+    const labelled = labelsOf(person).filter((job) => keep(person.key, job));
     const goods = labelled.some((job) => job.label === "GOOD");
     if (!goods || !labelled.some((job) => job.label !== "GOOD")) continue;
     profiles[person.key] = pairs(labelled, positions(yoursList(person, formula))).loss;
@@ -798,36 +821,58 @@ function crossValidate(people: Person[], live: MatchFormula, settings: { lambda:
   return { settings: sums, live: liveSum };
 }
 
+// A throwaway user for each calibration profile, scored, as a Person with its labels; each one's id goes in created.
+async function calibrationPeople(created: string[], live: MatchFormula, now: Date): Promise<Person[]> {
+  const people: Person[] = [];
+  for (const p of CALIBRATION_PROFILES) {
+    const userId = await createUser(p);
+    created.push(userId);
+    // Confirming (createUser) embedded the profile and its role summaries, which loadFeatures compares each job with.
+    const result = await scoreMatches(userId);
+    if (result.errors.length > 0) throw new Error(`scoring ${p.key} failed: ${result.errors.join("; ")}`);
+    people.push({ ...(await personOf(p.key, userId, live, now)), labels: LABELS.profiles[p.key]!.jobs });
+  }
+  if (generations() > 0) throw new Error(`retraining made ${generations()} Gemini generation requests`);
+  return people;
+}
+
+// The setting with the lowest cross-validated loss; on a tie, the stronger penalty: the model nearer the plain
+// logistic fit.
+function bestSetting(cv: ReturnType<typeof crossValidate>): number {
+  return SETTINGS.reduce((best, s, i) => {
+    const [a, b] = [cv.settings[i]!.loss, cv.settings[best]!.loss];
+    return a < b - 1e-12 || (Math.abs(a - b) <= 1e-12 && s.lambda > SETTINGS[best]!.lambda) ? i : best;
+  }, 0);
+}
+
+function printCv(cv: ReturnType<typeof crossValidate>) {
+  console.log(
+    `\n${FOLDS}-fold cross-validated loss, mean of ${SEEDS.length} seeds (lower is better); the live model on the same held-out jobs ${cv.live.loss.toFixed(4)}`,
+  );
+  SETTINGS.forEach((s, i) =>
+    console.log(`  lambda ${String(s.lambda).padEnd(6)} tau ${String(s.tau).padEnd(5)} ${cv.settings[i]!.loss.toFixed(4)}`),
+  );
+}
+
+function printWeights(live: MatchFormula, model: MatchFormula, title = "new") {
+  console.log(`\nweights            live       ${title}`);
+  console.log(`  ${"intercept".padEnd(16)} ${live.intercept.toFixed(4).padStart(9)} ${model.intercept.toFixed(4).padStart(9)}`);
+  for (const feature of FEATURES)
+    console.log(`  ${feature.padEnd(16)} ${live.weights[feature].toFixed(4).padStart(9)} ${model.weights[feature].toFixed(4).padStart(9)}`);
+}
+
 async function retrain() {
   const now = new Date();
   const live = MATCH_FORMULA;
   const created: string[] = [];
   try {
-    const people: Person[] = [];
-    for (const p of CALIBRATION_PROFILES) {
-      const userId = await createUser(p);
-      created.push(userId);
-      // Confirming (createUser) embedded the profile and its role summaries, which loadFeatures compares each job with.
-      const result = await scoreMatches(userId);
-      if (result.errors.length > 0) throw new Error(`scoring ${p.key} failed: ${result.errors.join("; ")}`);
-      people.push(await personOf(p.key, userId, live, now));
-    }
-    if (generations() > 0) throw new Error(`retraining made ${generations()} Gemini generation requests`);
+    const people = await calibrationPeople(created, live, now);
     const labels = people.reduce((sum, person) => sum + training(person).length, 0);
     console.log(`${labels} training labels on open jobs (${[...TRAIN_SPLITS].join(", ")}), ${people.length} profiles`);
 
     const cv = crossValidate(people, live, SETTINGS);
-    console.log(
-      `\n${FOLDS}-fold cross-validated loss, mean of ${SEEDS.length} seeds (lower is better); the live model on the same held-out jobs ${cv.live.loss.toFixed(4)}`,
-    );
-    SETTINGS.forEach((s, i) =>
-      console.log(`  lambda ${String(s.lambda).padEnd(6)} tau ${String(s.tau).padEnd(5)} ${cv.settings[i]!.loss.toFixed(4)}`),
-    );
-    // On a tie, the stronger penalty: the model nearer the plain logistic fit.
-    const bestAt = SETTINGS.reduce((best, s, i) => {
-      const [a, b] = [cv.settings[i]!.loss, cv.settings[best]!.loss];
-      return a < b - 1e-12 || (Math.abs(a - b) <= 1e-12 && s.lambda > SETTINGS[best]!.lambda) ? i : best;
-    }, 0);
+    printCv(cv);
+    const bestAt = bestSetting(cv);
     const best = SETTINGS[bestAt]!;
     const bestCv = cv.settings[bestAt]!;
     console.log(`\nbest: lambda ${best.lambda}, tau ${best.tau}`);
@@ -839,12 +884,7 @@ async function retrain() {
     const model = fit(people, () => true, best, live);
     const recorded = Object.entries(BASELINE.formulas).flatMap(([name, s]) => (s.test ? [`${name} ${s.test.loss.toFixed(4)}`] : []));
     if (recorded.length) console.log(`\nrecorded TEST losses (npm run calibrate): ${recorded.join(", ")}`);
-    console.log("\nweights            live       new");
-    console.log(`  ${"intercept".padEnd(16)} ${live.intercept.toFixed(4).padStart(9)} ${model.intercept.toFixed(4).padStart(9)}`);
-    for (const feature of FEATURES)
-      console.log(
-        `  ${feature.padEnd(16)} ${live.weights[feature].toFixed(4).padStart(9)} ${model.weights[feature].toFixed(4).padStart(9)}`,
-      );
+    printWeights(live, model);
 
     if (!SAVE) {
       console.log("\nnot saved: run with --save to write it to weights.ts");
@@ -869,8 +909,134 @@ async function retrain() {
   }
 }
 
-// --retrain refits the model; anything else checks it.
-(process.argv.includes("--retrain") ? retrain() : check())
+// --- retraining with real users' behaviour
+
+// Refits the model as --retrain does, on the calibration labels and, beside them, what real users did with the jobs
+// they were shown (user_job_feedback, turned into labels by feedbackLabels.ts): applied and kept is GOOD, counting more
+// the further down Yours it was; taken back is BAD; seen in two sessions or more in the top 20 and never applied to is
+// a weak BAD. Each real user with a confirmed profile is read as a Person the same way (personOf), never created,
+// changed or deleted; jobs no longer open, or capped by a hard requirement, are left out, and so is a user without a
+// GOOD and a BAD. Spam guards: accounts under a day old, bursts of applies, at most 25 labels a user.
+// It trains on the calibration training labels and the oldest 80% of the feedback labels, cross-validated as --retrain
+// is, then keeps every number within 20% of the live model's, and judges that model against the live one on two
+// holdouts: the newest 20% of feedback, and the calibration TEST labels. With --save it's written to weights.ts as the
+// next version only when it's no worse on both, and (as --retrain) its cross-validated loss isn't above the live
+// model's: keeping every weight within 20% can by itself lower TEST's loss, so the holdouts alone could pass a model
+// fitted on feedback that is wrong. It runs only once there are 300 applies and take-backs from 50 users
+// since the live model was trained; otherwise it says so and stops.
+//   npm run calibrate -- --with-feedback [--save]
+async function loadFeedback(): Promise<FeedbackRow[]> {
+  const { rows } = await db.query<FeedbackRow>(
+    `select f.user_id, f.job_id, f.best_pos, f.seen_count, f.outcome, f.updated_at, u.created_at as account_created
+     from user_job_feedback f join auth.users u on u.id = f.user_id`,
+    [],
+  );
+  return rows;
+}
+
+const asLabelled = (label: FeedbackLabel, split: string): LabelledJob => ({
+  id: label.jobId,
+  title: "",
+  company: "",
+  label: label.label,
+  split,
+  weight: label.weight,
+});
+
+async function retrainWithFeedback() {
+  const now = new Date();
+  const live = MATCH_FORMULA;
+  const rows = await loadFeedback();
+  const since = new Date(`${MODEL.trained}T00:00:00Z`);
+  const data = enoughData(rows, since);
+  console.log(`${data.actions} applies and take-backs from ${data.users} users since version ${MODEL.version} (${MODEL.trained})`);
+  if (!data.enough) {
+    console.log(`not enough real feedback to retrain on yet: it needs ${MIN_ACTIONS} from ${MIN_USERS} users`);
+    return;
+  }
+
+  // Real users with labels, read as scoring reads them; their usable labels, split by time.
+  const users = userLabels(rows, now);
+  const feedbackPeople: Omit<Person, "labels">[] = [];
+  const kept: FeedbackLabel[] = [];
+  for (const [userId, labels] of users) {
+    const person = await personOf(userId, userId, live, now).catch(() => null); // no confirmed profile
+    if (!person) continue;
+    const usable = usableLabels(labels, (jobId) => {
+      const at = person.index.get(jobId);
+      return at !== undefined && person.jobs[at]!.cap >= MAX_SCORE;
+    });
+    if (usable.length === 0) continue;
+    feedbackPeople.push(person);
+    kept.push(...usable);
+  }
+  const { train, holdout } = splitByTime(kept);
+  const splitOf = new Map([
+    ...train.map((l) => [`${l.userId}|${l.jobId}`, "feedback"] as const),
+    ...holdout.map((l) => [`${l.userId}|${l.jobId}`, "feedback-holdout"] as const),
+  ]);
+  const real: Person[] = feedbackPeople.map((person) => ({
+    ...person,
+    labels: kept.filter((l) => l.userId === person.key).map((l) => asLabelled(l, splitOf.get(`${l.userId}|${l.jobId}`)!)),
+  }));
+  console.log(
+    `${kept.length} feedback labels from ${real.length} users (${train.length} to train on, the newest ${holdout.length} held out)`,
+  );
+
+  const created: string[] = [];
+  try {
+    const calibration = await calibrationPeople(created, live, now);
+    const people = [...calibration, ...real];
+    const calibrationLabels = calibration.reduce((sum, person) => sum + training(person).length, 0);
+    console.log(`${calibrationLabels} calibration training labels on open jobs, ${calibration.length} profiles`);
+
+    const cv = crossValidate(people, live, SETTINGS);
+    printCv(cv);
+    const bestAt = bestSetting(cv);
+    const best = SETTINGS[bestAt]!;
+    console.log(`\nbest: lambda ${best.lambda}, tau ${best.tau}`);
+    const fitted = fit(people, () => true, best, live);
+    const model = clampToLive(fitted, live);
+    printWeights(live, model, "new (within 20%)");
+
+    const all = () => true;
+    const heldOut = (person: Person) => person.labels.filter((job) => job.split === "feedback-holdout" && person.index.has(job.id));
+    const test = (person: Person) => person.labels.filter((job) => job.split === "test" && person.index.has(job.id));
+    const holdouts = [
+      { name: "newest 20% of feedback", next: evaluate(real, model, all, heldOut).loss, live: evaluate(real, live, all, heldOut).loss },
+      { name: "calibration TEST", next: evaluate(calibration, model, all, test).loss, live: evaluate(calibration, live, all, test).loss },
+    ];
+    console.log("\nholdout pair loss    live      new");
+    for (const h of holdouts) console.log(`  ${h.name.padEnd(24)} ${h.live.toFixed(4)}  ${h.next.toFixed(4)}`);
+
+    // As --retrain: not when its cross-validated loss is above the live model's on the same held-out jobs.
+    const gate = passesGate([...holdouts, { name: "cross-validated", next: cv.settings[bestAt]!.loss, live: cv.live.loss }]);
+    if (!gate.pass) {
+      console.log(`\nkept the live model: ${gate.reasons.join("; ")}`);
+      return;
+    }
+    if (!SAVE) {
+      console.log("\npasses both holdouts and cross-validation; not saved: run with --save to write it to weights.ts");
+      return;
+    }
+    const version = MODEL.version + 1;
+    const about =
+      `refitted on ${calibrationLabels} calibration labels and ${train.length} labels from ${real.length} real users ` +
+      `(${data.actions} applies and take-backs since version ${MODEL.version}), lambda ${best.lambda}, tau ${best.tau}, each number ` +
+      `within 20% of version ${MODEL.version}'s; holdout pair loss ${holdouts.map((h) => `${h.name} ${h.next.toFixed(4)} against ${h.live.toFixed(4)}`).join(", ")}.`;
+    writeFileSync(
+      WEIGHTS_FILE,
+      weightsFile({ version, trained: now.toISOString().slice(0, 10), intercept: model.intercept, weights: model.weights }, about),
+    );
+    console.log(`\nwrote version ${version} to ${WEIGHTS_FILE}: commit it, and each user's next scoring run uses it`);
+  } finally {
+    await deleteUsers(created);
+  }
+}
+
+// --with-feedback refits the model on the labels and real users' behaviour, --retrain on the labels; anything else
+// checks it.
+(process.argv.includes("--with-feedback") ? retrainWithFeedback() : process.argv.includes("--retrain") ? retrain() : check())
   .catch((err: unknown) => {
     console.error(err);
     process.exitCode = 1;

@@ -77,7 +77,7 @@ export function formulaWith(override: unknown): MatchFormula {
   return { ...MATCH_FORMULA, ...FormulaSchema.parse(override) };
 }
 
-// weights.ts with this model in it, as npm run calibrate -- --retrain --save writes it. about: the comment's sentence on
+// weights.ts with this model in it, as npm run calibrate -- --retrain --save or --with-feedback --save writes it. about: the comment's sentence on
 // how it was trained.
 export function weightsFile(model: { version: number; trained: string; intercept: number; weights: Weights }, about: string): string {
   const words = `Version ${model.version}, trained ${model.trained}: ${about}`.split(" ");
@@ -92,8 +92,9 @@ export function weightsFile(model: { version: number; trained: string; intercept
   }
   lines.push(line);
   return [
-    "// The match model (matchFormula.ts) as trained: written by npm run calibrate -- --retrain --save, which bumps the version,",
-    "// so a new model ships as a code change.",
+    "// The match model (matchFormula.ts) as trained: written by npm run calibrate -- --retrain --save (on the calibration",
+    "// labels) or --with-feedback --save (on them and real users' behaviour), which bump the version, so a new model ships as",
+    "// a code change.",
     ...lines,
     'import type { Weights } from "./matchFormula.js";',
     "",
