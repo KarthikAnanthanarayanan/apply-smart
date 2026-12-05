@@ -12,12 +12,29 @@ TEST; back up prod before changing it; migrations local first, then prod.
   log).
 - Local DB: 16,233 open jobs, 1,299 companies, 2 profiles. Prod backup of 2026-12-05 10:50 in `database/backups/`.
 
+## Parallel streams (user, 2026-12-05 afternoon)
+
+The user asked to run the rest as parallel streams in their own worktrees and branches, merged by me (rebase, rerun
+every test after each merge), then step 8, 9, LAST B, C, D alone in order. Rules: the API shapes are in
+docs/api-contract.md (change it first, on main); one stream writes to the local database at a time (lock:
+`mkdir /private/tmp/claude-502/s/540816734131/scratchpad/db.lock`, rmdir to release); no prod commands, no prod
+migrations, no pushes while streams run; small commits, tests passing.
+
+| stream | branch | worktree | owns | status |
+| --- | --- | --- | --- | --- |
+| backend | stream/backend | /private/tmp/claude-502/s/540816734131/scratchpad/wt/backend | server/, database/ (migrations from 0085), local DB writes | started: 3 logos (WIP commit from me), 4, 6 backend, 7, 7b data, LAST A |
+| frontend | stream/frontend | /private/tmp/claude-502/s/540816734131/scratchpad/wt/frontend | frontend/ only; mocked API (e2e/mockApi.ts), never the DB | started: 5 UI, 7b speed, 6 frontend |
+
+Logo WIP notes handed to backend: trial of 60 companies gave 33 logos in 47s; ICON matched the wrong icon.com.au (guess
+check too weak for short names); Wall Fabrics' near-white circle passed the blank check; Westpac, Clayton Utz, Hitachi,
+Iluka, Accenture, Workday, Estia Health got none although their sites answer (debug).
+
 ## Steps
 
 | step | status | notes |
 | --- | --- | --- |
 | 1 profiles and parse | in progress | 1h DONE (nothing adopted, see log). Left: re-parse resumes local+prod, personas.json, frontend parts with step 5. 1h (added mid-run by the user): cut parse tokens with a 20-resume golden set, changes a-h one at a time, keep only zero-loss; 5 parses/user/day; skip identical hashes. Report table. |
-| 2 job data (pay, types, tidy, backfill) | todo | |
+| 2 job data (pay, types, tidy, backfill) | done | pay.ts (88 tests; precision on fresh 100-job samples 97/97/92/99/98%, misses fixed each round; coverage 1,787/16,233 = 11.0%: hour 1,150, year 635, day 2; 3,817 jobs mention a $), tidyTitle.ts (205 distinct stored titles change, all checked), "+N" places, Fixed-term label; READ_VERSION re-saves every job on the next nightly ingest |
 | 3 logos | todo | |
 | 4 scoring (Yours rule, rescore rule, no blockers) | todo | |
 | 5 UI | todo | |
