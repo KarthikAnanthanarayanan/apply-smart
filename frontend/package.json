@@ -12,6 +12,7 @@
     "test": "vitest run",
     "e2e": "playwright test",
     "e2e:clickthrough": "playwright test e2e/clickthrough.spec.ts --project=desktop",
+    "e2e:uploads": "E2E_GEMINI=mock playwright test e2e/uploads.spec.ts --project=desktop",
     "perf": "npm run perf:build && npm run perf:lighthouse && npm run perf:timing",
     "perf:build": "vite build --mode development --outDir perf/dist",
     "perf:lighthouse": "node perf/lighthouse.mjs",

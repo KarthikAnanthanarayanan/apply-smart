@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { deflateRawSync, deflateSync } from "node:zlib";
-import { detectFormat, docxSizeProblem, extractTextIsolated } from "../extractText.js";
+import { detectFormat, docxSizeProblem, extractTextIsolated, READERS } from "../extractText.js";
 
 // The start of a zip holding the named entry: enough for detectFormat, which only reads entry names.
 function zipWith(entry: string): Uint8Array {
@@ -152,5 +152,29 @@ describe("extractTextIsolated", () => {
   it("fails a file that takes longer than the time allowed", async () => {
     const pdf = pdfWith(deflateSync(Buffer.from("BT /F1 12 Tf 10 700 Td (Registered nurse) Tj ET")));
     await assert.rejects(extractTextIsolated(pdf, PDF, { timeoutMs: 1 }), /took longer/);
+  });
+
+  it("keeps its readers: a file read after the first doesn't wait for a thread to start", async () => {
+    const pdf = () => pdfWith(deflateSync(Buffer.from("BT /F1 12 Tf 10 700 Td (Registered nurse) Tj ET")));
+    await extractTextIsolated(pdf(), PDF);
+    const started = performance.now();
+    assert.match(await extractTextIsolated(pdf(), PDF), /Registered nurse/);
+    assert.ok(performance.now() - started < 200, "a warm reader answers in well under the time a thread takes to start");
+  });
+
+  it("reads many files at once, more than it has readers, each once", async () => {
+    const texts = await Promise.all(
+      Array.from({ length: READERS * 3 }, (_, i) =>
+        extractTextIsolated(pdfWith(deflateSync(Buffer.from(`BT /F1 12 Tf 10 700 Td (Nurse ${i}) Tj ET`))), PDF),
+      ),
+    );
+    texts.forEach((text, i) => assert.match(text, new RegExp(`Nurse ${i}\\b`)));
+  });
+
+  it("replaces readers that were stopped, and the next file is read", async () => {
+    const pdf = () => pdfWith(deflateSync(Buffer.from("BT /F1 12 Tf 10 700 Td (Registered nurse) Tj ET")));
+    const stopped = await Promise.allSettled(Array.from({ length: READERS }, () => extractTextIsolated(pdf(), PDF, { timeoutMs: 1 })));
+    assert.ok(stopped.every((r) => r.status === "rejected" && /took longer/.test(String(r.reason))));
+    assert.match(await extractTextIsolated(pdf(), PDF), /Registered nurse/);
   });
 });

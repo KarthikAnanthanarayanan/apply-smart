@@ -10,6 +10,7 @@ import { logoStorageBytes } from "../../../database/queries/logos.js";
 import { scoreAndTell } from "../matching/scoringEvents.js";
 import { fillMissingSummaries } from "../matching/userRoles.js";
 import { parseResume } from "../resumes/parseResume.js";
+import { warmReaders } from "../resumes/extractText.js";
 import { PARSE_CONCURRENCY } from "../resumes/parseConcurrency.js";
 import type { ParseResumeData } from "../resumes/resumes.js";
 import { runOnDemand } from "../ai/llm/client/gate.js";
@@ -189,7 +190,9 @@ const scoreMatchesJob = async ([job]: JobWithMetadata<{
 await boss.work(SCORE_MATCHES, { includeMetadata: true }, scoreMatchesJob);
 await boss.work(SCORE_MATCHES, { includeMetadata: true, minPriority: ON_DEMAND_PRIORITY }, scoreMatchesJob);
 
-// A user is waiting on every parse, so its Gemini request goes ahead of nightly work.
+// A user is waiting on every parse, so its Gemini request goes ahead of nightly work; the resume readers start now, so
+// the first uploads don't wait for one.
+warmReaders();
 const parseOptions = {
   includeMetadata: true,
   localConcurrency: PARSE_CONCURRENCY,

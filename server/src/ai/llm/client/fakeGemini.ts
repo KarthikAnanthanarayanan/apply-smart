@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import { createHash } from "node:crypto";
 import { EMBEDDING_DIMENSIONS } from "./embed.js";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -51,6 +52,13 @@ function nextFault(work: Work, requestText: string): MockFault | null {
   return fault as MockFault;
 }
 
+// How long a generation answer takes in mock mode (GEMINI_MOCK_GENERATE_MS, default none), so an e2e test sees parses
+// queue as they would against the real API.
+function generateDelayMs(env: NodeJS.ProcessEnv = process.env): number {
+  const ms = Number(env.GEMINI_MOCK_GENERATE_MS?.trim() || 0);
+  return Number.isFinite(ms) && ms > 0 ? ms : 0;
+}
+
 // The fetch the Gemini SDK uses in mock mode.
 export const mockFetch: typeof fetch = async (input, init) => {
   const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
@@ -58,6 +66,8 @@ export const mockFetch: typeof fetch = async (input, init) => {
   const work: Work = /:(batchEmbedContents|embedContent)\b/.test(url) ? "embedding" : "generation";
   const fault = nextFault(work, JSON.stringify(body));
   if (fault) return faultResponse(fault, init?.signal ?? undefined, work, body);
+  const delay = work === "generation" ? generateDelayMs() : 0;
+  if (delay) await sleep(delay, undefined, { signal: init?.signal ?? undefined });
   if (work === "embedding") return json(200, { embeddings: embeddingTexts(body).map((text) => ({ values: mockEmbedding(text) })) });
   if (!/:generateContent\b/.test(url)) return json(404, { error: { code: 404, message: `mock Gemini has no ${url}` } });
   return json(200, generationResponse(JSON.stringify(mockAnswer(body)), body));

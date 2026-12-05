@@ -91,6 +91,109 @@ export function docxSizeProblem(bytes: Uint8Array): string | null {
 
 const ISOLATED_TIMEOUT_MS = 30_000;
 const ISOLATED_HEAP_MB = 256;
+export const READERS = 8; // reader threads kept at once, each with its own capped heap
+const FILES_PER_READER = 100; // a reader is replaced after this many files, so nothing builds up in its heap
+
+type ReaderResult = { ok: true; text: string } | { ok: false; reason: string };
+
+// Long-lived worker threads that read one file at a time, so a file doesn't wait for a thread to start and load the
+// PDF reader (about half a second). A reader that runs out of memory, takes too long or stops is ended and replaced.
+class ReaderPool {
+  private idle: Worker[] = [];
+  private open = 0;
+  private waiting: ((reader: Worker | null) => void)[] = [];
+  private files = new WeakMap<Worker, number>();
+
+  constructor(private readonly heapMb: number) {}
+
+  private start(): Worker {
+    // .ts when run from source, .js once built.
+    const here = fileURLToPath(import.meta.url);
+    const reader = new Worker(new URL(`./extractTextWorker${path.extname(here)}`, import.meta.url), {
+      resourceLimits: { maxOldGenerationSizeMb: this.heapMb },
+    });
+    reader.unref(); // an idle reader doesn't keep the process alive
+    reader.on("error", () => {}); // reported to the file it was reading, if any; an idle one is replaced on exit
+    reader.once("exit", () => this.drop(reader));
+    this.files.set(reader, 0);
+    return reader;
+  }
+
+  // Starts every reader now, so the first files don't wait for one to start.
+  warm(): void {
+    while (this.open < READERS) {
+      this.open++;
+      this.idle.push(this.start());
+    }
+  }
+
+  private async take(): Promise<Worker> {
+    for (;;) {
+      const reader = this.idle.pop();
+      if (reader) return reader;
+      if (this.open < READERS) {
+        this.open++;
+        return this.start();
+      }
+      const handed = await new Promise<Worker | null>((resolve) => this.waiting.push(resolve));
+      if (handed) return handed;
+    }
+  }
+
+  private give(reader: Worker): void {
+    const files = (this.files.get(reader) ?? 0) + 1;
+    this.files.set(reader, files);
+    if (files >= FILES_PER_READER) {
+      void reader.terminate(); // its exit drops it and wakes a file waiting
+      return;
+    }
+    const next = this.waiting.shift();
+    if (next) next(reader);
+    else this.idle.push(reader);
+  }
+
+  // A reader ended (replaced, out of memory, stopped): its place opens up for the next file.
+  private drop(reader: Worker): void {
+    if (!this.files.has(reader)) return;
+    this.files.delete(reader);
+    this.idle = this.idle.filter((r) => r !== reader);
+    this.open--;
+    this.waiting.shift()?.(null);
+  }
+
+  async read(bytes: Uint8Array, format: ResumeFormat, timeoutMs: number): Promise<string> {
+    const reader = await this.take();
+    return new Promise<string>((resolve, reject) => {
+      let settled = false;
+      const finish = (keep: boolean, settle: () => void) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        reader.off("message", onMessage).off("error", onError).off("exit", onExit);
+        if (keep) this.give(reader);
+        else void reader.terminate();
+        settle();
+      };
+      const onMessage = (result: ReaderResult) => finish(true, () => (result.ok ? resolve(result.text) : reject(new Error(result.reason))));
+      const onError = (err: Error) =>
+        finish(false, () =>
+          reject((err as NodeJS.ErrnoException).code === "ERR_WORKER_OUT_OF_MEMORY" ? new Error("it needed too much memory") : err),
+        );
+      const onExit = () => finish(false, () => reject(new Error("the reader stopped without an answer")));
+      const timer = setTimeout(() => finish(false, () => reject(new Error(`reading it took longer than ${timeoutMs / 1000}s`))), timeoutMs);
+      reader.once("message", onMessage).once("error", onError).once("exit", onExit);
+      reader.postMessage({ bytes, format });
+    });
+  }
+}
+
+const pools = new Map<number, ReaderPool>();
+const poolFor = (heapMb: number) => pools.get(heapMb) ?? pools.set(heapMb, new ReaderPool(heapMb)).get(heapMb)!;
+
+// Starts the resume readers ahead of the first upload (the worker does this when it starts).
+export function warmReaders(): void {
+  poolFor(ISOLATED_HEAP_MB).warm();
+}
 
 // extractText in a worker thread whose heap and run time are capped, so a file built to exhaust memory or loop
 // (a PDF whose content unpacks to gigabytes) fails on its own instead of taking down the process and every job in it.
@@ -99,30 +202,7 @@ export function extractTextIsolated(
   format: ResumeFormat,
   { timeoutMs = ISOLATED_TIMEOUT_MS, heapMb = ISOLATED_HEAP_MB } = {},
 ): Promise<string> {
-  // .ts when run from source, .js once built.
-  const here = fileURLToPath(import.meta.url);
-  const worker = new Worker(new URL(`./extractTextWorker${path.extname(here)}`, import.meta.url), {
-    workerData: { bytes, format },
-    resourceLimits: { maxOldGenerationSizeMb: heapMb },
-  });
-  return new Promise<string>((resolve, reject) => {
-    const timer = setTimeout(() => {
-      reject(new Error(`reading it took longer than ${timeoutMs / 1000}s`));
-      void worker.terminate();
-    }, timeoutMs);
-    worker.once("message", (result: { ok: true; text: string } | { ok: false; reason: string }) => {
-      if (result.ok) resolve(result.text);
-      else reject(new Error(result.reason));
-      void worker.terminate();
-    });
-    worker.once("error", (err) =>
-      reject((err as NodeJS.ErrnoException).code === "ERR_WORKER_OUT_OF_MEMORY" ? new Error("it needed too much memory") : err),
-    );
-    worker.once("exit", () => {
-      clearTimeout(timer);
-      reject(new Error("the reader stopped without an answer"));
-    });
-  });
+  return poolFor(heapMb).read(bytes, format, timeoutMs);
 }
 
 function normaliseWhitespace(text: string): string {

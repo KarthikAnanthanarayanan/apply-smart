@@ -12,7 +12,7 @@ import { buildResumeParsingInstruction } from "../ai/prompts/resumeParsing.js";
 import { GeminiDailyQuotaError, GeminiRefusedError } from "../ai/llm/client/errors.js";
 import { FairLine, type Requester } from "../ai/llm/client/fairLine.js";
 import { generateStructured } from "../ai/llm/structured.js";
-import { detectFormat, extractTextIsolated } from "./extractText.js";
+import { detectFormat, extractTextIsolated, READERS } from "./extractText.js";
 import { ParsedResumeSchema, type ResumeProfile } from "./profile.js";
 import { summaryNamesCandidate, withoutCandidate } from "./summary.js";
 import type { ParseResumeData } from "./resumes.js";
@@ -31,9 +31,9 @@ const NOT_A_RESUME = "This doesn't look like a resume. Upload one with your expe
 const FILE_GONE = "We couldn't find the file. Please upload it again.";
 class UnparseableResume extends Error {}
 
-// Files read at once, each in its own worker thread of up to 256 MB (extractTextIsolated): reading takes well under a
-// second, so many uploads at once queue here briefly instead of all holding a thread's memory together.
-const MAX_READING_AT_ONCE = 8;
+// Files read at once, one per reader thread of up to 256 MB (extractTextIsolated): reading a file takes a few
+// milliseconds once its thread is up, so many uploads at once queue here briefly, the user's first upload first.
+const MAX_READING_AT_ONCE = READERS;
 const reading = new FairLine(() => ({ maxInFlight: MAX_READING_AT_ONCE, perWindow: Number.MAX_SAFE_INTEGER }));
 
 // Resumes this process has already asked Gemini to read: asking again (pg-boss retrying the job) is a retry, which
