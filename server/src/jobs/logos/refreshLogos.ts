@@ -1,14 +1,14 @@
-import { loadLogoCompanies, saveLogo, type LogoCompany, type SavedLogo } from "../../../../database/queries/logos.js";
+import { loadLogoCompanies, removeLogo, saveLogo, type LogoCompany, type SavedLogo } from "../../../../database/queries/logos.js";
 import { errorMessage } from "../../shared/errors.js";
 import { companyNames, domainFromAds, guessedDomains, pageNamesCompany } from "./companySite.js";
 import { makeLogo } from "./logoImage.js";
 import { isPublicHost } from "../web/politeFetch.js";
 import { AGENT, robotsAllow, robotsRules } from "./robots.js";
-import { iconsToTry, manifestIcons, readHomePage, type HomePage } from "./siteIcons.js";
+import { iconsToTry, isBuilderIcon, manifestIcons, readHomePage, type HomePage } from "./siteIcons.js";
 
 // Each company's logo, made from its own site's icon (companySite.ts finds the site, siteIcons.ts the icon, logoImage.ts
-// makes it), fetched as robots.txt allows. Monthly; a logo stays when its site can't be reached, and a company with no
-// usable icon has no logo, so its card shows its initial.
+// makes it), fetched as robots.txt allows. Monthly; a logo stays when its site can't be reached, and a company whose
+// site has no usable icon has no logo, so its card shows its initial.
 
 const CONCURRENCY = 8;
 const REFRESH_DAYS = 25; // a logo fetched more recently than this is left alone, so a rerun doesn't fetch it again
@@ -31,10 +31,11 @@ export interface Fetched {
 export interface LogoDeps {
   fetch: (url: string, maxBytes: number) => Promise<Fetched | null>;
   saveLogo: (logo: SavedLogo, previousPath: string | null) => Promise<void>;
+  removeLogo: (companyId: string, path: string) => Promise<void>;
   now: () => number;
 }
 
-export const DEFAULT_DEPS: LogoDeps = { fetch: fetchOnce, saveLogo, now: Date.now };
+export const DEFAULT_DEPS: LogoDeps = { fetch: fetchOnce, saveLogo, removeLogo, now: Date.now };
 
 export interface LogoRun {
   companies: number;
@@ -42,22 +43,28 @@ export interface LogoRun {
   saved: number;
   unchanged: number;
   none: number;
+  removed: number; // logos taken away: the company's site answered but no longer has a usable icon
   errors: string[];
 }
 
 export async function refreshLogos(deps: LogoDeps = DEFAULT_DEPS, companies?: LogoCompany[]): Promise<LogoRun> {
   const all = companies ?? (await loadLogoCompanies());
   const due = all.filter((company) => !company.logo_fetched_at || deps.now() - Date.parse(company.logo_fetched_at) > REFRESH_DAYS * DAY_MS);
-  const run: LogoRun = { companies: all.length, checked: due.length, saved: 0, unchanged: 0, none: 0, errors: [] };
+  const run: LogoRun = { companies: all.length, checked: due.length, saved: 0, unchanged: 0, none: 0, removed: 0, errors: [] };
   const robots: Robots = new Map();
   let next = 0;
   const worker = async () => {
     while (next < due.length) {
       const company = due[next++]!;
       try {
-        const logo = await findLogo(company, deps, robots);
-        if (!logo) run.none++;
-        else {
+        const { logo, reached } = await findLogo(company, deps, robots);
+        if (!logo) {
+          run.none++;
+          if (reached && company.logo_path) {
+            await deps.removeLogo(company.company_id, company.logo_path);
+            run.removed++;
+          }
+        } else {
           await deps.saveLogo(logo, company.logo_path);
           if (logo.path === company.logo_path) run.unchanged++;
           else run.saved++;
@@ -81,8 +88,9 @@ interface Answer {
 }
 
 // A company's logo: the icon of the site its ads link to; else of a site named after the company, taken only when its
-// home page names the company (companySite.ts).
-async function findLogo(company: LogoCompany, deps: LogoDeps, robots: Robots): Promise<SavedLogo | null> {
+// home page names the company (companySite.ts). reached: one of the company's sites answered, so a logo it no longer
+// has is gone, not just out of reach.
+async function findLogo(company: LogoCompany, deps: LogoDeps, robots: Robots): Promise<{ logo: SavedLogo | null; reached: boolean }> {
   const names = companyNames(company.name, company.company_board_id);
   const get = (url: string, maxBytes: number) => politeGet(url, maxBytes, deps, robots);
   const read = new Set<string>(); // home pages read, by where they ended, so a site reached twice is read once
@@ -116,7 +124,8 @@ async function findLogo(company: LogoCompany, deps: LogoDeps, robots: Robots): P
     }
     for (const icon of iconsToTry(found, page.logos, url)) {
       const res = await get(icon, MAX_ICON_BYTES);
-      if (!res || res.status >= 400 || res.truncated || res.body.length === 0) continue;
+      // A redirect may lead to a site builder's own icon.
+      if (!res || res.status >= 400 || res.truncated || res.body.length === 0 || isBuilderIcon(res.url)) continue;
       const logo = await makeLogo(res.body);
       if ("refused" in logo) continue;
       return {
@@ -134,14 +143,13 @@ async function findLogo(company: LogoCompany, deps: LogoDeps, robots: Robots): P
   const adsSite = fromAds ? await homePage(fromAds) : null;
   if (adsSite) {
     const logo = await siteLogo(adsSite);
-    if (logo) return logo;
+    if (logo) return { logo, reached: true };
   }
   for (const domain of guessedDomains(company.name, names, adsSite !== null)) {
     const site = await homePage(domain);
-    if (!site) continue;
-    if (pageNamesCompany(site.page.names, domain, names)) return siteLogo(site);
+    if (site && pageNamesCompany(site.page.names, domain, names)) return { logo: await siteLogo(site), reached: true };
   }
-  return null;
+  return { logo: null, reached: adsSite !== null };
 }
 
 // GET following redirects, each hop only to a public host and only where its robots.txt allows. robots.txt itself is

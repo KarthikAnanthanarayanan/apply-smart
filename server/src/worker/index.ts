@@ -6,6 +6,7 @@ import { embedJobContents, embedJobSummaries, embedJobTitles } from "../ai/embed
 import { cleanseData } from "../maintenance/cleanseData.js";
 import { discoverCompanies } from "../jobs/discovery/discoverCompanies.js";
 import { refreshLogos } from "../jobs/logos/refreshLogos.js";
+import { logoStorageBytes } from "../../../database/queries/logos.js";
 import { scoreMatches } from "../matching/scoreMatches.js";
 import { parseResume } from "../resumes/parseResume.js";
 import type { ParseResumeData } from "../resumes/resumes.js";
@@ -202,8 +203,11 @@ await boss.work(DISCOVER_COMPANIES, () =>
 await boss.work(REFRESH_LOGOS, () =>
   logFailure(REFRESH_LOGOS, async () => {
     const run = await refreshLogos();
+    const stored = await logoStorageBytes();
     console.log(
-      `Logos: ${run.checked}/${run.companies} companies checked, ${run.saved} new, ${run.unchanged} unchanged, ${run.none} without a usable icon, ${run.errors.length} errors`,
+      `Logos: ${run.checked}/${run.companies} companies checked, ${run.saved} new, ${run.unchanged} unchanged, ` +
+        `${run.none} without a usable icon (${run.removed} taken away), ${run.errors.length} errors; ` +
+        `${stored.files} files, ${stored.bytes} bytes stored`,
     );
     if (run.errors.length > 0) throw new Error(run.errors.join("\n"));
   }),

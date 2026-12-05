@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { iconsToTry, manifestIcons, readHomePage } from "../siteIcons.js";
+import { iconsToTry, isBuilderIcon, manifestIcons, readHomePage } from "../siteIcons.js";
 
 const PAGE = `<html><head>
 <title>Home &#x2014; Estia Health</title>
@@ -73,5 +73,30 @@ describe("iconsToTry", () => {
     const urls = iconsToTry(icons, [], "https://x.com/");
     assert.equal(urls.length, 8);
     assert.equal(urls[0], "https://x.com/i9.png");
+  });
+});
+
+describe("isBuilderIcon", () => {
+  it("knows the icons site builders give a site without its own", () => {
+    for (const url of [
+      "https://www.crosby.com.au/wp-includes/images/w-logo-gray-white-bg.png",
+      "https://static1.squarespace.com/universal/default-favicon.ico",
+      "https://www.wix.com/favicon.ico",
+      "https://assets-global.website-files.com/img/webclip.png",
+    ])
+      assert.ok(isBuilderIcon(url), url);
+  });
+
+  it("takes a company's own icon kept on a builder's servers", () => {
+    for (const url of [
+      "https://cdn.prod.website-files.com/65b8cd72835ceeacd4449a53/69a17e4f0c916c644f4de1cd_webclip%20lg.png",
+      "https://kearneygroup.com.au/wp-content/uploads/2019/12/cropped-KG_favicon-1-300x300.png",
+    ])
+      assert.ok(!isBuilderIcon(url), url);
+  });
+
+  it("is never tried", () => {
+    const icons = [{ url: "https://x.com/wp-includes/images/w-logo-blue-white-bg.png", size: 512 }];
+    assert.ok(!iconsToTry(icons, [], "https://x.com/").some(isBuilderIcon));
   });
 });

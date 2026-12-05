@@ -1,4 +1,5 @@
 import { supabase } from "../client.js";
+import { allPages } from "./pages.js";
 
 const BUCKET = "logos";
 // A logo's path names its content, so a new logo gets a new path and a browser may keep one for a year untouched.
@@ -14,10 +15,9 @@ export interface LogoCompany {
   logo_fetched_at: string | null;
 }
 
+// Every listed company, a page at a time: the API returns at most 1,000 rows a request.
 export async function loadLogoCompanies(): Promise<LogoCompany[]> {
-  const { data, error } = await supabase.rpc("logo_companies");
-  if (error) throw new Error(`Could not load companies for logos: ${error.message}`);
-  return data as LogoCompany[];
+  return allPages<LogoCompany>("companies for logos", (from, to) => supabase.rpc("logo_companies").range(from, to));
 }
 
 export interface SavedLogo {
@@ -48,6 +48,14 @@ export async function saveLogo(logo: SavedLogo, previousPath: string | null): Pr
     const { error: removeError } = await supabase.storage.from(BUCKET).remove([previousPath]);
     if (removeError) console.error(`Could not remove old logo ${previousPath}: ${removeError.message}`);
   }
+}
+
+// Takes a company's logo away: its row, then its file.
+export async function removeLogo(companyId: string, path: string): Promise<void> {
+  const { error } = await supabase.from("logos").delete().eq("company_id", companyId);
+  if (error) throw new Error(`Could not remove the logo of company ${companyId}: ${error.message}`);
+  const { error: removeError } = await supabase.storage.from(BUCKET).remove([path]);
+  if (removeError) console.error(`Could not remove old logo ${path}: ${removeError.message}`);
 }
 
 // Every object in the bucket with its size, for the logo report.

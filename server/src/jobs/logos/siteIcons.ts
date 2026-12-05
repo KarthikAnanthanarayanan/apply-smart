@@ -106,10 +106,20 @@ const MIN_DECLARED = 64;
 const MAX_DECLARED = 6; // a page may name a dozen sizes of one icon: the largest few are enough
 const MAX_LOGOS = 3;
 
+// The icons a site builder gives a site that has none of its own: WordPress's "W", Squarespace's, Wix's and Webflow's.
+// They aren't the company's logo.
+const BUILDER_ICON =
+  /\/wp-includes\/images\/w-logo|\/universal\/default-favicon|\/\/(?:www\.)?wix\.com\/favicon|website-files\.com\/img\/(?:favicon|webclip)/i;
+
+export function isBuilderIcon(url: string): boolean {
+  return BUILDER_ICON.test(url);
+}
+
 // Every image to try, best first; each URL once.
 export function iconsToTry(found: IconLink[], logos: string[], origin: string): string[] {
   const sorted = found.filter((icon) => icon.size === 0 || icon.size >= MIN_DECLARED).sort((a, b) => b.size - a.size);
   const at = (path: string) => new URL(path, origin).href;
   const declared = [...new Set(sorted.map((icon) => icon.url))].slice(0, MAX_DECLARED);
-  return [...new Set([...declared, at("/apple-touch-icon.png"), ...logos.slice(0, MAX_LOGOS), at("/favicon.ico")])];
+  const all = [...declared, at("/apple-touch-icon.png"), ...logos.slice(0, MAX_LOGOS), at("/favicon.ico")];
+  return [...new Set(all)].filter((url) => !isBuilderIcon(url));
 }
