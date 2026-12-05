@@ -74,9 +74,12 @@ const FINISHED_SHOWN_MS = 5200; // the banner's fade (app.css) takes 5s
 const signInStart: SignInState = { kind: "signin", busy: null, error: "" };
 
 function pageTitle(view: View, hasProfile: boolean): string {
-  const page = { jobs: "Jobs", how: "Why you’re ahead", profile: hasProfile ? "Your profile" : "Add your profile", privacy: "Privacy Policy" }[
-    view
-  ];
+  const page = {
+    jobs: "Jobs",
+    how: "Why you’re ahead",
+    profile: hasProfile ? "Your profile" : "Add your profile",
+    privacy: "Privacy Policy",
+  }[view];
   return `${page} · ApplyAhead`;
 }
 
@@ -538,7 +541,13 @@ export default function App() {
                 items={items}
                 clickedAt={list.clickedAt}
                 scoring={scoringHere}
-                run={{ running: scoring.running, graded: saved?.matches ?? 0, shortlist: saved?.shortlist ?? 0, finished }}
+                run={{
+                  running: scoring.running,
+                  scored: saved?.matches ?? 0,
+                  total: saved?.shortlist ?? 0,
+                  found: saved?.matches ?? 0,
+                  finished,
+                }}
                 totalJobs={stats?.jobs ?? null}
                 arriving={arriving}
                 leaving={clicked.leaving}
@@ -622,7 +631,7 @@ export default function App() {
       )}
       {dialog && (
         <Modal closing={dialogClosing} closable={dialog.kind !== "parsing"} focusKey={dialog.kind} onClose={() => closeDialog()}>
-          {dialog.kind === "parsing" && <ParsingDialog state={dialog} />}
+          {dialog.kind === "parsing" && <ParsingDialog state={dialog} employers={stats?.employers ?? null} />}
           {dialog.kind === "signin" && (
             <SignInDialog state={dialog} onProvider={(provider) => void signInWith(provider)} onClose={() => closeDialog()} />
           )}

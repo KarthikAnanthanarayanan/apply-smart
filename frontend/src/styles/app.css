@@ -38,6 +38,8 @@ h1,h2,h3,p{margin:0}
 .avatar span{width:34px;height:34px;border-radius:var(--r-full);background:var(--navy);color:var(--surface);display:inline-flex;align-items:center;justify-content:center;font:600 13px var(--body)}
 .avatar[aria-current="page"] span,.avatar[aria-expanded="true"] span{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--brand)}
 @media (max-width:460px){.brand-name{display:none}.link{font-size:14px}.link .star{display:none}}
+/* the longer "Why you’re ahead" label still fits beside Jobs and Profile on the narrowest phones */
+@media (max-width:360px){.navr,.links{gap:10px}.link{font-size:13px}.cta{padding:0 10px;font-size:13px;gap:4px}}
 
 /* account menu */
 .pmenu-wrap{position:relative;display:inline-flex;align-items:center}
@@ -218,15 +220,19 @@ main::after{background:radial-gradient(30% 46% at 22% 24%, color-mix(in srgb, va
 .tw-done .tw-caret{display:none}
 @keyframes caret{0%,40%{opacity:1}60%,90%{opacity:0}100%{opacity:1}}
 /* scoring status */
-.scan{align-self:stretch;padding:12px 16px;border-radius:var(--r-md);background:var(--tint);color:var(--navy);text-align:left;font:500 14px var(--body)}
+.scan{align-self:stretch;padding:14px 16px;border-radius:var(--r-lg);background:var(--surface);color:var(--navy);text-align:left;font:500 14px var(--body);box-shadow:0 0 0 1px color-mix(in srgb, var(--brand) 14%, transparent),0 10px 30px -18px color-mix(in srgb, var(--brand) 45%, transparent)}
 .scan-row{display:flex;align-items:center;gap:10px}
 .scan-msg{flex:1;min-width:0}
 .scan-num{color:var(--slate);font-variant-numeric:tabular-nums;white-space:nowrap}
+.scan-num b{color:var(--navy);font-weight:600}
 .scan-dot{position:relative;flex:none;width:8px;height:8px;border-radius:50%;background:var(--brand)}
 .scan-dot::after{content:"";position:absolute;inset:0;border-radius:50%;background:var(--brand);animation:ping 1.6s var(--ease) infinite}
 @keyframes ping{from{opacity:.5;transform:scale(1)}to{opacity:0;transform:scale(3)}}
-.scan-bar{margin-top:10px;height:3px;border-radius:var(--r-full);background:var(--tint-2);overflow:hidden}
-.scan-bar i{display:block;height:100%;border-radius:inherit;background:var(--brand);transform-origin:left center;transform:scaleX(var(--b,0));animation:barGrow 640ms var(--ease) both}
+.scan-bar{margin-top:12px;height:8px;border-radius:var(--r-full);background:var(--tint-2);overflow:hidden}
+.scan-bar i{position:relative;display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,color-mix(in srgb, var(--brand) 70%, #7FB0FF),var(--brand));transform-origin:left center;transform:scaleX(var(--b,0));animation:barGrow 640ms var(--ease) both;overflow:hidden}
+/* a soft light sweeps along the filled part while scoring is under way */
+.scan[data-state="busy"] .scan-bar i::after{content:"";position:absolute;inset:0;width:40%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.55),transparent);animation:sweep 1.2s var(--ease-io) infinite}
+@keyframes sweep{from{transform:translateX(-100%)}to{transform:translateX(260%)}}
 @keyframes barGrow{from{transform:scaleX(var(--a,0))}}
 .scan[data-state="done"]{background:var(--c-new-bg);color:var(--c-new-fg);animation:scanOut 5s var(--ease) forwards}
 .scan[data-state="done"] .scan-num{color:var(--c-new-fg)}
@@ -568,6 +574,11 @@ main::after{background:radial-gradient(30% 46% at 22% 24%, color-mix(in srgb, va
 .msteps li.cur{color:var(--ink)} .msteps li.cur>span:first-child{border-color:var(--brand);box-shadow:var(--focus)}
 .msteps li.done{color:var(--ink)} .msteps li.done>span:first-child{background:var(--brand);border-color:var(--brand);animation:pop 320ms var(--spring) both}
 .msteps svg{width:12px;height:12px}
+/* a motivating line under the file name; a new one rises in as each step begins */
+.hype{min-height:22px;margin:-2px 0 2px;font:600 15px/1.45 var(--display);color:var(--navy)}
+.hype-t{display:inline-flex;align-items:flex-start;gap:7px;animation:hypeIn 460ms var(--ease) both}
+.hype-t svg{flex:none;margin-top:3px;color:var(--brand)}
+@keyframes hypeIn{from{opacity:0;transform:translateY(8px)}}
 
 /* ---------- feedback and motion ----------
    Feedback is instant: a press scales within 90ms, hover veils fade in 90ms, colour swaps are immediate.

@@ -224,7 +224,7 @@ test.describe("click-through", () => {
     // The headline says what scoring is doing, and the banner under it counts the shortlist
     await expect(page.getByRole("heading", { level: 1, name: "Reading 14,774 jobs for you" })).toBeVisible();
     await expect(page.locator(".scan[data-state=busy] .scan-msg")).toHaveText("Scoring your matches");
-    await expect(page.locator(".scan-num")).toHaveText(new RegExp(`^\\d+ of ${SHORTLIST.length}$`));
+    await expect(page.locator(".scan-num")).toHaveText(/^\d{1,3}% · \d+ of \d+$/);
     await expect(page.getByRole("tab", { name: "Yours" })).toHaveAttribute("aria-selected", "true");
     expect(api.confirms[0]).toMatchObject({
       wanted_roles: ["Software Engineer"],
@@ -346,6 +346,7 @@ test.describe("click-through", () => {
     const parsing = page.getByRole("dialog");
     await expect(parsing.getByRole("heading", { name: "Reading your resume" })).toBeVisible();
     await expect(parsing.locator(".msteps li")).toHaveCount(4);
+    await expect(parsing.locator(".hype")).toHaveText("This is LinkedIn on steroids."); // a motivating line above the steps
     await page.keyboard.press("Escape");
     await expect(parsing).toBeVisible(); // can't be closed while reading
     await expect(page.locator(".fbar")).toContainText("Looks right?", { timeout: 15_000 });

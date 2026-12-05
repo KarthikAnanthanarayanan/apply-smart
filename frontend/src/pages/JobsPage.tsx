@@ -235,7 +235,7 @@ const Top = memo(function Top({
   goProfile,
   goHow,
 }: Pick<Props, "ready" | "search" | "run" | "totalJobs" | "goProfile" | "goHow"> & { prompt: string }) {
-  const lines = headlineLines({ ready, scoring: run.running, totalJobs, graded: run.graded });
+  const lines = headlineLines({ ready, scoring: run.running, totalJobs, found: run.found });
   const lineState = headlineState({ ready, scoring: run.running });
   if (ready)
     return (
