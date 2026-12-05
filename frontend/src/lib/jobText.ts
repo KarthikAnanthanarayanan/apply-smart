@@ -5,7 +5,7 @@ const EMPLOYMENT: Record<string, string> = {
   graduate: "Graduate program",
   full_time: "Full-time",
   part_time: "Part-time",
-  contract: "Contract",
+  contract: "Fixed-term", // the prototype's word for contract, temporary and fixed-term work
   casual: "Casual",
 };
 
