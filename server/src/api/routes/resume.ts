@@ -27,6 +27,7 @@ export function resumeRoutes(deps: ApiDeps): Hono<ApiEnv> {
       status: resume.status,
       ...(resume.status === "failed" ? { parseError: resume.error } : {}),
       ...(resume.status === "ready" ? { profile: resume.profile } : {}),
+      fileName: resume.fileName,
     });
   });
 
@@ -54,7 +55,7 @@ export function resumeRoutes(deps: ApiDeps): Hono<ApiEnv> {
     const parsed = UploadSchema.safeParse(form);
     if (!parsed.success) return c.json({ error: validationMessage(parsed.error) }, 400);
     const bytes = new Uint8Array(await parsed.data.file.arrayBuffer());
-    const result = await deps.uploadResume(c.get("userId"), bytes);
+    const result = await deps.uploadResume(c.get("userId"), bytes, parsed.data.file.name);
     if (!result.ok) return c.json({ error: result.reason }, 400);
     return c.json({ resumeId: result.resumeId, status: result.status });
   });

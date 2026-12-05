@@ -11,7 +11,7 @@ export interface ApiDeps {
   userIdFromToken: (token: string) => Promise<string | null>; // null when the token isn't valid
   recordActivity: (userId: string) => void; // runs in the background, so it never holds up or fails a request
   loadResumeStatus: (userId: string) => Promise<ResumeStatus | null>;
-  uploadResume: (userId: string, bytes: Uint8Array) => Promise<UploadResult>;
+  uploadResume: (userId: string, bytes: Uint8Array, fileName: string | null) => Promise<UploadResult>;
   confirmProfile: (userId: string, body: unknown) => Promise<ConfirmResult>;
   listMatches: (userId: string, query: unknown, filterQuery: Record<string, string[] | undefined>) => Promise<MatchPage>;
   listOtherJobs: (userId: string, query: Record<string, string[] | undefined>) => Promise<FeedPage>;

@@ -1,5 +1,6 @@
 import {
   deleteOlderResumes,
+  deleteResumeFile,
   downloadResumeFile,
   loadLatestResume,
   loadResume,
@@ -25,6 +26,8 @@ const MAX_TEXT_CHARS = 30_000; // about 10 pages, keeps one Gemini request small
 const SCANNED_FILE = "No text was found in the file. Upload a resume with selectable text, not a scan.";
 const GEMINI_FAILED = "We couldn't read your resume just now. Please upload it again.";
 const SUPERSEDED = "A newer resume was uploaded.";
+const NOT_A_RESUME = "This doesn't look like a resume. Upload one with your experience, education or skills.";
+const FILE_GONE = "We couldn't find the file. Please upload it again.";
 class UnparseableResume extends Error {}
 
 export const parseDeps = {
@@ -34,6 +37,8 @@ export const parseDeps = {
   markResumeFailed,
   saveParsedProfile,
   deleteOlderResumes,
+  deleteResumeFile,
+  extractText: extractTextIsolated,
   readProfile: (contents: string) => readProfile(contents),
 };
 
@@ -77,6 +82,8 @@ export async function parseResume(
     return;
   }
   await deps.deleteOlderResumes(resume);
+  // Only the parse and the file's name are kept. A file left behind is deleted by the next upload's clean-up.
+  await deps.deleteResumeFile(resume).catch((err) => console.error(`resume ${resume.id}: deleting its file failed: ${errorMessage(err)}`));
   console.log(`user ${userId}: resume ${resume.id} parsed`);
 }
 
@@ -94,18 +101,42 @@ export async function readProfile(contents: string, generate: typeof generateStr
 }
 
 async function readResume(resume: ResumeRow, deps: typeof parseDeps): Promise<string> {
+  if (!resume.file_path) throw new UnparseableResume(FILE_GONE);
   const bytes = await deps.downloadResumeFile(resume.file_path);
 
   const format = detectFormat(bytes);
   if (!format) throw new UnparseableResume(UNSUPPORTED_FILE);
   let text: string;
   try {
-    text = await extractTextIsolated(bytes, format);
+    text = await deps.extractText(bytes, format);
   } catch (err) {
     throw new UnparseableResume(unreadableFileReason(err));
   }
   if (text.length < MIN_TEXT_CHARS) throw new UnparseableResume(SCANNED_FILE);
+  if (!looksLikeResume(text)) throw new UnparseableResume(NOT_A_RESUME);
   return text;
+}
+
+// The headings a resume has, at least two of which it names.
+const RESUME_SECTIONS: RegExp[] = [
+  /\b(work |professional |employment |career |relevant )?(experience|employment|work history|career history)\b/i,
+  /\b(education|qualifications|academic|degree|university|tafe|bachelor|diploma|certificate (i|ii|iii|iv)\b)/i,
+  /\b(skills|competencies|expertise|technical skills|core skills)\b/i,
+  /\b(projects|portfolio)\b/i,
+  /\b(summary|profile|objective|about me)\b/i,
+  /\b(certifications?|licen[cs]es?|registrations?)\b/i,
+  /\b(referees|references)\b/i,
+  /\b(volunteer(ing)?|achievements|awards|interests)\b/i,
+];
+const YEAR = /\b(19[6-9]\d|20[0-4]\d)\b/;
+const CONTACT = /[\w.+-]+@[\w-]+\.[\w.]+|(\+?61|\b0)[2-478](\s?\d){8}\b|linkedin\.com/i;
+
+// Whether a file's text reads as a resume, checked before Gemini is asked to read it: it names at least two of a
+// resume's sections and a year, or one section, a year and a way to contact them. An invoice, essay or form doesn't.
+export function looksLikeResume(text: string): boolean {
+  const sections = RESUME_SECTIONS.filter((section) => section.test(text)).length;
+  if (!YEAR.test(text)) return false;
+  return sections >= 2 || (sections === 1 && CONTACT.test(text));
 }
 
 // When a newer upload exists, marks this one failed and makes sure the newest one is queued.

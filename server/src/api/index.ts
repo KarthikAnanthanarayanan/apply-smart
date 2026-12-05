@@ -43,7 +43,7 @@ const app = createApp(
     userIdFromToken,
     recordActivity: activityRecorder(touchLastActive),
     loadResumeStatus,
-    uploadResume: (userId, bytes) => uploadResume((data) => queueResumeParse(boss, data), userId, bytes),
+    uploadResume: (userId, bytes, fileName) => uploadResume((data) => queueResumeParse(boss, data), userId, bytes, fileName),
     confirmProfile: (userId, body) =>
       confirmProfile(
         { queue: (id) => queueMatchScoring(boss, id, SCORE_MATCHES), lastRunFailed: (id) => lastScoringFailed(boss, id) },

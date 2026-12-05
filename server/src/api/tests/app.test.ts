@@ -11,8 +11,8 @@ import { addressReader } from "../clientAddress.js";
 
 const TOKENS: Record<string, string> = { "alice-token": "alice", "bob-token": "bob" };
 const RESUMES: Record<string, ResumeStatus> = {
-  alice: { resumeId: "r-alice", status: "ready", error: null, profile: null },
-  bob: { resumeId: "r-bob", status: "failed", error: "No text was found", profile: null },
+  alice: { resumeId: "r-alice", status: "ready", error: null, profile: null, fileName: "Alice Resume.pdf" },
+  bob: { resumeId: "r-bob", status: "failed", error: "No text was found", profile: null, fileName: null },
 };
 
 function app(overrides: Partial<ApiDeps & PublicDeps> = {}, options: Parameters<typeof createApp>[1] = {}) {
@@ -81,7 +81,7 @@ describe("GET /api/v1/resume", () => {
   it("returns the signed-in user's resume", async () => {
     const res = await app().request("/api/v1/resume", { headers: auth("alice-token") });
     assert.equal(res.status, 200);
-    assert.deepEqual(await res.json(), { resumeId: "r-alice", status: "ready", profile: null });
+    assert.deepEqual(await res.json(), { resumeId: "r-alice", status: "ready", profile: null, fileName: "Alice Resume.pdf" });
   });
 
   it("can't read another user's resume", async () => {
@@ -101,7 +101,7 @@ describe("GET /api/v1/resume", () => {
 
   it("includes parseError only when parsing failed", async () => {
     const res = await app().request("/api/v1/resume", { headers: auth("bob-token") });
-    assert.deepEqual(await res.json(), { resumeId: "r-bob", status: "failed", parseError: "No text was found" });
+    assert.deepEqual(await res.json(), { resumeId: "r-bob", status: "failed", parseError: "No text was found", fileName: null });
   });
 
   it("returns 404 when the user has no resume", async () => {

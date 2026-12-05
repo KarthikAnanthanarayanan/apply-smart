@@ -53,6 +53,26 @@ where gemini_profile is not null;
 alter table resumes add column file_name text check (length(file_name) <= 255);
 alter table resumes alter column file_path drop not null;
 
+-- At most p_limit resume parses a user a day (Sydney's day): takes one when there's one left. Identical files reuse
+-- their parse and take none.
+alter table profiles
+  add column parse_day date,
+  add column parses_on_day smallint not null default 0 check (parses_on_day >= 0);
+create function claim_resume_parse(p_user_id uuid, p_limit int) returns boolean
+language sql
+volatile
+set search_path = public
+as $$
+  update profiles
+  set parses_on_day = case when parse_day = (now() at time zone 'Australia/Sydney')::date then parses_on_day + 1 else 1 end,
+      parse_day = (now() at time zone 'Australia/Sydney')::date
+  where id = p_user_id
+    and (parse_day is distinct from (now() at time zone 'Australia/Sydney')::date or parses_on_day < p_limit)
+  returning true;
+$$;
+revoke execute on function claim_resume_parse(uuid, int) from public, anon, authenticated;
+grant execute on function claim_resume_parse(uuid, int) to service_role;
+
 -- Jobs: facts.seniority becomes facts.level and facts.stage. A job whose title names no stage takes its job type's.
 update jobs
 set raw_data = jsonb_set(
