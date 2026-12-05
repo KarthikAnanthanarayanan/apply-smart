@@ -5,7 +5,7 @@ import type { ApiDeps, ApiEnv } from "../types.js";
 
 // Gets job matches per resume
 
-const NO_MATCH = "You have no match for that job.";
+const NO_JOB = "That job is no longer open.";
 
 export function matchesRoutes(deps: ApiDeps): Hono<ApiEnv> {
   const routes = new Hono<ApiEnv>();
@@ -30,7 +30,7 @@ export function matchesRoutes(deps: ApiDeps): Hono<ApiEnv> {
     const jobId = z.uuid().safeParse(c.req.param("jobId"));
     if (!jobId.success) return c.json({ error: "jobId must be a job's id." }, 400);
     const appliedAt = await deps.setApplied(c.get("userId"), jobId.data, applied);
-    if (appliedAt === undefined) return c.json({ error: NO_MATCH }, 404);
+    if (appliedAt === undefined) return c.json({ error: NO_JOB }, 404);
     return c.json({ jobId: jobId.data, appliedAt });
   };
   routes.post("/matches/:jobId/applied", appliedRate, setApplied(true));

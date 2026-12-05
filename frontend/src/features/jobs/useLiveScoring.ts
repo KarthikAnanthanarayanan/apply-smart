@@ -63,7 +63,7 @@ export function useLiveScoring({ token, userId, onProfile, onDone }: Options) {
         }
         const fresh = matches.filter((m) => !known.current.has(m.jobId));
         for (const m of fresh) known.current.add(m.jobId);
-        queue.current = [...queue.current, ...fresh].sort((a, b) => b.matchScore - a.matchScore);
+        queue.current = [...queue.current, ...fresh].sort((a, b) => (b.matchScore ?? 0) - (a.matchScore ?? 0));
         serverDone.current = !profile.scoring;
       } catch {
         return;

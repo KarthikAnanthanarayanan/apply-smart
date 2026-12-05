@@ -258,6 +258,24 @@ test.describe("click-through", () => {
     await expect(card(page, "Junior Data Analyst")).toHaveCount(1);
     await expect.poll(() => api.appliedCalls).toEqual([`POST ${JOBS[5]!.jobId}`, `DELETE ${JOBS[5]!.jobId}`]);
 
+    // Apply on a More roles job: saved to Applied with no score; Move back returns it to More roles
+    const other = MORE[0]!;
+    await page.getByRole("tab", { name: "More roles" }).click();
+    const opened = context.waitForEvent("page");
+    await card(page, other.title).getByRole("link", { name: /Apply/ }).click();
+    await opened;
+    await expect(card(page, other.title)).toHaveCount(0);
+    await page.getByRole("tab", { name: "Applied" }).click();
+    await expect(card(page, other.title)).toHaveCount(1);
+    await expect(card(page, other.title).getByRole("img", { name: /Match score/ })).toHaveCount(0);
+    await card(page, other.title)
+      .getByRole("button", { name: /Move back/ })
+      .click();
+    await expect(card(page, other.title)).toHaveCount(0);
+    await page.getByRole("tab", { name: "More roles" }).click();
+    await expect(card(page, other.title)).toHaveCount(1);
+    await expect.poll(() => api.appliedCalls.slice(2)).toEqual([`POST ${other.jobId}`, `DELETE ${other.jobId}`]);
+
     // How we score counts the user's matches
     await nav(page).getByRole("button", { name: "How we score" }).click();
     await expect(page.getByText("scored for you")).toBeVisible();

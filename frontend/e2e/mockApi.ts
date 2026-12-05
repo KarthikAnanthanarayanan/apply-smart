@@ -342,13 +342,22 @@ export async function mockApi(p: Page, batch = 3, extra = 0): Promise<MockState>
     appliedCalls: [],
     signIns: [],
   };
-  const matches = () =>
+  const scored = () =>
     SHORTLIST.slice(0, state.scored).map((j) => ({
       ...job(j),
-      matchScore: j.score!,
+      matchScore: j.score! as number | null,
       matchedTitle: j.matchedTitle,
       appliedAt: state.applied.get(j.jobId) ?? null,
     }));
+  // The scored matches, then More roles jobs saved to Applied: a match with no score, as the API saves it.
+  const matches = () => {
+    const graded = scored();
+    const known = new Set(graded.map((m) => m.jobId));
+    const unscored = jobs
+      .filter((j) => state.applied.has(j.jobId) && !known.has(j.jobId))
+      .map((j) => ({ ...job(j), matchScore: null, matchedTitle: null, appliedAt: state.applied.get(j.jobId)! }));
+    return [...graded, ...unscored];
+  };
   const ungraded = () => {
     const graded = new Set(matches().map((m) => m.jobId));
     return jobs
@@ -451,7 +460,7 @@ export async function mockApi(p: Page, batch = 3, extra = 0): Promise<MockState>
     if (applied) {
       const id = decodeURIComponent(applied[1]!);
       state.appliedCalls.push(`${method} ${id}`);
-      if (!matches().some((m) => m.jobId === id)) return json(route, { error: "That job isn’t one of your matches." }, 404);
+      if (!jobs.some((j) => j.jobId === id)) return json(route, { error: "That job is no longer open." }, 404);
       if (method === "POST") state.applied.set(id, new Date().toISOString());
       else state.applied.delete(id);
       return json(route, { jobId: id, appliedAt: state.applied.get(id) ?? null });

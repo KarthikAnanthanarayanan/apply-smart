@@ -92,17 +92,17 @@ export function useClicked({ token, tab, lists, showToast, onGone }: Options) {
   );
 
   // Runs in Apply's click (or middle click): the link opens the job's page whatever happens here. On Applied it only
-  // opens the page again; a job not scored for a signed-in user (no match to mark) only opens its page.
+  // opens the page again.
   const apply = useCallback(
     (job: Job | Match, event: MouseEvent<HTMLAnchorElement>) => {
       if (tab === "clicked") {
         showToast(`${openedText(job)} again.`);
         return;
       }
-      if ((token && !isMatch(job)) || leaving.has(job.jobId) || moving.current.has(job.jobId)) return;
+      if (leaving.has(job.jobId) || moving.current.has(job.jobId)) return;
       void toApplied(job, event.currentTarget.closest<HTMLElement>("article.job"));
     },
-    [tab, token, leaving, toApplied, showToast],
+    [tab, leaving, toApplied, showToast],
   );
 
   const moveBack = useCallback(

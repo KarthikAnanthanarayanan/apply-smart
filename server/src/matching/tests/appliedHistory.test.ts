@@ -47,11 +47,28 @@ describe("applied history", { skip: !DATABASE_URL && "DATABASE_URL isn't set" },
 
   it("marks and unmarks only the user's own match", async () => {
     const { setApplied } = await import("../../../../database/queries/matches.js");
-    assert.equal(await setApplied(other, jobs[0]!, new Date().toISOString()), undefined);
     const at = await setApplied(other, jobs[1]!, "2026-12-04T01:02:03.000Z");
     assert.equal(new Date(at!).toISOString(), "2026-12-04T01:02:03.000Z");
     assert.equal(await setApplied(other, jobs[1]!, null), null);
     const mine = await client.query("select applied_at from job_matches where user_id = $1 and job_id = $2", [user, jobs[0]]);
     assert.notEqual(mine.rows[0].applied_at, null);
+  });
+
+  it("saves a job the user has no match for to Applied without a score, and moving it back removes it", async () => {
+    const { setApplied } = await import("../../../../database/queries/matches.js");
+    const at = await setApplied(other, jobs[0]!, "2026-12-05T01:02:03.000Z");
+    assert.equal(new Date(at!).toISOString(), "2026-12-05T01:02:03.000Z");
+    const saved = await client.query("select match_score from job_matches where user_id = $1 and job_id = $2", [other, jobs[0]]);
+    assert.equal(saved.rows[0].match_score, null);
+    assert.equal(await setApplied(other, jobs[0]!, null), null);
+    const gone = await client.query("select 1 from job_matches where user_id = $1 and job_id = $2", [other, jobs[0]]);
+    assert.equal(gone.rowCount, 0);
+    // The user's other match is only unmarked, never removed.
+    assert.equal((await client.query("select 1 from job_matches where user_id = $1 and job_id = $2", [other, jobs[1]])).rowCount, 1);
+  });
+
+  it("doesn't save a job that doesn't exist", async () => {
+    const { setApplied } = await import("../../../../database/queries/matches.js");
+    assert.equal(await setApplied(other, randomUUID(), new Date().toISOString()), undefined);
   });
 });

@@ -101,7 +101,7 @@ async function rank(p: CalibrationProfile, userId: string): Promise<Ranked> {
   for (let cursor: string | undefined; ; ) {
     const page = await listMatches(userId, { view: "yours", limit: "100", ...(cursor ? { cursor } : {}) });
     if (!page.ok) throw new Error(`listing ${p.key}'s matches failed: ${page.reason}`);
-    yours.push(...page.matches.map((match) => ({ id: match.jobId, score: match.matchScore })));
+    yours.push(...page.matches.map((match) => ({ id: match.jobId, score: match.matchScore ?? 0 }))); // Yours is always scored
     if (!page.nextCursor) break;
     cursor = page.nextCursor;
   }

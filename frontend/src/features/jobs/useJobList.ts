@@ -40,8 +40,10 @@ interface Options {
 
 const blank: List = { items: [], clickedAt: {}, nextCursor: null, loading: false, error: "", loaded: false };
 
-export function isMatch(job: Job | Match): job is Match {
-  return "matchScore" in job;
+// A scored match: it has a ring and belongs in Yours. A More roles job saved to Applied before it was scored is a match
+// with no score, and goes back to More roles like any job.
+export function isMatch(job: Job | Match): job is Match & { matchScore: number } {
+  return "matchScore" in job && job.matchScore !== null;
 }
 
 // The search rule the server uses too: every word typed is in the title or the company.

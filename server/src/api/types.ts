@@ -15,7 +15,7 @@ export interface ApiDeps {
   confirmProfile: (userId: string, body: unknown) => Promise<ConfirmResult>;
   listMatches: (userId: string, query: unknown, filterQuery: Record<string, string[] | undefined>) => Promise<MatchPage>;
   listOtherJobs: (userId: string, query: Record<string, string[] | undefined>) => Promise<FeedPage>;
-  // The match's applied_at after the change (null once moved back), or undefined when the user has no match for the job.
+  // The applied_at after the change (null once moved back), or undefined when the job doesn't exist.
   setApplied: (userId: string, jobId: string, applied: boolean) => Promise<string | null | undefined>;
   loadProfile: (userId: string) => Promise<SavedProfile>;
 }
