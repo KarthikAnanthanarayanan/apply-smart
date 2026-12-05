@@ -104,12 +104,18 @@ export function HowPage({ stats, scored }: Props) {
     };
   }, [play]);
 
-  const employers = stats ? number(stats.employers) : "—";
+  const employers = stats ? `${number(stats.employers)} ` : ""; // the real count; until it's in, the line reads without it
   const steps = [
-    { title: "Read", text: `${employers} employer career sites, checked every night.` },
-    { title: "Understood", text: "Every role read for its skills, level and must-haves." },
-    { title: "Shortlisted", text: "At least 250 roles closest to your profile." },
-    { title: "Scored", text: "AI rates each one out of 100." },
+    { title: "Read", text: `Every night we check ${employers}career sites from small startups to big companies.` },
+    { title: "Understood", text: "Our AI reads each ad like a recruiter would and picks out the role, its level and what it asks for." },
+    {
+      title: "Shortlisted",
+      text: "It then matches every job to your roles and resume so you never waste hours scrolling job sites or applying to the wrong jobs.",
+    },
+    {
+      title: "Scored",
+      text: "Our AI is trained on over a thousand real matches and scores each job out of 100. Every job scoring 30 or more goes into Yours and you always get at least 250.",
+    },
   ];
   return (
     <section className="narrow" aria-labelledby="how-h">
@@ -120,11 +126,12 @@ export function HowPage({ stats, scored }: Props) {
             AI-powered
           </span>
           <h1 id="how-h" className="title">
-            How we score every job
+            How we shortlist jobs
           </h1>
         </div>
         <p className="lede">
-          Every night, our AI scores new roles against <u>your</u> profile.
+          Every night, our AI reads every new job and works out how well it fits <u>you</u>, so your best options are waiting{" "}
+          <strong>before anyone else has seen them</strong>.
         </p>
         <div className="stats">
           <div className="stat">

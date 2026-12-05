@@ -48,8 +48,8 @@ test.describe("accessibility", () => {
     await expectNoViolations(page, "Jobs, Applied");
 
     await page.goto("/#how");
-    await expect(page.getByRole("heading", { level: 1, name: "How we score every job" })).toBeVisible(); // its code loads first
-    await expectNoViolations(page, "How we score");
+    await expect(page.getByRole("heading", { level: 1, name: "How we shortlist jobs" })).toBeVisible(); // its code loads first
+    await expectNoViolations(page, "Why you’re ahead");
 
     await page.goto("/#profile");
     await page.getByRole("button", { name: "No resume handy? Fill in the basics" }).click();
@@ -106,9 +106,9 @@ test.describe("accessibility", () => {
     await expect(page.locator("article.job")).toHaveCount(1);
     await expectNoViolations(page, "Jobs, Applied");
 
-    await nav(page).getByRole("button", { name: "How we score" }).click();
+    await nav(page).getByRole("button", { name: "Why you’re ahead" }).click();
     await expect(page.getByText("scored for you")).toBeVisible();
-    await expectNoViolations(page, "How we score");
+    await expectNoViolations(page, "Why you’re ahead");
 
     await page.getByRole("button", { name: /Account menu/ }).click();
     await expect(page.getByRole("menu")).toBeVisible();

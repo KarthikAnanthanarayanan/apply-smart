@@ -29,6 +29,9 @@ test.describe("a visitor", () => {
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1, name: "Your next role starts here" })).toBeVisible();
     await expect(page).toHaveTitle("Jobs · ApplyAhead");
+    // The hero's front card is a full-time job
+    await expect(page.locator(".art-main text").filter({ hasText: "Full-time" })).toHaveCount(3);
+    await expect(page.locator(".art-main text").filter({ hasText: "Grad program" })).toHaveCount(0);
     await expect(page.getByRole("tab", { name: "More roles" })).toHaveAttribute("aria-selected", "true");
     await expect(page.getByRole("tabpanel").getByRole("heading", { level: 2 })).toHaveText("More roles");
 
@@ -109,19 +112,21 @@ test.describe("a visitor", () => {
     await expect(page.getByRole("heading", { name: "Nothing applied to yet" })).toBeVisible();
 
     // Pages, both ways: header, buttons, browser Back and Forward
-    await nav(page).getByRole("button", { name: "How we score" }).click();
+    await nav(page).getByRole("button", { name: "Why you’re ahead" }).click();
     await expect(page).toHaveURL(/#how$/);
-    await expect(page.getByRole("heading", { name: "How we score every job" })).toBeVisible();
-    await expect(page).toHaveTitle("How we score · ApplyAhead");
+    await expect(page.getByRole("heading", { name: "How we shortlist jobs" })).toBeVisible();
+    await expect(page).toHaveTitle("Why you’re ahead · ApplyAhead");
     await expect(page.locator(".stat b").first()).toHaveText("14,774");
-    await expect(page.getByText("1,132 employer career sites, checked every night.")).toBeVisible();
-    await expect(page.getByText("AI rates each one out of 100.", { exact: true })).toBeVisible();
-    await expect(nav(page).getByRole("button", { name: "How we score" })).toHaveAttribute("aria-current", "page");
+    await expect(page.getByText("Every night we check 1,132 career sites from small startups to big companies.")).toBeVisible();
+    await expect(page.getByText("before anyone else has seen them")).toBeVisible();
+    await expect(nav(page).getByRole("button", { name: "Why you’re ahead" })).toHaveAttribute("aria-current", "page");
     await page.goBack();
     await expect(page.getByRole("heading", { level: 1, name: "Your next role starts here" })).toBeVisible();
     await page.goForward();
-    await expect(page.getByRole("heading", { name: "How we score every job" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "How we shortlist jobs" })).toBeVisible();
     await nav(page).getByRole("button", { name: "Jobs" }).click();
+    await expect(page.locator(".how-btn")).toHaveText("Why you’re ahead");
+    await expect(page.locator(".how-btn svg.star")).toHaveCount(1);
     await page.locator(".how-btn").click();
     await expect(page).toHaveURL(/#how$/);
     await page.getByRole("link", { name: "ApplyAhead, go to Jobs" }).click();
@@ -276,8 +281,8 @@ test.describe("click-through", () => {
     await expect(card(page, other.title)).toHaveCount(1);
     await expect.poll(() => api.appliedCalls.slice(2)).toEqual([`POST ${other.jobId}`, `DELETE ${other.jobId}`]);
 
-    // How we score counts the user's matches
-    await nav(page).getByRole("button", { name: "How we score" }).click();
+    // Why you’re ahead counts the user's matches
+    await nav(page).getByRole("button", { name: "Why you’re ahead" }).click();
     await expect(page.getByText("scored for you")).toBeVisible();
 
     // Profile: avatar, name, a section for each part; the save bar only once something changed
@@ -428,8 +433,8 @@ test.describe("click-through", () => {
     await page.goto("/");
     await expect(page.locator("article.job.instant")).toHaveCount(JOBS.length);
     await expect(page.locator(".hero.play")).toHaveCount(0);
-    await nav(page).getByRole("button", { name: "How we score" }).click();
-    await expect(page.getByRole("heading", { name: "How we score every job" })).toBeVisible();
+    await nav(page).getByRole("button", { name: "Why you’re ahead" }).click();
+    await expect(page.getByRole("heading", { name: "How we shortlist jobs" })).toBeVisible();
     await context.close();
   });
 });

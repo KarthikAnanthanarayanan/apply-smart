@@ -49,8 +49,8 @@ test("a visitor browses, signs in, adds a resume, gets scored matches, clicks Ap
   await expect(page.locator("article.job").first()).toBeVisible();
   await expect(page.getByRole("button", { name: /See your match score for/ }).first()).toBeVisible();
 
-  await nav.getByRole("button", { name: "How we score" }).click();
-  await expect(page.getByRole("heading", { name: "How we score every job" })).toBeVisible();
+  await nav.getByRole("button", { name: "Why you’re ahead" }).click();
+  await expect(page.getByRole("heading", { name: "How we shortlist jobs" })).toBeVisible();
   await expect(page.locator(".stat b").first()).not.toHaveText("—");
   await nav.getByRole("button", { name: "Jobs" }).click();
 

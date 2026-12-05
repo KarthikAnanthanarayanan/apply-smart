@@ -263,7 +263,7 @@ const Top = memo(function Top({
             </button>
             <button type="button" className="ghost how-btn" onClick={goHow}>
               <StarIcon />
-              How we score
+              Why you’re ahead
             </button>
           </div>
         </div>

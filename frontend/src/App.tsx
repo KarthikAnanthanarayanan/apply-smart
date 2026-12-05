@@ -74,7 +74,7 @@ const FINISHED_SHOWN_MS = 5200; // the banner's fade (app.css) takes 5s
 const signInStart: SignInState = { kind: "signin", busy: null, error: "" };
 
 function pageTitle(view: View, hasProfile: boolean): string {
-  const page = { jobs: "Jobs", how: "How we score", profile: hasProfile ? "Your profile" : "Add your profile", privacy: "Privacy Policy" }[
+  const page = { jobs: "Jobs", how: "Why you’re ahead", profile: hasProfile ? "Your profile" : "Add your profile", privacy: "Privacy Policy" }[
     view
   ];
   return `${page} · ApplyAhead`;
