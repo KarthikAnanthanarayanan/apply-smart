@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { compress } from "hono/compress";
 import { cors } from "hono/cors";
 import { secureHeaders } from "hono/secure-headers";
 import { runOnDemand } from "../ai/llm/client/gate.js";
@@ -63,6 +64,8 @@ export function createApp(deps: ApiDeps & PublicDeps, { corsOrigins = [] }: AppO
   const app = new Hono<ApiEnv>();
   const v1 = new Hono<ApiEnv>();
 
+  // JSON shrinks about five times gzipped: the feed's first page is 14 KB, 3 KB sent.
+  app.use(`${API_PREFIX}/*`, compress());
   app.use(
     "*",
     secureHeaders({

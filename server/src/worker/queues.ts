@@ -79,7 +79,9 @@ export function syncConcurrency(board: JobBoard, max: number | null = numberSett
 
 const HOUR = 60 * 60;
 
-type QueueSettings = Pick<Queue, "policy" | "retryLimit" | "retryDelay" | "expireInSeconds">;
+const DAY = 24 * HOUR;
+
+type QueueSettings = Pick<Queue, "policy" | "retryLimit" | "retryDelay" | "expireInSeconds" | "deleteAfterSeconds">;
 
 export const QUEUE_SETTINGS: Record<string, QueueSettings> = {
   [DISPATCH_JOB_SYNCS]: {
@@ -96,6 +98,8 @@ export const QUEUE_SETTINGS: Record<string, QueueSettings> = {
         retryLimit: 1,
         retryDelay: 15 * 60,
         expireInSeconds: 2 * HOUR,
+        // One job per company a night, read by nothing once it's done: two nights' are kept, not pg-boss's seven.
+        deleteAfterSeconds: 2 * DAY,
       },
     ]),
   ),

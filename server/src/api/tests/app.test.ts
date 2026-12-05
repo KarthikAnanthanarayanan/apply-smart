@@ -603,6 +603,17 @@ describe("public routes", () => {
     assert.equal((await api.request("/api/v1/jobs?cursor=abc")).headers.get("cache-control"), null);
   });
 
+  it("gzips a large answer for a browser that takes gzip", async () => {
+    const jobs = Array.from({ length: 30 }, (_, i) => ({ jobId: String(i), title: "Graduate Software Engineer" }));
+    const api = app({ listFeed: async () => ({ ok: true, jobs, nextCursor: null, total: 30 }) as never });
+    const zipped = await api.request("/api/v1/jobs", { headers: { "accept-encoding": "gzip" } });
+    assert.equal(zipped.headers.get("content-encoding"), "gzip");
+    assert.match(zipped.headers.get("vary") ?? "", /accept-encoding/i);
+    const text = await new Response(zipped.body!.pipeThrough(new DecompressionStream("gzip"))).text();
+    assert.equal(JSON.parse(text).jobs.length, 30);
+    assert.equal((await api.request("/api/v1/jobs")).headers.get("content-encoding"), null);
+  });
+
   it("answers a bad job list query with 400", async () => {
     const res = await app({ listFeed: async () => ({ ok: false, reason: "limit must be at most 100." }) }).request(
       "/api/v1/jobs?limit=101",

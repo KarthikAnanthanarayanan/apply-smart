@@ -10,6 +10,7 @@ import {
   SCORE_MATCHES,
   QUEUE_SETTINGS,
   SCHEDULE_TIME_ZONE,
+  SYNC_JOBS_QUEUES,
   WEEKLY_DISCOVERY_CRON,
   isScoring,
   lastScoringFailed,
@@ -35,6 +36,13 @@ describe("Gemini steps' expiry", () => {
     const extractionMs = 30_000;
     assert.ok(QUEUE_SETTINGS[PARSE_RESUME]!.expireInSeconds! * 1000 > geminiWorstMs + extractionMs);
     assert.ok(QUEUE_SETTINGS[SCORE_MATCHES]!.expireInSeconds! * 1000 > geminiWorstMs);
+  });
+});
+
+describe("finished jobs kept", () => {
+  it("are two days of sync jobs, while a user's scoring runs keep pg-boss's default for lastScoringFailed", () => {
+    for (const queue of Object.values(SYNC_JOBS_QUEUES)) assert.equal(QUEUE_SETTINGS[queue]!.deleteAfterSeconds, 2 * 24 * 60 * 60);
+    assert.equal(QUEUE_SETTINGS[SCORE_MATCHES]!.deleteAfterSeconds, undefined);
   });
 });
 
