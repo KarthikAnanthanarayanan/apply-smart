@@ -9,7 +9,7 @@ export class ApiError extends Error {
   }
 }
 
-const NETWORK_ERROR = "We couldn’t reach Apply Smart. Check your connection and try again.";
+const NETWORK_ERROR = "We couldn’t reach ApplyAhead. Check your connection and try again.";
 const UNKNOWN_ERROR = "Something went wrong. Please try again.";
 
 type RequestOptions = RequestInit & { token?: string | null };

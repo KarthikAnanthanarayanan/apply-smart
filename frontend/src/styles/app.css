@@ -1,5 +1,5 @@
-/* Apply Smart. Morning light: a luminous, barely-blue page with one white sheet on it.
-   Everything from "* box-sizing" to the reduced-motion block is docs/design/apply-smart-prototype.html's own CSS,
+/* ApplyAhead. Morning light: a luminous, barely-blue page with one white sheet on it.
+   Everything from "* box-sizing" to the reduced-motion block is docs/design/applyahead-prototype.html's own CSS,
    unchanged; the tokens are in tokens.css. The app's own additions are at the end. */
 *,*::before,*::after{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%;scroll-padding-top:calc(env(safe-area-inset-top,0px) + 84px);scroll-padding-bottom:96px}

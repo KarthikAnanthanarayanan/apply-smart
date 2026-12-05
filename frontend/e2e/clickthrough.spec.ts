@@ -28,7 +28,7 @@ test.describe("a visitor", () => {
     await mockApi(page);
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1, name: "Your next role starts here" })).toBeVisible();
-    await expect(page).toHaveTitle("Jobs · Apply Smart");
+    await expect(page).toHaveTitle("Jobs · ApplyAhead");
     await expect(page.getByRole("tab", { name: "More roles" })).toHaveAttribute("aria-selected", "true");
     await expect(page.getByRole("tabpanel").getByRole("heading", { level: 2 })).toHaveText("More roles");
 
@@ -112,7 +112,7 @@ test.describe("a visitor", () => {
     await nav(page).getByRole("button", { name: "How we score" }).click();
     await expect(page).toHaveURL(/#how$/);
     await expect(page.getByRole("heading", { name: "How we score every job" })).toBeVisible();
-    await expect(page).toHaveTitle("How we score · Apply Smart");
+    await expect(page).toHaveTitle("How we score · ApplyAhead");
     await expect(page.locator(".stat b").first()).toHaveText("14,774");
     await expect(page.getByText("1,132 employer career sites, checked every night.")).toBeVisible();
     await expect(page.getByText("AI rates each one out of 100.", { exact: true })).toBeVisible();
@@ -124,14 +124,14 @@ test.describe("a visitor", () => {
     await nav(page).getByRole("button", { name: "Jobs" }).click();
     await page.locator(".how-btn").click();
     await expect(page).toHaveURL(/#how$/);
-    await page.getByRole("link", { name: "Apply Smart, go to Jobs" }).click();
+    await page.getByRole("link", { name: "ApplyAhead, go to Jobs" }).click();
     await expect(page).toHaveURL(/#jobs$/);
 
     // Privacy: footer link, contents links, placeholders, back to jobs; no hero
     await page.getByRole("link", { name: "Privacy Policy" }).click();
     await expect(page).toHaveURL(/#privacy$/);
     await expect(page.getByRole("heading", { name: "Privacy Policy", level: 1 })).toBeVisible();
-    await expect(page).toHaveTitle("Privacy Policy · Apply Smart");
+    await expect(page).toHaveTitle("Privacy Policy · ApplyAhead");
     await expect(page.locator(".fill")).toHaveText(["[legal name and ABN]", "[privacy email]", "[privacy email]"]);
     await expect(page.getByText("To keep track of the jobs you’ve applied to.")).toBeVisible();
     await expect(page.locator(".hero")).toBeHidden();
@@ -185,7 +185,7 @@ test.describe("click-through", () => {
     await menu(page, "Create profile");
     await expect(page).toHaveURL(/#profile$/);
     await expect(page.getByRole("heading", { name: "Your dream job is one upload away" })).toBeVisible();
-    await expect(page).toHaveTitle("Add your profile · Apply Smart");
+    await expect(page).toHaveTitle("Add your profile · ApplyAhead");
     await expect(page.locator(".proof strong")).toHaveText("78%");
     await expect(page.locator(".cta")).toHaveCount(1); // only the header's menu, which keeps Log in, on its own page
 
@@ -283,7 +283,7 @@ test.describe("click-through", () => {
     // Profile: avatar, name, a section for each part; the save bar only once something changed
     await menu(page, "Your profile");
     await expect(page.getByRole("heading", { name: "Liam Nguyen" })).toBeVisible();
-    await expect(page).toHaveTitle("Your profile · Apply Smart");
+    await expect(page).toHaveTitle("Your profile · ApplyAhead");
     await expect(page.locator(".pcard > h2")).toHaveText(["Resume", "Roles", "Education", "Experience", "Projects"]);
     await expect(page.getByRole("heading", { name: "Account" })).toHaveCount(0);
     // Roles: "+ Add" opens the field; Enter adds, Escape closes it and focus goes back

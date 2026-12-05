@@ -10,7 +10,7 @@ describe("robotsRules", () => {
   });
 
   it("uses only our own group when there is one, matched by the whole name", () => {
-    const text = "User-agent: *\nDisallow: /\n\nUser-agent: ApplySmartLogos\nAllow: /\n";
+    const text = "User-agent: *\nDisallow: /\n\nUser-agent: ApplyAheadLogos\nAllow: /\n";
     assert.equal(robotsAllow(robotsRules(text), "/"), true);
     const partial = "User-agent: Logos\nAllow: /\n\nUser-agent: *\nDisallow: /\n";
     assert.equal(robotsAllow(robotsRules(partial), "/"), false);

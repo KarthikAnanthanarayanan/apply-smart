@@ -6,9 +6,9 @@ const CALLBACK_PARAMS = ["code", "error", "error_code", "error_description", "er
 
 export const CANCELLED = "Sign-in was cancelled. Choose Google or Microsoft to try again.";
 export const NEEDS_ADMIN =
-  "Your university or workplace has to approve Apply Smart before that Microsoft account can sign in. Continue with Google, or use a personal Microsoft account.";
+  "Your university or workplace has to approve ApplyAhead before that Microsoft account can sign in. Continue with Google, or use a personal Microsoft account.";
 export const NO_EMAIL =
-  "That account didn’t give us a confirmed email address, which your Apply Smart account needs. Choose the other option, or use another account.";
+  "That account didn’t give us a confirmed email address, which your ApplyAhead account needs. Choose the other option, or use another account.";
 export const FAILED = "We couldn’t sign you in. Try again, or choose the other option.";
 
 // Microsoft's admin consent errors (AADSTS90094, 90095 and 65001) and a user declining (65004) both arrive as

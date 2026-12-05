@@ -15,7 +15,7 @@ export function SiteFooter({ go }: { go: (view: View) => void }) {
           Privacy Policy
         </a>
       </nav>
-      <p>© 2026 Apply Smart</p>
+      <p>© 2026 ApplyAhead</p>
     </footer>
   );
 }

@@ -719,22 +719,22 @@ describe("hardening", () => {
   });
 
   it("allows only the configured origins to call it from another origin", async () => {
-    const api = app({}, { corsOrigins: ["https://applysmart.example"] });
+    const api = app({}, { corsOrigins: ["https://applyahead.example"] });
     const preflight = (origin: string) =>
       api.request("/api/v1/matches", {
         method: "OPTIONS",
         headers: { origin, "access-control-request-method": "GET", "access-control-request-headers": "authorization" },
       });
-    const allowed = await preflight("https://applysmart.example");
-    assert.equal(allowed.headers.get("access-control-allow-origin"), "https://applysmart.example");
+    const allowed = await preflight("https://applyahead.example");
+    assert.equal(allowed.headers.get("access-control-allow-origin"), "https://applyahead.example");
     assert.match(allowed.headers.get("access-control-allow-headers") ?? "", /Authorization/i);
     assert.equal((await preflight("https://evil.example")).headers.get("access-control-allow-origin"), null);
-    const list = await api.request("/api/v1/jobs", { headers: { origin: "https://applysmart.example" } });
-    assert.equal(list.headers.get("access-control-allow-origin"), "https://applysmart.example");
+    const list = await api.request("/api/v1/jobs", { headers: { origin: "https://applyahead.example" } });
+    assert.equal(list.headers.get("access-control-allow-origin"), "https://applyahead.example");
   });
 
   it("sends no CORS headers when no origins are configured", async () => {
-    const res = await app().request("/api/v1/jobs", { headers: { origin: "https://applysmart.example" } });
+    const res = await app().request("/api/v1/jobs", { headers: { origin: "https://applyahead.example" } });
     assert.equal(res.headers.get("access-control-allow-origin"), null);
   });
 

@@ -92,14 +92,14 @@ export function Header({ view, signedIn, initials, go, onLogIn, onSignOut }: Pro
           href="#jobs"
           className="brand"
           id="home"
-          aria-label="Apply Smart, go to Jobs"
+          aria-label="ApplyAhead, go to Jobs"
           onClick={(e) => {
             e.preventDefault();
             go("jobs");
           }}
         >
           <LogoIcon />
-          <span className="brand-name">Apply Smart</span>
+          <span className="brand-name">ApplyAhead</span>
         </a>
         <div className="navr">
           <nav className="links" aria-label="Main">

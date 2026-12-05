@@ -1,5 +1,5 @@
 {
-  "name": "apply-smart-config",
+  "name": "applyahead-config",
   "private": true,
   "scripts": {
     "format": "prettier --config .prettierrc.json --ignore-path .prettierignore --write ../frontend ../server ../database",

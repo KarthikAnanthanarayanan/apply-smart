@@ -46,7 +46,7 @@ describe("callbackProblem", () => {
 
   it("says a university or workplace has to approve the app when Microsoft needs an admin's consent", () => {
     for (const description of [
-      "AADSTS90094: An administrator of Contoso University has set a policy that prevents you from granting Apply Smart the permissions it is requesting.",
+      "AADSTS90094: An administrator of Contoso University has set a policy that prevents you from granting ApplyAhead the permissions it is requesting.",
       "AADSTS65001: The user or administrator has not consented to use the application.",
       "Need admin approval",
     ])

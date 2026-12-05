@@ -77,7 +77,7 @@ function pageTitle(view: View, hasProfile: boolean): string {
   const page = { jobs: "Jobs", how: "How we score", profile: hasProfile ? "Your profile" : "Add your profile", privacy: "Privacy Policy" }[
     view
   ];
-  return `${page} · Apply Smart`;
+  return `${page} · ApplyAhead`;
 }
 
 function userName(session: Session | null): string {

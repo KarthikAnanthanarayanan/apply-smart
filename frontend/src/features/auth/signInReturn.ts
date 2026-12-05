@@ -13,7 +13,7 @@ export interface SignInReturn {
 }
 
 const STALE_MS = 30 * 60 * 1000;
-const DB = "applysmart";
+const DB = "applyahead";
 const STORE = "pending";
 const RESUME = "resume";
 

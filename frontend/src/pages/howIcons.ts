@@ -1,4 +1,4 @@
-// The four step icons on How we score, as in docs/design/apply-smart-prototype.html: a magnifier over an ad, a ticked
+// The four step icons on How we score, as in docs/design/applyahead-prototype.html: a magnifier over an ad, a ticked
 // checklist, a funnel the shortlisted balls bounce through (SMIL, started by HowPage), and a score ring.
 export const STEP_ICONS = [
   `<rect class="m-ad" x="4" y="3" width="28" height="26" rx="4"/><rect class="m-adline" x="9" y="9" width="18" height="2.6" rx="1.3"/><rect class="m-adline" x="9" y="14.5" width="13" height="2.6" rx="1.3"/><rect class="m-adline" x="9" y="20" width="16" height="2.6" rx="1.3"/><g class="m-glass"><circle cx="38" cy="15" r="7.5"/><path d="M43.5 20.5l6 6"/></g>`,

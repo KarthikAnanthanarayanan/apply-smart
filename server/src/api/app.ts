@@ -16,7 +16,7 @@ const DEFAULT_PORT = 3001;
 // Helper functions used to start the app.
 
 // The browser origins allowed to call the API from another origin, from CORS_ORIGINS: a comma-separated list such as
-// "https://applysmart.com.au,https://www.applysmart.com.au". None when unset, so only same-origin pages can call it.
+// "https://applyahead.com.au,https://www.applyahead.com.au". None when unset, so only same-origin pages can call it.
 export function readCorsOrigins(raw: string | undefined): string[] {
   const origins = (raw ?? "")
     .split(",")

@@ -7,8 +7,16 @@ interface VisitorClick {
   job: Job;
 }
 
+// Kept under this key before the product was renamed ApplyAhead; moved to the new key the first time it's read.
+const OLD_KEY = "applysmart:clicked";
+
 function read(): Record<string, VisitorClick> {
   try {
+    const old = readStored("local", OLD_KEY);
+    if (old !== null) {
+      if (readStored("local", STORAGE_KEYS.visitorClicks) === null) writeStored("local", STORAGE_KEYS.visitorClicks, old);
+      writeStored("local", OLD_KEY, null);
+    }
     const parsed: unknown = JSON.parse(readStored("local", STORAGE_KEYS.visitorClicks) ?? "{}");
     return parsed && typeof parsed === "object" ? (parsed as Record<string, VisitorClick>) : {};
   } catch {

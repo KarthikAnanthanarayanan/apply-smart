@@ -117,7 +117,7 @@
     "openai_api_key": "env(OPENAI_API_KEY)"
   },
 
-  // No email testing server (Mailpit): Apply Smart sends no email, and signs in only with Google or Microsoft.
+  // No email testing server (Mailpit): ApplyAhead sends no email, and signs in only with Google or Microsoft.
   "local_smtp": {
     "enabled": false
   },
@@ -401,7 +401,7 @@
   },
 
   "edge_runtime": {
-    "enabled": false, // unused by apply-smart; keeps the local VM small
+    "enabled": false, // unused by ApplyAhead; keeps the local VM small
     // Supported request policies: `oneshot`, `per_worker`.
     // `per_worker` (default) — enables hot reload during local development.
     // `oneshot` — fallback mode if hot reload causes issues (e.g. in large repos or with symlinks).
@@ -417,7 +417,7 @@
   },
 
   "analytics": {
-    "enabled": false, // unused by apply-smart; keeps the local VM small
+    "enabled": false, // unused by ApplyAhead; keeps the local VM small
     "port": 54327,
     // Configure one of the supported backends: `postgres`, `bigquery`.
     "backend": "postgres"

@@ -67,7 +67,7 @@ test.describe("accessibility", () => {
       return route.fulfill({ status: 302, headers: { location: back.toString() } });
     });
     await page.getByRole("dialog").getByRole("button", { name: "Continue with Microsoft" }).click();
-    await expect(page.getByRole("dialog").getByRole("alert")).toContainText("has to approve Apply Smart");
+    await expect(page.getByRole("dialog").getByRole("alert")).toContainText("has to approve ApplyAhead");
     await expectNoViolations(page, "the sign-in dialog, after a university blocked Microsoft");
     await page.keyboard.press("Escape");
 

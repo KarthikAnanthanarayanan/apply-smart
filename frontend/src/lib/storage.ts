@@ -1,8 +1,8 @@
 type Kind = "local" | "session";
 
 export const STORAGE_KEYS = {
-  signInReturn: "applysmart:signInReturn",
-  visitorClicks: "applysmart:clicked",
+  signInReturn: "applyahead:signInReturn",
+  visitorClicks: "applyahead:clicked",
 };
 
 function storageFor(kind: Kind): Storage | null {

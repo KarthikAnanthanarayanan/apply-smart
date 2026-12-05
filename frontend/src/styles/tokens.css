@@ -1,4 +1,4 @@
-/* Apply Smart's tokens: colour, type, space, radius, shadow and motion. The app is light-only. Colour is kept for meaning
+/* ApplyAhead's tokens: colour, type, space, radius, shadow and motion. The app is light-only. Colour is kept for meaning
    (chips, Apply, scores, active states, focus); everything else is a calm neutral. */
 :root{
   color-scheme:light;

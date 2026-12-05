@@ -1,7 +1,7 @@
 // robots.txt as RFC 9309 reads it: the rules of the group that names our agent, else the "*" group; of those, the
 // longest that matches a path decides, and Allow wins a tie. "*" matches any run of characters and "$" the path's end.
 
-export const AGENT = "ApplySmartLogos";
+export const AGENT = "ApplyAheadLogos";
 
 interface Rule {
   allow: boolean;

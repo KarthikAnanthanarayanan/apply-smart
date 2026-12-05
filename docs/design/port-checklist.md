@@ -1,6 +1,6 @@
 # Port checklist: prototype → app
 
-The source of truth is [apply-smart-prototype.html](apply-smart-prototype.html). Each line is a difference found by opening the prototype and the app side by side (Playwright, 390, 768 and 1280px, every page and state) and by reading both codebases. The prototype wins, except for real data, sign-in and the API. A ticked item is done and was checked in the app; deliberate differences are listed at the end with their reasons.
+The source of truth is [applyahead-prototype.html](applyahead-prototype.html). Each line is a difference found by opening the prototype and the app side by side (Playwright, 390, 768 and 1280px, every page and state) and by reading both codebases. The prototype wins, except for real data, sign-in and the API. A ticked item is done and was checked in the app; deliberate differences are listed at the end with their reasons.
 
 ## Tokens and foundations
 
@@ -13,7 +13,7 @@ The source of truth is [apply-smart-prototype.html](apply-smart-prototype.html).
 - [x] Content sits on one white sheet (`#view`), max 1040px, rounded `--r-sheet`, square bottom corners at 1072px and under (the app had no sheet: a floating headline card and boxed job cards).
 - [x] Header: translucent `--bg` with blur, the hairline fades in only after 48px of scroll (the app's header was solid white with a fixed rule).
 - [x] Footer: sits under the sheet on the page background, 104px bottom padding, no top rule (the app had a full-width rule above it).
-- [x] `html lang="en-AU"`, `viewport-fit=cover`, the prototype's meta description, per-page titles (`Jobs · Apply Smart` …).
+- [x] `html lang="en-AU"`, `viewport-fit=cover`, the prototype's meta description, per-page titles (`Jobs · ApplyAhead` …).
 - [x] Scroll padding (84px top, 96px bottom), `:focus-visible` 2px brand ring, the safe-area strip above the sticky header.
 - [x] Reduced motion: everything static and instant (the prototype's reduced-motion block).
 - [x] Gaps: art 12px under the header, sheet 16px under the art, at every width.
@@ -111,7 +111,7 @@ The source of truth is [apply-smart-prototype.html](apply-smart-prototype.html).
 - [x] Keep the current (4 December) wording; "Delete everything" now says "by emailing [privacy email] from the address you signed up with", and "When you ask us to delete your account".
 - [x] `[legal name and ABN]` and `[privacy email]` are plain bold placeholders.
 - [x] `public/privacy.html` says the same.
-- [x] Footer: Privacy Policy and © 2026 Apply Smart.
+- [x] Footer: Privacy Policy and © 2026 ApplyAhead.
 
 ## Feedback and motion
 
