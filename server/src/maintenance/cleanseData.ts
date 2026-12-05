@@ -7,6 +7,7 @@ import {
   type DeletedCompany,
   type FlaggableCompany,
 } from "../../../database/queries/companies.js";
+import { deleteFeedbackBefore } from "../../../database/queries/feedback.js";
 import { normaliseCompanyName } from "../jobs/companyNames.js";
 import { isIntermediary } from "../jobs/intermediaries.js";
 import { deleteCrossBoardCopies } from "./crossBoardCopies.js";
@@ -16,6 +17,7 @@ const NO_AU_JOBS_DAYS = 30; // a company listing no Australian job for this long
 // A company whose fetch failed this many nights in a row is deleted with its jobs. Until then its jobs are kept,
 // however old: ingestion keeps every job a board still lists.
 const MAX_FAILED_NIGHTS = 7;
+const FEEDBACK_DAYS = 90; // a user_job_feedback row not updated for this long is deleted
 
 // clean the db after the ingestion and right before the analysis (to save costs)
 export async function cleanseData(): Promise<void> {
@@ -34,6 +36,9 @@ export async function cleanseData(): Promise<void> {
   const { flagged, unflagged } = await flagIntermediaries();
   console.log(`Flagged ${flagged} companies as agencies or aggregators, unflagged ${unflagged}`);
 
+  const forgotten = await forgetOldFeedback();
+  console.log(`Deleted ${forgotten} feedback rows not updated in ${FEEDBACK_DAYS} days`);
+
   const copies = await deleteCrossBoardCopies();
   const shown = copies
     .slice(0, 20)
@@ -41,6 +46,12 @@ export async function cleanseData(): Promise<void> {
   console.log(
     `Deleted ${copies.length} copies of jobs their employer lists on another board${shown.length > 0 ? `: ${shown.join("; ")}` : ""}`,
   );
+}
+
+// Deletes what users did with jobs (user_job_feedback) when it hasn't changed in FEEDBACK_DAYS: retraining reads only
+// the recent past, and nothing is kept longer than it's useful. The number deleted.
+export async function forgetOldFeedback(now = Date.now(), deleteBefore = deleteFeedbackBefore): Promise<number> {
+  return deleteBefore(new Date(daysBefore(now, FEEDBACK_DAYS)).toISOString());
 }
 
 // Gives every company its name without a legal form or bracketed region (normaliseCompanyName), with its jobs. Ingest

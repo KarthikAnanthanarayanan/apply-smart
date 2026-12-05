@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { flagIntermediaries, normaliseCompanyNames } from "../cleanseData.js";
+import { flagIntermediaries, forgetOldFeedback, normaliseCompanyNames } from "../cleanseData.js";
 
 describe("flagIntermediaries", () => {
   it("flags agencies, unflags a company renamed since, and leaves the rest untouched", async () => {
@@ -62,5 +62,17 @@ describe("normaliseCompanyNames", () => {
       rename: async () => "permission denied",
     });
     assert.deepEqual(renamed, []);
+  });
+});
+
+describe("forgetOldFeedback", () => {
+  it("deletes the feedback rows not updated in 90 days", async () => {
+    const cutoffs: string[] = [];
+    const deleted = await forgetOldFeedback(Date.parse("2026-12-05T03:00:00Z"), async (before) => {
+      cutoffs.push(before);
+      return 4;
+    });
+    assert.equal(deleted, 4);
+    assert.deepEqual(cutoffs, ["2026-09-06T03:00:00.000Z"]);
   });
 });
