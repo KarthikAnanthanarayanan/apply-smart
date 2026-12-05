@@ -1,5 +1,43 @@
 # Finish state (resume here after a compaction)
 
+## CURRENT PLAN: ApplyAhead (user, 2026-12-05 evening) — supersedes the plan below where they differ
+
+Design source of truth: docs/design/applyahead-prototype.html (old prototype removed). Rules: local first; back up prod
+before any prod change; no LLM calls except the resume parse; no new reports; no manual data edits; parallel streams in
+own worktrees/branches, never two streams on one file, API changes in docs/api-contract.md first, one local-DB writer
+at a time (lock: mkdir scratchpad/db.lock), no prod/push until all merged. Steps 1-3 parallel; step 4 (schema) before
+anything querying roles/titles is tested; step 5 alone at the end.
+
+- Step 0: finish running work (local nightly pipeline run, messy-data spec + fixture), merge, rerun tests. Conflicts
+  found: 0088 dropped custom_titles -> rewritten to keep it (local table restored from the pre-0088 dump, 27 rows);
+  scoring embeds role summaries during the run (backend stream's change) -> must move to profile confirm (scoring =
+  SQL only, no Gemini). "How we score" copy and "Apply Smart" name -> replaced in steps 1/2.
+- Step 1: rename to ApplyAhead everywhere (UI, titles, meta, emails, Privacy Policy, README, package names, config,
+  storage keys); domains applyahead.com.au + applyahead.au; site/redirect URLs; list manual Supabase/Google/Azure
+  settings. (Supabase local project_id rename = new Docker stack: do in step 5 with dump/restore.)
+- Step 2: design: "Why you're ahead" (sparkle) nav + hero button; page headline "How we shortlist jobs" + prototype
+  lede (bold "before anyone else has seen them") + four steps word for word; hero card chip "Full-time"; rotating
+  motivating lines while parsing; scoring status card (thick gradient bar, light sweep, live % and count) on real
+  progress.
+- Step 3: optimistic UI everywhere with smooth rollback + calm black toast; scoring SQL-only (no Gemini), first 30 jobs
+  first then the rest, parallel up to the pool, streamed (SSE/Realtime) card by card; one instance-wide Gemini limiter
+  at the real paid-tier limits (look them up), fair, new uploads first, 50 simultaneous uploads each waiting <= one
+  parse; on 429 retry once then fail over to a second model (same instruction + validation); never a free tier; test
+  with a simulated 429.
+- Step 4: custom_titles + role_summaries shared embedding tables keyed by text (insert on conflict do nothing, never
+  re-embed); link tables user_titles(user_id->profiles, title->custom_titles, PK both) and user_role_summaries(user_id,
+  summary, PK both); NO job_id in role_summaries, NO user_id in custom_titles; replace profiles.wanted_roles with the
+  link tables, every query via joins, tests. Drop settings with NO new table: weights in a versioned constant
+  server/src/matching/weights.ts (version + training date comment), written by the calibration script on retrain;
+  discovery always processes the latest Common Crawl index (no stored last crawl; derive a date from the newest company
+  row if needed); anything else -> code constants or env.
+- Step 5 (alone): all unit, e2e (rollback path, 429 failover, 50 simultaneous uploads vs mocked Gemini), axe at 390 and
+  1280, typecheck, lint, calibration pass; scoring identical before/after the schema change for every test profile
+  (snapshot before step 4!); finish the earlier plan (LAST B cleanup, LAST C config grouping, fresh clone); README +
+  config/architecture.svg; back up prod + confirm, migrations (0083-...), verify prod end to end, push.
+- Final report (short): what was stopped/rewritten in step 0, what changed, Gemini limits found + concurrency set, time
+  to first 30 jobs and full list, manual Supabase/Google/Azure settings.
+
 The brief: finish Apply Smart (steps 1-9 below). The design source of truth is `docs/design/apply-smart-prototype.html`,
 copied from `~/Downloads/apply-smart-prototype (3).html` (the newest, 2026-12-05 14:26). Commit straight to main in
 small steps. Hard rules: no LLM call but the resume parse; never ship a matching change worse than the current model on
