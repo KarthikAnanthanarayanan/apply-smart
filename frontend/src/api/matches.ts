@@ -3,7 +3,6 @@ import type { Job } from "./jobs";
 
 export interface Match extends Job {
   matchScore: number | null; // 0-100; null for a More roles job applied to before it was scored
-  matchedTitle: string | null; // the wanted role it matched, as the user wrote it
   appliedAt: string | null;
 }
 

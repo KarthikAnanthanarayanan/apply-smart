@@ -15,7 +15,6 @@ export interface MatchRow {
   apply_url: string | null;
   last_updated: string;
   match_score: number | null; // null for a More roles job applied to before it was scored
-  matched_title: string | null;
   scored_at: string;
   applied_at: string | null;
   work_mode: string | null;

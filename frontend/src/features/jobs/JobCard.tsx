@@ -90,7 +90,7 @@ export const JobCard = memo(function JobCard({ job, appliedOn, arriving, leaving
         {locked ? (
           <Teaser title={job.title} onClick={onAddProfile} />
         ) : match ? (
-          <ScoreRing jobId={job.jobId} score={match.matchScore} matchedTitle={match.matchedTitle} />
+          <ScoreRing jobId={job.jobId} score={match.matchScore} />
         ) : (
           applied && <div className="tile" aria-hidden="true" />
         )}

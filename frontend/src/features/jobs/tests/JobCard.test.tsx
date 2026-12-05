@@ -21,7 +21,7 @@ const JOB: Job = {
   listing: false,
 };
 
-const MATCH: Match = { ...JOB, matchScore: 82, matchedTitle: "Data Analyst Intern", appliedAt: null };
+const MATCH: Match = { ...JOB, matchScore: 82, appliedAt: null };
 
 function renderCard(locked: boolean, job: Job | Match = JOB, appliedOn: string | null = null) {
   return render(
@@ -76,9 +76,9 @@ describe("JobCard's score", () => {
     expect(screen.queryByRole("img", { name: /Match score/ })).toBeNull();
   });
 
-  it("rings a match's score, naming the role it matched", () => {
+  it("rings a match's score", () => {
     renderCard(false, MATCH);
-    expect(screen.getByRole("img", { name: "Match score 82 out of 100 for Data Analyst Intern" })).toBeTruthy();
+    expect(screen.getByRole("img", { name: "Match score 82 out of 100" })).toBeTruthy();
   });
 });
 

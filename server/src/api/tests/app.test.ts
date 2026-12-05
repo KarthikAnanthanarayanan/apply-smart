@@ -280,7 +280,6 @@ describe("GET /api/v1/matches", () => {
     apply_url: null,
     last_updated: "2026-11-29T00:00:00+00:00",
     match_score: score,
-    matched_title: job === "1" ? "Software Engineer Intern" : null,
     scored_at: "2026-11-30T00:00:00+00:00",
     applied_at: appliedAt,
     work_mode: "hybrid",
@@ -470,25 +469,12 @@ describe("GET /api/v1/matches", () => {
       "location",
       "logoUrl",
       "matchScore",
-      "matchedTitle",
       "pay",
       "postedAt",
       "state",
       "title",
       "workMode",
     ]);
-  });
-
-  it("names the user's role each match came from, and never the requirements it caps on", async () => {
-    table = fresh();
-    const page = (await (await matchesApp().request("/api/v1/matches", { headers: auth("alice-token") })).json()) as {
-      matches: Record<string, unknown>[];
-    };
-    assert.deepEqual(
-      page.matches.map((m) => m.matchedTitle),
-      ["Software Engineer Intern", null, null],
-    );
-    assert.ok(page.matches.every((m) => !("blockers" in m)));
   });
 
   it("gives each match one location to show, null when the job has none", async () => {

@@ -4,18 +4,16 @@ import { useRingSweep } from "./useCardMotion";
 
 const CIRCUMFERENCE = 188.5;
 
-// A scored job's ring: 52px, brand from 75, slate below, faded under 50. matchedTitle, the role it was matched to, is
-// in its label and tooltip.
-export function ScoreRing({ jobId, score, matchedTitle }: { jobId: string; score: number; matchedTitle: string | null }) {
+// A scored job's ring: 52px, brand from 75, slate below, faded under 50.
+export function ScoreRing({ jobId, score }: { jobId: string; score: number }) {
   const ring = useRef<HTMLSpanElement>(null);
   const { sweep, instant, shown } = useRingSweep(ring, jobId, score);
   const { colour, opacity } = ringStyle(score);
   const offset = (CIRCUMFERENCE * (1 - score / 100)).toFixed(1);
-  const label = `Match score ${score} out of 100${matchedTitle ? ` for ${matchedTitle}` : ""}`;
   return (
-    <div className="tile" title={matchedTitle ? `Matched to ${matchedTitle}` : undefined}>
+    <div className="tile">
       <span ref={ring} className={`ring${sweep ? " sweep" : ""}${instant ? " instant" : ""}`}>
-        <svg viewBox="0 0 72 72" role="img" aria-label={label}>
+        <svg viewBox="0 0 72 72" role="img" aria-label={`Match score ${score} out of 100`}>
           <circle cx="36" cy="36" r="30" fill="none" style={{ stroke: "var(--line)" }} strokeWidth="8" />
           <circle
             className="arc"

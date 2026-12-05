@@ -18,7 +18,7 @@ function failNext() {
 }
 
 const JOB = { jobId: "j1", title: "Data Analyst", company: "Acme", applyUrl: "https://example.com/apply", listing: false } as Job;
-const MATCH = { ...JOB, matchScore: 80, matchedTitle: null, appliedAt: null } as Match;
+const MATCH = { ...JOB, matchScore: 80, appliedAt: null } as Match;
 
 function setup(token: string | null, tab: Tab) {
   const showToast = vi.fn();

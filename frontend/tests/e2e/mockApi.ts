@@ -38,7 +38,6 @@ interface Row {
   type: Job["employmentType"];
   days: number | null; // posted this many days ago
   score: number | null; // the user's score; null: not on their shortlist (it stays unscored, in More roles)
-  matched?: string; // the wanted role it matched
   pay?: string;
   logo?: Logo;
   listing?: boolean;
@@ -55,7 +54,6 @@ const rows: Row[] = [
     type: "graduate",
     days: 1,
     score: 91,
-    matched: "Software Engineer",
     pay: "$78k–$85k",
     logo: "logo",
   },
@@ -67,7 +65,6 @@ const rows: Row[] = [
     type: "internship",
     days: 3,
     score: 84,
-    matched: "Software Engineering Intern",
     pay: "$32.50–$40/hr",
     logo: "logo",
   },
@@ -79,7 +76,6 @@ const rows: Row[] = [
     type: "internship",
     days: 4,
     score: 77,
-    matched: "Software Engineering Intern",
     logo: "broken",
   },
   {
@@ -90,7 +86,6 @@ const rows: Row[] = [
     type: "part_time",
     days: 6,
     score: 72,
-    matched: "Software Engineer",
     pay: "$40/hr",
   },
   {
@@ -101,7 +96,6 @@ const rows: Row[] = [
     type: "full_time",
     days: 7,
     score: 66,
-    matched: "Software Engineer",
     pay: "$95k",
     logo: "logo",
   },
@@ -113,7 +107,6 @@ const rows: Row[] = [
     type: "full_time",
     days: 8,
     score: 61,
-    matched: "Software Engineer",
     pay: "From $90k",
   },
   {
@@ -124,7 +117,6 @@ const rows: Row[] = [
     type: "contract",
     days: 9,
     score: 55,
-    matched: "Software Engineer",
     pay: "$650/day",
     logo: "logo",
   },
@@ -146,7 +138,6 @@ const rows: Row[] = [
     type: "full_time",
     days: 10,
     score: 41,
-    matched: "Software Engineer",
     logo: "logo",
   },
   {
@@ -250,7 +241,6 @@ function toJobs(list: Row[]) {
     isFresh: r.days !== null && r.days <= 6,
     listing: r.listing ?? false,
     score: r.score,
-    matchedTitle: r.matched ?? null,
   }));
 }
 
@@ -264,7 +254,7 @@ export const FEED = [...JOBS].sort(newestFirst);
 export const MORE = FEED.filter((j) => j.score === null);
 
 const job = (j: MockJob): Job => {
-  const { score: _score, matchedTitle: _matched, ...rest } = j;
+  const { score: _score, ...rest } = j;
   return rest;
 };
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1"]);
@@ -423,7 +413,6 @@ export async function mockApi(p: Page, batch = 3, extra = 0, options: MockOption
     SHORTLIST.slice(0, state.scored).map((j) => ({
       ...job(j),
       matchScore: j.score! as number | null,
-      matchedTitle: j.matchedTitle,
       appliedAt: state.applied.get(j.jobId) ?? null,
     }));
   // The scored matches, then More roles jobs saved to Applied: a match with no score, as the API saves it.
@@ -432,7 +421,7 @@ export async function mockApi(p: Page, batch = 3, extra = 0, options: MockOption
     const known = new Set(graded.map((m) => m.jobId));
     const unscored = jobs
       .filter((j) => state.applied.has(j.jobId) && !known.has(j.jobId))
-      .map((j) => ({ ...job(j), matchScore: null, matchedTitle: null, appliedAt: state.applied.get(j.jobId)! }));
+      .map((j) => ({ ...job(j), matchScore: null, appliedAt: state.applied.get(j.jobId)! }));
     return [...graded, ...unscored];
   };
   const ungraded = () => {
