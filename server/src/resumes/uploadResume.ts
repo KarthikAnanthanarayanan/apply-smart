@@ -1,18 +1,17 @@
 import { createHash } from "node:crypto";
 import { createProfileIfMissing } from "../../../database/queries/profiles.js";
 import {
-  claimResumeParse,
+  addResume,
   deleteOlderResumes,
-  insertResume,
+  deleteResume,
   loadLatestResume,
-  loadResume,
-  removeResumeFiles,
+  loadUploads,
   updateResume,
   uploadResumeFile,
   type ResumeRow,
 } from "../../../database/queries/resumes.js";
 import { detectFormat } from "./extractText.js";
-import { errorMessage } from "../shared/errors.js";
+import { resumeFilePath } from "./fileName.js";
 import type { ParseResumeData } from "./resumes.js";
 
 export const MAX_FILE_BYTES = 10 * 1024 * 1024; // the bucket's file_size_limit
@@ -20,37 +19,36 @@ export const MAX_FILE_BYTES = 10 * 1024 * 1024; // the bucket's file_size_limit
 export const UNSUPPORTED_FILE = "Please upload a PDF or Word (.docx) file.";
 export const FILE_TOO_LARGE = "The file is larger than 10 MB.";
 export const DAILY_PARSES = 5; // Gemini reads at most this many of a user's resumes a day
-export const DAILY_LIMIT = "You've uploaded 5 resumes today. Upload this one again tomorrow.";
+export const DAILY_LIMIT = "You've uploaded 5 resumes in the last 24 hours. Upload this one again tomorrow.";
 
 export type UploadResult = { ok: true; resumeId: string; status: "parsing" | "ready" } | { ok: false; reason: string };
 
 // Database and storage calls, passed in so tests can run without them.
 export interface ResumeStore {
-  claimResumeParse: typeof claimResumeParse;
-  loadResume: typeof loadResume;
+  loadUploads: typeof loadUploads;
   loadLatestResume: typeof loadLatestResume;
   createProfileIfMissing: typeof createProfileIfMissing;
+  addResume: typeof addResume;
+  deleteResume: typeof deleteResume;
   uploadResumeFile: typeof uploadResumeFile;
-  insertResume: typeof insertResume;
-  removeResumeFiles: typeof removeResumeFiles;
   updateResume: typeof updateResume;
   deleteOlderResumes: typeof deleteOlderResumes;
 }
 
 const resumeStore: ResumeStore = {
-  claimResumeParse,
-  loadResume,
+  loadUploads,
   loadLatestResume,
   createProfileIfMissing,
+  addResume,
+  deleteResume,
   uploadResumeFile,
-  insertResume,
-  removeResumeFiles,
   updateResume,
   deleteOlderResumes,
 };
 
 // Stores a resume and queues it for parseResume. A file the user uploaded before (the same bytes) reuses its parse; a new
-// one takes one of their parses for the day. fileName: the name they uploaded it under, kept once the file is deleted.
+// one is a new row of theirs in resumes, and they may add DAILY_PARSES in 24 hours. Its file is stored under the name
+// they uploaded it under (fileName.ts), which stays the row's once the file is deleted.
 export async function uploadResume(
   queueParse: (data: ParseResumeData) => Promise<void>,
   userId: string,
@@ -64,72 +62,55 @@ export async function uploadResume(
   if (!format) return { ok: false, reason: UNSUPPORTED_FILE };
 
   const fileHash = createHash("sha256").update(bytes).digest("hex"); // based on bytes (content)
-  const existing = await store.loadResume({ user_id: userId, file_hash: fileHash });
-  const filePath = `${userId}/${fileHash}.${format.extension}`;
-  if (existing) return reuploaded(queueParse, existing, store, bytes, filePath, format.mime);
+  const uploads = await store.loadUploads(userId, fileHash);
+  const existing = uploads.find((row) => row.parse_status !== "failed");
+  if (existing) return reuploaded(queueParse, existing, store, bytes, format.mime);
+  const reparse = uploads.length > 0; // read before and failed: reading it again is a re-parse
 
   // resumes.user_id references profiles, so create profile first
   await store.createProfileIfMissing(userId);
-  if (!(await store.claimResumeParse(userId, DAILY_PARSES))) return { ok: false, reason: DAILY_LIMIT };
-
-  await store.uploadResumeFile(filePath, bytes, format.mime);
-
-  // Two uploads of the same file at once both reach here, and the unique (user_id, file_hash) keeps one row
+  // The row first, so a file over the day's limit is never stored. Two uploads of the same file at once both reach
+  // here and get one row: each stores the same bytes at its path.
+  const saved = await store.addResume(userId, resumeFilePath(userId, fileName, format.extension), fileHash, DAILY_PARSES);
+  if (!saved) return { ok: false, reason: DAILY_LIMIT };
+  const { row, added } = saved;
+  if (row.parse_status === "ready") return { ok: true, resumeId: row.id, status: "ready" };
   try {
-    await store.insertResume(userId, filePath, fileHash, cleanFileName(fileName));
+    await store.uploadResumeFile(row.file_path, bytes, format.mime);
   } catch (err) {
-    const accountGone = /foreign key/i.test(errorMessage(err));
-    const saved = accountGone ? await store.loadResume({ user_id: userId, file_hash: fileHash }).catch(() => undefined) : undefined;
-    if (saved === null) await store.removeResumeFiles([filePath]).catch(() => {});
+    // Not stored, so not uploaded: its row goes, unless another upload of the file made it.
+    if (added) await store.deleteResume(row.id).catch(() => {});
     throw err;
   }
-  const row = await store.loadResume({ user_id: userId, file_hash: fileHash });
-  if (!row) throw new Error("Saved resume could not be read back");
 
   // Queue for parsing!
-  await queueParse({ userId, resumeId: row.id });
-  return {
-    ok: true,
-    resumeId: row.id,
-    status: row.parse_status === "ready" ? "ready" : "parsing",
-  };
+  await queueParse({ userId, resumeId: row.id, ...(reparse && { reparse }) });
+  return { ok: true, resumeId: row.id, status: "parsing" };
 }
 
-// Covers all cases for past resume and reupload
+// A file the user uploaded before that didn't fail: parsed, or still parsing
 async function reuploaded(
   queueParse: (data: ParseResumeData) => Promise<void>,
   existing: ResumeRow,
   store: ResumeStore,
   bytes: Uint8Array,
-  filePath: string,
   mime: string,
 ): Promise<UploadResult> {
   const latest = await store.loadLatestResume(existing.user_id);
   const isLatest = latest?.id === existing.id;
-  const reparse = existing.parse_status === "failed"; // read before and failed: reading it again is a re-parse
   // existing comes from current fileHash which is built using its contents
   // so if the current file has already been stored and is latest, just return as no parsing etc. is needed
   if (existing.parse_status === "ready" && isLatest) return { ok: true, resumeId: existing.id, status: "ready" };
 
   // It's the newest upload now, and a parse queued again below is timed from now (loadResumeStatus reports one still
   // parsing an hour after upload as failed). There's always a column to update: an empty update matched no row, which
-  // read as the resume being deleted. A parsed one needs no file; one parsed again does, and takes a parse.
+  // read as the resume being deleted. A parsed one needs no file; one still parsing gets its file stored again, as
+  // deleting an older resume of the same name may have removed it.
   const update: Partial<ResumeRow> = { uploaded_at: new Date().toISOString() };
-  if (existing.parse_status !== "ready") {
-    if (existing.parse_status === "failed") {
-      if (!(await store.claimResumeParse(existing.user_id, DAILY_PARSES))) return { ok: false, reason: DAILY_LIMIT };
-      update.parse_status = "parsing";
-    }
-    await store.uploadResumeFile(filePath, bytes, mime);
-    update.file_path = filePath;
-  }
+  if (existing.parse_status === "parsing") await store.uploadResumeFile(existing.file_path, bytes, mime);
   const uploadedAt = await store.updateResume(existing.id, update);
   if (uploadedAt === null) throw new Error("This resume was deleted while it was being uploaded");
-  const row = {
-    ...existing,
-    ...update,
-    uploaded_at: uploadedAt,
-  };
+  const row = { ...existing, uploaded_at: uploadedAt };
 
   // this is when the resume was parsed but was uploaded a while back with many reuploads in the middle so cleanup older ones
   if (row.parse_status === "ready") {
@@ -137,18 +118,7 @@ async function reuploaded(
     return { ok: true, resumeId: row.id, status: "ready" };
   }
 
-  // jobs that had thier status's flipped to parsing are queued!
-  await queueParse({ userId: row.user_id, resumeId: row.id, ...(reparse && { reparse }) });
+  // one still parsing is queued again (its parse may have been lost)
+  await queueParse({ userId: row.user_id, resumeId: row.id });
   return { ok: true, resumeId: row.id, status: "parsing" };
-}
-
-// The name the file was uploaded under, without a folder, on one line and at most 255 characters; null when it has none.
-export function cleanFileName(name: string | null): string | null {
-  const base = name
-    ?.split(/[\\/]/)
-    .pop()
-    ?.replace(/[\u0000-\u001f\u007f]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-  return base ? base.slice(0, 255) : null;
 }

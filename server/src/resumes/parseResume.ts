@@ -59,7 +59,7 @@ export async function parseResume(
   lastAttempt: boolean,
   deps = parseDeps,
 ): Promise<void> {
-  const resume = await deps.loadResume({ id: resumeId });
+  const resume = await deps.loadResume(resumeId);
   if (!resume || resume.parse_status !== "parsing") {
     console.log(`resume ${resumeId}: deleted or already parsed, skipping`);
     return;
@@ -77,7 +77,7 @@ export async function parseResume(
       await deps.markResumeFailed(resume.id, err.message);
       return;
     }
-    if (!(await deps.loadResume({ id: resume.id }))) {
+    if (!(await deps.loadResume(resume.id))) {
       askedBefore.delete(resume.id);
       console.log(`resume ${resume.id}: deleted while it was being parsed`);
       return;
@@ -101,7 +101,7 @@ export async function parseResume(
     return;
   }
   await deps.deleteOlderResumes(resume);
-  // Only the parse and the file's name are kept. A file left behind is deleted by the next upload's clean-up.
+  // Only the parse is kept, and the file's path for its name. A file left behind is deleted by the nightly cleanse.
   await deps.deleteResumeFile(resume).catch((err) => console.error(`resume ${resume.id}: deleting its file failed: ${errorMessage(err)}`));
   console.log(`user ${userId}: resume ${resume.id} parsed`);
 }
@@ -128,8 +128,8 @@ export async function readProfile(
 }
 
 async function readResume(resume: ResumeRow, deps: typeof parseDeps): Promise<string> {
-  if (!resume.file_path) throw new UnparseableResume(FILE_GONE);
   const bytes = await deps.downloadResumeFile(resume.file_path);
+  if (!bytes) throw new UnparseableResume(FILE_GONE);
 
   const format = detectFormat(bytes);
   if (!format) throw new UnparseableResume(UNSUPPORTED_FILE);

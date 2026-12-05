@@ -54,30 +54,26 @@ function app() {
   const running: Promise<void>[] = [];
   let handlers = 0;
   const latest = (userId: string) => [...rows.values()].filter((r) => r.user_id === userId).at(-1) ?? null;
-  const find = (match: { id: string } | { user_id: string; file_hash: string }) =>
-    "id" in match
-      ? (rows.get(match.id) ?? null)
-      : ([...rows.values()].find((r) => r.user_id === match.user_id && r.file_hash === match.file_hash) ?? null);
 
   const store: ResumeStore = {
-    claimResumeParse: async () => true,
-    loadResume: async (match) => find(match),
+    loadUploads: async (userId, fileHash) => [...rows.values()].filter((r) => r.user_id === userId && r.file_hash === fileHash).reverse(),
     loadLatestResume: async (userId) => latest(userId),
     createProfileIfMissing: async () => {},
-    uploadResumeFile: async (filePath, bytes) => void files.set(filePath, bytes),
-    insertResume: async (userId, filePath, fileHash, fileName) => {
+    addResume: async (userId, filePath, fileHash) => {
       const id = `resume-${rows.size + 1}`;
-      rows.set(id, {
+      const row: ResumeRow = {
         id,
         user_id: userId,
         file_path: filePath,
-        file_name: fileName,
         file_hash: fileHash,
         uploaded_at: new Date().toISOString(),
         parse_status: "parsing",
-      });
+      };
+      rows.set(id, row);
+      return { row, added: true };
     },
-    removeResumeFiles: async (paths) => paths.forEach((p) => files.delete(p)),
+    deleteResume: async (id) => void rows.delete(id),
+    uploadResumeFile: async (filePath, bytes) => void files.set(filePath, bytes),
     updateResume: async (id, update) => {
       Object.assign(rows.get(id)!, update);
       return rows.get(id)!.uploaded_at;
@@ -87,7 +83,7 @@ function app() {
 
   const deps: typeof parseDeps = {
     ...parseDeps,
-    loadResume: store.loadResume,
+    loadResume: async (id) => rows.get(id) ?? null,
     loadLatestResume: store.loadLatestResume,
     downloadResumeFile: async (filePath) => files.get(filePath)!,
     // Each user's own resume, so each request is told apart by its text.

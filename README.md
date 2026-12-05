@@ -23,7 +23,7 @@ flowchart TB
     direction LR
     R1("<b>Upload resume</b><br/><small>PDF · DOCX · 10 MB</small>"):::user
     R2("<b>Check the file</b><br/><small>magic bytes · 10 an hour</small>"):::step
-    R3("<b>Hash + store file</b><br/><small>SHA-256 · Storage</small>"):::step
+    R3("<b>Hash + store file</b><br/><small>SHA-256 · 5 in 24 h · by its name</small>"):::step
     R4("<b>Queue parse</b><br/><small>parse-resume · priority</small>"):::queue
     R5("<b>Extract text</b><br/><small>pdf-parse · mammoth</small>"):::step
     R6("<b>Sandboxed</b><br/><small>8 warm threads · 256 MB · 30 s</small>"):::step

@@ -36,7 +36,6 @@ describe("parseResume when the resume goes while it's parsed", () => {
     id: "r1",
     user_id: "u1",
     file_path: "u1/a.pdf",
-    file_name: "a.pdf",
     file_hash: "a",
     uploaded_at: "2026-12-02T00:00:00Z",
     parse_status: "parsing",
@@ -111,7 +110,6 @@ describe("parseResume of a readable file", () => {
     id: "r1",
     user_id: "u1",
     file_path: "u1/a.pdf",
-    file_name: "a.pdf",
     file_hash: "a",
     uploaded_at: "2026-12-02T00:00:00Z",
     parse_status: "parsing",
@@ -136,7 +134,7 @@ describe("parseResume of a readable file", () => {
         ...parseDeps,
         loadResume: async () => row,
         loadLatestResume: async () => row,
-        downloadResumeFile: async () => new Uint8Array(Buffer.from("%PDF-1.7\n")),
+        downloadResumeFile: async (path) => (path === "u1/gone.pdf" ? null : new Uint8Array(Buffer.from("%PDF-1.7\n"))),
         extractText: async () => text,
         markResumeFailed: async (_id, reason) => void calls.failed.push(reason),
         saveParsedProfile: async () => {
@@ -144,7 +142,7 @@ describe("parseResume of a readable file", () => {
           return true;
         },
         deleteOlderResumes: async () => {},
-        deleteResumeFile: async (r) => void calls.deleted.push(r.file_path!),
+        deleteResumeFile: async (r) => void calls.deleted.push(r.file_path),
         readProfile: async () => {
           calls.parsed++;
           return PROFILE as never;
@@ -156,7 +154,7 @@ describe("parseResume of a readable file", () => {
     return calls;
   };
 
-  it("deletes the file once its parse is saved, keeping only the parse and the file's name", async () => {
+  it("deletes the file once its parse is saved, keeping only the parse and the file's path for its name", async () => {
     const calls = await run(RESUME_TEXT);
     assert.deepEqual([calls.parsed, calls.saved, calls.failed.length], [1, 1, 0]);
     assert.deepEqual(calls.deleted, ["u1/a.pdf"]);
@@ -170,7 +168,7 @@ describe("parseResume of a readable file", () => {
   });
 
   it("fails one whose file is already gone, asking for it again", async () => {
-    const calls = await run(RESUME_TEXT, resume({ file_path: null }));
+    const calls = await run(RESUME_TEXT, resume({ file_path: "u1/gone.pdf" }));
     assert.equal(calls.parsed, 0);
     assert.match(calls.failed[0]!, /upload it again/);
   });

@@ -8,6 +8,7 @@ import {
   type FlaggableCompany,
 } from "../../../database/queries/companies.js";
 import { deleteFeedbackBefore } from "../../../database/queries/feedback.js";
+import { deleteUnneededResumeFiles } from "../../../database/queries/resumes.js";
 import { normaliseCompanyName } from "../jobs/companyNames.js";
 import { isIntermediary } from "../jobs/intermediaries.js";
 import { deleteCrossBoardCopies } from "./crossBoardCopies.js";
@@ -38,6 +39,9 @@ export async function cleanseData(): Promise<void> {
 
   const forgotten = await forgetOldFeedback();
   console.log(`Deleted ${forgotten} feedback rows not updated in ${FEEDBACK_DAYS} days`);
+
+  const files = await deleteUnneededResumeFiles();
+  console.log(`Deleted ${files} resume files no parse is waiting for`);
 
   const copies = await deleteCrossBoardCopies();
   const shown = copies

@@ -4,6 +4,7 @@ import {
   loadParsedProfile as loadParsedProfileRow,
   type ParseStatus,
 } from "../../../database/queries/resumes.js";
+import { fileNameOf } from "./fileName.js";
 import { ResumeProfileSchema, type ResumeProfile } from "./profile.js";
 
 export interface ParseResumeData {
@@ -30,14 +31,14 @@ export async function loadResumeStatus(
   // Every attempt at a parse is over well within this. One still parsing after it lost its queued parse (the worker
   // stopped during its last attempt), and would otherwise be polled forever; uploading the file again queues it again.
   if (latest.parse_status === "parsing" && now - Date.parse(latest.uploaded_at) > STALE_PARSE_MS) {
-    return { resumeId: latest.id, status: "failed", profile: null, fileName: latest.file_name };
+    return { resumeId: latest.id, status: "failed", profile: null, fileName: fileNameOf(latest.file_path) };
   }
   const profile = latest.parse_status === "ready" ? await loadParsedProfile(latest.id) : null;
   return {
     resumeId: latest.id,
     status: latest.parse_status,
     profile,
-    fileName: latest.file_name,
+    fileName: fileNameOf(latest.file_path),
   };
 }
 
