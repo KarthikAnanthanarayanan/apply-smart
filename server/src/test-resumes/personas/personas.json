@@ -2,7 +2,11 @@
   {
     "key": "cs_student",
     "label": "CS student",
-    "roles": ["Software Engineer Intern", "Software Engineer", "Frontend Developer"],
+    "roles": [
+      "Software Engineer Intern",
+      "Software Engineer",
+      "Frontend Developer"
+    ],
     "level": "entry"
   },
   {
@@ -19,7 +23,7 @@
   },
   {
     "key": "civil_engineer",
-    "label": "Final-year civil engineering student",
+    "label": "Civil engineering graduate",
     "roles": ["Civil Engineer", "Civil Designer"],
     "level": "entry"
   }
