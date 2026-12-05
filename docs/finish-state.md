@@ -35,6 +35,9 @@ anything querying roles/titles is tested; step 5 alone at the end.
   1280, typecheck, lint, calibration pass; scoring identical before/after the schema change for every test profile
   (snapshot before step 4!); finish the earlier plan (LAST B cleanup, LAST C config grouping, fresh clone); README +
   config/architecture.svg; back up prod + confirm, migrations (0083-...), verify prod end to end, push.
+- Streams (started after the rename f1bf2ec, contract 557553c): ui (wt/ui, stream/ui: step 2 + step 3 frontend),
+  gemini (wt/gemini, stream/gemini: step 3 parsing limiter + failover), schema (step 4 then step 3 scoring speed +
+  SSE; starts once the local pipeline finishes; snapshot scores first). Logs in scratchpad/streams/*.md.
 - Final report (short): what was stopped/rewritten in step 0, what changed, Gemini limits found + concurrency set, time
   to first 30 jobs and full list, manual Supabase/Google/Azure settings.
 
