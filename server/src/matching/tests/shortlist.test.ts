@@ -166,9 +166,10 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
   const score = (roles: (string | Role)[], over: Partial<ScoringArgs> = {}) => scoreAndSave(db, args(roles, over));
   const matches = async (userId = user) =>
     new Map(
-      (await q("select job_id, match_score, applied_at, scored_at from job_matches where user_id = $1", [userId])).rows.map(
-        (row) => [names.get(row.job_id)!, row as { match_score: number; applied_at: Date | null }],
-      ),
+      (await q("select job_id, match_score, applied_at, scored_at from job_matches where user_id = $1", [userId])).rows.map((row) => [
+        names.get(row.job_id)!,
+        row as { match_score: number; applied_at: Date | null },
+      ]),
     );
 
   before(async () => {

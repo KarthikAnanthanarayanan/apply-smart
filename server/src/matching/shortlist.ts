@@ -411,12 +411,9 @@ export async function scoreAndSave(
   const { stats, kept: keptRows } = rows[0]!;
   const kept: Kept[] = keptRows.map(([id, score, inYours]) => ({ id, score, inYours }));
   const save = async (batch: Kept[]) => {
-    const result = (await db.query(SAVE_SQL, [
-      args.userId,
-      batch.map((k) => k.id),
-      batch.map((k) => k.score),
-      at.toISOString(),
-    ])) as { rowCount?: number | null };
+    const result = (await db.query(SAVE_SQL, [args.userId, batch.map((k) => k.id), batch.map((k) => k.score), at.toISOString()])) as {
+      rowCount?: number | null;
+    };
     return result.rowCount ?? 0;
   };
 
