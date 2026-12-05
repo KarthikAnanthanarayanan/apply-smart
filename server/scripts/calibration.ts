@@ -123,10 +123,12 @@ export async function createUser(p: CalibrationProfile): Promise<string> {
   return userId;
 }
 
-// Deleting a throwaway user deletes their profile, and with it their resumes and matches (on delete cascade).
+// Deleting a throwaway user deletes their profile, and with it their resumes and matches (on delete cascade). Tried
+// twice: after retraining's minutes of cross-validation the first request can find its idle connection closed.
 export async function deleteUsers(ids: string[], quiet = false): Promise<void> {
   for (const id of ids) {
-    const { error } = await supabase.auth.admin.deleteUser(id);
+    let { error } = await supabase.auth.admin.deleteUser(id);
+    if (error && error.status !== 404) ({ error } = await supabase.auth.admin.deleteUser(id));
     if (error && error.status !== 404) throw new Error(`Could not delete user ${id}: ${error.message}`);
   }
   if (!quiet) console.log(`deleted ${ids.length} calibration users`);
