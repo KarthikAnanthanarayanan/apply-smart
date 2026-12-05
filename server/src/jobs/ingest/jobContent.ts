@@ -10,7 +10,7 @@ import { AD_TEXT_KEYS } from "./jobDescription.js";
 // The version of the rules that read a job as it's saved (withReadFacts and what it calls: facts, pay, the cleaned ad,
 // title signals). Ingest saves a job again only when what's fetched changes, so a change to these rules bumps this, and
 // the next run saves every job again, read by the new rules.
-export const READ_VERSION = 3;
+export const READ_VERSION = 4;
 
 // The text a job's content embedding is made from: its title with its cleaned ad (raw_data.ad, cleanAd), as a
 // document. Null for a job with no ad.

@@ -365,18 +365,29 @@ const YEARS_EXPERIENCE = new RegExp(
   `\\b(${NUMBER})\\s*\\+?\\s*(?:(?:-|–|to)\\s*(?:${NUMBER})\\s*\\+?\\s*)?(?:\\(\\d+\\)\\s*)?(?:years?|yrs?)['’]?\\s*(?:of\\s+)?(?:[\\w&/'’-]+\\s+){0,5}?(?:experience|exp\\b|practice|post[- ](?:qualification|registration|trade|apprenticeship|graduate|grad|admission))`,
   "i",
 );
-const ABOUT_THEM = /\b(you|your|candidates?|applicants?|minimum|at least|must|required|essential|need)\b/i;
+// "2+ years in an IT support or helpdesk role": years in a role, which say experience without the word.
+const YEARS_IN_ROLE = new RegExp(
+  `\\b(${NUMBER})\\s*\\+?\\s*(?:(?:-|–|to)\\s*(?:${NUMBER})\\s*\\+?\\s*)?(?:years?|yrs?)['’]?\\s+(?:in|as|within)\\s+[^.;:]{0,60}?\\b(?:roles?|positions?|capacity)\\b`,
+  "i",
+);
+// The employer's own years ("our 15 years of experience"), not ones asked for.
+const OURS = /\b(our|we have|we've|we bring|boasts?|boasting)\b/i;
+const ABOUT_THEM =
+  /\b(you|your|candidates?|applicants?|minimum|at least|must|required|essential|need|suit|suited|ideal|ideally|looking for|seeking|someone)\b/i;
 const NO_EXPERIENCE = /\bno (?:prior |previous )?experience (?:is )?(?:necessary|required|needed)\b/i;
 
-// The level a title that names none implies: a graduation window's, or the years of experience the ad requires.
+// The level a title that names none implies: a graduation window's, or the years of experience the ad asks for. Years
+// only wished for ("ideally 3+ years", "would suit someone with 3-7 years") still say what level the job is pitched at,
+// so unlike a credential they count without a word that makes them a must.
 function textSeniority(statements: Statement[], graduation: GraduationWindow | undefined): Seniority | undefined {
   if (graduation) return graduation.penultimate && !graduation.finalYear && !graduation.recentYears ? "intern" : "graduate";
   let years: number | null = null;
   for (const statement of statements) {
     if (statement.side === "involves") continue;
     if (NO_EXPERIENCE.test(statement.text)) return "entry";
-    const match = YEARS_EXPERIENCE.exec(statement.text);
-    if (!match || !requires(statement, match.index, true)) continue;
+    const match = YEARS_EXPERIENCE.exec(statement.text) ?? YEARS_IN_ROLE.exec(statement.text);
+    if (!match || OBTAINABLE.test(clauseAt(statement.text, match.index))) continue;
+    if (OURS.test(statement.text.slice(Math.max(0, match.index - 40), match.index))) continue;
     if (statement.side === "opening" && !ABOUT_THEM.test(statement.text)) continue;
     const least = NUMBER_WORDS[match[1]!.toLowerCase()] ?? Number(match[1]);
     if (least <= 20) years = Math.max(years ?? 0, least);
