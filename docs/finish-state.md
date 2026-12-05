@@ -9,7 +9,8 @@ at a time (lock: mkdir scratchpad/db.lock), no prod/push until all merged. Steps
 anything querying roles/titles is tested; step 5 alone at the end.
 
 - Step 0: finish running work (local nightly pipeline run, messy-data spec + fixture), merge, rerun tests. Conflicts
-  found: 0088 dropped custom_titles -> rewritten to keep it (local table restored from the pre-0088 dump, 27 rows);
+  found: 0088 dropping custom_titles was rewritten to keep it, then the user decided to drop it after all (0088 back
+  to the original, local table dropped again);
   scoring embeds role summaries during the run (backend stream's change) -> must move to profile confirm (scoring =
   SQL only, no Gemini). "How we score" copy and "Apply Smart" name -> replaced in steps 1/2.
 - Step 1: rename to ApplyAhead everywhere (UI, titles, meta, emails, Privacy Policy, README, package names, config,
@@ -24,10 +25,12 @@ anything querying roles/titles is tested; step 5 alone at the end.
   at the real paid-tier limits (look them up), fair, new uploads first, 50 simultaneous uploads each waiting <= one
   parse; on 429 retry once then fail over to a second model (same instruction + validation); never a free tier; test
   with a simulated 429.
-- Step 4: custom_titles + role_summaries shared embedding tables keyed by text (insert on conflict do nothing, never
-  re-embed); link tables user_titles(user_id->profiles, title->custom_titles, PK both) and user_role_summaries(user_id,
-  summary, PK both); NO job_id in role_summaries, NO user_id in custom_titles; replace profiles.wanted_roles with the
-  link tables, every query via joins, tests. Drop settings with NO new table: weights in a versioned constant
+- Step 4 (REVISED by the user): custom_titles DROPPED (0088 restored to drop it; local dropped again) and NO
+  user_titles. Each user's roles live only in user_role_summaries(user_id -> profiles, role_title exactly as entered
+  (role chips + intern-title attribution), summary -> role_summaries which keeps the embeddings), PK (user_id,
+  role_title). role_summaries keyed by summary text, insert on conflict do nothing before embedding, never re-embed;
+  NO job_id in role_summaries. Remove profiles.wanted_roles; every query via joins; profile UI + all tests; matching
+  results identical for every test profile. API keeps wanted_roles in its JSON (= the role titles). Drop settings with NO new table: weights in a versioned constant
   server/src/matching/weights.ts (version + training date comment), written by the calibration script on retrain;
   discovery always processes the latest Common Crawl index (no stored last crawl; derive a date from the newest company
   row if needed); anything else -> code constants or env.
