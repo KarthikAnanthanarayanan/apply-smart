@@ -171,7 +171,7 @@ test.describe("click-through", () => {
     page,
     context,
   }) => {
-    const api = await mockApi(page, 2);
+    const api = await mockApi(page, 2, 0, { first: 3 }); // the matches come over several events
     await page.goto("/");
     // The account menu: arrows move through it, Escape closes it and focus goes back, a click elsewhere closes it
     await page.getByRole("button", { name: "Profile", exact: true }).click();
@@ -224,7 +224,8 @@ test.describe("click-through", () => {
     // The headline says what scoring is doing, and the banner under it counts the shortlist
     await expect(page.getByRole("heading", { level: 1, name: "Reading 14,774 jobs for you" })).toBeVisible();
     await expect(page.locator(".scan[data-state=busy] .scan-msg")).toHaveText("Scoring your matches");
-    await expect(page.locator(".scan-num")).toHaveText(/^\d{1,3}% · \d+ of \d+$/);
+    await expect(page.locator(".scan-num")).toHaveText(new RegExp(`^\\d{1,3}% · \\d+ of ${JOBS.length}$`));
+    await expect(page.locator(".scan-num b")).toHaveText(/^\d{1,3}%$/);
     await expect(page.getByRole("tab", { name: "Yours" })).toHaveAttribute("aria-selected", "true");
     expect(api.confirms[0]).toMatchObject({
       wanted_roles: ["Software Engineer"],
@@ -323,18 +324,20 @@ test.describe("click-through", () => {
     await page.getByRole("button", { name: "Save and rescore" }).click();
     await expect(page.getByRole("status")).toContainText("Saved. Your jobs have been rescored.");
     await expect(page.locator(".fbar")).toHaveCount(0);
-    expect(api.confirms[1]).toMatchObject({
-      experience: [
-        {
-          title: "Casual Crew Member",
-          company: "Boost Juice",
-          start: "2023-03",
-          end: "2025-11",
-          highlights: ["Served 200+ customers a shift", "Trained 5 new starters"],
-        },
-      ],
-      projects: [{ name: "BusTime Bot", description: "BusTime Bot: a Discord bot for Sydney bus arrivals." }],
-    });
+    await expect
+      .poll(() => api.confirms[1])
+      .toMatchObject({
+        experience: [
+          {
+            title: "Casual Crew Member",
+            company: "Boost Juice",
+            start: "2023-03",
+            end: "2025-11",
+            highlights: ["Served 200+ customers a shift", "Trained 5 new starters"],
+          },
+        ],
+        projects: [{ name: "BusTime Bot", description: "BusTime Bot: a Discord bot for Sydney bus arrivals." }],
+      });
     await page.getByRole("button", { name: "Remove Casual Crew Member" }).click();
     await expect(page.locator(".fbar")).toContainText("You have unsaved changes");
     await page.getByRole("button", { name: "Discard" }).click();
@@ -437,6 +440,171 @@ test.describe("click-through", () => {
     await nav(page).getByRole("button", { name: "Why you’re ahead" }).click();
     await expect(page.getByRole("heading", { name: "How we shortlist jobs" })).toBeVisible();
     await context.close();
+  });
+});
+
+// Signs up with the basics (one role) and waits for the first scoring run to finish.
+async function signUp(page: Page) {
+  await page.goto("/#profile");
+  await page.getByRole("button", { name: "No resume handy? Fill in the basics" }).click();
+  await page.getByLabel("Roles").fill("Software Engineer");
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Create my profile" }).click();
+  await signIn(page);
+  await expect(page.locator(".scan[data-state=done]")).toBeVisible({ timeout: 30_000 });
+}
+const toast = (page: Page) => page.locator(".toast");
+
+test.describe("instant, and put back when the server says no", () => {
+  desktopOnly();
+
+  test("Apply, Undo and Move back show at once, and glide back with a calm toast when their save fails", async ({ page, context }) => {
+    const api = await mockApi(page);
+    await signUp(page);
+    const yours = page.getByRole("tab", { name: "Yours" });
+    const applied = page.getByRole("tab", { name: "Applied" });
+    const analyst = card(page, "Junior Data Analyst");
+
+    // Apply: the card is gone before the server answers; when it says no, the card comes back and the toast says why
+    api.failNext("apply", 1500);
+    const popup = context.waitForEvent("page");
+    await analyst.getByRole("link", { name: /Apply/ }).click();
+    await (await popup).close();
+    await expect(analyst).toHaveCount(0);
+    await expect(applied).toHaveText("Applied, 1 job");
+    await expect(toast(page)).toContainText("Saved to Applied.");
+    await expect(toast(page)).toHaveText("That job is no longer open.");
+    await expect(analyst).toHaveCount(1);
+    await expect(applied).toHaveText("Applied");
+    await expect(yours).toHaveText(`Yours, ${SHORTLIST.length} jobs`);
+    await expect(page.locator("article.job h3")).toHaveText(SHORTLIST.map((j) => j.title)); // in its old place
+
+    // Undo: back at once; when its save fails, the job returns to Applied
+    const opened = context.waitForEvent("page");
+    await analyst.getByRole("link", { name: /Apply/ }).click();
+    await (await opened).close();
+    await expect(analyst).toHaveCount(0);
+    api.failNext("unapply", 1500);
+    await page.getByRole("button", { name: "Undo" }).click();
+    await expect(analyst).toHaveCount(1);
+    await expect(toast(page)).toHaveText("That job is no longer open.");
+    await expect(analyst).toHaveCount(0);
+    await expect(applied).toHaveText("Applied, 1 job");
+
+    // Move back: out of Applied at once; when its save fails, it's back in Applied
+    await applied.click();
+    await expect(analyst).toHaveCount(1);
+    api.failNext("unapply", 1500);
+    await analyst.getByRole("button", { name: /Move back/ }).click();
+    await expect(analyst).toHaveCount(0);
+    await expect(toast(page)).toHaveText("Moved back to your jobs.");
+    await expect(toast(page)).toHaveText("That job is no longer open.");
+    await expect(analyst).toHaveCount(1);
+    await expect(analyst.locator(".mc[data-c=done]:visible")).toHaveText(/^Applied \d{1,2} [A-Z][a-z]{2}$/);
+    await expect(applied).toHaveText("Applied, 1 job");
+
+    // And when it goes through, it stays
+    await analyst.getByRole("button", { name: /Move back/ }).click();
+    await expect(page.getByRole("heading", { name: "Nothing applied to yet" })).toBeVisible();
+    await expect.poll(() => api.applied.size).toBe(0);
+    await page.waitForTimeout(600);
+    await expect(analyst).toHaveCount(0);
+  });
+
+  test("a profile save shows at once and is put back when it fails; a new profile that fails returns to its draft", async ({ page }) => {
+    const api = await mockApi(page);
+    await page.goto("/#profile");
+    await page.getByRole("button", { name: "No resume handy? Fill in the basics" }).click();
+    await page.getByLabel("Roles").fill("Software Engineer");
+    await page.keyboard.press("Enter");
+    await page.getByRole("radio", { name: "Mid" }).click();
+
+    // A new profile: straight to Jobs while it saves; when the save fails, back to the draft with the reason
+    api.failNext("confirm", 1500);
+    await page.getByRole("button", { name: "Create my profile" }).click();
+    await signIn(page);
+    await expect(page).toHaveURL(/#jobs$/);
+    await expect(page.locator(".scan[data-state=busy]")).toBeVisible();
+    await expect(toast(page)).toHaveText("We couldn’t save your profile. Try again in a moment.");
+    await expect(page).toHaveURL(/#profile$/);
+    await expect(page.getByRole("heading", { name: "Your dream job is one upload away" })).toBeVisible();
+    await expect(page.locator(".tag")).toHaveText(["Software Engineer"]); // the basics open again, as they were
+    await expect(page.getByRole("radio", { name: "Mid" })).toHaveAttribute("aria-checked", "true");
+    expect(api.confirms).toEqual([]);
+    expect(api.streams).toBe(0); // no run to follow
+    await page.getByRole("button", { name: "Create my profile" }).click();
+    await expect(page.locator(".scan[data-state=done]")).toBeVisible({ timeout: 30_000 });
+
+    // A role change and a level change, saved: shown at once, put back when the save fails
+    await menu(page, "Your profile");
+    await page.getByRole("button", { name: "Add a role" }).click();
+    await page.getByLabel("Roles").fill("Data Analyst");
+    await page.keyboard.press("Enter");
+    await page.getByRole("radio", { name: "Senior" }).click();
+    api.failNext("confirm", 1500);
+    await page.getByRole("button", { name: "Save and rescore" }).click();
+    await expect(page.locator(".fbar")).toHaveCount(0);
+    await expect(toast(page)).toHaveText("Saved. Your jobs have been rescored.");
+    await expect(toast(page)).toHaveText("We couldn’t save your profile. Try again in a moment.");
+    await expect(page.locator(".tag")).toHaveText(["Software Engineer"]);
+    await expect(page.getByRole("radio", { name: "Mid" })).toHaveAttribute("aria-checked", "true");
+    await expect(page.locator(".fbar")).toHaveCount(0);
+    expect(api.confirms).toHaveLength(1);
+
+    // Edits made while a save is on its way survive its failure, as unsaved changes
+    await page.getByRole("radio", { name: "Senior" }).click();
+    api.failNext("confirm", 1500);
+    await page.getByRole("button", { name: "Save and rescore" }).click();
+    await page.getByRole("radio", { name: "Entry" }).click();
+    await expect(toast(page)).toHaveText("We couldn’t save your profile. Try again in a moment.");
+    await expect(page.getByRole("radio", { name: "Entry" })).toHaveAttribute("aria-checked", "true");
+    await expect(page.locator(".fbar")).toContainText("You have unsaved changes");
+  });
+
+  test("live scoring carries on after a dropped connection, and a failed run says so calmly", async ({ page }) => {
+    const api = await mockApi(page, 2, 0, { first: 3 });
+    await page.goto("/#profile");
+    await page.getByRole("button", { name: "No resume handy? Fill in the basics" }).click();
+    await page.getByLabel("Roles").fill("Software Engineer");
+    await page.keyboard.press("Enter");
+    api.failNext("stream-drop");
+    await page.getByRole("button", { name: "Create my profile" }).click();
+    await signIn(page);
+    await expect(page.locator("article.job.arrive").first()).toBeVisible();
+    await expect(page.locator(".scan").getByRole("status")).toHaveText(
+      `Your shortlist is ready, best match first. ${SHORTLIST.length} in Yours.`,
+      { timeout: 30_000 },
+    );
+    expect(api.streams).toBe(2); // opened again after the drop
+    await expect(page.locator("article.job h3")).toHaveText(SHORTLIST.map((j) => j.title)); // each once, best first
+    await expect(page.locator(".scan")).toHaveCount(0, { timeout: 10_000 });
+
+    // A run that fails: the status card goes, the toast explains, and the matches saved so far stay
+    await menu(page, "Your profile");
+    await page.getByRole("radio", { name: "Senior" }).click();
+    api.failNext("stream-failed");
+    await page.getByRole("button", { name: "Save and rescore" }).click();
+    await nav(page).getByRole("button", { name: "Jobs" }).click();
+    await expect(page.locator(".scan[data-state=busy]")).toBeVisible();
+    await expect(toast(page)).toHaveText("We couldn’t finish scoring your jobs. Save your profile again to try once more.", {
+      timeout: 30_000,
+    });
+    await expect(page.locator(".scan")).toHaveCount(0);
+    await expect(page.locator("article.job h3")).toHaveText(SHORTLIST.map((j) => j.title));
+  });
+
+  test("a page opened mid-run picks the run up from the stream", async ({ page }) => {
+    const api = await mockApi(page, 2, 0, { first: 3, stepMs: 700 });
+    await signUp(page);
+    await menu(page, "Your profile");
+    await page.getByRole("radio", { name: "Senior" }).click();
+    await page.getByRole("button", { name: "Save and rescore" }).click();
+    await expect.poll(() => api.step).toBeGreaterThan(1);
+    await page.goto("/#jobs");
+    await expect(page.locator(".scan[data-state=busy]")).toBeVisible();
+    await expect(page.locator(".scan").getByRole("status")).toContainText("Your shortlist is ready", { timeout: 30_000 });
+    await expect(page.locator("article.job h3")).toHaveText(SHORTLIST.map((j) => j.title));
+    await expect(page.locator("article.job.arrive")).toHaveCount(0); // the cards it already showed don't flash again
   });
 });
 

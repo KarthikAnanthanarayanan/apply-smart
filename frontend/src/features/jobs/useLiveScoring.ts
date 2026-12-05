@@ -1,133 +1,135 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { listParams } from "../../api/jobs";
-import { fetchMatches, type Match } from "../../api/matches";
-import { fetchProfile, type SavedProfile } from "../../api/profile";
-import { loadSupabase } from "../../lib/auth";
-import { stillMotion } from "../../lib/motion";
+import { errorMessage } from "../../api/client";
+import type { Match, MatchCounts } from "../../api/matches";
+import { readScoringStream, type ScoringEvent, type ScoringProgress } from "../../api/scoringStream";
+import { stillMotion, wait } from "../../lib/motion";
 
-const RELEASE_MS = 650;
-const FETCH_DEBOUNCE_MS = 400;
-const POLL_MS = 5000; // in case a Realtime message is missed
-const PAGE = 100;
-const MAX_PAGES = 5;
+export const RELEASE_MS = 90; // one card every 90ms, so they arrive one by one
+const CATCH_UP_TICKS = 30; // a long queue goes out a few cards a tick, so it's never more than ~30 ticks behind
+export const RETRY_MS = [1000, 2000, 4000, 8000, 8000]; // the waits before opening a dropped stream again
+export const LOST = "We lost touch with your scoring run. Your matches will be here when you come back.";
+
+const NO_PROGRESS: ScoringProgress = { scored: 0, total: 0, found: 0 };
+const byScore = (a: Match, b: Match) => (b.matchScore ?? 0) - (a.matchScore ?? 0);
 
 interface Options {
   token: string | null;
-  userId: string | null;
-  onProfile: (profile: SavedProfile) => void;
-  onDone: (scored: number) => void;
+  onDone: (counts: MatchCounts) => void;
+  onFailed: (error: string) => void;
 }
 
-async function openMatches(token: string): Promise<Match[]> {
-  const all: Match[] = [];
-  let cursor: string | null = null;
-  for (let page = 0; page < MAX_PAGES; page++) {
-    const result: { matches: Match[]; nextCursor: string | null } = await fetchMatches(token, listParams("", PAGE, cursor), "yours");
-    all.push(...result.matches);
-    cursor = result.nextCursor;
-    if (!cursor) break;
-  }
-  return all;
-}
-
-// While a scoring run is going, matches are shown as they're scored: Realtime says a batch was saved, the new
-// matches join a queue, and they're released one at a time, best first, about every 650ms.
-export function useLiveScoring({ token, userId, onProfile, onDone }: Options) {
+// A scoring run, live (GET /matches/stream): progress drives the status card, and the matches join a queue as they're
+// saved, best first, and are released one at a time, so the cards come in one by one; the first event brings the
+// best 30. A connection that drops before the run ends is opened again (the server sends the progress and the matches
+// saved so far, and those already here are skipped). done ends the run once every card is out; failed ends it at once.
+export function useLiveScoring({ token, onDone, onFailed }: Options) {
   const [running, setRunning] = useState(false);
-  // fresh: a new profile's matches, shown only as they're released; resume: a run already going when the page opened,
-  // whose new matches join the list already loaded
+  // fresh: a new profile's matches, shown only as they're released; resume: a run already going when the page opened
+  // (or a profile changed), whose new matches join the list already loaded
   const [mode, setMode] = useState<"fresh" | "resume">("fresh");
   const [released, setReleased] = useState<Match[]>([]);
+  const [progress, setProgress] = useState<ScoringProgress>(NO_PROGRESS);
+  const [runs, setRuns] = useState(0);
   const queue = useRef<Match[]>([]);
   const known = useRef<Set<string>>(new Set());
-  const seeding = useRef(false); // the first fetch of a resumed run only notes the matches already there
-  const serverDone = useRef(false);
-  const callbacks = useRef({ onProfile, onDone });
-  callbacks.current = { onProfile, onDone };
+  const finished = useRef<MatchCounts | null>(null);
+  const gate = useRef<Promise<unknown>>(Promise.resolve()); // the stream opens once this has passed
+  const callbacks = useRef({ onDone, onFailed });
+  callbacks.current = { onDone, onFailed };
 
-  // Fetches the user's open matches and queues the ones not shown yet, best first.
+  const fail = useCallback((error: string) => {
+    queue.current = [];
+    finished.current = null;
+    setRunning(false);
+    callbacks.current.onFailed(error);
+  }, []);
+
+  // The stream, opened again (after a growing wait) each time it drops, until the run ends or is stopped.
   useEffect(() => {
-    if (!running || !token || !userId) return;
-    let stopped = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const refresh = async () => {
+    if (!running || !token) return;
+    const controller = new AbortController();
+    let heard = 0;
+    const onEvent = (event: ScoringEvent) => {
+      heard++;
+      if (event.type === "progress") setProgress({ scored: event.scored, total: event.total, found: event.found });
+      else if (event.type === "matches") {
+        const fresh = event.matches.filter((m) => !known.current.has(m.jobId));
+        for (const m of fresh) known.current.add(m.jobId);
+        queue.current = [...queue.current, ...fresh].sort(byScore);
+      } else if (event.type === "done") finished.current = event.counts;
+      else fail(event.error);
+    };
+    void (async () => {
       try {
-        const [profile, matches] = await Promise.all([fetchProfile(token), openMatches(token)]);
-        if (stopped) return;
-        callbacks.current.onProfile(profile);
-        if (seeding.current) {
-          seeding.current = false;
-          for (const m of matches) known.current.add(m.jobId);
-          serverDone.current = !profile.scoring;
+        await gate.current;
+      } catch {
+        return; // the profile wasn't saved: no run to follow
+      }
+      let tries = 0;
+      while (!controller.signal.aborted) {
+        const before = heard;
+        try {
+          const end = await readScoringStream(token, onEvent, controller.signal);
+          if (end === "finished") return;
+        } catch (err) {
+          if (!controller.signal.aborted) fail(errorMessage(err));
           return;
         }
-        const fresh = matches.filter((m) => !known.current.has(m.jobId));
-        for (const m of fresh) known.current.add(m.jobId);
-        queue.current = [...queue.current, ...fresh].sort((a, b) => (b.matchScore ?? 0) - (a.matchScore ?? 0));
-        serverDone.current = !profile.scoring;
-      } catch {
-        return;
+        if (controller.signal.aborted) return;
+        tries = heard > before ? 0 : tries + 1;
+        if (tries >= RETRY_MS.length) {
+          fail(LOST);
+          return;
+        }
+        await wait(RETRY_MS[tries]!);
       }
-    };
-    const soon = () => {
-      clearTimeout(timer);
-      timer = setTimeout(() => void refresh(), FETCH_DEBOUNCE_MS);
-    };
-    const subscribed = loadSupabase().then((supabase) => {
-      const channel = supabase
-        .channel(`job_matches:${userId}`)
-        .on("postgres_changes", { event: "*", schema: "public", table: "job_matches", filter: `user_id=eq.${userId}` }, soon)
-        .subscribe();
-      return () => void supabase.removeChannel(channel);
-    });
-    const poll = setInterval(() => void refresh(), POLL_MS);
-    void refresh();
-    return () => {
-      stopped = true;
-      clearTimeout(timer);
-      clearInterval(poll);
-      void subscribed.then((unsubscribe) => unsubscribe());
-    };
-  }, [running, token, userId]);
+    })();
+    return () => controller.abort();
+  }, [running, token, runs, fail]);
 
-  // Releases the best queued match every 650ms; once the run is over and the queue is empty, scoring is done.
+  // Releases the next card each tick; once the run is done and every card is out, scoring's over.
   useEffect(() => {
     if (!running) return;
-    const release = setInterval(
-      () => {
-        const next = queue.current.shift();
-        if (next) {
-          setReleased((r) => [...r, next]);
-          return;
-        }
-        if (!serverDone.current) return;
-        setRunning(false);
-        callbacks.current.onDone(known.current.size);
-      },
-      stillMotion() ? 0 : RELEASE_MS,
-    );
-    return () => clearInterval(release);
+    const tick = () => {
+      if (queue.current.length) {
+        const count = stillMotion() ? queue.current.length : Math.ceil(queue.current.length / CATCH_UP_TICKS);
+        const next = queue.current.splice(0, count);
+        setReleased((r) => [...r, ...next]);
+        return;
+      }
+      const counts = finished.current;
+      if (!counts) return;
+      finished.current = null;
+      setRunning(false);
+      callbacks.current.onDone(counts);
+    };
+    const timer = setInterval(tick, stillMotion() ? 16 : RELEASE_MS);
+    return () => clearInterval(timer);
   }, [running]);
 
-  // A new profile was confirmed: its matches start from none.
-  const begin = useCallback((next: "fresh" | "resume") => {
+  const begin = useCallback((next: "fresh" | "resume", after: Promise<unknown> = Promise.resolve()) => {
     queue.current = [];
     known.current = new Set();
-    seeding.current = next === "resume";
-    serverDone.current = false;
+    finished.current = null;
+    gate.current = after;
     setMode(next);
     setReleased([]);
+    setProgress(NO_PROGRESS);
     setRunning(true);
+    setRuns((n) => n + 1);
   }, []);
-  const start = useCallback(() => begin("fresh"), [begin]);
-  // A run was already going when the page opened: the matches saved so far stay where they are.
-  const resume = useCallback(() => begin("resume"), [begin]);
+  // A new profile: its matches start from none. after: the save the run waits for (the stream opens once it's in).
+  const start = useCallback((after?: Promise<unknown>) => begin("fresh", after), [begin]);
+  // A run already going when the page opened, or a changed profile: the matches already shown stay where they are.
+  const resume = useCallback((after?: Promise<unknown>) => begin("resume", after), [begin]);
 
   const stop = useCallback(() => {
     queue.current = [];
+    finished.current = null;
     setRunning(false);
     setReleased([]);
+    setProgress(NO_PROGRESS);
   }, []);
 
-  return { running, mode, released, start, resume, stop };
+  return { running, mode, released, progress, start, resume, stop };
 }

@@ -188,3 +188,11 @@ function saved(draft: Draft): string {
 export function draftChanged(draft: Draft, original: Draft): boolean {
   return saved(draft) !== saved(original);
 }
+
+// What the profile shows when a save failed. A new profile keeps the draft it sent, to try again. An edit goes back to
+// the profile as it was saved before, unless it has been edited again since the save: those newer edits stay, and show
+// as unsaved.
+export function draftAfterFailedSave(kind: "create" | "confirm" | "save", shown: Draft, sent: Draft, before: Draft): Draft {
+  if (kind !== "save") return sent;
+  return draftChanged(shown, sent) ? shown : before;
+}

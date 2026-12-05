@@ -43,6 +43,29 @@ export async function flyToTab(card: HTMLElement, tab: string): Promise<void> {
   }
 }
 
+// The way back: a card that has just returned to its place glides out of the tab it had gone to and settles there.
+export function flyFromTab(card: HTMLElement, tab: string): void {
+  const source = document.querySelector<HTMLElement>(`.tabs [data-tab="${tab}"]`);
+  if (!canAnimate(card) || !source) return;
+  const from = source.getBoundingClientRect();
+  const to = card.getBoundingClientRect();
+  const dx = from.left + from.width / 2 - (to.left + to.width / 2);
+  const dy = from.top + from.height / 2 - (to.top + to.height / 2);
+  card.animate(
+    [
+      { transform: `translate(${dx}px,${dy}px) scale(0.08)`, opacity: 0.15 },
+      { transform: "translate(0,-6px) scale(1.01)", opacity: 1, offset: 0.82 },
+      { transform: "none", opacity: 1 },
+    ],
+    { duration: FLY_MS, easing: "cubic-bezier(.22,1,.36,1)" },
+  );
+}
+
+// The row of a job in the list shown, if it's there.
+export function cardOf(jobId: string): HTMLElement | null {
+  return document.querySelector<HTMLElement>(`article.job[data-id="${jobId.replace(/["\\]/g, "\\$&")}"]`);
+}
+
 // Takes a row out of the list (update, run at once) and lets the rows below glide up into their new places (FLIP).
 export function closeUp(update: () => void): void {
   const rows = () => [...document.querySelectorAll<HTMLElement>("article.job[data-id]")];

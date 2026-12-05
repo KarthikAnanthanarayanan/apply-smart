@@ -3,6 +3,7 @@ import type { ConfirmedProfile } from "../../api/profile";
 import {
   completedBy,
   datesText,
+  draftAfterFailedSave,
   draftChanged,
   draftFromProfile,
   draftProblem,
@@ -128,5 +129,24 @@ describe("education and dates", () => {
     expect(readDates("January 2017 - Jun 2021")).toEqual({ start: "2017-01", end: "2021-06" });
     expect(readDates("03/2020 – 2022")).toEqual({ start: "2020-03", end: "2022" });
     expect(readDates("")).toEqual({ start: null, end: null });
+  });
+});
+
+describe("draftAfterFailedSave", () => {
+  const before = draftFromProfile(saved);
+  const sent = { ...before, roles: [...before.roles, "Midwife"] };
+
+  it("puts an edit back to the profile as it was saved", () => {
+    expect(draftAfterFailedSave("save", sent, sent, before)).toBe(before);
+  });
+
+  it("keeps edits made after the save, to show as unsaved", () => {
+    const newer = { ...sent, level: "senior" as const };
+    expect(draftAfterFailedSave("save", newer, sent, before)).toBe(newer);
+  });
+
+  it("keeps a new profile's draft, to try again", () => {
+    expect(draftAfterFailedSave("create", before, sent, before)).toBe(sent);
+    expect(draftAfterFailedSave("confirm", before, sent, before)).toBe(sent);
   });
 });

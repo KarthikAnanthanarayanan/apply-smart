@@ -2,10 +2,9 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type
 import type { Session } from "@supabase/supabase-js";
 import { errorMessage } from "./api/client";
 import { fetchStats, type Job, type Stats } from "./api/jobs";
-import type { Match } from "./api/matches";
+import type { Match, MatchCounts } from "./api/matches";
 import { confirmProfile, fetchProfile, type SavedProfile } from "./api/profile";
 import { fetchLatestResume, type ResumeStatus } from "./api/resume";
-import { BusyButton } from "./components/BusyButton";
 import { FloatingBar } from "./components/FloatingBar";
 import { Header } from "./components/Header";
 import { climbTarget, Hero } from "./components/Hero";
@@ -24,6 +23,7 @@ import { isMatch, useJobList, wordsMatch, type Tab } from "./features/jobs/useJo
 import { useLiveScoring } from "./features/jobs/useLiveScoring";
 import {
   blankDraft,
+  draftAfterFailedSave,
   draftChanged,
   draftFromProfile,
   draftFromResume,
@@ -99,7 +99,6 @@ export default function App() {
   const [draft, setDraftState] = useState<Draft>(blankDraft);
   const [original, setOriginal] = useState<Draft>(blankDraft); // the saved profile, to tell what's changed
   const [formError, setFormError] = useState("");
-  const [busy, setBusy] = useState<"create" | "confirm" | "save" | null>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [dialogClosing, setDialogClosing] = useState(false);
   const [tab, setTab] = useState<Tab>("more");
@@ -113,6 +112,7 @@ export default function App() {
   const opener = useRef<Element | null>(null);
   const pending = useRef<Pending>(null);
   const uploadRun = useRef(0);
+  const profileSaves = useRef(0); // each save of the profile, so only the latest one's failure rolls it back
   const sessionRef = useRef<Session | null>(null);
   sessionRef.current = session;
 
@@ -154,19 +154,33 @@ export default function App() {
   const jobs = useJobList({ enabled: loaded, ready, token, userId, tab, query, q });
   const { reload, refresh } = jobs;
   const [settling, setSettling] = useState(false); // a run has ended: its rows stay up until Yours has loaded again
+  // A run has ended: every tab loads again, its rows staying up meanwhile.
+  const settle = useCallback(() => {
+    setSettling(true);
+    setSaved((s) => s && { ...s, scoring: false });
+    void refresh().then(() => {
+      setGone(new Set());
+      setSettling(false);
+    });
+  }, [refresh]);
   const onScored = useCallback(
-    (scored: number) => {
-      setSettling(true);
-      void refresh().then(() => {
-        setGone(new Set());
-        setSettling(false);
-      });
-      setFinished(scored);
+    (counts: MatchCounts) => {
+      settle();
+      setFinished(counts.yours);
+      const current = sessionRef.current;
+      if (current) fetchProfile(current.access_token).then(setSaved, () => undefined); // the matches count, for How
       void import("./lib/celebrate").then((m) => m.celebrate());
     },
-    [refresh],
+    [settle],
   );
-  const scoring = useLiveScoring({ token, userId, onProfile: setSaved, onDone: onScored });
+  const onScoringFailed = useCallback(
+    (error: string) => {
+      settle();
+      showToast(error);
+    },
+    [settle, showToast],
+  );
+  const scoring = useLiveScoring({ token, onDone: onScored, onFailed: onScoringFailed });
 
   useEffect(() => {
     if (finished === null) return;
@@ -322,6 +336,9 @@ export default function App() {
 
   // --- confirming and saving the profile
 
+  // Saving shows its result at once: the profile is saved as far as the page is concerned, and Jobs (for a new profile)
+  // starts showing the run, which follows the stream once the save is in. If the save fails, everything goes back as it
+  // was (a new profile returns to the page it was confirmed on, with its draft) and the toast says why.
   const submitProfile = async (kind: "create" | "confirm" | "save", accessToken: string | null = token, toSave: Draft = draft) => {
     const problem = draftProblem(toSave);
     if (problem) {
@@ -336,34 +353,41 @@ export default function App() {
       openDialog(signInStart);
       return;
     }
-    setBusy(kind);
-    try {
-      const body = profileFromDraft(toSave);
-      await confirmProfile(accessToken, body);
-      const confirmed = draftFromProfile(body);
-      setSaved((s) => ({ profile: body, matches: s?.matches ?? 0, scoring: true, shortlist: s?.shortlist ?? 0 }));
-      setOriginal(confirmed);
-      setDraftState(confirmed);
-      setReviewing(false);
-      setGone(new Set());
-      setFinished(null);
-      forgetShownCards();
-      if (kind === "save") {
-        reload();
-        resumeScoring();
-        showToast("Saved. Your jobs have been rescored.");
-        return;
-      }
+    const body = profileFromDraft(toSave);
+    const confirmed = draftFromProfile(body);
+    const run = ++profileSaves.current;
+    const before = { saved, original, reviewing };
+    const request = confirmProfile(accessToken, body);
+    setSaved((s) => ({ profile: body, matches: s?.matches ?? 0, scoring: true, shortlist: s?.shortlist ?? 0 }));
+    setOriginal(confirmed);
+    setDraftState(confirmed);
+    setReviewing(false);
+    setGone(new Set());
+    setFinished(null);
+    forgetShownCards();
+    if (kind === "save") {
+      resumeScoring(request);
+      showToast("Saved. Your jobs have been rescored.");
+    } else {
+      startScoring(request);
       go("jobs", () => {
         setTab("yours");
         setQueryText("");
         setQ("");
       });
-      startScoring();
+    }
+    try {
+      await request;
+      if (kind === "save" && run === profileSaves.current) reload();
     } catch (err) {
+      if (run !== profileSaves.current) return; // a newer save is on its way
+      stopScoring();
+      setSaved(before.saved);
+      setOriginal(before.original);
+      setReviewing(before.reviewing);
+      setDraftState((shown) => draftAfterFailedSave(kind, shown, kind === "save" ? confirmed : toSave, before.original));
+      if (kind !== "save") go("profile");
       showToast(errorMessage(err));
-    } finally {
-      setBusy(null);
     }
   };
 
@@ -501,7 +525,12 @@ export default function App() {
     const score = (item: Job | Match) => (isMatch(item) ? item.matchScore : 0);
     items = [...list.items, ...arrived.filter((m) => !known.has(m.jobId))].sort((a, b) => score(b) - score(a));
   }
-  const arriving = useMemo(() => new Set(scoring.released.map((m) => m.jobId)), [scoring.released]);
+  // Cards that came from the stream flash as they arrive; one the list already showed (a run picked up again) doesn't.
+  const listed = useMemo(() => new Set(list.items.map((item) => item.jobId)), [list.items]);
+  const arriving = useMemo(
+    () => new Set(scoring.released.filter((m) => !listed.has(m.jobId)).map((m) => m.jobId)),
+    [scoring.released, listed],
+  );
 
   // --- the profile bars
 
@@ -541,13 +570,7 @@ export default function App() {
                 items={items}
                 clickedAt={list.clickedAt}
                 scoring={scoringHere}
-                run={{
-                  running: scoring.running,
-                  scored: saved?.matches ?? 0,
-                  total: saved?.shortlist ?? 0,
-                  found: saved?.matches ?? 0,
-                  finished,
-                }}
+                run={{ running: scoring.running, ...scoring.progress, finished }}
                 totalJobs={stats?.jobs ?? null}
                 arriving={arriving}
                 leaving={clicked.leaving}
@@ -556,7 +579,7 @@ export default function App() {
                 retry={jobs.retry}
                 sentinel={sentinel}
                 onApply={clicked.apply}
-                onMoveBack={(job) => void clicked.moveBack(job)}
+                onMoveBack={(job) => void clicked.moveBack(job, list.clickedAt[job.jobId] ?? null)}
                 goProfile={() => go("profile")}
                 seeScore={() => {
                   go("profile");
@@ -572,7 +595,6 @@ export default function App() {
                 draft={draft}
                 setDraft={setDraft}
                 error={formError}
-                creating={busy === "create"}
                 onFile={onFile}
                 onCreate={() => void submitProfile("create")}
               />
@@ -597,9 +619,9 @@ export default function App() {
       {reviewBar && (
         <FloatingBar>
           <span>Looks right?</span>
-          <BusyButton className="choose" busy={busy === "confirm"} onClick={() => void submitProfile("confirm")}>
+          <button type="button" className="choose" onClick={() => void submitProfile("confirm")}>
             Find my matches
-          </BusyButton>
+          </button>
         </FloatingBar>
       )}
       {!reviewBar && saveBar && (
@@ -615,9 +637,9 @@ export default function App() {
           >
             Discard
           </button>
-          <BusyButton className="choose" busy={busy === "save"} onClick={() => void submitProfile("save")}>
+          <button type="button" className="choose" onClick={() => void submitProfile("save")}>
             Save and rescore
-          </BusyButton>
+          </button>
         </FloatingBar>
       )}
       {toast && (

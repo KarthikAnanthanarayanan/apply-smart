@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
-import { BusyButton } from "../components/BusyButton";
 import { UploadIcon } from "../components/Icons";
 import { blankDraft, draftChanged, type Draft } from "../features/profile/draft";
 import { EducationField, LevelField, RolesField } from "../features/profile/fields";
@@ -10,14 +9,13 @@ interface Props {
   draft: Draft;
   setDraft: (patch: Partial<Draft>) => void;
   error: string;
-  creating: boolean;
   onFile: (event: ChangeEvent<HTMLInputElement>) => void;
   onCreate: () => void; // Create my profile from the basics
 }
 
 // The basics start open when there's a draft already, e.g. back from signing in, and only opening them by hand moves
 // focus to them (sign-in may still be open on top).
-export function AddProfilePage({ draft, setDraft, error, creating, onFile, onCreate }: Props) {
+export function AddProfilePage({ draft, setDraft, error, onFile, onCreate }: Props) {
   const [open, setOpen] = useState(() => draftChanged(draft, blankDraft));
   const [closing, setClosing] = useState(false);
   const openedByHand = useRef(false);
@@ -88,9 +86,9 @@ export function AddProfilePage({ draft, setDraft, error, creating, onFile, onCre
                 {error}
               </p>
             )}
-            <BusyButton className="choose" busy={creating} onClick={onCreate}>
+            <button type="button" className="choose" onClick={onCreate}>
               Create my profile
-            </BusyButton>
+            </button>
           </div>
         </section>
       )}
