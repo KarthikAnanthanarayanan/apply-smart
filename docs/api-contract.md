@@ -46,7 +46,7 @@ Logos load lazily (`loading="lazy"`, width and height 96 set so nothing shifts).
 
 ```ts
 interface Match extends Job {
-  matchScore: number;          // 0-100
+  matchScore: number | null;   // 0-100; null for a More roles job the user applied to before it was scored (no ring)
   matchedTitle: string | null; // the wanted role it matched, as the user wrote it; an intern title for a student's intern match
   appliedAt: string | null;
 }
@@ -58,8 +58,9 @@ interface MatchCounts { yours: number; more: number; applied: number }
   first. (`view=open` stays accepted as `yours`'s old name.)
 - `GET /matches/others?limit=&cursor=&q=` -> `{ jobs: Job[], nextCursor }`. More roles: every other open job, newest
   first, unscored (no score ring).
-- `POST /matches/:jobId/applied` / `DELETE /matches/:jobId/applied` -> `{ jobId, appliedAt: string | null }`; 404 when
-  the job isn't one of the user's matches. The UI calls it "Applied" (never "Clicked").
+- `POST /matches/:jobId/applied` / `DELETE /matches/:jobId/applied` -> `{ jobId, appliedAt: string | null }`. Any
+  open job can be applied to: a More roles job gets a match with no score (the next scoring run scores it), and moving
+  it back removes that match, so it returns to More roles. 404 when the job doesn't exist. The UI calls it "Applied" (never "Clicked").
 
 There are no blockers on a match: the field is gone.
 
