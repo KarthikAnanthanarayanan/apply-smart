@@ -5,6 +5,8 @@ import {
   DISPATCH_MATCH_SCORING,
   DISPATCH_SCORING_SINGLETON_KEY,
   DISPATCH_SINGLETON_KEY,
+  LOGOS_SINGLETON_KEY,
+  REFRESH_LOGOS,
   startBoss,
 } from "../src/worker/queues.js";
 
@@ -12,17 +14,18 @@ import {
 //   npm run pipeline:run   the nightly chain: syncs -> tagging -> cleansing -> scoring
 //   npm run discover:run   the weekly discovery of new companies
 //   npm run scoring:run    the chain's last step alone: a scoring run for every active user
+//   npm run logos:run      the monthly logo refresh
 const RUNS = {
   pipeline: { queue: DISPATCH_JOB_SYNCS, singletonKey: DISPATCH_SINGLETON_KEY },
   discover: { queue: DISCOVER_COMPANIES, singletonKey: DISCOVER_SINGLETON_KEY },
   scoring: { queue: DISPATCH_MATCH_SCORING, singletonKey: DISPATCH_SCORING_SINGLETON_KEY },
+  logos: { queue: REFRESH_LOGOS, singletonKey: LOGOS_SINGLETON_KEY },
 };
 
 async function main(): Promise<void> {
   const name = process.argv[2];
-  if (name !== "pipeline" && name !== "discover" && name !== "scoring")
-    throw new Error(`Usage: tsx scripts/queueRun.ts pipeline|discover|scoring, got "${name}"`);
-  const { queue, singletonKey } = RUNS[name];
+  if (!name || !Object.hasOwn(RUNS, name)) throw new Error(`Usage: tsx scripts/queueRun.ts ${Object.keys(RUNS).join("|")}, got "${name}"`);
+  const { queue, singletonKey } = RUNS[name as keyof typeof RUNS];
 
   // It only sends one job: a small pool, no maintenance or scheduling, as the API runs it.
   const boss = await startBoss({ max: 1, supervise: false, schedule: false });

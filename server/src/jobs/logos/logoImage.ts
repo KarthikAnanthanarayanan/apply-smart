@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
-import sharp from "sharp";
+import sharp, { type Metadata, type Sharp } from "sharp";
 
 // A site icon made into the logo a card shows: 96x96 WebP on white. Too small (under 64px across), too far from square
-// (wider or taller than 1.25 to 1) and icons that show nothing on white (a white mark on a clear background) are refused.
+// (wider or taller than 1.25 to 1) and icons that show (almost) nothing on white (a white mark on a clear background, a
+// faint grey circle) are refused.
 
 export const LOGO_SIZE = 96;
 export const MIN_ICON_SIZE = 64;
@@ -14,10 +15,11 @@ const WHITE = { r: 255, g: 255, b: 255, alpha: 1 };
 export type Logo = { webp: Buffer; width: number; hash: string } | { refused: string };
 
 export async function makeLogo(bytes: Buffer): Promise<Logo> {
+  if (bytes.length === 0) return { refused: "not an image" };
   const input = isIco(bytes) ? icoImage(bytes) : { image: sharp(bytes, { failOn: "error" }), vector: isSvg(bytes) };
   if (!input) return { refused: "an icon file with no usable image" };
   let image = input.image;
-  let meta: sharp.Metadata;
+  let meta: Metadata;
   try {
     meta = await image.metadata();
   } catch {
@@ -37,15 +39,40 @@ export async function makeLogo(bytes: Buffer): Promise<Logo> {
       .flatten({ background: WHITE })
       .resize(LOGO_SIZE, LOGO_SIZE, { fit: "contain", background: WHITE })
       .removeAlpha()
+      .raw()
       .toBuffer();
-    const { channels } = await sharp(flat).stats();
-    if (channels.every((channel) => channel.stdev < 4)) return { refused: "one flat colour on white" };
-    const webp = await sharp(flat).webp({ quality: 90, effort: 6 }).toBuffer();
+    const blank = blankReason(flat);
+    if (blank) return { refused: blank };
+    const webp = await sharp(flat, { raw: { width: LOGO_SIZE, height: LOGO_SIZE, channels: 3 } })
+      .webp({ quality: 90, effort: 6 })
+      .toBuffer();
     const hash = createHash("sha256").update(webp).digest("hex").slice(0, 12);
     return { webp, width: vector ? VECTOR_RENDER : width, hash };
   } catch {
     return { refused: "not an image" };
   }
+}
+
+// Why a 96x96 logo (RGB pixels) shows nothing: under 2% of it is ink (a pixel at least INK below white in some
+// colour), as a faint grey circle or a white mark is; or it's one flat colour (every channel varies by under 4).
+const INK = 48;
+const MIN_INK_SHARE = 0.02;
+
+export function blankReason(rgb: Buffer): string | null {
+  const pixels = rgb.length / 3;
+  let ink = 0;
+  const sum = [0, 0, 0];
+  const squares = [0, 0, 0];
+  for (let i = 0; i < rgb.length; i += 3) {
+    if (Math.min(rgb[i]!, rgb[i + 1]!, rgb[i + 2]!) <= 255 - INK) ink++;
+    for (let c = 0; c < 3; c++) {
+      sum[c]! += rgb[i + c]!;
+      squares[c]! += rgb[i + c]! ** 2;
+    }
+  }
+  if (ink < MIN_INK_SHARE * pixels) return "almost nothing on white";
+  const flat = sum.every((total, c) => Math.sqrt(Math.max(0, squares[c]! / pixels - (total / pixels) ** 2)) < 4);
+  return flat ? "one flat colour" : null;
 }
 
 function isSvg(bytes: Buffer): boolean {
@@ -59,7 +86,7 @@ function isIco(bytes: Buffer): boolean {
 
 // The largest image in an .ico file: a PNG as it is, or a 32-bit bitmap read into pixels. Older bitmaps (a palette or
 // 24 bits with a mask) come in sizes far under 64px, so they're not read.
-function icoImage(bytes: Buffer): { image: sharp.Sharp; vector: false } | null {
+function icoImage(bytes: Buffer): { image: Sharp; vector: false } | null {
   const count = bytes.readUInt16LE(4);
   let best: { size: number; offset: number; length: number } | null = null;
   for (let i = 0; i < count; i++) {

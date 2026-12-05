@@ -11,6 +11,7 @@
     "pipeline:run": "tsx scripts/queueRun.ts pipeline",
     "discover:run": "tsx scripts/queueRun.ts discover",
     "scoring:run": "tsx scripts/queueRun.ts scoring",
+    "logos:run": "tsx scripts/queueRun.ts logos",
     "regrade": "tsx scripts/regradePersonas.ts",
     "calibrate:check": "APP_ENV=${APP_ENV:-local} tsx scripts/calibrateCheck.ts",
     "matching:retrain": "APP_ENV=${APP_ENV:-local} tsx scripts/retrainMatching.ts",

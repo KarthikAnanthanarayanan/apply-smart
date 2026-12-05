@@ -6,7 +6,29 @@
 const SECOND_LEVEL = new Set(["com", "net", "org", "edu", "gov", "co", "ac", "asn", "id", "govt", "or", "ne", "go"]);
 
 // Words a company's name may carry that its domain usually doesn't.
-const LEGAL_WORDS = new Set(["pty", "ltd", "limited", "inc", "incorporated", "llc", "plc", "gmbh", "ag", "sa", "se", "nv", "bv", "corp", "corporation", "company", "co", "holdings", "group"]);
+const LEGAL_WORDS = new Set([
+  "pty",
+  "ltd",
+  "limited",
+  "inc",
+  "incorporated",
+  "llc",
+  "plc",
+  "gmbh",
+  "ag",
+  "sa",
+  "se",
+  "nv",
+  "bv",
+  "corp",
+  "corporation",
+  "company",
+  "co",
+  "holdings",
+  "group",
+]);
+// Words an acronym leaves out: "uq" for The University of Queensland.
+const LINK_WORDS = new Set(["of", "and", "for", "the", "in", "at", "de"]);
 const TRAILING_WORDS = new Set([...LEGAL_WORDS, "australia", "au", "anz", "apac"]);
 const DOMAIN_NAME = /^[a-z0-9-]+(\.[a-z0-9-]+)*\.(com|org|net|io|ai|co|app|dev|tech|au)$/;
 
@@ -33,7 +55,7 @@ function words(name: string): string[] {
 export interface CompanyNames {
   full: string; // every word run together: "shellenergy"
   short: string; // without legal words, a leading "the" or a trailing "australia": "nielsen" for The Nielsen Company
-  acronym: string; // first letters of the short name's words: "ey" for Ernst & Young, "" for a one-word name
+  acronym: string; // first letters of the short name's words but "of", "and"...: "ey" for Ernst & Young, "" for one word
   board: string | null; // the company's own name on its job board: "estiahealth" in "estiahealth.wd105/Estia_Health_Careers"
 }
 
@@ -50,7 +72,13 @@ export function companyNames(name: string, boardId: string): CompanyNames {
   return {
     full: all.join(""),
     short: short.join(""),
-    acronym: short.length > 1 ? short.map((word) => word[0]).join("") : "",
+    acronym:
+      short.length > 1
+        ? short
+            .filter((word) => !LINK_WORDS.has(word))
+            .map((word) => word[0])
+            .join("")
+        : "",
     board: board?.replace(/-/g, "") ?? null,
   };
 }
@@ -74,21 +102,43 @@ export function domainFromAds(hosts: string[], names: CompanyNames): string | nu
   return ranked[0]?.domain ?? null;
 }
 
-// Domains worth trying when no ad links to one, best first: the name itself when it is one ("Visit.org"), then the
-// company's names as Australian and global domains.
-export function guessedDomains(name: string, names: CompanyNames): string[] {
+// Guessing a domain from a short name finds other companies' sites ("icon.com.au" for ICON), so a name shorter than
+// MIN_GUESSED_NAME is never guessed, and when the site the company's ads link to answered but had no usable icon, only a
+// name of DISTINCT_NAME letters or more is (Airbnb's airbnb.com sends Australians to airbnb.com.au by a form).
+const MIN_GUESSED_NAME = 4;
+const DISTINCT_NAME = 6;
+
+// Domains worth trying, best first: the name itself when it is one ("Visit.org"), then the company's name as
+// Australian and global domains ("estiahealth.com.au").
+export function guessedDomains(name: string, names: CompanyNames, adsSiteAnswered = false): string[] {
   const asDomain = name.trim().toLowerCase();
-  const guesses = DOMAIN_NAME.test(asDomain) ? [asDomain] : [];
-  for (const word of [names.short, names.full, names.board]) {
-    if (word && word.length >= 3) guesses.push(`${word}.com.au`, `${word}.com`);
+  const guesses = DOMAIN_NAME.test(asDomain) && !adsSiteAnswered ? [asDomain] : [];
+  const min = adsSiteAnswered ? DISTINCT_NAME : MIN_GUESSED_NAME;
+  for (const word of [names.short, names.full]) {
+    if (word.length >= min) guesses.push(`${word}.com.au`, `${word}.com`);
   }
   return [...new Set(guesses)];
 }
 
-// Whether a home page is the company's: its title or site name names the company, and isn't a parked domain's page
-// ("estiahealth.com.au is for sale").
+// Whether a guessed site's home page is the company's: a part of its title or site name (split at "|", "-", ":"...)
+// starts with the company's name as whole words ("Estia Health" in "Aged Care | Estia Health", not "BA ICON" for ICON),
+// and the page isn't a parked domain's ("estiahealth.com.au is for sale").
 export function pageNamesCompany(pageNames: string[], domain: string, names: CompanyNames): boolean {
-  const squashed = pageNames.map((text) => words(text).join(""));
-  const parked = squashed.some((text) => text.includes(domain.replace(/[^a-z0-9]/g, "")));
-  return !parked && names.short.length >= 3 && squashed.some((text) => text.includes(names.short));
+  const parked = pageNames.some((text) =>
+    words(text)
+      .join("")
+      .includes(domain.replace(/[^a-z0-9]/g, "")),
+  );
+  if (parked || names.short.length < 3) return false;
+  return pageNames.some((text) =>
+    text.split(/\s[|\-\u2013\u2014:\u00b7\u2022]\s|[|\u2013\u2014\u00b7\u2022]/).some((part) => {
+      let joined = "";
+      for (const word of words(part)) {
+        joined += word;
+        if (joined === names.short || joined === names.full) return true;
+        if (!names.short.startsWith(joined) && !names.full.startsWith(joined)) return false;
+      }
+      return false;
+    }),
+  );
 }

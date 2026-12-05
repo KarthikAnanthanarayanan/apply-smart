@@ -16,13 +16,14 @@ import { reportError } from "../shared/monitoring.js";
 // The nightly chain, each step queued when the one before it finishes:
 //   dispatch-job-syncs (3am) -> sync-{board}-jobs -> embed-job-titles -> cleanse-data -> dispatch-match-scoring
 //   -> score-matches
-// And weekly: discover-companies (Saturday 10am).
+// And weekly: discover-companies (Saturday 10am); monthly: refresh-logos (the 1st, 5am).
 
 export const SCHEDULE_TIME_ZONE = "Australia/Sydney";
 // 3am happens exactly once every day in Sydney. 2am doesn't: the clocks skip it on the first Sunday of October, and pg-boss
 // sends nothing for a time that never comes, so the whole night's sync, tagging and scoring didn't run.
 export const NIGHTLY_CRON = "0 3 * * *";
 export const WEEKLY_DISCOVERY_CRON = "0 10 * * 6"; // Saturday 10am
+export const MONTHLY_LOGOS_CRON = "0 5 1 * *"; // the 1st of the month, 5am
 
 export const DISPATCH_JOB_SYNCS = "dispatch-job-syncs";
 export const DISPATCH_SINGLETON_KEY = "dispatch-job-syncs";
@@ -44,6 +45,10 @@ export const ON_DEMAND_PRIORITY = 10;
 // Weekly: finds new company boards in Common Crawl's newest snapshot and saves those with an Australian job.
 export const DISCOVER_COMPANIES = "discover-companies";
 export const DISCOVER_SINGLETON_KEY = "discover-companies";
+
+// Monthly: each listed company's logo from its own site's icon (jobs/logos/refreshLogos.ts).
+export const REFRESH_LOGOS = "refresh-logos";
+export const LOGOS_SINGLETON_KEY = "refresh-logos";
 
 // Board-specific Queues: one per job board, each fetches and saves its companies' jobs.
 export const SYNC_JOBS_QUEUES: Record<JobBoard, string> = {
@@ -135,6 +140,13 @@ export const QUEUE_SETTINGS: Record<string, QueueSettings> = {
     retryLimit: 2,
     retryDelay: 20,
     expireInSeconds: 15 * 60,
+    heartbeatSeconds: HEARTBEAT_SECONDS,
+  },
+  [REFRESH_LOGOS]: {
+    policy: "exclusive",
+    retryLimit: 1,
+    retryDelay: HOUR,
+    expireInSeconds: 2 * HOUR,
     heartbeatSeconds: HEARTBEAT_SECONDS,
   },
   [DISCOVER_COMPANIES]: {

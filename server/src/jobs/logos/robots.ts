@@ -24,7 +24,7 @@ export function robotsRules(text: string, agent: string = AGENT): Rule[] {
       if (value) current.rules.push({ allow: field === "allow", pattern: value });
     }
   }
-  const named = groups.filter((group) => group.agents.some((name) => name !== "*" && agent.toLowerCase().includes(name)));
+  const named = groups.filter((group) => group.agents.some((name) => name !== "*" && name === agent.toLowerCase()));
   const chosen = named.length > 0 ? named : groups.filter((group) => group.agents.includes("*"));
   return chosen.flatMap((group) => group.rules);
 }

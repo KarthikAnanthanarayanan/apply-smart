@@ -154,9 +154,12 @@ describe("confirmProfile", () => {
     assert.deepEqual(queued, [{ userId: "u1" }, { userId: "u1" }]);
   });
 
-  it("queues a run when the experience or the level changes, leaving the profile hash to the run", async () => {
+  it("queues a run when the experience, education, projects or level changes, leaving the profile hash to the run", async () => {
     for (const edited of [
       { ...ACCOUNTANT, experience: [{ ...PARSED.experience[0]!, highlights: ["Prepared statements", "Ran payroll"] }] },
+      { ...ACCOUNTANT, education: [{ ...PARSED.education[0]!, qualification: "Master of Accounting" }] },
+      { ...ACCOUNTANT, education: [] },
+      { ...ACCOUNTANT, projects: [{ name: "Budget app", description: "A household budget tracker", tools: ["Excel"] }] },
       { ...ACCOUNTANT, level: "senior" as const },
     ]) {
       const { db, store, queued, queue } = fakeStore();

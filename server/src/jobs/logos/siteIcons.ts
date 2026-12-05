@@ -1,6 +1,7 @@
 // The icons a home page names for itself, best first: its <link rel="icon"> and apple-touch-icon tags and its web app
-// manifest's icons, largest first, then the places browsers look without being told (/apple-touch-icon.png,
-// /favicon.ico). A mask-icon is one colour on nothing, so it's left out.
+// manifest's icons, largest first, then /apple-touch-icon.png, the logos it names (a Windows tile image, its
+// schema.org logo, a social image whose address says "logo"), and /favicon.ico last. A mask-icon is one colour on
+// nothing, so it's left out; an icon declared under 64px is too small to use, so it isn't fetched.
 
 export interface IconLink {
   url: string;
@@ -19,6 +20,8 @@ function attributes(tag: string): Record<string, string> {
 
 function decodeEntities(text: string): string {
   return text
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) => String.fromCodePoint(parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, dec: string) => String.fromCodePoint(Number(dec)))
     .replace(/&amp;/g, "&")
     .replace(/&quot;/g, '"')
     .replace(/&#39;|&apos;/g, "'")
@@ -44,6 +47,7 @@ function declaredSize(sizes: string | undefined, href: string): number {
 
 export interface HomePage {
   icons: IconLink[];
+  logos: string[]; // images the page names as its logo, tried after its icons
   manifest: string | null;
   names: string[]; // the page's title and site name, to tell whether it's the company's
 }
@@ -63,18 +67,32 @@ export function readHomePage(html: string, base: string): HomePage {
     icons.push({ url, size });
   }
   const names: string[] = [];
+  const logos: string[] = [];
   const title = /<title[^>]*>([^<]*)<\/title>/i.exec(head)?.[1];
   if (title) names.push(decodeEntities(title).trim());
   for (const [tag] of head.matchAll(/<meta\b[^>]*>/gi)) {
     const attrs = attributes(tag);
     const key = (attrs.property ?? attrs.name ?? "").toLowerCase();
-    if ((key === "og:site_name" || key === "application-name" || key === "og:title") && attrs.content) names.push(attrs.content.trim());
+    if (!attrs.content) continue;
+    if (key === "og:site_name" || key === "application-name" || key === "og:title") names.push(attrs.content.trim());
+    const image =
+      key === "msapplication-tileimage" || (key === "og:image" && /logo/i.test(attrs.content)) ? absolute(attrs.content, base) : null;
+    if (image) logos.push(image);
   }
-  return { icons, manifest, names };
+  for (const [, json] of html.matchAll(/<script[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
+    for (const [, a, b] of json!.matchAll(/"logo"\s*:\s*(?:"([^"]+)"|\{[^}]*?"url"\s*:\s*"([^"]+)")/g)) {
+      const image = absolute((a ?? b)!.replace(/\\\//g, "/"), base);
+      if (image) logos.push(image);
+    }
+  }
+  return { icons, logos, manifest, names };
 }
 
 export function manifestIcons(json: unknown, base: string): IconLink[] {
-  const icons = typeof json === "object" && json !== null && Array.isArray((json as { icons?: unknown }).icons) ? (json as { icons: unknown[] }).icons : [];
+  const icons =
+    typeof json === "object" && json !== null && Array.isArray((json as { icons?: unknown }).icons)
+      ? (json as { icons: unknown[] }).icons
+      : [];
   return icons.flatMap((icon) => {
     if (typeof icon !== "object" || icon === null) return [];
     const { src, sizes, purpose } = icon as { src?: unknown; sizes?: unknown; purpose?: unknown };
@@ -84,9 +102,14 @@ export function manifestIcons(json: unknown, base: string): IconLink[] {
   });
 }
 
-// Every icon to try, largest first, then the places browsers look by default; each URL once.
-export function iconsToTry(found: IconLink[], origin: string): string[] {
-  const sorted = [...found].sort((a, b) => b.size - a.size);
-  const fallbacks = ["/apple-touch-icon.png", "/favicon.ico"].map((path) => new URL(path, origin).href);
-  return [...new Set([...sorted.map((icon) => icon.url), ...fallbacks])];
+const MIN_DECLARED = 64;
+const MAX_DECLARED = 6; // a page may name a dozen sizes of one icon: the largest few are enough
+const MAX_LOGOS = 3;
+
+// Every image to try, best first; each URL once.
+export function iconsToTry(found: IconLink[], logos: string[], origin: string): string[] {
+  const sorted = found.filter((icon) => icon.size === 0 || icon.size >= MIN_DECLARED).sort((a, b) => b.size - a.size);
+  const at = (path: string) => new URL(path, origin).href;
+  const declared = [...new Set(sorted.map((icon) => icon.url))].slice(0, MAX_DECLARED);
+  return [...new Set([...declared, at("/apple-touch-icon.png"), ...logos.slice(0, MAX_LOGOS), at("/favicon.ico")])];
 }

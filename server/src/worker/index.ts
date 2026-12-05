@@ -5,6 +5,7 @@ import { ingestCompany, loadCompanies, type Company } from "../jobs/ingest/inges
 import { embedJobContents, embedJobSummaries, embedJobTitles } from "../ai/embeddings/embeddings.js";
 import { cleanseData } from "../maintenance/cleanseData.js";
 import { discoverCompanies } from "../jobs/discovery/discoverCompanies.js";
+import { refreshLogos } from "../jobs/logos/refreshLogos.js";
 import { scoreMatches } from "../matching/scoreMatches.js";
 import { parseResume } from "../resumes/parseResume.js";
 import type { ParseResumeData } from "../resumes/resumes.js";
@@ -25,7 +26,10 @@ import {
   DISPATCH_SINGLETON_KEY,
   DISCOVER_COMPANIES,
   DISCOVER_SINGLETON_KEY,
+  LOGOS_SINGLETON_KEY,
+  MONTHLY_LOGOS_CRON,
   NIGHTLY_CRON,
+  REFRESH_LOGOS,
   SCHEDULE_TIME_ZONE,
   WEEKLY_DISCOVERY_CRON,
   isLastAttempt,
@@ -56,6 +60,7 @@ if (!schedulesOn) console.log("WORKER_SCHEDULES=off: the nightly and weekly runs
 // The nightly chain starts at 3am; every later step is queued by the one before it.
 await boss.schedule(DISPATCH_JOB_SYNCS, NIGHTLY_CRON, {}, { tz: SCHEDULE_TIME_ZONE, singletonKey: DISPATCH_SINGLETON_KEY });
 await boss.schedule(DISCOVER_COMPANIES, WEEKLY_DISCOVERY_CRON, {}, { tz: SCHEDULE_TIME_ZONE, singletonKey: DISCOVER_SINGLETON_KEY });
+await boss.schedule(REFRESH_LOGOS, MONTHLY_LOGOS_CRON, {}, { tz: SCHEDULE_TIME_ZONE, singletonKey: LOGOS_SINGLETON_KEY });
 
 // Reads the triggered message above and gets companies and puts them in job-specific queues.
 await boss.work(DISPATCH_JOB_SYNCS, () =>
@@ -196,8 +201,18 @@ await boss.work(DISCOVER_COMPANIES, () =>
   }),
 );
 
+await boss.work(REFRESH_LOGOS, () =>
+  logFailure(REFRESH_LOGOS, async () => {
+    const run = await refreshLogos();
+    console.log(
+      `Logos: ${run.checked}/${run.companies} companies checked, ${run.saved} new, ${run.unchanged} unchanged, ${run.none} without a usable icon, ${run.errors.length} errors`,
+    );
+    if (run.errors.length > 0) throw new Error(run.errors.join("\n"));
+  }),
+);
+
 console.log(
-  `Worker started: "${DISPATCH_JOB_SYNCS}" at 3am nightly, then syncs -> "${EMBED_JOB_TITLES}" -> "${CLEANSE_DATA}" -> "${DISPATCH_MATCH_SCORING}"; "${PARSE_RESUME}" on upload; "${DISCOVER_COMPANIES}" Saturdays at 10am (${SCHEDULE_TIME_ZONE})`,
+  `Worker started: "${DISPATCH_JOB_SYNCS}" at 3am nightly, then syncs -> "${EMBED_JOB_TITLES}" -> "${CLEANSE_DATA}" -> "${DISPATCH_MATCH_SCORING}"; "${PARSE_RESUME}" on upload; "${DISCOVER_COMPANIES}" Saturdays at 10am; "${REFRESH_LOGOS}" on the 1st at 5am (${SCHEDULE_TIME_ZONE})`,
 );
 
 let stopping = false;

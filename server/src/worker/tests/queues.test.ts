@@ -4,6 +4,7 @@ import { after, before, describe, it } from "node:test";
 import { PgBoss } from "pg-boss";
 import { numberSettings } from "../../shared/env.js";
 import {
+  MONTHLY_LOGOS_CRON,
   NIGHTLY_CRON,
   PARSE_RESUME,
   SCORE_MATCHES,
@@ -69,7 +70,7 @@ function timesShownPerDay(hour: number, minute: number, timeZone: string, start:
 
 describe("schedules", () => {
   it("start at a local time that happens exactly once every day, daylight saving changes included", () => {
-    for (const cron of [NIGHTLY_CRON, WEEKLY_DISCOVERY_CRON]) {
+    for (const cron of [NIGHTLY_CRON, WEEKLY_DISCOVERY_CRON, MONTHLY_LOGOS_CRON]) {
       const [minute, hour] = cron.split(" ").map(Number);
       const shown = timesShownPerDay(hour!, minute!, SCHEDULE_TIME_ZONE, Date.UTC(2026, 0, 1));
       // The first and last days are only partly covered.
