@@ -51,7 +51,8 @@ npm run migrate -w server        # database/migrations, in order
 | `npm run e2e -w frontend` | Playwright: the mocked click-through, axe at every size, messy data, and the journey (needs `npm run dev -w server`) |
 | `npm run e2e:uploads -w frontend` | 50 uploads at once and a 429 failover, against `dev:mock` |
 | `npm run perf -w frontend` | Lighthouse and timing budgets (FCP < 1.5s, TTI < 2.5s, CLS < 0.05, tab and search < 100ms) |
-| `npm run calibrate -w server` | checks the match model against the frozen labels; `-- --retrain [--save]` refits it |
+| `npm run calibrate -w server` | checks the match model against the frozen labels; `-- --retrain [--save]` refits it on them, `-- --with-feedback [--save]` on them and real users' behaviour |
+| `npm run e2e:retrain -w server` | retraining with feedback end to end, on 50 seeded users: honest feedback runs, upside-down feedback is refused |
 | `npm run pipeline:run -w server` | queues tonight's run now (also `discover:run`, `scoring:run`, `logos:run`) |
 | `npm run regrade -w server` | parses and scores the persona resumes, for a look at real output |
 
@@ -65,7 +66,8 @@ npm run migrate -w server        # database/migrations, in order
 | `GET /profile`, `POST /profile/confirm` | the confirmed profile; confirming saves it and rescores when it changed |
 | `GET /matches?view=yours\|applied`, `GET /matches/others` | Yours, Applied, and More roles (every other open job) |
 | `GET /matches/stream` | a scoring run, live: progress, the matches as they're saved (best 30 first), done or failed |
-| `POST`, `DELETE /matches/:jobId/applied` | Apply and Move back, on any open job |
+| `POST`, `DELETE /matches/:jobId/applied` | Apply, and Undo or Move back, on any open job; each is recorded for retraining |
+| `POST /matches/seen` | the jobs of Yours the user has just seen, up to 50 at once, for retraining |
 
 Every signed-in route takes a Supabase access token from Google or Microsoft sign-in. Each route has a per-user rate
 limit and the API one per address.
@@ -85,8 +87,8 @@ list lacks them. Only Australian jobs with a title and a link are kept; a job th
 is saved with its summary and ad embeddings, or given another job's when the content is the same. A job listed on
 two boards is kept once. Bumping `READ_VERSION` (jobContent.ts) re-saves every job on the next sync.
 
-**After the syncs**: `embed-jobs` embeds whatever failed to embed, `cleanse-data` tidies company names and removes
-companies that failed too many nights in a row, then `dispatch-match-scoring` scores every user active in the last 14
+**After the syncs**: `embed-jobs` embeds whatever failed to embed, `cleanse-data` tidies company names, removes
+companies that failed too many nights in a row and deletes feedback not updated in 90 days, then `dispatch-match-scoring` scores every user active in the last 14
 days.
 
 **Scoring** is SQL with no AI call: each open job's summary similarity to the user's role summaries, its ad's to their
@@ -104,6 +106,12 @@ reader threads. Gemini requests wait in one fair line (150 a minute, 60 in fligh
 once, then asked of `GEMINI_FALLBACK_MODEL` with the same instruction and validation; if that refuses too, the user is
 asked to upload again.
 
+**Feedback** (`user_job_feedback`, one row per user and job, updated in place): a job in the top 20 of Yours that is at
+least half on screen for 800ms counts as seen, once a session; the page keeps them in memory and sends them in one
+request every 15 seconds, on leaving Yours and when the page is hidden. Apply records 1, and Undo or Move back -1, in
+the same request that moves the job. The database works out each job's place in Yours itself and keeps the best one.
+Nothing about the user but their id is kept, and only the API writes it.
+
 **Logos** (monthly, the 1st at 5am): each company's icon from its own site, as a 96x96 WebP on white, cached for a
 year. A company without one shows its initial.
 
@@ -118,6 +126,16 @@ the live model and checks the order against frozen labels: Q1 (beats the old for
 `-- --retrain` refits the weights by cross-validation on the training splits; `--save` writes the next version to
 `weights.ts` only when it beats the live model, so a new model ships as a normal code change. Version 5 (2026-12-05)
 has TEST loss 0.169 against version 4's 0.155, the trade made to drop title embeddings.
+
+`-- --with-feedback` adds real users' behaviour to the same fit: applied and kept is GOOD (counting more the further
+down Yours it was, up to 3x), taken back is BAD, and seen in two sessions near the top without applying is a weak BAD.
+Accounts under a day old, bursts of applies and anything past 25 labels a user are ignored, and only users with a GOOD
+and a BAD count. It trains on the calibration labels and the oldest 80% of feedback, keeps every weight within 20% of the
+live model's, and `--save` writes the next version only if it's no worse on the newest 20% of feedback, on TEST, and
+in cross-validation (as `--retrain` requires).
+Run it against production (`APP_ENV=production npm run calibrate -w server -- --with-feedback`) once a month or so; it
+says when there isn't enough yet (300 applies and take-backs from 50 users since the live model was trained) and stops.
+With `--save`, commit `weights.ts` and deploy.
 
 ## Production
 
