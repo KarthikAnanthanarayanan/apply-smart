@@ -1,5 +1,5 @@
 {
-  "about": "The old formula as it ran before calibration (title cutoff 0.75 and 250 places, 0.6 title + 0.4 resume similarity stretched from 0.55 to 0.90, level adjustments and pinned caps from the job facts of that time), ranked over the jobs open on 2026-12-04. Pair scores: the share of GOOD-BAD and GOOD-OKAY pairs whose GOOD ranks higher; loss: the calibration loss (wrong pairs, those whose GOOD is off the list counted twice; lower is better). calibrate:check compares the live formula's loss with these.",
+  "about": "The old formula as it ran before calibration (title cutoff 0.75 and 250 places, 0.6 title + 0.4 resume similarity stretched from 0.55 to 0.90, level adjustments and pinned caps from the job facts of that time), ranked over the jobs open on 2026-12-04. Pair scores: the share of GOOD-BAD and GOOD-OKAY pairs whose GOOD ranks higher; loss: the calibration loss (wrong pairs, those whose GOOD is off the list counted twice; lower is better). npm run calibrate compares the live formula's loss with these.",
   "measured": "2026-12-04",
   "formulas": {
     "old": {

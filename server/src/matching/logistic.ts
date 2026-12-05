@@ -1,5 +1,5 @@
 // L2-regularised logistic regression, fitted by Newton's method, for retraining the match model
-// (scripts/retrainMatching.ts). Each feature is standardised over the examples before fitting, so the penalty weighs
+// (scripts/calibrate.ts --retrain). Each feature is standardised over the examples before fitting, so the penalty weighs
 // every feature alike whatever its scale, and the intercept isn't penalised. The weights returned are on the raw
 // features, as the model uses them.
 

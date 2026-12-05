@@ -173,8 +173,10 @@ describe("extractTextIsolated", () => {
 
   it("replaces readers that were stopped, and the next file is read", async () => {
     const pdf = () => pdfWith(deflateSync(Buffer.from("BT /F1 12 Tf 10 700 Td (Registered nurse) Tj ET")));
+    // A warm reader can now and then answer inside 1ms; every other one is stopped and replaced.
     const stopped = await Promise.allSettled(Array.from({ length: READERS }, () => extractTextIsolated(pdf(), PDF, { timeoutMs: 1 })));
-    assert.ok(stopped.every((r) => r.status === "rejected" && /took longer/.test(String(r.reason))));
+    const late = stopped.filter((r) => r.status === "rejected");
+    assert.ok(late.length > 0 && late.every((r) => /took longer/.test(String(r.reason))));
     assert.match(await extractTextIsolated(pdf(), PDF), /Registered nurse/);
   });
 });

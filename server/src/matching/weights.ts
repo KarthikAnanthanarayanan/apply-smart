@@ -1,4 +1,4 @@
-// The match model (matchFormula.ts) as trained: written by npm run matching:retrain -- --save, which bumps the version,
+// The match model (matchFormula.ts) as trained: written by npm run calibrate -- --retrain --save, which bumps the version,
 // so a new model ships as a code change.
 // Version 5, trained 2026-12-05: the model without title embeddings, its role match read from the job's summary (lambda
 // 0.03, tau 0.25, cross-validated 0.231; TEST 0.169 against v4's 0.157).

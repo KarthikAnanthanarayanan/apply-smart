@@ -1,7 +1,7 @@
 import { fitLogistic, type Example, type LogisticFit } from "./logistic.js";
 
-// Fits the match model (matchFormula.ts) to the order labelled jobs should come in, for scripts/retrainMatching.ts.
-// Calibration judges a list by its order (scripts/calibration.ts: pairs): each GOOD job should rank above each OKAY
+// Fits the match model (matchFormula.ts) to the order labelled jobs should come in, for scripts/calibrate.ts --retrain.
+// Calibration judges a list by its order (scripts/calibrate.ts: pairs): each GOOD job should rank above each OKAY
 // and BAD job of the same person, and a GOOD job off the list is worse still. So the weights are those that minimise a
 // smooth version of that loss over the training labels, Yours's cut-off included, started from a plain logistic fit
 // of the labels and kept near it. A logistic fit of the labels on the weighted sum then sets its scale and intercept,

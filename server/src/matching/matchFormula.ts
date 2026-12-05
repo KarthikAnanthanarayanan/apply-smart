@@ -2,7 +2,7 @@ import { z } from "zod";
 import { MODEL } from "./weights.js";
 
 // How a user's matches are picked and graded, with no AI call: a logistic regression learned from labelled jobs
-// (npm run matching:retrain, weights.ts), worked out in Postgres for every open job (shortlist.ts). A job's features, for one user:
+// (npm run calibrate -- --retrain, weights.ts), worked out in Postgres for every open job (shortlist.ts). A job's features, for one user:
 //   roleMatch     the cosine similarity of its summary (its title without stage and seniority words, field, level and
 //                 required credentials: jobSummaryText) to the nearest of the user's role summaries (the role, its field,
 //                 their level and credentials: roleSummaryText)
@@ -72,12 +72,12 @@ const FormulaSchema = z
   .partial()
   .strict();
 
-// The formula with a formula file's values over the live one (calibrate:check --formula measures another model so).
+// The formula with a formula file's values over the live one (npm run calibrate -- --formula measures another model so).
 export function formulaWith(override: unknown): MatchFormula {
   return { ...MATCH_FORMULA, ...FormulaSchema.parse(override) };
 }
 
-// weights.ts with this model in it, as npm run matching:retrain -- --save writes it. about: the comment's sentence on
+// weights.ts with this model in it, as npm run calibrate -- --retrain --save writes it. about: the comment's sentence on
 // how it was trained.
 export function weightsFile(model: { version: number; trained: string; intercept: number; weights: Weights }, about: string): string {
   const words = `Version ${model.version}, trained ${model.trained}: ${about}`.split(" ");
@@ -92,7 +92,7 @@ export function weightsFile(model: { version: number; trained: string; intercept
   }
   lines.push(line);
   return [
-    "// The match model (matchFormula.ts) as trained: written by npm run matching:retrain -- --save, which bumps the version,",
+    "// The match model (matchFormula.ts) as trained: written by npm run calibrate -- --retrain --save, which bumps the version,",
     "// so a new model ships as a code change.",
     ...lines,
     'import type { Weights } from "./matchFormula.js";',

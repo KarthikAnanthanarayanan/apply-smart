@@ -9,7 +9,15 @@ import { readProfile } from "../src/resumes/parseResume.js";
 import { confirmProfile } from "../src/resumes/confirmProfile.js";
 import { scoreMatches } from "../src/matching/scoreMatches.js";
 import { listMatches } from "../src/matching/listMatches.js";
-import { deleteUsers } from "./calibration.js";
+
+// Deletes the throwaway persona users (their profiles, resumes and matches go with them).
+async function deleteUsers(ids: string[]): Promise<void> {
+  for (const id of ids) {
+    let { error } = await supabase.auth.admin.deleteUser(id);
+    if (error && error.status !== 404) ({ error } = await supabase.auth.admin.deleteUser(id));
+    if (error && error.status !== 404) throw new Error(`Could not delete user ${id}: ${error.message}`);
+  }
+}
 
 // Regrades the test personas in server/src/test-resumes/personas against the live jobs, as throwaway users: parses
 // and confirms each resume, runs scoring once, and prints the persona's best matches with their scores.
@@ -137,7 +145,7 @@ async function main() {
     }
   } finally {
     phase = "cleanup";
-    await deleteUsers(created, true);
+    await deleteUsers(created);
     const left = await query<{ user_id: string }[]>(supabase.from("job_matches").select("user_id").in("user_id", created));
     console.log(`\ndeleted ${created.length} users, ${left.length} matches left behind; requests ${JSON.stringify(requests)}`);
     writeFileSync(out, JSON.stringify({ requests, personas: results, failed }, null, 1));

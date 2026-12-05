@@ -8,7 +8,6 @@ import { employmentFromText, employmentFromTitle, jobMetadata, postedDaysAgo, wo
 const fixtures = JSON.parse(readFileSync(new URL("./fixtures/metadata.json", import.meta.url), "utf8")) as {
   board: JobBoard;
   title: string;
-  lastUpdated: string;
   raw: Record<string, unknown>;
 }[];
 
@@ -19,7 +18,6 @@ function metadataOf(title: string) {
   assert.ok(fixture, `no fixture titled "${title}"`);
   const { workMode, employmentType, postedAt } = jobMetadata(fixture.board, fixture.raw, {
     title: fixture.title,
-    lastUpdated: fixture.lastUpdated,
     now: NOW,
   });
   return [workMode, employmentType, postedAt];
@@ -57,12 +55,7 @@ describe("jobMetadata on real raw_data", () => {
     ["smartrecruiters: hybrid", "Senior Electrical Engineer", ["hybrid", "full_time", "2026-08-05T06:06:40.826Z"]],
     ["teamtailor: JSON-LD employmentType, date_published", "Systems Support Team Leader", [null, "full_time", "2026-08-07T04:53:30.000Z"]],
     ["workable: telecommuting", "Data and Reporting Analyst", ["remote", "full_time", "2026-12-01T00:00:00.000Z"]],
-    [
-      "workday: remoteType, and a stored posting day",
-      "Vice President / Senior Vice President, Project Finance & Infrastructure",
-      ["on_site", null, "2026-11-25T00:00:00.000Z"],
-    ],
-    ["workday: a 30+ days date is no posting date", "Senior Sales Executive  - IDV", [null, null, null]],
+    ["workday: remoteType", "Vice President / Senior Vice President, Project Finance & Infrastructure", ["on_site", null, null]],
   ];
   for (const [name, title, expected] of cases) {
     it(name, () => assert.deepEqual(metadataOf(title), expected));

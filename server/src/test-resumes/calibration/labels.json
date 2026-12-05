@@ -57,7 +57,7 @@
     }
   },
   "categories": {
-    "about": "Each labelled job's category: the kind of case it is for its profile, from a rule-based categoriser run on the jobs open on 2026-12-04 (title words, title and ad similarity, level gap, ad length, agency, required credentials). matching:retrain weighs each training job by the share of its category in the 13 profiles' v2 Yours lists (yours) over its share among the training labels, clipped to 0.25-4, so training counts kinds of job as often as Yours shows them; calibrate:check reports the pairs each category is in.",
+    "about": "Each labelled job's category: the kind of case it is for its profile, from a rule-based categoriser run on the jobs open on 2026-12-04 (title words, title and ad similarity, level gap, ad length, agency, required credentials). npm run calibrate -- --retrain weighs each training job by the share of its category in the 13 profiles' v2 Yours lists (yours) over its share among the training labels, clipped to 0.25-4, so training counts kinds of job as often as Yours shows them; npm run calibrate reports the pairs each category is in.",
     "names": [
       "normal",
       "unusual title, right role",

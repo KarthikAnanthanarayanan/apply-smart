@@ -3,8 +3,8 @@ import type { JobBoard } from "./boards/shared/http.js";
 import { jobDescription } from "./ingest/jobDescription.js";
 
 // A job's work mode, job type and posting date, from its board's own fields (raw_data), else what its ad says outright.
-// Every fetcher and the backfill call jobMetadata, and ingest reads an ad fetched after its list with adMetadata, so a
-// stored job and a backfilled one agree. Unknown stays null: nothing is guessed, and the UI hides a tag without a value.
+// Every fetcher calls jobMetadata, and ingest reads an ad fetched after its list with adMetadata. Unknown stays null:
+// nothing is guessed, and the UI hides a tag without a value.
 
 const WORK_MODES = ["on_site", "hybrid", "remote"] as const;
 const EMPLOYMENT_TYPES = ["internship", "graduate", "full_time", "part_time", "contract", "casual"] as const;
@@ -22,8 +22,6 @@ interface MetadataContext {
   now?: number;
   // Workday's list says "Posted 3 Days Ago" and the fetcher drops it from raw_data, so the fetcher passes it here.
   postedOnText?: string | null;
-  // The stored job's last_updated, for the backfill: a Workday job's is its "Posted N Days Ago" date, to the day.
-  lastUpdated?: string | null;
 }
 
 interface BoardFields {
@@ -33,8 +31,6 @@ interface BoardFields {
   locationText: string | null;
 }
 
-// Workday dates more than this old came from "Posted 30+ Days Ago", which is a bound, not a date.
-const WORKDAY_EXACT_DAYS = 30;
 const EARLIEST_POSTING = Date.parse("2000-01-01T00:00:00Z");
 
 export function jobMetadata(board: JobBoard, raw: unknown, context: MetadataContext): JobMetadata {
@@ -173,7 +169,7 @@ function boardFields(board: JobBoard, raw: Record<string, unknown>, context: Met
       return {
         workMode: workModeFromText(raw.remoteType),
         employment: employmentFromText(raw.timeType),
-        posted: context.postedOnText !== undefined ? postedDaysAgo(context.postedOnText, now) : workdayStoredDate(context.lastUpdated, now),
+        posted: postedDaysAgo(context.postedOnText, now),
         locationText: text(raw.locationsText),
       };
   }
@@ -190,15 +186,6 @@ export function postedDaysAgo(postedOn: string | null | undefined, now: number):
     if (count) days = Number(count);
   }
   return days === null ? null : new Date(Math.floor((now - days * DAY_MS) / DAY_MS) * DAY_MS).toISOString();
-}
-
-// A stored Workday job's last_updated is its posting day when the list said "Posted N Days Ago": midnight UTC, and
-// within 30 days (older ones may be "30+"). Anything else was dated when it was first stored.
-function workdayStoredDate(lastUpdated: string | null | undefined, now: number): string | null {
-  if (!lastUpdated) return null;
-  const at = Date.parse(lastUpdated);
-  if (Number.isNaN(at) || at % DAY_MS !== 0 || now - at >= WORKDAY_EXACT_DAYS * DAY_MS) return null;
-  return new Date(at).toISOString();
 }
 
 // A board's own words or codes for a job type: "Full-time", "FULL_TIME", "FullTime", "fulltime_permanent",
