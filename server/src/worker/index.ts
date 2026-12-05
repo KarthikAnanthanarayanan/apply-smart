@@ -9,6 +9,7 @@ import { refreshLogos } from "../jobs/logos/refreshLogos.js";
 import { logoStorageBytes } from "../../../database/queries/logos.js";
 import { scoreMatches } from "../matching/scoreMatches.js";
 import { parseResume } from "../resumes/parseResume.js";
+import { PARSE_CONCURRENCY } from "../resumes/parseConcurrency.js";
 import type { ParseResumeData } from "../resumes/resumes.js";
 import { runOnDemand } from "../ai/llm/client/gate.js";
 import {
@@ -47,7 +48,6 @@ import { checkSettings, numberSettings } from "../shared/env.js";
 import { closeDatabasePool } from "../shared/database.js";
 
 const INSERT_BATCH_SIZE = 500; // messages per pg-boss insert
-const PARSE_CONCURRENCY = 3; // resumes parsed at once, each a different user's
 
 checkSettings();
 // WORKER_SCHEDULES=off (server/.env.local) keeps the nightly and weekly runs from starting by themselves, so a local
