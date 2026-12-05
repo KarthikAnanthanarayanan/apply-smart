@@ -2,6 +2,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { retryAfterHeaderMs } from "../../../shared/retryAfter.js";
 import { errorMessage } from "../../../shared/errors.js";
 import { oneLine } from "../../../ai/prompts/promptText.js";
+import { tidyTitle } from "../../ingest/tidyTitle.js";
 import type { JobMetadata } from "../../metadata.js";
 
 const JOB_BOARDS = [
@@ -231,8 +232,8 @@ export function stringOrNull(value: unknown): string | null {
 // Every fetcher skips invalid records with this check and no other.
 export function validJob(id: unknown, title: unknown, hidden = false): { id: string; title: string } | null {
   const validId = typeof id === "number" && Number.isFinite(id) ? String(id) : stringOrNull(id);
-  // On one line: a title is one line of the prompt that classifies it (see promptText.ts).
-  const validTitle = oneLine(stringOrNull(title) ?? "").trim();
+  // On one line, without the shouting and calls to action (tidyTitle.ts).
+  const validTitle = tidyTitle(oneLine(stringOrNull(title) ?? ""));
   return validId && validTitle && !hidden ? { id: validId, title: validTitle } : null;
 }
 
