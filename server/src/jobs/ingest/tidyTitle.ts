@@ -17,48 +17,11 @@ const DECORATION = /\*+|!+(?=\s*([-–—|:)\]]|$))|[★☆✨🔥⭐️💥🚨
 const DANGLING = /^[\s\-–—|:,/]+|[\s\-–—|:,/]+$/g;
 
 // Short words that are words, not acronyms, when a shouted title is put in title case.
-const SHORT_WORDS = new Set([
-  "mid",
-  "day",
-  "top",
-  "key",
-  "new",
-  "old",
-  "art",
-  "law",
-  "car",
-  "bus",
-  "sea",
-  "air",
-  "gas",
-  "oil",
-  "pay",
-  "job",
-  "all",
-  "one",
-  "two",
-  "own",
-  "dog",
-  "cat",
-  "pet",
-  "spa",
-  "gym",
-  "bar",
-  "fit",
-  "tax",
-  "aid",
-  "net",
-  "web",
-  "end",
-  "box",
-  "van",
-  "cab",
-  "zoo",
-  "toy",
-  "ice",
-  "pub",
-  "hub",
-]);
+const SHORT_WORDS = new Set(
+  "mid day top key new old art law car bus sea air gas oil pay job all one two own dog cat pet spa gym bar fit tax aid net web end box van cab zoo toy ice pub hub".split(
+    " ",
+  ),
+);
 const MINOR = new Set(["and", "of", "for", "the", "in", "at", "to", "a", "an", "on", "or", "with", "by", "from"]);
 
 export function tidyTitle(title: string): string {
