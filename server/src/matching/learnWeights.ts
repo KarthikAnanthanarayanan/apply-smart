@@ -44,11 +44,20 @@ export interface LearningSettings {
   yoursSize: number;
 }
 
-// Signals whose weight must keep its sign however learning goes: internships for the students who want them should
-// never count against a job, and a plain job should never count for a student over an internship.
+// Signals whose weight must keep its sign however learning goes, because common sense says which way they point: a
+// closer title or the same field never counts against a job, nor a job near the user; an in-field internship never
+// counts against an early student, nor a plain job for them; a job two or more levels up, or an internship after
+// study, never counts for one.
 export const SIGN_LIMITS: Partial<Record<Feature, "positive" | "negative">> = {
+  roleMatch: "positive",
+  fieldMatch: "positive",
   stagePreferred: "positive",
   studentPlainRole: "negative",
+  levelTwoAbove: "negative",
+  levelThreeAbove: "negative",
+  internshipAfterStudy: "negative",
+  nearYou: "positive",
+  inYourState: "positive",
 };
 // The least a sign-limited weight is allowed to be, in the right direction: "positive" means at least this.
 export const SMALLEST_LIMITED_WEIGHT = 0.01;

@@ -96,6 +96,16 @@ describe("personStage", () => {
   it("goes by the soonest of several in progress", () => {
     assert.equal(personStage([study("Master of IT", 2029, false), study("Diploma of IT", 2026, false)], JUN_2026), "final");
   });
+
+  it("doesn't make a student of an apprentice, a trainee, a short course or study beside a career", () => {
+    assert.equal(personStage([study("Certificate III in Electrotechnology Electrician", 2028, false)], DEC_2026), "graduated");
+    assert.equal(personStage([study("Certificate III in Early Childhood Education and Care", 2027, false)], DEC_2026), "graduated");
+    assert.equal(personStage([study("Google Data Analytics Professional Certificate", 2027, false)], DEC_2026), "graduated");
+    assert.equal(personStage([study("Higher School Certificate", 2027, false)], DEC_2026), "graduated");
+    assert.equal(personStage([study("Victorian Certificate of Education", 2027, false)], DEC_2026), "graduated");
+    assert.equal(personStage([study("Master of Data Science", 2028, false)], DEC_2026, "mid"), "graduated");
+    assert.equal(personStage([study("Master of Data Science", 2028, false)], DEC_2026, "entry"), "early");
+  });
 });
 
 describe("educationLine", () => {

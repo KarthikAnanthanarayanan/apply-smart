@@ -57,7 +57,11 @@ export const CAPPING_CREDENTIALS: readonly Credential[] = [
   "security_clearance",
 ];
 
-const SCHOOL = /\b(HSC|VCE|ATAR|QCE|WACE|SACE|high school|secondary|year 12)\b/i;
+const SCHOOL =
+  /\b(HSC|VCE|ATAR|QCE|WACE|SACE|TCE|NTCET|high school|higher school certificate|certificate of education|secondary|year 12)\b/i;
+// Study that doesn't make someone a student for internships and graduate programs: a trade or vocational certificate
+// (an apprentice's Certificate III), a short professional course, or an apprenticeship or traineeship itself.
+const NOT_STUDENT_STUDY = /\b(certificate (i{1,3}|iv|[1-4])|professional certificate|apprenticeship|traineeship)\b/i;
 
 // An education entry as one line: "Bachelor of Nursing, Deakin University (2025)", or "(expected 2027)" while studying.
 export function educationLine(entry: Education): string {
@@ -71,10 +75,14 @@ function academicYear(now: Date): number {
   return now.getMonth() >= 10 ? now.getFullYear() + 1 : now.getFullYear();
 }
 
-// A person's stage from their tertiary qualifications (school is left out): early while one in progress ends after the
-// current academic year (or gives no year), final-year while it ends in it, graduated with none in progress.
-export function personStage(education: Education[], now = new Date()): PersonStage {
-  const studying = education.filter((entry) => !entry.completed && !SCHOOL.test(entry.qualification));
+// A person's stage from their tertiary qualifications: early while one in progress ends after the current academic year
+// (or gives no year), final-year while it ends in it, graduated with none in progress. School, trade and short courses
+// don't count (NOT_STUDENT_STUDY), and nor does study beside a career: someone mid-level or senior is judged as working.
+export function personStage(education: Education[], now = new Date(), level?: Level): PersonStage {
+  if (level === "mid" || level === "senior") return "graduated";
+  const studying = education.filter(
+    (entry) => !entry.completed && !SCHOOL.test(entry.qualification) && !NOT_STUDENT_STUDY.test(entry.qualification),
+  );
   if (studying.length === 0) return "graduated";
   const ends = studying.map((entry) => entry.graduation_year ?? Infinity);
   return Math.min(...ends) <= academicYear(now) ? "final" : "early";
@@ -90,14 +98,14 @@ export function candidateFacts(details: ProfileDetails, now = new Date()): Candi
   ].join("\n");
   const credentials = new Set(CREDENTIALS.filter((key) => PROFILE_CREDENTIALS[key]?.test(text)));
   const years = details.education
-    .filter((entry) => !SCHOOL.test(entry.qualification) && entry.graduation_year !== null)
+    .filter((entry) => !SCHOOL.test(entry.qualification) && !NOT_STUDENT_STUDY.test(entry.qualification) && entry.graduation_year !== null)
     .map((entry) => entry.graduation_year!);
   return {
     level: details.level,
     yearsExperience: details.years_experience,
     credentials,
     graduationYear: years.length > 0 ? Math.max(...years) : null,
-    stage: personStage(details.education, now),
+    stage: personStage(details.education, now, details.level),
   };
 }
 
