@@ -99,16 +99,14 @@ export interface Posting {
   apply_url: string | null;
 }
 
-// Every job of one board's companies: Prosple's roles, which employers' own copies are compared with.
+// Every job of one board's companies: Prosple's roles, which employers' own copies are compared with. The board's
+// companies first, then their jobs by company: filtering jobs on their company's board walked every job in id order,
+// longer than production's statement timeout.
 export async function loadBoardPostings(jobBoard: string): Promise<Posting[]> {
-  return allPages<Posting>("jobs", (from, to) =>
-    supabase
-      .from("jobs")
-      .select("id, company_id, company_name, title, apply_url, companies!inner(job_board)")
-      .eq("companies.job_board", jobBoard)
-      .order("id")
-      .range(from, to),
-  ).then((rows) => rows.map(({ id, company_id, company_name, title, apply_url }) => ({ id, company_id, company_name, title, apply_url })));
+  const companies = await allPages<{ id: string }>("companies", (from, to) =>
+    supabase.from("companies").select("id").eq("job_board", jobBoard).order("id").range(from, to),
+  );
+  return companies.length > 0 ? loadCompanyPostings(companies.map((company) => company.id)) : [];
 }
 
 // Every job of these companies.
