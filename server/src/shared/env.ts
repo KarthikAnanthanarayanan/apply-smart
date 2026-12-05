@@ -18,13 +18,13 @@ export function requireEnv<const Names extends readonly string[]>(...names: Name
   if (missing.length > 0) {
     throw new Error(
       `Missing required environment variable${missing.length > 1 ? "s" : ""}: ${missing.join(", ")}. ` +
-        "Set it in server/.env.local or server/.env.production (see server/.env.example).",
+        "Set it in project/env/server/.env.local or .env.production (see project/env/server/.env.example).",
     );
   }
   return names.map((name) => process.env[name]!.trim()) as { [K in keyof Names]: string };
 }
 
-// Optional number settings with their defaults (documented in .env.example). Read on every use, so a test can change one.
+// Optional number settings with their defaults (documented in project/env/server/.env.example). Read on every use, so a test can change one.
 // Generation's limits (paid Tier 1) are read by ai/llm/client/generationSettings.ts, and the parse concurrency by
 // resumes/parseConcurrency.ts; checkSettings checks them too.
 export const numberSettings = {

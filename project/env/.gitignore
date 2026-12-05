@@ -1,0 +1,3 @@
+# Secrets: only the examples are in git
+.env*
+!.env.example

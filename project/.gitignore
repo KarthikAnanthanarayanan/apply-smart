@@ -1,0 +1,2 @@
+# Dependencies: prettier here; npm ci here installs every package's too
+node_modules/

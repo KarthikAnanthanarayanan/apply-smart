@@ -4,8 +4,10 @@ import { fileURLToPath } from "node:url";
 import { absoluteTags, robotsTxt, siteUrlFrom, sitemapXml } from "../src/site/siteFiles.ts";
 import { assertLocalUrls } from "../src/site/localOnly.ts";
 
-// The frontend folder: the app's root, where index.html, public/ and the .env files are, whichever folder Vite runs from.
+// The frontend folder: the app's root, where index.html and public/ are, whichever folder Vite runs from. Its .env files
+// are in project/env/frontend.
 const root = fileURLToPath(new URL("..", import.meta.url));
+const envDir = fileURLToPath(new URL("../../project/env/frontend", import.meta.url));
 
 function siteFiles(siteUrl: string | null): Plugin {
   return {
@@ -47,7 +49,7 @@ function feedPreload(apiUrl: string): Plugin {
 export default defineConfig(({ mode }) => {
   // Vite reads .env.production only for --mode production; every other mode (development, vitest's test) reads
   // .env.local, and must stay on the local Supabase and API.
-  const env = loadEnv(mode, root, "VITE_");
+  const env = loadEnv(mode, envDir, "VITE_");
   if (mode !== "production") {
     assertLocalUrls(
       { VITE_SUPABASE_URL: env.VITE_SUPABASE_URL, VITE_API_URL: env.VITE_API_URL, API_PROXY_TARGET: process.env.API_PROXY_TARGET },
@@ -58,13 +60,14 @@ export default defineConfig(({ mode }) => {
   const proxy = { "/api": { target: process.env.API_PROXY_TARGET ?? "http://localhost:3001", changeOrigin: true } };
   return {
     root,
+    envDir,
     plugins: [react(), siteFiles(siteUrl), fontPreloads(), feedPreload(env.VITE_API_URL ?? "")],
     server: { port: 5173, proxy },
     preview: { port: 4173, proxy },
     test: {
       environment: "jsdom",
       globals: true,
-      setupFiles: ["src/test/setup.ts"],
+      setupFiles: ["tests/support/setup.ts"],
       include: ["src/**/*.test.{ts,tsx}"],
     },
   };

@@ -54,7 +54,7 @@ import { closeDatabasePool } from "../shared/database.js";
 const INSERT_BATCH_SIZE = 500; // messages per pg-boss insert
 
 checkSettings();
-// WORKER_SCHEDULES=off (server/.env.local) keeps the nightly and weekly runs from starting by themselves, so a local
+// WORKER_SCHEDULES=off (project/env/server/.env.local) keeps the nightly and weekly runs from starting by themselves, so a local
 // worker never sends Gemini a whole night's work; npm run pipeline:run and discover:run still queue them.
 const schedulesOn = process.env.WORKER_SCHEDULES?.trim() !== "off";
 const boss = await startBoss({ schedule: schedulesOn, ...WORKER_BOSS_OPTIONS });

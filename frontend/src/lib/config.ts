@@ -1,7 +1,7 @@
 const env = import.meta.env;
 
 if (!env.VITE_SUPABASE_URL || !env.VITE_SUPABASE_ANON_KEY) {
-  throw new Error("Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in frontend/.env");
+  throw new Error("Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in project/env/frontend/.env.local");
 }
 
 export const config = {

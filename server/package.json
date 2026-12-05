@@ -16,7 +16,7 @@
     "regrade": "tsx scripts/regradePersonas.ts",
     "calibrate": "APP_ENV=${APP_ENV:-local} tsx scripts/calibrate.ts",
     "e2e:retrain": "APP_ENV=local tsx --test --test-timeout=7200000 src/matching/tests/retrainFeedback.e2e.ts",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit -p config/tsconfig.json",
     "migrate": "tsx scripts/migrate.ts",
     "test": "APP_ENV=local tsx --test 'src/**/*.test.ts'"
   },

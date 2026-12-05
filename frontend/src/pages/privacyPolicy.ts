@@ -1,7 +1,7 @@
-// The privacy policy, as docs/design/applyahead-prototype.html has it, except where the prototype would no longer be
-// true: matches flag no requirements, Google's AI also turns the roles a user wants into embeddings, some Apply links
-// open a listing rather than the employer's own site, and a resume chosen before signing in waits in the browser.
-// [legal name and ABN] and [privacy email] are placeholders, highlighted until they're filled in.
+// The privacy policy, as project/docs/design/applyahead-prototype.html has it, except where the prototype would no
+// longer be true: matches flag no requirements, Google's AI also turns the roles a user wants into embeddings, some
+// Apply links open a listing rather than the employer's own site, and a resume chosen before signing in waits in the
+// browser. [legal name and ABN] and [privacy email] are placeholders, highlighted until they're filled in.
 export const PRIVACY_POLICY = `<article class="doc" aria-labelledby="pol-h">
   <header class="doc-head"><h1 id="pol-h" class="title">Privacy Policy</h1><p class="doc-meta">Last updated 5 December 2026</p>
   <p class="doc-lede">Your resume says a lot about you. This policy explains, in plain English, what ApplyAhead collects, why, who helps us run the service, and the control you have over all of it.</p></header>

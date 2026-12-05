@@ -1,5 +1,5 @@
-// The four step icons on Why you’re ahead, as in docs/design/applyahead-prototype.html: a magnifier over an ad, a ticked
-// checklist, a funnel the shortlisted balls bounce through (SMIL, started by HowPage), and a score ring.
+// The four step icons on Why you’re ahead, as in project/docs/design/applyahead-prototype.html: a magnifier over an ad,
+// a ticked checklist, a funnel the shortlisted balls bounce through (SMIL, started by HowPage), and a score ring.
 export const STEP_ICONS = [
   `<rect class="m-ad" x="4" y="3" width="28" height="26" rx="4"/><rect class="m-adline" x="9" y="9" width="18" height="2.6" rx="1.3"/><rect class="m-adline" x="9" y="14.5" width="13" height="2.6" rx="1.3"/><rect class="m-adline" x="9" y="20" width="16" height="2.6" rx="1.3"/><g class="m-glass"><circle cx="38" cy="15" r="7.5"/><path d="M43.5 20.5l6 6"/></g>`,
   `<g class="m-item" style="--d:0"><circle cx="10" cy="6" r="4.2"/><path d="M8 6.2l1.5 1.5 3-3.2"/></g><rect class="m-row" x="18" y="4.7" width="28" height="2.8" rx="1.4"/><g class="m-item" style="--d:1"><circle cx="10" cy="16" r="4.2"/><path d="M8 16.2l1.5 1.5 3-3.2"/></g><rect class="m-row" x="18" y="14.7" width="22" height="2.8" rx="1.4"/><g class="m-item" style="--d:2"><circle cx="10" cy="26" r="4.2"/><path d="M8 26.2l1.5 1.5 3-3.2"/></g><rect class="m-row" x="18" y="24.7" width="25" height="2.8" rx="1.4"/>`,
