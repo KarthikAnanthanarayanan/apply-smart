@@ -7,15 +7,13 @@ import { AGENT, robotsAllow, robotsRules } from "./robots.js";
 import { iconsToTry, isBuilderIcon, manifestIcons, readHomePage, type HomePage } from "./siteIcons.js";
 
 // Each company's logo, made from its own site's icon (companySite.ts finds the site, siteIcons.ts the icon, logoImage.ts
-// makes it), fetched as robots.txt allows. Monthly; a logo stays when its site can't be reached, and a company whose
-// site has no usable icon has no logo, so its card shows its initial.
+// makes it), fetched as robots.txt allows. Monthly, every company's logo fetched again; a logo stays when its site can't
+// be reached, and a company whose site has no usable icon has no logo, so its card shows its initial.
 
 const CONCURRENCY = 8;
-const REFRESH_DAYS = 25; // a logo fetched more recently than this is left alone, so a rerun doesn't fetch it again
 const TIMEOUT_MS = 10_000;
 const MAX_PAGE_BYTES = 1_000_000; // a page's head is in its first megabyte
 const MAX_ICON_BYTES = 1_000_000;
-const DAY_MS = 24 * 60 * 60 * 1000;
 const USER_AGENT = `Mozilla/5.0 (compatible; ${AGENT}/1.0)`;
 
 const MAX_REDIRECTS = 5;
@@ -32,14 +30,12 @@ export interface LogoDeps {
   fetch: (url: string, maxBytes: number) => Promise<Fetched | null>;
   saveLogo: (logo: SavedLogo, previousPath: string | null) => Promise<void>;
   removeLogo: (companyId: string, path: string) => Promise<void>;
-  now: () => number;
 }
 
-const DEFAULT_DEPS: LogoDeps = { fetch: fetchOnce, saveLogo, removeLogo, now: Date.now };
+const DEFAULT_DEPS: LogoDeps = { fetch: fetchOnce, saveLogo, removeLogo };
 
 interface LogoRun {
   companies: number;
-  checked: number;
   saved: number;
   unchanged: number;
   none: number;
@@ -48,9 +44,8 @@ interface LogoRun {
 }
 
 export async function refreshLogos(deps: LogoDeps = DEFAULT_DEPS, companies?: LogoCompany[]): Promise<LogoRun> {
-  const all = companies ?? (await loadLogoCompanies());
-  const due = all.filter((company) => !company.logo_fetched_at || deps.now() - Date.parse(company.logo_fetched_at) > REFRESH_DAYS * DAY_MS);
-  const run: LogoRun = { companies: all.length, checked: due.length, saved: 0, unchanged: 0, none: 0, removed: 0, errors: [] };
+  const due = companies ?? (await loadLogoCompanies());
+  const run: LogoRun = { companies: due.length, saved: 0, unchanged: 0, none: 0, removed: 0, errors: [] };
   const robots: Robots = new Map();
   let next = 0;
   const worker = async () => {
@@ -128,13 +123,7 @@ async function findLogo(company: LogoCompany, deps: LogoDeps, robots: Robots): P
       if (!res || res.status >= 400 || res.truncated || res.body.length === 0 || isBuilderIcon(res.url)) continue;
       const logo = await makeLogo(res.body);
       if ("refused" in logo) continue;
-      return {
-        companyId: company.company_id,
-        path: `${company.company_id}.${logo.hash}.webp`,
-        source: res.url,
-        width: logo.width,
-        webp: logo.webp,
-      };
+      return { companyId: company.company_id, path: `${company.company_id}.${logo.hash}.webp`, webp: logo.webp };
     }
     return null;
   };

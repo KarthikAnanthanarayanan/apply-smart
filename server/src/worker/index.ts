@@ -213,7 +213,7 @@ await boss.work(REFRESH_LOGOS, () =>
     const run = await refreshLogos();
     const stored = await logoStorageBytes();
     console.log(
-      `Logos: ${run.checked}/${run.companies} companies checked, ${run.saved} new, ${run.unchanged} unchanged, ` +
+      `Logos: ${run.companies} companies checked, ${run.saved} new, ${run.unchanged} unchanged, ` +
         `${run.none} without a usable icon (${run.removed} taken away), ${run.errors.length} errors; ` +
         `${stored.files} files, ${stored.bytes} bytes stored`,
     );

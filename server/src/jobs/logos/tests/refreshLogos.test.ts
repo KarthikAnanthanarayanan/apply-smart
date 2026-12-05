@@ -21,12 +21,12 @@ function company(over: Partial<LogoCompany> = {}): LogoCompany {
     company_board_id: "ebuu.fa.ap1/CX",
     hosts: [],
     logo_path: null,
-    logo_fetched_at: null,
     ...over,
   };
 }
 
-function fakeDeps(site: Site, now = Date.parse("2026-12-05T00:00:00Z")) {
+// fetched: every URL asked for, in order; once a logo is made nothing more is fetched, so the last is the icon it came from.
+function fakeDeps(site: Site) {
   const fetched: string[] = [];
   const saved: { logo: SavedLogo; previous: string | null }[] = [];
   const removed: string[] = [];
@@ -43,14 +43,13 @@ function fakeDeps(site: Site, now = Date.parse("2026-12-05T00:00:00Z")) {
     removeLogo: async (_companyId, path) => {
       removed.push(path);
     },
-    now: () => now,
   };
   return { deps, fetched, saved, removed };
 }
 
 describe("refreshLogos", () => {
   it("takes the icon of the site the company's ads link to, following redirects", async () => {
-    const { deps, saved } = fakeDeps({
+    const { deps, fetched, saved } = fakeDeps({
       "https://westpac.com.au/": { status: 301, body: Buffer.alloc(0), location: "https://www.westpac.com.au/" },
       "https://www.westpac.com.au/": page('<title>Westpac</title><link rel="apple-touch-icon" href="/icons/apple.png">'),
       "https://www.westpac.com.au/icons/apple.png": () => ({ status: 200, body: ICON }),
@@ -58,11 +57,10 @@ describe("refreshLogos", () => {
     const run = await refreshLogos(deps, [company({ hosts: ["ebuu.fa.ap1.oraclecloud.com", "www.westpac.com.au"] })]);
     assert.deepEqual(
       { ...run, errors: run.errors.length },
-      { companies: 1, checked: 1, saved: 1, unchanged: 0, none: 0, removed: 0, errors: 0 },
+      { companies: 1, saved: 1, unchanged: 0, none: 0, removed: 0, errors: 0 },
     );
-    assert.equal(saved[0]!.logo.source, "https://www.westpac.com.au/icons/apple.png");
+    assert.equal(fetched.at(-1), "https://www.westpac.com.au/icons/apple.png");
     assert.match(saved[0]!.logo.path, /^c1\.[0-9a-f]{12}\.webp$/);
-    assert.equal(saved[0]!.logo.width, 128);
   });
 
   it("never fetches what robots.txt disallows, at any hop of a redirect", async () => {
@@ -76,7 +74,8 @@ describe("refreshLogos", () => {
     });
     await refreshLogos(deps, [company({ hosts: ["www.westpac.com.au"] })]);
     assert.ok(!fetched.some((url) => url.includes("/icons/")), fetched.join(" "));
-    assert.equal(saved[0]!.logo.source, "https://www.westpac.com.au/apple-touch-icon.png");
+    assert.equal(saved.length, 1);
+    assert.equal(fetched.at(-1), "https://www.westpac.com.au/apple-touch-icon.png");
   });
 
   it("fetches nothing from a site whose robots.txt fails", async () => {
@@ -111,7 +110,8 @@ describe("refreshLogos", () => {
     };
     const named = fakeDeps(site);
     await refreshLogos(named.deps, [company({ name: "Estia Health", company_board_id: "estiahealth.wd105/x" })]);
-    assert.equal(named.saved[0]!.logo.source, "https://estiahealth.com.au/e.png");
+    assert.equal(named.saved.length, 1);
+    assert.equal(named.fetched.at(-1), "https://estiahealth.com.au/e.png");
 
     const other = fakeDeps({
       ...site,
@@ -122,7 +122,7 @@ describe("refreshLogos", () => {
   });
 
   it("skips a page too big to read whole only for images: a page's head is enough", async () => {
-    const { deps, saved } = fakeDeps({
+    const { deps, fetched, saved } = fakeDeps({
       "https://westpac.com.au/": {
         ...page('<link rel="icon" href="/big.png" sizes="512x512"><link rel="icon" href="/ok.png" sizes="256x256">'),
         truncated: true,
@@ -131,10 +131,11 @@ describe("refreshLogos", () => {
       "https://westpac.com.au/ok.png": () => ({ status: 200, body: ICON }),
     });
     await refreshLogos(deps, [company({ hosts: ["westpac.com.au"] })]);
-    assert.equal(saved[0]!.logo.source, "https://westpac.com.au/ok.png");
+    assert.equal(saved.length, 1);
+    assert.equal(fetched.at(-1), "https://westpac.com.au/ok.png");
   });
 
-  it("leaves a logo fetched in the last 25 days alone, and counts one that didn't change", async () => {
+  it("fetches every company's logo again each run, and counts one that didn't change", async () => {
     const site: Site = {
       "https://westpac.com.au/": page('<link rel="icon" href="/a.png" sizes="128x128">'),
       "https://westpac.com.au/a.png": () => ({ status: 200, body: ICON }),
@@ -143,22 +144,15 @@ describe("refreshLogos", () => {
     await refreshLogos(first.deps, [company({ hosts: ["westpac.com.au"] })]);
     const path = first.saved[0]!.logo.path;
 
-    const recent = fakeDeps(site);
-    const skipped = await refreshLogos(recent.deps, [
-      company({ hosts: ["westpac.com.au"], logo_path: path, logo_fetched_at: "2026-11-20T00:00:00Z" }),
-    ]);
-    assert.deepEqual([skipped.checked, recent.fetched.length], [0, 0]);
-
-    const monthly = fakeDeps(site);
-    const run = await refreshLogos(monthly.deps, [
-      company({ hosts: ["westpac.com.au"], logo_path: path, logo_fetched_at: "2026-11-01T00:00:00Z" }),
-    ]);
+    const again = fakeDeps(site);
+    const run = await refreshLogos(again.deps, [company({ hosts: ["westpac.com.au"], logo_path: path })]);
+    assert.equal(again.fetched.at(-1), "https://westpac.com.au/a.png");
     assert.deepEqual([run.unchanged, run.saved], [1, 0]);
-    assert.equal(monthly.saved[0]!.previous, path);
+    assert.equal(again.saved[0]!.previous, path);
   });
 
   it("takes a logo away when the company's site answers without a usable icon, and keeps it when the site can't be reached", async () => {
-    const old = { hosts: ["westpac.com.au"], logo_path: "c1.old.webp", logo_fetched_at: "2026-10-01T00:00:00Z" };
+    const old = { hosts: ["westpac.com.au"], logo_path: "c1.old.webp" };
     const gone = fakeDeps({
       "https://westpac.com.au/": page('<link rel="icon" href="/icon.png" sizes="512x512">'),
       "https://westpac.com.au/icon.png": { status: 301, body: Buffer.alloc(0), location: "/wp-includes/images/w-logo-blue-white-bg.png" },

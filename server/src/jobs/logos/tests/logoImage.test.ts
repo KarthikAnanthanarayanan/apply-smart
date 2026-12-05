@@ -30,7 +30,6 @@ describe("makeLogo", () => {
     assert.ok(!("refused" in logo));
     const meta = await sharp(logo.webp).metadata();
     assert.deepEqual([meta.format, meta.width, meta.height, meta.hasAlpha], ["webp", LOGO_SIZE, LOGO_SIZE, false]);
-    assert.equal(logo.width, 128);
     assert.match(logo.hash, /^[0-9a-f]{12}$/);
     const again = await makeLogo(await disc(128));
     assert.ok(!("refused" in again) && again.hash === logo.hash);
@@ -62,7 +61,8 @@ describe("makeLogo", () => {
     );
     const logo = await makeLogo(svg);
     assert.ok(!("refused" in logo));
-    assert.equal(logo.width, 2 * LOGO_SIZE);
+    const meta = await sharp(logo.webp).metadata();
+    assert.deepEqual([meta.width, meta.height], [LOGO_SIZE, LOGO_SIZE]);
   });
 
   it("reads the largest image in an .ico file", async () => {
