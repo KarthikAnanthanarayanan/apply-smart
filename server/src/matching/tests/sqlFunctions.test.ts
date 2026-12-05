@@ -127,8 +127,7 @@ describe("matching SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn't 
       assert.deepEqual(await view("applied"), [jobs.remote]);
       const others = (
         await client.query<{ n: number }>(
-          `select count(*)::int as n from jobs j join companies c on c.id = j.company_id
-           where not c.intermediary and j.id not in (select job_id from job_matches where user_id = $1)`,
+          "select count(*)::int as n from jobs j where j.id not in (select job_id from job_matches where user_id = $1)",
           [alice],
         )
       ).rows[0]!.n;
