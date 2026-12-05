@@ -2,6 +2,7 @@ import { z } from "zod";
 import { LEVELS, type Level } from "../../resumes/profile.js";
 import { headingSide } from "./adSections.js";
 import { jobDescription } from "./jobDescription.js";
+import { PAY_UNITS, readPay, type Pay } from "./pay.js";
 
 // What a job's ad says about who can do it, read by regular expressions as the job is saved and kept in
 // raw_data.facts. Each fact is read only from a statement that makes it a requirement: a credential in a desirable
@@ -71,6 +72,7 @@ export interface JobFacts {
 
   credentials?: Credential[];
   graduation?: GraduationWindow;
+  pay?: Pay; // what the ad says it pays (pay.ts)
 }
 
 // Facts as stored: anything unreadable, or a credential this code no longer knows, is dropped rather than failing. A
@@ -95,18 +97,24 @@ const StoredFactsSchema = z.object({
     })
     .optional()
     .catch(undefined),
+  pay: z
+    .object({ min: z.number().positive().optional(), max: z.number().positive().optional(), unit: z.enum(PAY_UNITS) })
+    .refine((pay) => pay.min !== undefined || pay.max !== undefined)
+    .optional()
+    .catch(undefined),
 });
 
 export function readJobFacts(stored: unknown): JobFacts {
   const parsed = StoredFactsSchema.safeParse(stored ?? {});
   if (!parsed.success) return {};
-  const { seniority, credentials, graduation } = parsed.data;
+  const { seniority, credentials, graduation, pay } = parsed.data;
   return compact({
     level: parsed.data.level ?? (seniority && SENIORITY_LEVEL[seniority]),
     stage: parsed.data.stage ?? (seniority && SENIORITY_STAGE[seniority]),
     leads: parsed.data.leads ?? (seniority === "lead" || seniority === "exec" ? seniority : undefined),
     credentials: credentials?.length ? credentials : undefined,
     graduation,
+    pay,
   });
 }
 
@@ -124,6 +132,7 @@ export function jobFacts(title: string, raw: unknown, employmentType: string | n
     leads: graded === "lead" || graded === "exec" ? graded : undefined,
     credentials: credentials.length > 0 ? credentials : undefined,
     graduation,
+    pay: readPay(jobDescription(raw, Infinity)) ?? undefined,
   });
 }
 

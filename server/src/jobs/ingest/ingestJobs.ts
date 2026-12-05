@@ -21,7 +21,7 @@ import { PAGE_INTERVAL_MS, webUrlOrNull, type AtsJob, type FetchJobsResult, type
 import { errorMessage } from "../../shared/errors.js";
 import { normaliseTitle } from "../../../../database/queries/titles.js";
 import { embedJobContents, embedJobSummaries, embedJobTitles } from "../../ai/embeddings/embeddings.js";
-import { storedRaw, withReadFacts } from "./jobContent.js";
+import { READ_VERSION, storedRaw, withReadFacts } from "./jobContent.js";
 import { repeatedParagraphs } from "./adSections.js";
 import { renamedTo } from "../companyNames.js";
 import { saysApplicationsClosed } from "./notAnOpening.js";
@@ -436,11 +436,14 @@ async function rekeyStoredJobs(companyId: string, rows: JobRow[], storedJobs: St
 }
 
 // The rows that differ from what was saved last time, each with its content_hash set. Saving an unchanged job would
-// rewrite it and its index entries for nothing.
+// rewrite it and its index entries for nothing. The hash covers the rules that read a job too (READ_VERSION), so new
+// rules reach every stored job on the next run.
 export function rowsToSave(rows: JobRow[], stored: StoredJobs): JobRow[] {
   return rows.filter((row) => {
     const { content_hash: _, ...content } = row;
-    row.content_hash = createHash("sha256").update(JSON.stringify(content)).digest("hex");
+    row.content_hash = createHash("sha256")
+      .update(`${READ_VERSION}:${JSON.stringify(content)}`)
+      .digest("hex");
     return stored.get(row.board_job_id)?.contentHash !== row.content_hash;
   });
 }

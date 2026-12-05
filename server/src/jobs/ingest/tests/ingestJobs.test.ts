@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { describe, it } from "node:test";
 import type { AtsJob } from "../../boards/shared/http.js";
 import { companyHost, fillFromAd, filterJobs, rowsToSave, syncCompanyName, withHostLock, withoutOwnPostings } from "../ingestJobs.js";
@@ -287,6 +288,18 @@ describe("rowsToSave", () => {
       rowsToSave(next, stored as never).map((r) => r.board_job_id),
       ["2"],
     );
+  });
+
+  it("saves every job again once the rules that read jobs change", () => {
+    // A hash saved before READ_VERSION covered only the fetched job.
+    const older = new Map(
+      rows().map((r) => {
+        const { content_hash: _, ...content } = r;
+        const hash = createHash("sha256").update(JSON.stringify(content)).digest("hex");
+        return [r.board_job_id, { duplicateKey: r.duplicate_key, lastUpdated: r.last_updated, contentHash: hash }];
+      }),
+    );
+    assert.equal(rowsToSave(rows(), older as never).length, 2);
   });
 });
 
