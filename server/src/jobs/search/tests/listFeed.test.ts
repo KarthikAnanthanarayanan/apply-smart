@@ -10,12 +10,15 @@ const row = (n: number): FeedRow => ({
   company: "Acme",
   city: n === 1 ? " Sydney " : null,
   state: n === 1 ? "New South Wales" : null,
+  more_places: n === 1 ? 2 : 0,
   apply_url: `https://example.com/${n}`,
   last_updated: `2026-12-0${n}T01:02:03.123456+00:00`,
   work_mode: n === 2 ? "remote" : null,
   employment_type: n === 1 ? "internship" : null,
   posted_at: n === 3 ? null : `2026-11-2${n}T00:00:00+00:00`,
   is_fresh: n === 1,
+  pay: n === 1 ? { min: 78_000, max: 85_000, unit: "year" } : null,
+  logo: n === 1 ? "c1.abc123.webp" : null,
 });
 
 function deps(rows: FeedRow[], overrides: Partial<FeedDeps> = {}) {
@@ -37,18 +40,21 @@ function deps(rows: FeedRow[], overrides: Partial<FeedDeps> = {}) {
 describe("listFeed", () => {
   beforeEach(() => clearFeedCounts());
 
-  it("returns a page of jobs with where each is shown, the total, and a cursor when more follow", async () => {
+  it("returns a page of jobs with where each is shown, its pay and logo, the total, and a cursor when more follow", async () => {
     const { d, loads } = deps([row(1), row(2), row(3)]);
     const page = await listFeed({ limit: ["2"] }, d);
     assert.ok(page.ok);
     assert.equal(page.total, 42);
-    assert.deepEqual(page.jobs[0], {
+    const { logoUrl, ...first } = page.jobs[0]!;
+    assert.match(logoUrl!, /^https?:\/\/.+\/storage\/v1\/object\/public\/logos\/c1\.abc123\.webp$/);
+    assert.deepEqual(first, {
       jobId: ID(1),
       title: "Job 1",
       company: "Acme",
       city: "Sydney",
       state: "New South Wales",
-      location: "Sydney, New South Wales",
+      location: "Sydney NSW +2",
+      pay: "$78k–$85k",
       applyUrl: "https://example.com/1",
       workMode: null,
       employmentType: "internship",
@@ -56,7 +62,9 @@ describe("listFeed", () => {
       isFresh: true,
       listing: false,
     });
-    assert.equal(page.jobs[1]!.location, "Remote");
+    assert.equal(page.jobs[1]!.location, "Remote (Australia)");
+    assert.equal(page.jobs[1]!.pay, null);
+    assert.equal(page.jobs[1]!.logoUrl, null);
     assert.equal(loads[0]![1], 3);
     const next = JSON.parse(Buffer.from(page.nextCursor!, "base64url").toString());
     assert.deepEqual(next, ["2026-11-22T00:00:00+00:00", "2026-12-02T01:02:03.123456+00:00", ID(2)]);

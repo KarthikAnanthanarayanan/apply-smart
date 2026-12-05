@@ -84,6 +84,7 @@ export async function fetchJobs(companyBoardId: string, wait: (ms: number) => Pr
                     { text: pathPlace(valid.id) },
                     ...(australia ? [{ address: "Australia" }] : []),
                   ],
+            placeCount: listedPlaces,
           },
           host,
         ),

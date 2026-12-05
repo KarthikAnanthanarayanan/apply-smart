@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { countFeed, loadFeedRows, loadListedJobIds, type FeedRow, type JobFilterArgs } from "../../../../database/queries/feed.js";
 import { validationMessage } from "../../shared/errors.js";
-import { jobLocation } from "../location/jobLocation.js";
+import { cardDetails } from "../jobCard.js";
 import { readJobFilters } from "./filters.js";
 
 const DEFAULT_LIMIT = 20;
@@ -30,6 +30,8 @@ interface FeedJob {
   city: string | null;
   state: string | null;
   location: string | null;
+  pay: string | null; // "$78k–$85k", "$40/hr"; null when the ad doesn't say
+  logoUrl: string | null;
   applyUrl: string | null;
   workMode: string | null;
   employmentType: string | null;
@@ -105,7 +107,7 @@ function toJob(row: FeedRow, listing: boolean): FeedJob {
     company: row.company,
     city: row.city?.trim() || null,
     state: row.state?.trim() || null,
-    location: jobLocation(row.city, row.state, row.work_mode === "remote"),
+    ...cardDetails(row),
     applyUrl: row.apply_url,
     workMode: row.work_mode,
     employmentType: row.employment_type,

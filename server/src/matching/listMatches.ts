@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { countMatchViews, loadMatchRows, type MatchCursor, type MatchRow, type MatchView } from "../../../database/queries/matches.js";
 import { validationMessage } from "../shared/errors.js";
-import { jobLocation } from "../jobs/location/jobLocation.js";
+import { cardDetails } from "../jobs/jobCard.js";
 import { readJobFilters } from "../jobs/search/filters.js";
 import { loadListedJobIds, type JobFilterArgs } from "../../../database/queries/feed.js";
 
@@ -32,6 +32,8 @@ interface Match {
   city: string | null;
   state: string | null;
   location: string | null; // what the card shows; null shows nothing
+  pay: string | null; // "$78k–$85k", "$40/hr"; null when the ad doesn't say
+  logoUrl: string | null;
   applyUrl: string | null;
   matchScore: number;
   matchedTitle: string | null; // the user's role it came from, as they wrote it
@@ -103,7 +105,7 @@ function toMatch(row: MatchRow, listing: boolean): Match {
     company: row.company,
     city: row.city?.trim() || null,
     state: row.state?.trim() || null,
-    location: jobLocation(row.city, row.state, row.work_mode === "remote"),
+    ...cardDetails(row),
     applyUrl: row.apply_url,
     matchScore: row.match_score,
     matchedTitle: row.matched_title,

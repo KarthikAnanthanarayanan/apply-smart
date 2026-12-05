@@ -47,6 +47,7 @@ interface JobRow {
   title: string;
   city: string | null;
   state: string | null;
+  more_places: number; // how many other places in Australia it's in
   apply_url: string | null;
   raw_data: Record<string, unknown>;
   last_updated: string;
@@ -398,6 +399,7 @@ function toJobRow(companyId: string, job: AtsJob, lastUpdated: string, storedDes
     title: job.title,
     city: job.city,
     state: job.state,
+    more_places: job.morePlaces ?? 0,
     apply_url: webUrlOrNull(job.applyUrl),
     raw_data: storedDescription && job.raw.description === undefined ? { ...job.raw, description: storedDescription } : job.raw,
     last_updated: lastUpdated,

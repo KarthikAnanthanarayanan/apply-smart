@@ -11,12 +11,15 @@ export interface FeedRow {
   company: string | null;
   city: string | null;
   state: string | null;
+  more_places: number;
   apply_url: string | null;
   last_updated: string;
   work_mode: string | null;
   employment_type: string | null;
   posted_at: string | null;
   is_fresh: boolean;
+  pay: unknown; // raw_data.facts.pay
+  logo: string | null; // the logo's path in the logos bucket
 }
 
 // after: the last row of the page before, as [posted_at, last_updated, job_id]. excludeUser: leave out the jobs graded

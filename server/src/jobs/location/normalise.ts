@@ -5,6 +5,7 @@ interface Place {
   city: string | null;
   state: string | null; // full name, e.g. "New South Wales"
   country: "Australia" | null; // null = not in Australia
+  morePlaces?: number; // how many other places in Australia the job is in, when it's in more than one
 }
 
 interface LocationCandidate {
@@ -19,7 +20,13 @@ export function placeJob(
     locations: listed,
     offices = [],
     listedPlaces = listed.length,
-  }: { locations: LocationCandidate[]; offices?: LocationCandidate[]; listedPlaces?: number },
+    placeCount,
+  }: {
+    locations: LocationCandidate[];
+    offices?: LocationCandidate[];
+    listedPlaces?: number;
+    placeCount?: number; // how many places the board says the job is in, when it counts them without naming them
+  },
   companyName?: string,
 ): Place {
   const locations = listedPlaces > MAX_LISTED_PLACES ? listed.slice(0, 1) : listed;
@@ -43,7 +50,19 @@ export function placeJob(
     else place = office; // own location says nothing ("Remote")
   }
 
-  return place ? { city: place.city, state: place.state, country: "Australia" } : { city: null, state: null, country: null };
+  if (!place) return { city: null, state: null, country: null };
+  const more = own === place ? morePlaces(place, locations.map(parse), placeCount) : 0;
+  return { city: place.city, state: place.state, country: "Australia", ...(more > 0 ? { morePlaces: more } : {}) };
+}
+
+// The other Australian cities a job lists besides the one it's placed in, or the board's own count of its places.
+function morePlaces(place: AustralianPlace, parsed: Parsed[], placeCount: number | undefined): number {
+  if (placeCount !== undefined) return Math.max(0, placeCount - 1);
+  const cities = new Set<string>();
+  for (const other of parsed)
+    if (typeof other === "object" && other?.city && other.city.toLowerCase() !== place.city?.toLowerCase())
+      cities.add(other.city.toLowerCase());
+  return cities.size;
 }
 
 // Whether a place is clearly outside Australia ("Prato, Italy", "Kuala Lumpur, Malaysia").

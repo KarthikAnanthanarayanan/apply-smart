@@ -27,6 +27,7 @@ export interface AtsJob {
   city: string | null;
   state: string | null;
   country: string | null; // "Australia", or null when the job is outside Australia
+  morePlaces?: number; // how many other places in Australia it's in (placeJob)
   metadata: JobMetadata; // work mode, job type and posting date, from jobMetadata
   applyUrl: string | null;
   raw: Record<string, unknown>;

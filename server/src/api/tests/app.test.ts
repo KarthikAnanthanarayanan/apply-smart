@@ -270,6 +270,7 @@ describe("GET /api/v1/matches", () => {
     company: "Acme",
     city: "Sydney",
     state: "New South Wales",
+    more_places: 0,
     apply_url: null,
     last_updated: "2026-11-29T00:00:00+00:00",
     match_score: score,
@@ -280,6 +281,8 @@ describe("GET /api/v1/matches", () => {
     employment_type: "graduate",
     posted_at: "2026-11-28T00:00:00+00:00",
     is_fresh: job === "1",
+    pay: job === "1" ? { min: 40, max: 40, unit: "hour" } : null,
+    logo: null,
   });
   const fresh = () => [
     row("alice", "1", 90),
@@ -459,8 +462,10 @@ describe("GET /api/v1/matches", () => {
       "jobId",
       "listing",
       "location",
+      "logoUrl",
       "matchScore",
       "matchedTitle",
+      "pay",
       "postedAt",
       "state",
       "title",
@@ -499,7 +504,7 @@ describe("GET /api/v1/matches", () => {
     assert.deepEqual(
       page.matches.map((m) => [m.location, m.city, m.state]),
       [
-        ["Cairns, Queensland", "Cairns", "Queensland"],
+        ["Cairns QLD", "Cairns", "Queensland"],
         [null, null, null],
         [null, null, null],
       ],

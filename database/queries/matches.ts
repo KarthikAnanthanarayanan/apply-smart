@@ -9,6 +9,7 @@ export interface MatchRow {
   company: string | null;
   city: string | null;
   state: string | null;
+  more_places: number;
   apply_url: string | null;
   last_updated: string;
   match_score: number;
@@ -19,6 +20,8 @@ export interface MatchRow {
   employment_type: string | null;
   posted_at: string | null;
   is_fresh: boolean;
+  pay: unknown; // raw_data.facts.pay
+  logo: string | null; // the logo's path in the logos bucket
 }
 
 // open and yours: every match not applied to, whatever its score; applied: the user's Clicked list. ("more" lists no
