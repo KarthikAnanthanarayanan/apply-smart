@@ -212,11 +212,36 @@ describe("jobFacts seniority from title words", () => {
     ["Graduate Recruitment Manager", {}, "mid", "a manager, not a graduate job"],
     ["Junior Developer", years(5), "entry", "an entry title stays entry"],
     ["Apprentice Electrician", {}, "entry", "the title's level"],
-    ["Drainage Engineer", plain("This position would likely suit an engineer with 3 - 7 years’ post-graduate experience."), "mid", "years it would suit"],
-    ["Civil Design Engineer", plain("Qualifications\n- Ideally, you will have a minimum of 5+ years’ experience as a civil engineer"), "senior", "years only wished for still pitch it"],
-    ["IT Operations Analyst", plain("What we're looking for\n- 2+ years in an IT Support, Helpdesk or IT Operations role"), "mid", "years in a role"],
-    ["Mechanical Engineer", plain("Requirements\n- Minimum one year of experience with building management systems"), "entry", "one year asked"],
-    ["Civil Engineer", plain("With our 15 years of experience in the region, we're seeking a civil engineer to join us."), null, "the employer's own years"],
+    [
+      "Drainage Engineer",
+      plain("This position would likely suit an engineer with 3 - 7 years’ post-graduate experience."),
+      "mid",
+      "years it would suit",
+    ],
+    [
+      "Civil Design Engineer",
+      plain("Qualifications\n- Ideally, you will have a minimum of 5+ years’ experience as a civil engineer"),
+      "senior",
+      "years only wished for still pitch it",
+    ],
+    [
+      "IT Operations Analyst",
+      plain("What we're looking for\n- 2+ years in an IT Support, Helpdesk or IT Operations role"),
+      "mid",
+      "years in a role",
+    ],
+    [
+      "Mechanical Engineer",
+      plain("Requirements\n- Minimum one year of experience with building management systems"),
+      "entry",
+      "one year asked",
+    ],
+    [
+      "Civil Engineer",
+      plain("With our 15 years of experience in the region, we're seeking a civil engineer to join us."),
+      null,
+      "the employer's own years",
+    ],
     ["Site Engineer", plain("Requirements\n- Working towards 3 years of experience on civil sites"), null, "years they're still gaining"],
   ] as const) {
     it(`reads "${title}" as ${level ?? "no level"}: ${why}`, () =>

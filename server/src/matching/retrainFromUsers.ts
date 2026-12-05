@@ -164,7 +164,7 @@ export async function retrainFromUsers(now = new Date()): Promise<RetrainResult>
     {
       version: MODEL.version + 1,
       trained: now.toISOString().slice(0, 10),
-      intercept: limited.intercept,
+      startingPoint: limited.startingPoint,
       weights: limited.weights,
       learnedWith: MODEL.learnedWith,
     },
@@ -176,7 +176,7 @@ export async function retrainFromUsers(now = new Date()): Promise<RetrainResult>
 export interface SavedModel {
   version: number;
   trained: string; // YYYY-MM-DD
-  intercept: number;
+  startingPoint: number;
   weights: Weights;
   learnedWith: { weightRestraint: number; sharpness: number };
 }
@@ -191,7 +191,7 @@ ${comment}
 export const MODEL = {
   version: ${model.version},
   trained: "${model.trained}",
-  intercept: ${round(model.intercept)},
+  startingPoint: ${round(model.startingPoint)},
   weights: {
 ${weights}
   } satisfies Weights,

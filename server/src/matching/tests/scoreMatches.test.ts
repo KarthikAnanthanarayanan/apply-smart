@@ -89,12 +89,12 @@ describe("scoreMatches", () => {
     assert.ok(!args.missingCredentials.includes("ahpra"), "their resume shows AHPRA registration");
     assert.ok(args.missingCredentials.includes("white_card"));
     assert.equal(formula, MATCH_FORMULA);
-    assert.equal(formula.intercept, MODEL.intercept);
+    assert.equal(formula.startingPoint, MODEL.startingPoint);
   });
 
   it("scores with another formula when one is being measured", async () => {
     const { deps, calls } = fakes();
-    const other = { ...MATCH_FORMULA, intercept: -20 };
+    const other = { ...MATCH_FORMULA, startingPoint: -20 };
     await scoreMatches("u1", deps, { now: NOW, formula: other });
     assert.equal(calls.scored[0]!.formula, other);
   });

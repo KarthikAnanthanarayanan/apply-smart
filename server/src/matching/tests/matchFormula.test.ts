@@ -1,30 +1,30 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { MATCH_FORMULA, FEATURES, MAX_SCORE, MIN_SCORE, MODEL, matchScore, probability, type Feature } from "../matchFormula.js";
+import { MATCH_FORMULA, FEATURES, MAX_SCORE, MIN_SCORE, MODEL, matchScore, chanceOfGoodMatch, type Feature } from "../matchFormula.js";
 
 const zero = Object.fromEntries(FEATURES.map((feature) => [feature, 0])) as Record<Feature, number>;
 const STEPS = Array.from({ length: 101 }, (_, i) => i / 100);
 
 describe("the trained model", () => {
   it("is MODEL's, with every feature weighted", () => {
-    assert.equal(MATCH_FORMULA.intercept, MODEL.intercept);
+    assert.equal(MATCH_FORMULA.startingPoint, MODEL.startingPoint);
     assert.deepEqual(Object.keys(MATCH_FORMULA.weights).sort(), [...FEATURES].sort());
     assert.ok(Number.isInteger(MODEL.version) && /^\d{4}-\d{2}-\d{2}$/.test(MODEL.trained));
   });
 });
 
-describe("probability", () => {
-  const formula = { intercept: -2, weights: { ...zero, roleMatch: 4, fitZ: 1, levelTwoAbove: -3 } };
+describe("chanceOfGoodMatch", () => {
+  const formula = { startingPoint: -2, weights: { ...zero, roleMatch: 4, resumeFitVsYourAverage: 1, levelTwoAbove: -3 } };
 
-  it("is the logistic of the intercept plus each weight times its feature", () => {
-    assert.equal(probability(formula, zero), 1 / (1 + Math.exp(2)));
-    assert.equal(probability(formula, { ...zero, roleMatch: 0.5 }), 0.5);
-    const p = probability(formula, { ...zero, roleMatch: 1, fitZ: 0.5, levelTwoAbove: 1 });
+  it("is the logistic of the startingPoint plus each weight times its feature", () => {
+    assert.equal(chanceOfGoodMatch(formula, zero), 1 / (1 + Math.exp(2)));
+    assert.equal(chanceOfGoodMatch(formula, { ...zero, roleMatch: 0.5 }), 0.5);
+    const p = chanceOfGoodMatch(formula, { ...zero, roleMatch: 1, resumeFitVsYourAverage: 0.5, levelTwoAbove: 1 });
     assert.ok(Math.abs(p - 1 / (1 + Math.exp(-(-2 + 4 + 0.5 - 3)))) < 1e-12);
   });
 
   it("rises with a feature whose weight is positive and falls with one whose weight is negative", () => {
-    const at = (features: Partial<Record<Feature, number>>) => probability(formula, { ...zero, ...features });
+    const at = (features: Partial<Record<Feature, number>>) => chanceOfGoodMatch(formula, { ...zero, ...features });
     assert.ok(at({ roleMatch: 0.9 }) > at({ roleMatch: 0.8 }));
     assert.ok(at({ roleMatch: 0.9, levelTwoAbove: 1 }) < at({ roleMatch: 0.9 }));
   });

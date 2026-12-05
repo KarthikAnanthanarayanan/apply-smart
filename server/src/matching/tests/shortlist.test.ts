@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { after, before, beforeEach, describe, it } from "node:test";
 import "../../../../database/env.js";
 import pg from "pg";
-import { MATCH_FORMULA, FEATURES, matchScore, probability, type Feature } from "../matchFormula.js";
+import { MATCH_FORMULA, FEATURES, matchScore, chanceOfGoodMatch, type Feature } from "../matchFormula.js";
 import {
   featuresOf,
   inParallel,
@@ -52,11 +52,11 @@ type Formula = ScoringArgs["formula"];
 const zero = Object.fromEntries(FEATURES.map((feature) => [feature, 0])) as Record<Feature, number>;
 const MODEL: Formula = {
   ...MATCH_FORMULA,
-  intercept: -10,
+  startingPoint: -10,
   weights: {
     roleMatch: 12,
     roleMatchGap: 2,
-    fitZ: 0.5,
+    resumeFitVsYourAverage: 0.5,
     hasAd: -0.5,
     levelBelow: -0.3,
     levelFits: 0.2,
@@ -78,10 +78,10 @@ const MODEL: Formula = {
   },
   minYours: 10,
 };
-// p rises with the title alone: a title 0.95 near the role scores 95 - 91.5 = 3.5 logits, about 97.
+// The chance rises with the title alone: a title 0.95 near the role has an evidence total of 95 - 91.5 = 3.5, about 97.
 const BY_TITLE = (over: Partial<Formula> = {}): Formula => ({
   ...MATCH_FORMULA,
-  intercept: -91.5,
+  startingPoint: -91.5,
   weights: { ...zero, roleMatch: 100 },
   ...over,
 });
@@ -226,12 +226,12 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
       const j = jobs.get(name)!;
       close(j.role_match, match as number, `${name} role_match`, 1e-3);
       close(j.role_match_gap, gap as number, `${name} role_match_gap`, 1e-3);
-      close(j.fit_z, z as number, `${name} fit_z`);
+      close(j.resume_fit_vs_your_average, z as number, `${name} resume_fit_vs_your_average`);
       assert.equal(j.has_ad, ad, `${name} has_ad`);
     }
   });
 
-  it("works out p as the model does from the features, and the score as matchScore does from p and the cap", async () => {
+  it("works out the chance as the model does from the features, and the score as matchScore does from the chance and the cap", async () => {
     await fourJobs();
     await job("senior", title({ nurse: 0.93 }), { [USER_PROFILE]: 0.6 }, { level: "senior", credentials: ["ahpra"] });
     await job("graduate", title({ nurse: 0.85 }), { [USER_PROFILE]: 0.4 }, { level: "entry", stage: "graduate" });
@@ -239,10 +239,10 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
       const over = { grade, missingCredentials: ["ahpra"] };
       const jobs = await features(["nurse", "midwife"], over);
       assert.equal(jobs.size, 6);
-      for (const [name, j] of jobs) close(j.p, probability(MODEL, featuresOf(j)), `${name} at ${grade}`, 1e-12);
+      for (const [name, j] of jobs) close(j.chance, chanceOfGoodMatch(MODEL, featuresOf(j)), `${name} at ${grade}`, 1e-12);
       await score(["nurse", "midwife"], { ...over, formula: { ...MODEL, minYours: 6 } });
       for (const [name, saved] of await matches())
-        assert.equal(saved.match_score, matchScore(jobs.get(name)!.p, jobs.get(name)!.cap), `${name} score at ${grade}`);
+        assert.equal(saved.match_score, matchScore(jobs.get(name)!.chance, jobs.get(name)!.cap), `${name} score at ${grade}`);
     }
   });
 
@@ -437,7 +437,7 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
 
   it("keeps every job scoring the cutoff or more when more than 250 do, and saves exactly those", async () => {
     await steppedJobs(300);
-    const stats = await score(["nurse"], { formula: BY_TITLE({ intercept: -60 }) });
+    const stats = await score(["nurse"], { formula: BY_TITLE({ startingPoint: -60 }) });
     assert.equal(stats.overCutoff, 300);
     assert.equal(stats.yours, 300);
     assert.equal((await matches()).size, 300);
@@ -510,7 +510,7 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
   it("gives a job the user applied to no place in Yours, however good, nor counts it at the cutoff", async () => {
     await steppedJobs(8);
     await q("insert into job_matches (user_id, job_id, applied_at) values ($1, $2, now())", [user, ids.get("t000")]);
-    const stats = await score(["nurse"], { formula: BY_TITLE({ intercept: -80, minYours: 2 }) });
+    const stats = await score(["nurse"], { formula: BY_TITLE({ startingPoint: -80, minYours: 2 }) });
     assert.equal(stats.overCutoff, 7);
     assert.equal(stats.yours, 7);
     assert.equal(stats.applied, 1);
@@ -561,22 +561,22 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
     assert.equal((await features([])).get("tie")!.field_match, false);
   });
 
-  it("without the profile's embedding, counts no ads and gives every job a fit_z of 0", async () => {
+  it("without the profile's embedding, counts no ads and gives every job a resume_fit_vs_your_average of 0", async () => {
     await fourJobs();
     const stats = await score(["nurse"], { useProfile: false });
     assert.equal(stats.ads, 0);
     assert.equal(stats.resumeMean, null);
     assert.equal(stats.resumeSd, null);
     const jobs = await features(["nurse"], { useProfile: false });
-    assert.ok([...jobs.values()].every((j) => j.fit_z === 0));
+    assert.ok([...jobs.values()].every((j) => j.resume_fit_vs_your_average === 0));
     assert.equal(jobs.get("a")!.has_ad, true, "the job still has its ad");
   });
 
-  it("gives every ad a fit_z of 0 when the user's similarities don't vary", async () => {
+  it("gives every ad a resume_fit_vs_your_average of 0 when the user's similarities don't vary", async () => {
     await job("one", title({ nurse: 0.9 }), { [USER_PROFILE]: 0.5 });
     await job("two", title({ nurse: 0.8 }), { [USER_PROFILE]: 0.5 });
     assert.equal((await score(["nurse"])).resumeSd, 0);
-    assert.ok([...(await features(["nurse"])).values()].every((j) => j.fit_z === 0));
+    assert.ok([...(await features(["nurse"])).values()].every((j) => j.resume_fit_vs_your_average === 0));
   });
 
   it("with no roles, gives every job a role_match and gap of 0", async () => {
@@ -671,12 +671,12 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
     assert.equal(inserts, 2, "no batch starts after the failure");
   });
 
-  it("gives a p of 0 or 1, not an error, however large the logit", async () => {
+  it("gives a chance of 0 or 1, not an error, however large the evidence total", async () => {
     await fourJobs();
-    const huge = await features(["nurse"], { formula: { ...MODEL, intercept: 1e6 } });
-    assert.ok([...huge.values()].every((j) => j.p > 0.999999));
-    const tiny = await features(["nurse"], { formula: { ...MODEL, intercept: -1e6 } });
-    assert.ok([...tiny.values()].every((j) => j.p < 1e-6));
+    const huge = await features(["nurse"], { formula: { ...MODEL, startingPoint: 1e6 } });
+    assert.ok([...huge.values()].every((j) => j.chance > 0.999999));
+    const tiny = await features(["nurse"], { formula: { ...MODEL, startingPoint: -1e6 } });
+    assert.ok([...tiny.values()].every((j) => j.chance < 1e-6));
   });
 });
 

@@ -58,14 +58,17 @@ describe("judging a list", () => {
 
 describe("keeping learning safe", () => {
   it("keeps every number within 20% of the weights in use, and a sign-limited weight on its side", () => {
-    const now = { intercept: -10, weights: { ...zero, roleMatch: 10, stagePreferred: 0.05, studentPlainRole: -1 } };
-    const next = { intercept: -20, weights: { ...zero, roleMatch: 5, stagePreferred: -3, studentPlainRole: 2, fitZ: 4 } };
+    const now = { startingPoint: -10, weights: { ...zero, roleMatch: 10, stagePreferred: 0.05, studentPlainRole: -1 } };
+    const next = {
+      startingPoint: -20,
+      weights: { ...zero, roleMatch: 5, stagePreferred: -3, studentPlainRole: 2, resumeFitVsYourAverage: 4 },
+    };
     const limited = limitEachMove(next, now);
-    assert.equal(limited.intercept, -12);
+    assert.equal(limited.startingPoint, -12);
     assert.equal(limited.weights.roleMatch, 8);
     assert.equal(limited.weights.stagePreferred, 0.04);
     assert.equal(limited.weights.studentPlainRole, -0.8);
-    assert.equal(limited.weights.fitZ, 0); // a weight of 0 in use can't move
+    assert.equal(limited.weights.resumeFitVsYourAverage, 0); // a weight of 0 in use can't move
   });
 
   it("puts a sign-limited weight on its side of 0", () => {
@@ -130,7 +133,7 @@ describe("saving the weights", () => {
     const model = {
       version: 7,
       trained: "2026-12-31",
-      intercept: -1.23456,
+      startingPoint: -1.23456,
       weights: { ...MATCH_FORMULA.weights },
       learnedWith: MODEL.learnedWith,
     };
@@ -138,7 +141,7 @@ describe("saving the weights", () => {
     const saved = readFileSync(file, "utf8");
     assert.ok(saved.startsWith("before\n// MODEL START\n// Version 7, trained 2026-12-31: a test.\n"));
     assert.ok(saved.endsWith("// MODEL END\nafter\n"));
-    assert.ok(saved.includes("intercept: -1.2346,"));
+    assert.ok(saved.includes("startingPoint: -1.2346,"));
     assert.equal(saved, `before\n${modelBlock(model, "a test.")}\nafter\n`);
   });
 

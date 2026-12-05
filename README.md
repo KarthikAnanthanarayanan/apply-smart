@@ -204,3 +204,48 @@ flowchart TB
   style ENV fill:#FFFFFF,stroke:#FFFFFF,color:#8A8A8A
   style LEGEND fill:#FFFFFF,stroke:#FFFFFF,color:#8A8A8A
 ```
+
+## How matching works
+
+Every open job gets a score from 1 to 99 for each user, worked out in one SQL query (server/src/matching/shortlist.ts) with no AI call. The same weights apply to everyone; only the user's own signals differ.
+
+```mermaid
+%%{init: {"flowchart": {"curve": "linear", "nodeSpacing": 24, "rankSpacing": 34, "padding": 10}, "themeVariables": {"fontSize": "13px", "lineColor": "#5B5B5B"}}}%%
+flowchart LR
+  M1("<b>Profile</b><br/><small>wanted roles · level · study · where they live</small>"):::user
+  M2("<b>Signals</b><br/><small>21 per job · shortlist.ts</small>"):::step
+  M3("<b>Evidence total</b><br/><small>starting point + signal × weight</small>"):::step
+  M4("<b>Chance of a good match</b><br/><small>0 to 1</small>"):::step
+  M5("<b>Score</b><br/><small>1–99 · capped by unmet requirements</small>"):::step
+  M6("<b>Yours</b><br/><small>30+ · at least 250 jobs</small>"):::see
+  M7("<b>What users do</b><br/><small>apply · undo · move back</small>"):::user
+  M8("<b>Weekly retraining</b><br/><small>kept only if no more mistakes</small>"):::queue
+  M1 --> M2 --> M3 --> M4 --> M5 --> M6 --> M7 --> M8
+  M8 -. new weights .-> M3
+  classDef user fill:#EAF1FD,stroke:#8AB0EC,color:#1F1F1F
+  classDef queue fill:#EFECFC,stroke:#ABA0E6,color:#1F1F1F
+  classDef step fill:#F4F4F2,stroke:#C8C8C3,color:#1F1F1F
+  classDef see fill:#FDF4D3,stroke:#E7BE45,color:#1F1F1F
+```
+
+1. **Signals.** For each job, the query works out 21 signals for the user: how close the job is to their wanted roles, whether its level fits theirs, whether it's an internship or graduate program in their field, and whether it's near where they live. matchFormula.ts lists every signal and says what it means.
+2. **Evidence total.** Each signal is multiplied by its weight, and the results are added to a fixed starting point. A positive weight means the signal counts for a job; a negative weight means it counts against one.
+3. **Chance of a good match.** The evidence total is squeezed into a chance between 0 and 1. The score is 100 times that chance, kept between 1 and 99. A requirement the user doesn't meet, such as a licence or a graduation window, caps the score.
+4. **Yours.** Yours holds every job scoring 30 or more. If that's fewer than 250, it's topped up with the next best jobs, so it always holds at least 250.
+5. **Learning.** The weights were learned from 4,252 jobs labelled GOOD, OKAY or BAD for 40 test people, from school leavers to executives across 27 occupations, and checked on 33 people they never saw. Each week they're retrained from what real users apply to and take back (learnWeights.ts, retrainFromUsers.ts). The new weights replace the old only if they make no more mistakes on behaviour they never learned from, and no weight can move more than a set amount at once.
+
+**Glossary**
+
+| Word | Meaning |
+| --- | --- |
+| signal | One fact about a job for this user, as a number (usually 0 or 1) |
+| weight | How much a signal counts, and in which direction |
+| starting point | What every job's evidence total starts from |
+| evidence total | Starting point plus each signal times its weight |
+| chance of a good match | The evidence total turned into a number between 0 and 1 |
+| GOOD / OKAY / BAD | A job's label: worth applying to, a stretch, or not for them |
+| mistake score | Of the GOOD jobs, the share ranked below a job that isn't GOOD (lower is better) |
+| weight restraint | How strongly learning keeps weights near where they started, so a few examples can't swing them |
+| sharpness | How close two jobs' evidence must be before their order counts as only half a mistake |
+| practice rounds | Splitting the people into groups and learning from all but one, to check the weights on people they never saw |
+| sign limit | A weight that common sense says must stay positive or negative, such as "near you" never counting against a job |

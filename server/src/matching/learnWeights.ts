@@ -1,4 +1,4 @@
-import { FEATURES, matchScore, probability, type Feature, type MatchFormula } from "./matchFormula.js";
+import { FEATURES, matchScore, chanceOfGoodMatch, type Feature, type MatchFormula } from "./matchFormula.js";
 
 // How the match model learns its weights from labelled jobs, and how a set of weights is judged.
 //
@@ -84,7 +84,7 @@ export function squashToChance(evidence: number): number {
 export function yoursList(signals: number[][], ids: string[], caps: number[], formula: MatchFormula): { id: string; score: number }[] {
   const scored = signals.map((row, i) => {
     const features = Object.fromEntries(FEATURES.map((feature, j) => [feature, row[j]!])) as Record<Feature, number>;
-    const chance = probability(formula, features);
+    const chance = chanceOfGoodMatch(formula, features);
     return { id: ids[i]!, chance, score: matchScore(chance, caps[i]) };
   });
   scored.sort((a, b) => b.score - a.score || b.chance - a.chance || (a.id < b.id ? 1 : -1));
@@ -133,9 +133,9 @@ export function mistakeScore(labelled: { id: string; label: Label }[], places: M
 
 // The new weights with each number kept within maxMove (0.2: 20%) of the weights in use now, so one retrain can only
 // change the ranking a little. A weight in use now of 0 can't move. A sign-limited weight keeps its sign.
-export function limitEachMove<T extends Pick<MatchFormula, "intercept" | "weights">>(
+export function limitEachMove<T extends Pick<MatchFormula, "startingPoint" | "weights">>(
   next: T,
-  now: Pick<MatchFormula, "intercept" | "weights">,
+  now: Pick<MatchFormula, "startingPoint" | "weights">,
   maxMove = 0.2,
 ): T {
   const withinReach = (value: number, current: number) => {
@@ -144,7 +144,7 @@ export function limitEachMove<T extends Pick<MatchFormula, "intercept" | "weight
   };
   const weights = { ...next.weights };
   for (const feature of FEATURES) weights[feature] = withinReach(next.weights[feature], now.weights[feature]);
-  return keepSigns({ ...next, intercept: withinReach(next.intercept, now.intercept), weights });
+  return keepSigns({ ...next, startingPoint: withinReach(next.startingPoint, now.startingPoint), weights });
 }
 
 // The weights with every sign-limited weight on its side of 0, at least SMALLEST_LIMITED_WEIGHT from it.
@@ -406,19 +406,19 @@ function tryStepLengths(
 export function fitChanceOfGood(
   examples: { signals: number[]; good: 0 | 1; weight: number }[],
   restraint: number,
-): { intercept: number; weights: number[] } {
+): { startingPoint: number; weights: number[] } {
   if (examples.length === 0) throw new Error("no examples to learn from");
   const { average, spread } = rescaling(examples.map((e) => e.signals));
   const rows = examples.map((e) => [1, ...e.signals.map((v, j) => (v - average[j]!) / spread[j]!)]);
   const size = average.length + 1;
   const holdBack = Array.from({ length: size }, (_, j) => (j === 0 ? 0 : restraint));
-  const beta = new Array<number>(size).fill(0);
+  const fitted = new Array<number>(size).fill(0);
   for (let step = 0; step < 100; step++) {
-    const slope = beta.map((b, j) => holdBack[j]! * b);
+    const slope = fitted.map((b, j) => holdBack[j]! * b);
     const curve = Array.from({ length: size }, (_, j) => Array.from({ length: size }, (_, k) => (j === k ? holdBack[j]! : 0)));
     examples.forEach((example, i) => {
       const row = rows[i]!;
-      const chance = squashToChance(dot(row, beta));
+      const chance = squashToChance(dot(row, fitted));
       const miss = example.weight * (chance - example.good);
       const certainty = example.weight * chance * (1 - chance);
       for (let j = 0; j < size; j++) {
@@ -428,11 +428,11 @@ export function fitChanceOfGood(
     });
     for (let j = 0; j < size; j++) for (let k = j + 1; k < size; k++) curve[j]![k] = curve[k]![j]!;
     const change = solveLinear(curve, slope);
-    change.forEach((c, j) => (beta[j]! -= c));
+    change.forEach((c, j) => (fitted[j]! -= c));
     if (Math.max(...change.map(Math.abs)) < 1e-10) break;
   }
-  const weights = beta.slice(1).map((b, j) => b / spread[j]!);
-  return { intercept: beta[0]! - weights.reduce((sum, w, j) => sum + w * average[j]!, 0), weights };
+  const weights = fitted.slice(1).map((b, j) => b / spread[j]!);
+  return { startingPoint: fitted[0]! - weights.reduce((sum, w, j) => sum + w * average[j]!, 0), weights };
 }
 
 // Solves the equations a x = b (Gaussian elimination, largest pivot first).
@@ -480,7 +480,7 @@ function buildTrainingExamples(people: Person[], signalsOf: (person: Person, job
 //        near the first guess by the weight-restraint and with sign-limited weights kept on their side;
 //   finally, the size of the weights is set so each job's chance (squashToChance of its evidence) matches how often jobs
 //   like it are GOOD, since the chance picks how many jobs reach the cutoff for Yours.
-export function learnWeights(people: Person[], settings: LearningSettings): Pick<MatchFormula, "intercept" | "weights"> {
+export function learnWeights(people: Person[], settings: LearningSettings): Pick<MatchFormula, "startingPoint" | "weights"> {
   const allJobs = people.flatMap((person) => person.signals);
   if (allJobs.length === 0 || people.every((person) => person.labelled.length === 0)) throw new Error("no labelled jobs to learn from");
   const { average, spread } = rescaling(allJobs);
@@ -510,5 +510,5 @@ export function learnWeights(people: Person[], settings: LearningSettings): Pick
   );
   const scale = sizing.weights[0]!;
   const weights = Object.fromEntries(FEATURES.map((feature, j) => [feature, direction[j]! * scale])) as Record<Feature, number>;
-  return keepSigns({ intercept: sizing.intercept, weights });
+  return keepSigns({ startingPoint: sizing.startingPoint, weights });
 }

@@ -57,7 +57,8 @@ export function scoringInputs(loaded: unknown, parsed: ResumeProfile | null, now
   return {
     roles: scoringRoles(profile.data.wanted_roles, profile.data.role_summaries),
     candidate,
-    // The embedding of the text the profile had when it was last confirmed; without one no job's ad counts (fitZ 0).
+    // The embedding of the text the profile had when it was last confirmed; without one no job's ad counts
+    // (resumeFitVsYourAverage 0).
     useProfile: saved !== null,
     staleProfile: saved !== null && saved !== profileHash(profileText(details)),
     home: homeOf(parsed?.location),
