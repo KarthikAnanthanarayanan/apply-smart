@@ -12,7 +12,7 @@ import { errorMessage } from "../shared/errors.js";
 import { numberSettings, requireEnv } from "../shared/env.js";
 
 // The nightly chain, each step queued when the one before it finishes:
-//   dispatch-job-syncs (3am) -> sync-{board}-jobs -> embed-job-titles -> cleanse-data -> dispatch-match-scoring
+//   dispatch-job-syncs (3am) -> sync-{board}-jobs -> embed-jobs -> cleanse-data -> dispatch-match-scoring
 //   -> score-matches
 // And weekly: discover-companies (Saturday 10am); monthly: refresh-logos (the 1st, 5am).
 
@@ -25,9 +25,13 @@ export const MONTHLY_LOGOS_CRON = "0 5 1 * *"; // the 1st of the month, 5am
 
 export const DISPATCH_JOB_SYNCS = "dispatch-job-syncs";
 export const DISPATCH_SINGLETON_KEY = "dispatch-job-syncs";
-// Embeds the titles and contents of jobs ingest left without an embedding, when embedding them as they were saved failed.
-export const EMBED_JOB_TITLES = "embed-job-titles";
-export const EMBED_SINGLETON_KEY = "embed-job-titles";
+// Embeds the contents and summaries of jobs ingest left without an embedding, when embedding them as they were saved
+// failed.
+export const EMBED_JOBS = "embed-jobs";
+export const EMBED_SINGLETON_KEY = "embed-jobs";
+// Queues no longer used, deleted at start (with any job still in them): embed-job-titles became embed-jobs when job
+// titles stopped being embedded.
+export const RETIRED_QUEUES = ["embed-job-titles"];
 export const CLEANSE_DATA = "cleanse-data";
 export const CLEANSE_SINGLETON_KEY = "cleanse-data";
 export const SCORE_MATCHES = "score-matches";
@@ -103,7 +107,7 @@ export const QUEUE_SETTINGS: Record<string, QueueSettings> = {
       },
     ]),
   ),
-  [EMBED_JOB_TITLES]: {
+  [EMBED_JOBS]: {
     policy: "exclusive",
     retryLimit: 1,
     retryDelay: 15 * 60,
@@ -156,6 +160,7 @@ export async function startBoss(options: Omit<ConstructorOptions, "connectionStr
   boss.on("error", (err) => console.error("pg-boss error:", err));
   await boss.start();
 
+  await deleteRetiredQueues(boss);
   for (const [name, { policy, ...options }] of Object.entries(QUEUE_SETTINGS)) {
     const existing = await boss.getQueue(name);
     if (!existing) {
@@ -176,6 +181,11 @@ export async function startBoss(options: Omit<ConstructorOptions, "connectionStr
   }
 
   return boss;
+}
+
+// Deletes the queues no longer used that are still there, and their jobs.
+export async function deleteRetiredQueues(boss: Pick<PgBoss, "getQueue" | "deleteQueue">, names = RETIRED_QUEUES): Promise<void> {
+  for (const name of names) if (await boss.getQueue(name)) await boss.deleteQueue(name);
 }
 
 // One message per user for parsing their resume but can be multiple waiting
@@ -203,7 +213,7 @@ export async function lastScoringFailed(boss: Pick<PgBoss, "getDb">, userId: str
   return newestUserJobFailed(boss.getDb(), queue, userId);
 }
 
-// Settles a sync job that has run its last attempt, then queues tagging once no sync job is left unfinished. The job
+// Settles a sync job that has run its last attempt, then queues embed-jobs once no sync job is left unfinished. The job
 // settles before counting so this works across workers: when the last two syncs finish together, whichever settles
 // second sees the other settled. (Left to pg-boss, both would still be active when counted, and neither would queue it.)
 export async function queueEmbeddingIfSyncsDone(
@@ -211,7 +221,7 @@ export async function queueEmbeddingIfSyncsDone(
   job: { name: string; id: string; retryCount: number },
   error: unknown,
   syncQueues: string[] = Object.values(SYNC_JOBS_QUEUES),
-  embedQueue = EMBED_JOB_TITLES,
+  embedQueue = EMBED_JOBS,
 ): Promise<boolean> {
   // The attempt, so a worker whose claim lapsed can't settle a newer attempt of the job.
   const attempt = { id: job.id, retryCount: job.retryCount };

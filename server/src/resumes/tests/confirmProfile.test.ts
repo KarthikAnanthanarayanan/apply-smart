@@ -73,16 +73,12 @@ describe("confirmProfile", () => {
 
   // A profile in memory. lastRunFailed: the user's newest scoring job failed.
   function fakeStore(saved: object | null = { ...SAVED, profile_hash: "h" }, lastRunFailed = false) {
-    const db = { profile: saved as Record<string, unknown> | null, embedded: [] as string[][] };
+    const db = { profile: saved as Record<string, unknown> | null };
     const store: ProfileStore = {
       loadMatchedFields: async () => db.profile,
       loadParsedResume: async () => PARSED,
       saveProfile: async (_userId, profile) => {
         db.profile = { ...db.profile, ...profile };
-      },
-      embedTitles: async (titles) => {
-        db.embedded.push(titles);
-        return new Set(titles.filter((title) => title !== "astronaut"));
       },
     };
     const queued: { userId: string }[] = [];
@@ -138,10 +134,9 @@ describe("confirmProfile", () => {
     assert.deepEqual(queued, [{ userId: "u1" }]);
   });
 
-  it("embeds only an added role's title and queues one run, which rescores the whole list", async () => {
+  it("queues one run for an added role, which rescores the whole list", async () => {
     const { db, store, queued, queue } = fakeStore();
     await confirmProfile(queue, "u1", { ...ACCOUNTANT, wanted_roles: ["Accountant", "Bookkeeper"] }, store);
-    assert.deepEqual(db.embedded, [["accountant", "bookkeeper"]]);
     assert.deepEqual(queued, [{ userId: "u1" }]);
     assert.equal(db.profile!.profile_hash, "h");
   });
@@ -169,10 +164,10 @@ describe("confirmProfile", () => {
     }
   });
 
-  it("names a role that couldn't be embedded and still queues scoring, whose run tries embedding it again", async () => {
+  it("embeds nothing itself and leaves no role unmapped: the scoring run embeds each new role summary", async () => {
     const { store, queued, queue } = fakeStore(null);
     const result = await confirmProfile(queue, "u1", { ...ACCOUNTANT, wanted_roles: ["Accountant", " Astronaut"] }, store);
-    assert.deepEqual(result, { ok: true, unmappedRoles: ["Astronaut"], errors: [] });
+    assert.deepEqual(result, { ok: true, unmappedRoles: [], errors: [] });
     assert.deepEqual(queued, [{ userId: "u1" }]);
   });
 });

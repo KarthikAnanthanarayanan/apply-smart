@@ -9,6 +9,7 @@ import {
   PARSE_RESUME,
   SCORE_MATCHES,
   QUEUE_SETTINGS,
+  deleteRetiredQueues,
   SCHEDULE_TIME_ZONE,
   SYNC_JOBS_QUEUES,
   WEEKLY_DISCOVERY_CRON,
@@ -126,6 +127,23 @@ describe("queueEmbeddingIfSyncsDone", { skip: !process.env.DATABASE_URL && "DATA
   });
 });
 
+describe("deleteRetiredQueues", { skip: !process.env.DATABASE_URL && "DATABASE_URL isn't set" }, () => {
+  it("deletes a retired queue with its jobs, and passes over one that's already gone", async () => {
+    const boss = new PgBoss({ connectionString: process.env.DATABASE_URL!, max: 2, supervise: false, schedule: false });
+    boss.on("error", () => {});
+    await boss.start();
+    const retired = `test-retired-${randomUUID().slice(0, 8)}`;
+    try {
+      await boss.createQueue(retired);
+      await boss.send(retired, {});
+      await deleteRetiredQueues(boss, [retired, `${retired}-never-made`]);
+      assert.equal(await boss.getQueue(retired), null);
+    } finally {
+      await boss.stop({ graceful: false });
+    }
+  });
+});
+
 describe("queueMatchScoring", { skip: !process.env.DATABASE_URL && "DATABASE_URL isn't set" }, () => {
   const queue = `test-score-${randomUUID().slice(0, 8)}`;
   let boss: PgBoss;
@@ -184,7 +202,7 @@ describe("queueMatchScoring", { skip: !process.env.DATABASE_URL && "DATABASE_URL
 });
 
 describe("runStep", () => {
-  const attempt = (retryCount: number) => ({ name: "embed-job-titles", retryCount, retryLimit: 1 }) as JobWithMetadata<unknown>;
+  const attempt = (retryCount: number) => ({ name: "embed-jobs", retryCount, retryLimit: 1 }) as JobWithMetadata<unknown>;
   const quietly = async (run: () => Promise<void>) => {
     const error = console.error;
     console.error = () => {};

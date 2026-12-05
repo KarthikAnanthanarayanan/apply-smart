@@ -61,7 +61,7 @@ describe("browser privileges", { skip: !DATABASE_URL && "DATABASE_URL isn't set"
   });
 
   it("reads nothing else straight from the database: the API reads it", async () => {
-    for (const table of ["profiles", "resumes", "companies", "jobs", "role_summaries", "custom_titles", "settings"])
+    for (const table of ["profiles", "resumes", "companies", "jobs", "role_summaries", "settings"])
       assert.match((await attempt(`select 1 from ${table} limit 1`)) ?? "", /permission denied/, table);
     assert.match((await attempt("select text_array('[]'::jsonb)")) ?? "", /permission denied/);
   });

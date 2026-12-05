@@ -1,7 +1,7 @@
 import { loadProfileForScoring, saveProfileEmbedding } from "../../../database/queries/profiles.js";
 import { getSetting, MATCH_FORMULA } from "../../../database/queries/settings.js";
 import { normaliseTitle } from "../../../database/queries/titles.js";
-import { embedProfile, embedRoleSummaries, embedTitles } from "../ai/embeddings/embeddings.js";
+import { embedProfile, embedRoleSummaries } from "../ai/embeddings/embeddings.js";
 import { baseTitle } from "../jobs/ingest/baseTitle.js";
 import type { Credential } from "../jobs/ingest/jobFacts.js";
 import type { Level } from "../resumes/profile.js";
@@ -15,13 +15,12 @@ import { scoreAndSave, type Role, type ScoringArgs, type ScoringStats } from "./
 import { roleSignals } from "./signals.js";
 
 // Database and embedding calls, passed in so tests can run without them. Scoring itself calls no AI: the only requests
-// a run makes embed the user's profile, titles and role summaries when they're new (each is looked up first).
+// a run makes embed the user's profile and role summaries when they're new (each is looked up first).
 export const scoringDeps = {
   loadProfile: loadProfileForScoring,
   loadLatestResumeProfile,
   embedProfile: (text: string) => embedProfile(text),
   saveProfileEmbedding,
-  embedTitles: (titles: string[]) => embedTitles(titles),
   embedRoleSummaries: (summaries: string[]) => embedRoleSummaries(summaries),
   loadFormula: () => getSetting<unknown>(MATCH_FORMULA),
   scoreAndSave: (args: ScoringArgs) => scoreAndSave({ query: queryInParallel }, args),
@@ -60,14 +59,9 @@ export async function scoreMatches(userId: string, deps = scoringDeps, { now = n
   const details = profileDetails(profile.data, parsed);
   const candidate = candidateFacts(details, now);
   const roles = scoringRoles(profile.data.wanted_roles, candidate);
-  // Each title is embedded when the profile is saved, and each role summary on the first run with it, so these are
-  // normally lookups only.
+  // Each role summary is embedded on the first run with it, so this is normally a lookup only.
   const [hash] = await Promise.all([
     embeddedProfileHash(userId, profileText(details), profile.data.profile_hash, errors, deps),
-    deps.embedTitles(roles.map((role) => role.title)).then(
-      (embedded) => errors.push(...embedded.errors.map((error) => `embedding their titles failed: ${error}`)),
-      (err) => errors.push(`embedding their titles failed: ${errorMessage(err)}`),
-    ),
     deps.embedRoleSummaries(roles.map((role) => role.signals.summary)).then(
       (embedded) => errors.push(...embedded.errors.map((error) => `embedding their role summaries failed: ${error}`)),
       (err) => errors.push(`embedding their role summaries failed: ${errorMessage(err)}`),

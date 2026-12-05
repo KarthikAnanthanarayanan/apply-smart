@@ -16,7 +16,7 @@ describe("applied history", { skip: !DATABASE_URL && "DATABASE_URL isn't set" },
 
   before(async () => {
     await client.connect();
-    jobs = (await client.query<{ id: string }>("select id from jobs where title_embedding is not null order by id limit 3")).rows.map(
+    jobs = (await client.query<{ id: string }>("select id from jobs where summary_embedding is not null order by id limit 3")).rows.map(
       (r) => r.id,
     );
     for (const id of [user, other]) {

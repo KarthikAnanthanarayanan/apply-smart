@@ -1,12 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import {
-  embedProfile,
-  embedRoleSummaries,
-  embedTitles,
-  roleSummaryEmbeddingDeps,
-  titleEmbeddingDeps,
-} from "../../ai/embeddings/embeddings.js";
+import { embedProfile, embedRoleSummaries, roleSummaryEmbeddingDeps } from "../../ai/embeddings/embeddings.js";
 import { mockFetch } from "../../ai/llm/client/fakeGemini.js";
 import type { ResumeProfile } from "../../resumes/profile.js";
 import { candidateFacts } from "../factChecks.js";
@@ -54,7 +48,6 @@ const STATS: ScoringStats = {
 function fakes(over: Partial<typeof scoringDeps> = {}) {
   const calls = {
     embeddedProfiles: [] as string[],
-    embeddedTitles: [] as string[][],
     embeddedSummaries: [] as string[][],
     savedHashes: [] as string[],
     scored: [] as ScoringArgs[],
@@ -68,10 +61,6 @@ function fakes(over: Partial<typeof scoringDeps> = {}) {
     },
     saveProfileEmbedding: async (_userId, _embedding, hash) => {
       calls.savedHashes.push(hash);
-    },
-    embedTitles: async (titles) => {
-      calls.embeddedTitles.push(titles);
-      return { embedded: 0, errors: [], quotaReached: false };
     },
     embedRoleSummaries: async (summaries) => {
       calls.embeddedSummaries.push(summaries);
@@ -117,7 +106,6 @@ describe("scoreMatches", () => {
         "Role: midwife. Field: health. Level: junior. Must-haves: AHPRA registration, practising certificate.",
       ],
     ]);
-    assert.deepEqual(calls.embeddedTitles, [["registered nurse", "midwife"]]);
   });
 
   it("still scores when the role summaries can't be embedded, and reports it", async () => {
@@ -235,11 +223,9 @@ describe("scoreMatches and Gemini", () => {
       urls.push(url);
       return mockFetch(url, init);
     }) as typeof fetch;
-    // The real embedding calls, with the database stand-ins: every title is new, and so is the profile.
+    // The real embedding calls, with the database stand-ins: every role summary is new, and so is the profile.
     const { deps } = fakes({
       embedProfile: (text) => embedProfile(text),
-      embedTitles: (titles) =>
-        embedTitles(titles, { ...titleEmbeddingDeps, loadCustomTitles: async () => new Set(), saveCustomTitles: async () => {} }),
       embedRoleSummaries: (summaries) =>
         embedRoleSummaries(summaries, {
           ...roleSummaryEmbeddingDeps,
@@ -249,7 +235,7 @@ describe("scoreMatches and Gemini", () => {
     });
     const result = await scoreMatches("u1", deps, { now: NOW });
     assert.deepEqual(result.errors, []);
-    assert.ok(urls.length >= 3, "the profile, the titles and the role summaries are embedded");
+    assert.ok(urls.length >= 2, "the profile and the role summaries are embedded");
     assert.ok(
       urls.every((url) => /:(batchEmbedContents|embedContent)\b/.test(url)),
       urls.join("\n"),

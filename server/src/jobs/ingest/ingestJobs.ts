@@ -20,7 +20,7 @@ import { fetchDescription, fetchJobs, hasSeparateDescriptions, type DescriptionB
 import { PAGE_INTERVAL_MS, webUrlOrNull, type AtsJob, type FetchJobsResult, type JobBoard } from "../boards/shared/http.js";
 import { errorMessage } from "../../shared/errors.js";
 import { normaliseTitle } from "../../../../database/queries/titles.js";
-import { embedJobContents, embedJobSummaries, embedJobTitles } from "../../ai/embeddings/embeddings.js";
+import { embedJobContents, embedJobSummaries } from "../../ai/embeddings/embeddings.js";
 import { READ_VERSION, storedRaw, withReadFacts } from "./jobContent.js";
 import { repeatedParagraphs } from "./adSections.js";
 import { renamedTo } from "../companyNames.js";
@@ -194,7 +194,6 @@ async function ingestOneCompany(company: Company, lastAttempt: boolean, { refetc
     const saveError = await saveBatch(changed.slice(start, start + SAVE_BATCH_SIZE));
     if (saveError) errors.push(`${label}: saving jobs failed: ${saveError}`);
   }
-  await embedNewTitles(label, changed);
   await embedNewContents(label, changed);
   await embedNewSummaries(label, changed);
 
@@ -235,25 +234,8 @@ export function repeatedByEmployer(rows: Pick<JobRow, "company_name" | "raw_data
   return new Map([...ads].map(([key, raws]) => [key, repeatedParagraphs(raws)]));
 }
 
-// Embeds the titles of the saved jobs that no other job had, once each. A job whose title another job has took that
-// one's embedding as it was saved, at no cost. A title that fails here is embedded by the nightly embed-job-titles
-// step once the syncs finish.
-export async function embedNewTitles(
-  label: string,
-  rows: Pick<JobRow, "title">[],
-  embed: (titles: string[]) => Promise<{ errors: string[] }> = embedJobTitles,
-): Promise<void> {
-  if (rows.length === 0) return;
-  try {
-    const { errors } = await embed(rows.map((row) => row.title));
-    for (const error of errors) console.warn(`${label}: embedding titles failed: ${error}`);
-  } catch (err) {
-    console.warn(`${label}: embedding titles failed: ${errorMessage(err)}`);
-  }
-}
-
 // Embeds the content of the saved jobs that no other job shares, once per content key. One that fails here is embedded
-// by the nightly embed-job-titles step.
+// by the nightly embed-jobs step.
 export async function embedNewContents(
   label: string,
   rows: Pick<JobRow, "raw_data">[],
@@ -270,7 +252,7 @@ export async function embedNewContents(
 }
 
 // Embeds the summaries of the saved jobs that no other job shares, once each. One that fails here is embedded by the
-// nightly embed-job-titles step.
+// nightly embed-jobs step.
 export async function embedNewSummaries(
   label: string,
   rows: Pick<JobRow, "raw_data">[],

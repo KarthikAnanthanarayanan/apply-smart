@@ -25,21 +25,16 @@ describe("embedding matching SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't 
   let company: string;
 
   const q = (sql: string, params: unknown[] = []) => client.query(sql, params);
-  async function custom(title: string, embedding: string): Promise<void> {
-    await q("insert into custom_titles (title, embedding) values ($1, $2)", [title, embedding]);
-  }
-  // A job with this title, given this embedding for its normalised title when no job had one to copy.
-  async function job(title: string, embedding?: string): Promise<string> {
+  // A job with this title.
+  async function job(title: string): Promise<string> {
     const id = randomUUID();
     await q(
       `insert into jobs (id, company_id, company_name, board_job_id, duplicate_key, title, raw_data)
        values ($1::uuid, $2, 'Acme', $1::text, $1::text, $3, '{}')`,
       [id, company, title],
     );
-    if (embedding) await q("select save_job_title_embeddings($1, $2)", [[normaliseTitle(title)], [embedding]]);
     return id;
   }
-  const embeddingOf = async (id: string) => (await q("select title_embedding::text as e from jobs where id = $1", [id])).rows[0].e;
   let migrated = false; // 0070 is applied
   let signalsMigrated = false; // 0080 is applied
 
@@ -64,7 +59,7 @@ describe("embedding matching SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't 
     await client.end();
   });
 
-  it("normalises a title as normaliseTitle does", async () => {
+  it("normalises a title as normaliseTitle does, as the database's title keys do (crossBoardCopies)", async () => {
     for (const title of [
       "  Senior\t\tData   Analyst \n",
       "ÉCOLE Nurse",
@@ -75,7 +70,7 @@ describe("embedding matching SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't 
       "\tchef",
       "Lead  -  Engineer (VIC)",
     ]) {
-      const { rows } = await q("select normalise_title($1) as t", [title]);
+      const { rows } = await q("select lower(regexp_replace(trim($1), '\\s+', ' ', 'g')) as t", [title]);
       assert.equal(rows[0].t, normaliseTitle(title), JSON.stringify(title));
     }
   });
@@ -87,40 +82,6 @@ describe("embedding matching SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't 
       (c) => (c < 55296 || c > 57343) && normaliseTitle(`a${String.fromCharCode(c)}b`) === "a b",
     );
     assert.deepEqual(ours, database);
-  });
-
-  it("gives a new job the embedding of a job with its normalised title, and embeds a title no job has once for all", async () => {
-    const first = await job(`Copied ${tag}`, at(0.9));
-    const copy = await job(`  copied   ${tag.toUpperCase()} `);
-    assert.notEqual(await embeddingOf(first), null);
-    assert.equal(await embeddingOf(copy), await embeddingOf(first));
-
-    const fresh = await job(`Fresh ${tag}`);
-    const twin = await job(`fresh  ${tag}`);
-    assert.equal(await embeddingOf(fresh), null);
-    const listed = (await q("select title from unembedded_job_titles($1)", [[`fresh ${tag}`, `copied ${tag}`]])).rows;
-    assert.deepEqual(listed, [{ title: `fresh ${tag}` }]);
-    assert.equal((await q("select save_job_title_embeddings($1, $2) as n", [[`fresh ${tag}`], [at(0.8)]])).rows[0].n, 2);
-    assert.notEqual(await embeddingOf(fresh), null);
-    assert.equal(await embeddingOf(twin), await embeddingOf(fresh));
-  });
-
-  it("keeps a job's embedding when its title changes only in case or spacing, and swaps it when the title changes", async () => {
-    const id = await job(`Steady ${tag}`, at(0.7));
-    const before = await embeddingOf(id);
-    await q("update jobs set title = $2 where id = $1", [id, `STEADY  ${tag}`]);
-    assert.equal(await embeddingOf(id), before);
-    const other = await job(`Moved ${tag}`, at(0.3, 9));
-    await q("update jobs set title = $2 where id = $1", [id, `moved ${tag}`]);
-    assert.equal(await embeddingOf(id), await embeddingOf(other));
-    await q("update jobs set title = $2 where id = $1", [id, `Nobody has ${tag}`]);
-    assert.equal(await embeddingOf(id), null);
-  });
-
-  it("keeps custom_titles to normalised titles", async () => {
-    await custom(`analyst ${tag}`, at(0.5));
-    await assert.rejects(q("savepoint s").then(() => custom(`Analyst ${tag}`, at(0.5))));
-    await q("rollback to savepoint s");
   });
 
   it("shares one content embedding among jobs with the same content key, and lists the keys still without one", async (t) => {

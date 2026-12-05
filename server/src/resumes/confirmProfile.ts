@@ -1,8 +1,7 @@
 import { loadProfileForScoring, saveProfile } from "../../../database/queries/profiles.js";
 import { ConfirmedProfileSchema, type ConfirmedProfile, type ResumeProfile } from "./profile.js";
-import { loadCustomTitles, normaliseTitle } from "../../../database/queries/titles.js";
-import { embedTitles } from "../ai/embeddings/embeddings.js";
-import { errorMessage, validationMessage } from "../shared/errors.js";
+import { normaliseTitle } from "../../../database/queries/titles.js";
+import { validationMessage } from "../shared/errors.js";
 import { loadLatestResumeProfile } from "./resumes.js";
 
 export type ConfirmResult = { ok: true; unmappedRoles: string[]; errors: string[] } | { ok: false; reason: string };
@@ -20,8 +19,9 @@ export interface ScoringQueue {
   lastRunFailed: (userId: string) => Promise<boolean>; // their newest run failed its last attempt
 }
 
-// Saves what the user confirmed, embeds the titles custom_titles doesn't have yet and queues a scoring run when anything
-// that decides their matches changed.
+// Saves what the user confirmed and queues a scoring run when anything that decides their matches changed. Nothing is
+// embedded here: the scoring run embeds the profile and any new role summary. unmappedRoles stays in the answer for the
+// API's shape, always empty: every role is matched by its summary.
 export async function confirmProfile(
   scoring: ScoringQueue,
   userId: string,
@@ -47,18 +47,13 @@ export async function confirmProfile(
   const changed = !previous || !previous.level || (previous.wanted_roles ?? []).length === 0 || matchedFieldsChanged(previous, confirmed);
   await store.saveProfile(userId, confirmed);
 
-  // Only the titles custom_titles doesn't have yet are embedded: a title another user chose is looked up.
-  const errors: string[] = [];
-  const embedded = await store.embedTitles(roleTitles(confirmed.wanted_roles), errors);
-  const unmappedRoles = confirmed.wanted_roles.filter((role) => !embedded.has(normaliseTitle(role)));
-
   // Any change rescores the user's whole list: it takes a second and calls no AI but the new profile's embedding, so it
   // starts straight away. A run that last failed is tried again on any save.
   if (changed || (await scoring.lastRunFailed(userId))) await scoring.queue(userId);
-  return { ok: true, unmappedRoles, errors };
+  return { ok: true, unmappedRoles: [], errors: [] };
 }
 
-// The user's roles as custom_titles keys them: normalised, without blanks or repeats.
+// The user's roles normalised, without blanks or repeats.
 export function roleTitles(roles: string[] | null | undefined): string[] {
   return [...new Set((roles ?? []).map(normaliseTitle).filter(Boolean))];
 }
@@ -81,28 +76,13 @@ export interface ProfileStore {
   loadMatchedFields: (userId: string) => Promise<unknown>;
   loadParsedResume: (userId: string) => Promise<Pick<ResumeProfile, "education" | "experience" | "projects"> | null>;
   saveProfile: (userId: string, profile: ConfirmedProfile) => Promise<void>;
-  embedTitles: (titles: string[], errors: string[]) => Promise<Set<string>>; // the titles embedded once it's done
 }
 
 const profileStore: ProfileStore = {
   loadMatchedFields: loadProfileForScoring,
   loadParsedResume: loadLatestResumeProfile,
   saveProfile,
-  embedTitles: embedAndCheck,
 };
-
-// Adds the titles custom_titles doesn't have yet. Which of them it has once it's done: a title that couldn't
-// be embedded now is tried again by its next scoring run.
-async function embedAndCheck(titles: string[], errors: string[]): Promise<Set<string>> {
-  try {
-    const result = await embedTitles(titles);
-    errors.push(...result.errors);
-    return await loadCustomTitles(titles);
-  } catch (err) {
-    errors.push(`embedding titles failed: ${errorMessage(err)}`);
-    return new Set();
-  }
-}
 
 // Whether the roles (in any order), level or details changed (spacing alone isn't a change). A profile stored before it had details
 // (null) only changes when the roles or level do.
