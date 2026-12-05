@@ -141,4 +141,6 @@ With `--save`, commit `weights.ts` and deploy.
 
 Set `APP_ENV=production` with `server/.env.production` and `frontend/.env.production` (applyahead.com.au). Back up the
 database before migrating; then `npm run migrate -w server -- --env production` (migrate takes `--env`, not `APP_ENV`),
-run one API and one worker, and serve `frontend/dist`.
+run one API and one worker, and serve `frontend/dist`. Production's `DATABASE_URL` is Supabase's session pooler, which
+lets 15 clients in at once: the worker holds up to 10 and the API 3 (`server/src/worker/queues.ts`), so stop a second
+worker or API before starting another, or raise the pool size in Supabase's database settings.
