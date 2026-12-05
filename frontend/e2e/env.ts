@@ -5,7 +5,7 @@ import { assertLocalUrls } from "../src/site/localOnly";
 
 // The e2e tests run only against the local stack: they read server/.env.local and frontend/.env.local by name, never
 // .env.production, and stop here, before Playwright starts a browser or the dev server, if any URL isn't local.
-// playwright.config.ts imports this first.
+// config/playwright.config.ts imports this first.
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const read = (file: string) => parse(readFileSync(`${root}${file}`));
 

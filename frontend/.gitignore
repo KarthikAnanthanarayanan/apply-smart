@@ -3,8 +3,7 @@
 .env.*
 !.env.example
 
-# Dependencies, build and Playwright output
-node_modules/
+# Build and Playwright output
 dist/
 test-results/
 playwright-report/

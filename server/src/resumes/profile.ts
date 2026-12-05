@@ -79,14 +79,15 @@ export const ResumeProfileSchema = ParsedResumeSchema.omit({ candidate_name: tru
 });
 export type ResumeProfile = z.infer<typeof ResumeProfileSchema>;
 
-// What the user confirms on the confirm page, saved to profiles.
+// What the user confirms on the confirm page: the level and details are saved to profiles, the roles to
+// user_role_summaries.
 export const ConfirmedProfileSchema = z.object(
   {
     wanted_roles: z
       .array(
         z
           .string({ message: "Each wanted role must be text." })
-          .transform(toOneLine) // a role is one line of the prompt that classifies it
+          .transform(toOneLine) // a role is one line: its chip, and the first line of its summary
           .pipe(
             z
               .string()

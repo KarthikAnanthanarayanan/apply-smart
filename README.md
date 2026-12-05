@@ -1,1 +1,126 @@
 <img alt="ApplyAhead architecture: sign in with Google or Microsoft, resume, profile, weekly discovery, nightly job sync, save and embed, after the syncs, scoring, what users see, platform and environments" src="config/architecture.svg" />
+
+# ApplyAhead
+
+Every night ApplyAhead reads the job ads on Australian employers' own career sites, and scores each one against each
+user's profile, so their best options are waiting before anyone else has seen them. A visitor browses every open job;
+a signed-in user uploads a resume, confirms the profile read from it, and gets a shortlist (Yours) with a score out of
+100 on every job.
+
+## Folders
+
+```
+README.md, package.json, package-lock.json, .gitignore   the npm workspace root: one install, one lockfile
+config/        Prettier, the local Supabase stack (supabase/config.jsonc), architecture.svg
+database/      migrations (SQL, applied in order) and the queries both the API and the worker use
+server/        API (Hono), worker (pg-boss), scripts (migrate, calibrate, queueRun, regradePersonas); tsconfig.json
+  src/         api, worker, jobs (boards, ingest, discovery, logos), resumes, matching, ai, maintenance, shared
+  certs/       the production database's CA certificate
+frontend/      React + Vite app; config/ (vite, playwright, perf), e2e/, perf/, public/; tsconfig.json
+docs/          api-contract.md (the frontend <-> server shapes), design/applyahead-prototype.html (the design)
+```
+
+Files outside a `config/` folder, and why: `package.json` (npm reads it there), `tsconfig.json` (editors find it by
+walking up from a source file), `index.html` (Vite's entry), `.gitignore` (git), `.env.example` and the untracked
+`.env.local` / `.env.production` (read from the package folder by Vite and `database/env.ts`).
+
+## Set up
+
+Node 24, Docker (Colima's `applysmart` profile here), the Supabase CLI.
+
+```sh
+npm install                      # every package, once, at the root
+npm run supabase:start           # the local Supabase stack (config/supabase)
+cp server/.env.example server/.env.local        # fill in from `npm run supabase:status` and a Gemini key
+cp frontend/.env.example frontend/.env.local
+npm run migrate -w server        # database/migrations, in order
+```
+
+`APP_ENV` picks the env file: `.env.local` unless `APP_ENV=production`. Anything but production must point at
+127.0.0.1 or localhost, or the API, worker, scripts, tests and Vite refuse to start.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev -w server` | API on :3001 and the worker (`WORKER_SCHEDULES=off` keeps the nightly runs from starting) |
+| `npm run dev:mock -w server` | the same with Gemini mocked (`GEMINI_MOCK_GENERATE_MS`, faults from `server/data/gemini-faults.json`) |
+| `npm run dev -w frontend` | the app on :5173, `/api` proxied to :3001 |
+| `npm test` | every unit test (server: node:test, frontend: vitest) |
+| `npm run typecheck`, `npm run format:check` | TypeScript and Prettier (the lint) |
+| `npm run e2e -w frontend` | Playwright: the mocked click-through, axe at every size, messy data, and the journey (needs `npm run dev -w server`) |
+| `npm run e2e:uploads -w frontend` | 50 uploads at once and a 429 failover, against `dev:mock` |
+| `npm run perf -w frontend` | Lighthouse and timing budgets (FCP < 1.5s, TTI < 2.5s, CLS < 0.05, tab and search < 100ms) |
+| `npm run calibrate -w server` | checks the match model against the frozen labels; `-- --retrain [--save]` refits it |
+| `npm run pipeline:run -w server` | queues tonight's run now (also `discover:run`, `scoring:run`, `logos:run`) |
+| `npm run regrade -w server` | parses and scores the persona resumes, for a look at real output |
+
+## API (`/api/v1`, shapes in docs/api-contract.md)
+
+| Route | |
+| --- | --- |
+| `GET /jobs?limit&cursor&q` | the visitor feed, newest first; the first page is prebuilt and cached (60s, stale for 600s) |
+| `GET /stats` | open jobs and employers, for the How page |
+| `POST /resume`, `GET /resume` | upload a PDF or DOCX (10 MB, 5 a day) and follow its parse |
+| `GET /profile`, `POST /profile/confirm` | the confirmed profile; confirming saves it and rescores when it changed |
+| `GET /matches?view=yours\|applied`, `GET /matches/others` | Yours, Applied, and More roles (every other open job) |
+| `GET /matches/stream` | a scoring run, live: progress, the matches as they're saved (best 30 first), done or failed |
+| `POST`, `DELETE /matches/:jobId/applied` | Apply and Move back, on any open job |
+
+Every signed-in route takes a Supabase access token from Google or Microsoft sign-in. Each route has a per-user rate
+limit and the API one per address.
+
+## How it works
+
+**Weekly discovery** (Saturday 10am): searches the newest Common Crawl index for companies' career sites on the job
+boards ApplyAhead reads, and saves the new ones. Saving is idempotent, so nothing is stored about the last crawl.
+
+**Nightly sync** (3am Sydney): each company's board (Ashby, BambooHR, Greenhouse, JobAdder, Lever, Oracle, PageUp,
+Rippling, SmartRecruiters, Teamtailor, Workable, Workday) is fetched politely, as robots.txt allows, plus Prosple's
+graduate jobs and internships when `PROSPLE_CLIENT_ID` and `PROSPLE_CLIENT_SECRET` are set. Ads are fetched one by one where the
+list lacks them. Only Australian jobs with a title and a link are kept; a job the board stops listing is closed.
+
+**Save and embed**: an unchanged job (same content hash) is skipped. A new or changed one is read for its facts
+(level, stage, credentials), pay (`pay.ts`: "$78k–$85k", "$40/hr"), work mode and job type, and its title is tidied. It
+is saved with its summary and ad embeddings, or given another job's when the content is the same. A job listed on
+two boards is kept once. Bumping `READ_VERSION` (jobContent.ts) re-saves every job on the next sync.
+
+**After the syncs**: `embed-jobs` embeds whatever failed to embed, `cleanse-data` tidies company names and removes
+companies that failed too many nights in a row, then `dispatch-match-scoring` scores every user active in the last 14
+days.
+
+**Scoring** is SQL with no AI call: each open job's summary similarity to the user's role summaries, its ad's to their
+profile, and rule-based signals (level, stage, field, title words), weighed by the trained model in
+`server/src/matching/weights.ts`. Yours is every job scoring 30 or more, topped up to 250 with the next best. A run
+saves the best 30 first, then the rest, and tells the API through Postgres NOTIFY, which streams them to the page.
+
+**Profiles**: a resume is parsed by Gemini (the only generation call) into a profile the user confirms. Confirming
+embeds any role summary not seen before (`role_summaries`, shared by every user with it) and the profile, then queues a
+scoring run when the roles, level, education, experience or projects changed. A user's roles live in
+`user_role_summaries`, as they typed them.
+
+**Parsing many at once**: the worker parses up to 50 resumes at once, reading each file in one of 8 warm, memory-capped
+reader threads. Gemini requests wait in one fair line (150 a minute, 60 in flight, new uploads first). A 429 is retried
+once, then asked of `GEMINI_FALLBACK_MODEL` with the same instruction and validation; if that refuses too, the user is
+asked to upload again.
+
+**Logos** (monthly, the 1st at 5am): each company's icon from its own site, as a 96x96 WebP on white, cached for a
+year. A company without one shows its initial.
+
+**What users see**: visitors get the newest jobs, keyword search (every word must match a title or company) and a See
+score prompt. Signed-in users get Yours (by score), More roles and Applied. Apply opens the job's page and moves it to
+Applied at once; Undo and Move back are instant too, and put things back with a calm message if the server says no.
+
+## The match model
+
+`npm run calibrate -w server` scores the 14 labelled calibration profiles (`server/src/test-resumes/calibration`) with
+the live model and checks the order against frozen labels: Q1 (beats the old formula on TEST), Q8 and D1 must pass.
+`-- --retrain` refits the weights by cross-validation on the training splits; `--save` writes the next version to
+`weights.ts` only when it beats the live model, so a new model ships as a normal code change. Version 5 (2026-12-05)
+has TEST loss 0.169 against version 4's 0.155, the trade made to drop title embeddings.
+
+## Production
+
+Set `APP_ENV=production` with `server/.env.production` and `frontend/.env.production` (applyahead.com.au). Back up the
+database before migrating; then `APP_ENV=production npm run migrate -w server`, run one API and one worker, and serve
+`frontend/dist`.

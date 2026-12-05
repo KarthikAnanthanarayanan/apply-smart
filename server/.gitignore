@@ -3,7 +3,5 @@
 .env.*
 !.env.example
 
-node_modules/
-
-# Local run output: persona regrade results and data backups
+# Local run output: calibration and persona regrade results, the mocked Gemini's fault file
 data/

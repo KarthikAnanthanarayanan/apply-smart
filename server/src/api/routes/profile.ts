@@ -16,7 +16,7 @@ export function profileRoutes(deps: ApiDeps): Hono<ApiEnv> {
     onError: (c) => c.json({ error: "The request body is too large." }, 400),
   });
 
-  // Each confirmation can ask Gemini to classify roles and queues a scoring run.
+  // Each confirmation can embed new role summaries and the profile, and queues a scoring run.
   const confirmRate = rateLimit({
     name: "confirm",
     limit: 20,

@@ -1,0 +1,2 @@
+# Dependencies, installed once here for every package (npm workspaces)
+node_modules/
