@@ -4,8 +4,9 @@ import { validationMessage } from "../../shared/errors.js";
 import { cardDetails } from "../jobCard.js";
 import { readJobFilters } from "./filters.js";
 
-const DEFAULT_LIMIT = 20;
-const MAX_LIMIT = 50;
+export const DEFAULT_LIMIT = 30;
+const MAX_LIMIT = 100;
+const FIRST_PAGE_TTL_MS = 60_000;
 const COUNT_CACHE_MS = 10 * 60_000;
 const COUNT_CACHE_SIZE = 200;
 
@@ -84,6 +85,50 @@ export async function listFeed(
     jobs: page.map((row) => toJob(row, listed.has(row.job_id))),
     nextCursor: rows.length > limit && last ? encodeCursor([last.posted_at, last.last_updated, last.job_id]) : null,
     total,
+  };
+}
+
+// Whether a request asks for the visitor feed's first page as the frontend first asks for it: no keywords, no cursor and
+// the default limit. That page is the same for every visitor, so it's served from cachedFirstPage.
+export function isFirstPage(query: Record<string, string[] | undefined>): boolean {
+  return Object.entries(query).every(([key, values]) => {
+    const value = values?.at(-1);
+    if (value === undefined) return true;
+    if (key === "q") return value.trim() === "";
+    return key === "limit" && Number(value) === DEFAULT_LIMIT;
+  });
+}
+
+// The visitor feed's first page, built once and kept: after ttlMs the page kept is still served while a new one is built
+// in the background, so a visitor never waits on the database for it. A build that fails isn't kept.
+export function cachedFirstPage(
+  build: () => Promise<FeedPage>,
+  { ttlMs = FIRST_PAGE_TTL_MS, now = Date.now } = {},
+): () => Promise<FeedPage> {
+  let kept: { at: number; page: Promise<FeedPage> } | null = null;
+  let rebuilding = false;
+  const start = () =>
+    build().then((built) => {
+      if (!built.ok) throw new Error(built.reason);
+      return built;
+    });
+  return () => {
+    if (!kept) {
+      const page = start();
+      kept = { at: now(), page };
+      page.catch(() => {
+        if (kept?.page === page) kept = null;
+      });
+    } else if (now() - kept.at > ttlMs && !rebuilding) {
+      rebuilding = true;
+      start()
+        .then((built) => (kept = { at: now(), page: Promise.resolve(built) }))
+        .catch((err: unknown) =>
+          console.warn(`Rebuilding the feed's first page failed: ${err instanceof Error ? err.message : String(err)}`),
+        )
+        .finally(() => (rebuilding = false));
+    }
+    return kept.page;
   };
 }
 

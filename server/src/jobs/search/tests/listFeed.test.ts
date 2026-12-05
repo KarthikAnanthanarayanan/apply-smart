@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
 import type { FeedRow, JobFilterArgs } from "../../../../../database/queries/feed.js";
-import { clearFeedCounts, listFeed, type FeedDeps } from "../listFeed.js";
+import { cachedFirstPage, clearFeedCounts, isFirstPage, listFeed, type FeedDeps, type FeedPage } from "../listFeed.js";
 
 const ID = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const row = (n: number): FeedRow => ({
@@ -103,7 +103,7 @@ describe("listFeed", () => {
   });
 
   for (const [query, reason] of [
-    [{ limit: ["51"] }, /at most 50/],
+    [{ limit: ["101"] }, /at most 100/],
     [{ limit: ["two"] }, /must be a number/],
     [{ cursor: ["nope"] }, /cursor isn't valid/],
     [{ cursor: [Buffer.from(JSON.stringify([1, "yesterday", ID(1)])).toString("base64url")] }, /cursor isn't valid/],
@@ -156,5 +156,70 @@ describe("listFeed for a user's More roles", () => {
     assert.deepEqual(loads, ["user-1"]);
     assert.equal(counted, false);
     assert.deepEqual(page, { ok: true, jobs: [], nextCursor: null, total: null });
+  });
+});
+
+describe("the feed's first page", () => {
+  it("is a request with no keywords, no cursor and the default limit", () => {
+    assert.equal(isFirstPage({}), true);
+    assert.equal(isFirstPage({ limit: ["30"], q: ["  "] }), true);
+    assert.equal(isFirstPage({ q: ["nurse"] }), false);
+    assert.equal(isFirstPage({ cursor: ["abc"] }), false);
+    assert.equal(isFirstPage({ limit: ["5"] }), false);
+    assert.equal(isFirstPage({ sort: ["old"] }), false);
+  });
+
+  const page = (total: number): FeedPage => ({ ok: true, jobs: [], nextCursor: null, total });
+
+  it("is built once, then rebuilt in the background once it's a minute old", async () => {
+    let clock = 0;
+    let builds = 0;
+    const first = cachedFirstPage(async () => page(++builds), { ttlMs: 60_000, now: () => clock });
+    assert.deepEqual(await first(), page(1));
+    clock = 59_000;
+    assert.deepEqual(await first(), page(1));
+    assert.equal(builds, 1);
+
+    clock = 61_000;
+    assert.deepEqual(await first(), page(1), "the old page while the new one builds");
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(await first(), page(2));
+    assert.equal(builds, 2);
+  });
+
+  it("isn't kept when its build fails, and keeps the old page when a rebuild fails", async () => {
+    let clock = 0;
+    let fail = true;
+    let builds = 0;
+    const first = cachedFirstPage(
+      async () => {
+        builds++;
+        if (fail) throw new Error("database down");
+        return page(builds);
+      },
+      { ttlMs: 1000, now: () => clock },
+    );
+    await assert.rejects(first(), /database down/);
+    fail = false;
+    assert.deepEqual(await first(), page(2));
+
+    fail = true;
+    clock = 5000;
+    const warn = console.warn;
+    console.warn = () => {};
+    try {
+      assert.deepEqual(await first(), page(2));
+      await new Promise((resolve) => setImmediate(resolve));
+      assert.deepEqual(await first(), page(2));
+    } finally {
+      console.warn = warn;
+    }
+  });
+
+  it("isn't kept when the database answers with a reason", async () => {
+    let builds = 0;
+    const first = cachedFirstPage(async () => (++builds === 1 ? { ok: false, reason: "no" } : page(builds)));
+    await assert.rejects(first(), /no/);
+    assert.deepEqual(await first(), page(2));
   });
 });

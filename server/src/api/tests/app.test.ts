@@ -592,10 +592,23 @@ describe("public routes", () => {
     assert.deepEqual(seen, { q: ["react"], limit: ["5"] });
   });
 
+  it("lets browsers keep the first page of the job list for a minute, and no other page", async () => {
+    const api = app();
+    assert.equal((await api.request("/api/v1/jobs")).headers.get("cache-control"), "public, max-age=60, stale-while-revalidate=600");
+    assert.equal(
+      (await api.request("/api/v1/jobs?limit=30")).headers.get("cache-control"),
+      "public, max-age=60, stale-while-revalidate=600",
+    );
+    assert.equal((await api.request("/api/v1/jobs?q=nurse")).headers.get("cache-control"), null);
+    assert.equal((await api.request("/api/v1/jobs?cursor=abc")).headers.get("cache-control"), null);
+  });
+
   it("answers a bad job list query with 400", async () => {
-    const res = await app({ listFeed: async () => ({ ok: false, reason: "limit must be at most 50." }) }).request("/api/v1/jobs?limit=99");
+    const res = await app({ listFeed: async () => ({ ok: false, reason: "limit must be at most 100." }) }).request(
+      "/api/v1/jobs?limit=101",
+    );
     assert.equal(res.status, 400);
-    assert.deepEqual(await res.json(), { error: "limit must be at most 50." });
+    assert.deepEqual(await res.json(), { error: "limit must be at most 100." });
   });
 
   it("limits job list requests per address, so one address can't use up another's", async () => {

@@ -9,7 +9,7 @@ import { userIdFromToken } from "./middleware/auth.js";
 import { activityRecorder } from "./middleware/activity.js";
 import { touchLastActive } from "../../../database/queries/profiles.js";
 import { checkSettings } from "../shared/env.js";
-import { listFeed } from "../jobs/search/listFeed.js";
+import { cachedFirstPage, isFirstPage, listFeed } from "../jobs/search/listFeed.js";
 import { countActiveBoards, countRows } from "../../../database/queries/feed.js";
 import { countMatches, setApplied } from "../../../database/queries/matches.js";
 import { loadProfile } from "../../../database/queries/profiles.js";
@@ -24,6 +24,10 @@ const corsOrigins = readCorsOrigins(process.env.CORS_ORIGINS);
 const proxyHops = readProxyHops(process.env.TRUSTED_PROXY_HOPS);
 const port = readApiPort(process.env.API_PORT);
 const boss = await startBoss({ max: 2, supervise: false, schedule: false });
+
+// The visitor feed's first page, built now so the first visitor doesn't wait for it.
+const firstPage = cachedFirstPage(() => listFeed({}));
+firstPage().catch((err: unknown) => console.warn("Building the feed's first page failed:", err));
 
 // This creates the whole app for the user by registering the functions API calls (app.userIdFromToken(...))
 
@@ -46,7 +50,7 @@ const app = createApp(
       const parsed = ConfirmedProfileSchema.safeParse(saved);
       return { profile: parsed.success ? parsed.data : null, matches, scoring, shortlist: matches };
     },
-    listFeed: (query) => listFeed(query),
+    listFeed: (query) => (isFirstPage(query) ? firstPage() : listFeed(query)),
     listOtherJobs: (userId, query) => listFeed(query, undefined, userId),
     loadStats: cachedStats(),
     clientAddress: addressReader(proxyHops),
