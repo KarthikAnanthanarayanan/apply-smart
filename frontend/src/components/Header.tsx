@@ -117,11 +117,11 @@ export function Header({ view, signedIn, initials, go, onLogIn, onSignOut }: Pro
               className="link"
               id="nav-how"
               aria-current={view === "how" ? "page" : "false"}
-              aria-label="How it works"
+              aria-label="How we score"
               onClick={() => go("how")}
             >
               <StarIcon />
-              <span className="lbl">How it works</span>
+              <span className="lbl">How we score</span>
             </button>
           </nav>
           <div className="pmenu-wrap">

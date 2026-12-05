@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { CrossIcon } from "../../components/Icons";
-import { LEVEL_CHOICES, withRole, type Draft } from "./draft";
+import { completedBy, graduationText, LEVEL_CHOICES, withRole, type Draft } from "./draft";
 
 type SetDraft = (patch: Partial<Draft>) => void;
 const CLOSE_AFTER_BLUR_MS = 120;
@@ -138,7 +138,7 @@ export function LevelField({ draft, setDraft }: { draft: Draft; setDraft: SetDra
   );
 }
 
-// Institution, degree and graduation year, each with its label above it.
+// Institution, degree and graduation year, each with its label above it; a year still to come reads "Expected 2027".
 export function EducationField({ prefix, draft, setDraft, label }: { prefix: string; draft: Draft; setDraft: SetDraft; label: boolean }) {
   return (
     <div className="field" role="group" aria-label="Education">
@@ -177,8 +177,17 @@ export function EducationField({ prefix, draft, setDraft, label }: { prefix: str
             maxLength={4}
             placeholder="Graduation year"
             value={draft.gradYear}
-            onChange={(e) => setDraft({ gradYear: e.target.value.replace(/\D/g, "").slice(0, 4) })}
+            aria-describedby={!draft.completed && draft.gradYear ? `${prefix}-yr-note` : undefined}
+            onChange={(e) => {
+              const gradYear = e.target.value.replace(/\D/g, "").slice(0, 4);
+              setDraft({ gradYear, completed: completedBy(gradYear) });
+            }}
           />
+          {!draft.completed && draft.gradYear && (
+            <span className="muted small" id={`${prefix}-yr-note`}>
+              {graduationText(draft.gradYear, false)}
+            </span>
+          )}
         </div>
       </div>
     </div>

@@ -1,10 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, type KeyboardEvent } from "react";
-import { TABS, type Tab } from "./useJobList";
+import { countText } from "../../lib/jobText";
+import { TABS, type Counts, type Tab } from "./useJobList";
 
 const LABEL: Record<Tab, string> = { yours: "Yours", more: "More roles", clicked: "Applied" };
 
-// Three equal tabs: the selected one sits on a white pill that only ever slides (a transform), never resizes.
-export function Tabs({ tab, onTab }: { tab: Tab; onTab: (tab: Tab) => void }) {
+// Three equal tabs: the selected one sits on a white pill that only ever slides (a transform), never resizes. Each has
+// a blue count, counted without the search filter so it never goes stale while typing.
+export function Tabs({ tab, onTab, counts }: { tab: Tab; onTab: (tab: Tab) => void; counts: Counts | null }) {
   const pill = useRef<HTMLSpanElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const was = useRef<{ x: number; w: number } | null>(null);
@@ -44,10 +46,11 @@ export function Tabs({ tab, onTab }: { tab: Tab; onTab: (tab: Tab) => void }) {
   }, []);
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
-    if (!step) return;
+    const at = TABS.indexOf(tab);
+    const to = { ArrowRight: at + 1, ArrowDown: at + 1, ArrowLeft: at - 1, ArrowUp: at - 1, Home: 0, End: TABS.length - 1 }[event.key];
+    if (to === undefined) return;
     event.preventDefault();
-    const next = TABS[(TABS.indexOf(tab) + step + TABS.length) % TABS.length]!;
+    const next = TABS[(to + TABS.length) % TABS.length]!;
     onTab(next);
     list.current?.querySelector<HTMLElement>(`[data-tab="${next}"]`)?.focus();
   };
@@ -72,6 +75,13 @@ export function Tabs({ tab, onTab }: { tab: Tab; onTab: (tab: Tab) => void }) {
           }}
         >
           {LABEL[id]}
+          {counts && counts[id] > 0 && (
+            <span className="tab-n">
+              <span className="sr">, </span>
+              {countText(counts[id])}
+              <span className="sr"> {counts[id] === 1 ? "job" : "jobs"}</span>
+            </span>
+          )}
         </button>
       ))}
     </div>

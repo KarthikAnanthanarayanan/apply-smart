@@ -1,14 +1,14 @@
 import { ApiError, request } from "./client";
-import type { Level, ProfileProject, ProfileRole } from "./profile";
+import type { Education, Level, ProfileProject, ProfileRole } from "./profile";
 
 export interface ResumeProfile {
   summary: string;
   level: Level;
   years_experience: number | null;
-  suggested_roles: string[];
+  suggested_roles: string[]; // 3-5 distinct titles; a student's intern titles first
   skills: string[];
   experience: ProfileRole[];
-  education: string[];
+  education: Education[];
   projects: ProfileProject[];
 }
 
@@ -17,6 +17,7 @@ export interface ResumeStatus {
   status: "parsing" | "ready" | "failed";
   parseError?: string | null;
   profile?: ResumeProfile | null;
+  fileName: string | null;
 }
 
 export async function fetchLatestResume(token: string): Promise<ResumeStatus | null> {

@@ -1,4 +1,4 @@
-// The hero art for Jobs, How it works and the profile pages, as in docs/design/apply-smart-prototype.html. It's static
+// The hero art for Jobs, How we score and the profile pages, as in docs/design/apply-smart-prototype.html. It's static
 // markup: Hero shows the art for the page and plays its intro by toggling the "play" class.
 export const HERO_ART = `
     <div class="art art-main" aria-hidden="true">

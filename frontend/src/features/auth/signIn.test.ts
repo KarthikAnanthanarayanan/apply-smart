@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { readCallback, supabase } from "../../lib/auth";
+import { readCallback } from "../../lib/auth";
+import { supabase } from "../../lib/supabase";
 import { callbackProblem, CANCELLED, FAILED, NEEDS_ADMIN, NO_EMAIL, startSignIn, tidyAddress } from "./signIn";
 
 afterEach(() => {

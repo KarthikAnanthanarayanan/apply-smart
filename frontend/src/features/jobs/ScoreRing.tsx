@@ -1,16 +1,21 @@
-import type { CSSProperties } from "react";
+import { useRef, type CSSProperties } from "react";
 import { ringStyle } from "../../lib/jobText";
+import { useRingSweep } from "./useCardMotion";
 
 const CIRCUMFERENCE = 188.5;
 
-// A graded job's score: a 52px ring that draws to the score as its row comes in, the number counting up beside it.
-export function ScoreRing({ score, shown }: { score: number; shown: number | null }) {
+// A scored job's ring: 52px, brand from 75, slate below, faded under 50. matchedTitle, the role it was matched to, is
+// in its label and tooltip.
+export function ScoreRing({ score, matchedTitle }: { score: number; matchedTitle: string | null }) {
+  const ring = useRef<HTMLSpanElement>(null);
+  const { sweep, instant, shown } = useRingSweep(ring, score);
   const { colour, opacity } = ringStyle(score);
   const offset = (CIRCUMFERENCE * (1 - score / 100)).toFixed(1);
+  const label = `Match score ${score} out of 100${matchedTitle ? ` for ${matchedTitle}` : ""}`;
   return (
-    <div className="tile">
-      <span className="ring">
-        <svg viewBox="0 0 72 72" role="img" aria-label={`Match score ${score} out of 100`}>
+    <div className="tile" title={matchedTitle ? `Matched to ${matchedTitle}` : undefined}>
+      <span ref={ring} className={`ring${sweep ? " sweep" : ""}${instant ? " instant" : ""}`}>
+        <svg viewBox="0 0 72 72" role="img" aria-label={label}>
           <circle cx="36" cy="36" r="30" fill="none" style={{ stroke: "var(--line)" }} strokeWidth="8" />
           <circle
             className="arc"
@@ -27,7 +32,7 @@ export function ScoreRing({ score, shown }: { score: number; shown: number | nul
           />
         </svg>
         <span className="num" aria-hidden="true">
-          {shown ?? score}
+          {shown}
         </span>
       </span>
     </div>

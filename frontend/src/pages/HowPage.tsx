@@ -109,7 +109,7 @@ export function HowPage({ stats, scored }: Props) {
     { title: "Read", text: `${employers} employer career sites, checked every night.` },
     { title: "Understood", text: "Every role read for its skills, level and must-haves." },
     { title: "Shortlisted", text: "At least 250 roles closest to your profile." },
-    { title: "Scored", text: "AI rates each one out of 100 and flags any dealbreakers." },
+    { title: "Scored", text: "AI rates each one out of 100." },
   ];
   return (
     <section className="narrow" aria-labelledby="how-h">
@@ -120,7 +120,7 @@ export function HowPage({ stats, scored }: Props) {
             AI-powered
           </span>
           <h1 id="how-h" className="title">
-            Only jobs worth your time
+            How we score every job
           </h1>
         </div>
         <p className="lede">

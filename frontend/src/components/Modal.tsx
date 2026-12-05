@@ -1,11 +1,10 @@
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
-import { CrossIcon } from "./Icons";
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), [tabindex]:not([tabindex="-1"])';
 
 interface Props {
   closing: boolean; // scaling out
-  closable: boolean; // Esc, the scrim and the close button close it; the parsing dialog can't be closed
+  closable: boolean; // Esc and the scrim close it (a dialog draws its own close button); the parsing dialog can't be closed
   focusKey: string; // focus moves into the dialog again when this changes
   onClose: () => void;
   children: ReactNode;
@@ -50,11 +49,6 @@ export function Modal({ closing, closable, focusKey, onClose, children }: Props)
       }}
     >
       <div ref={dialog} className="dialog" role="dialog" aria-modal="true" aria-labelledby="m-h" tabIndex={-1} onKeyDown={onKeyDown}>
-        {closable && (
-          <button type="button" className="x" aria-label="Close" onClick={onClose}>
-            <CrossIcon />
-          </button>
-        )}
         <div id="modal-body">{children}</div>
       </div>
     </div>

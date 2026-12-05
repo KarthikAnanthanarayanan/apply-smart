@@ -2,13 +2,13 @@ import { request } from "./client";
 import type { Job } from "./jobs";
 
 export interface Match extends Job {
-  matchScore: number;
-  blockers: string[]; // requirements the user may not meet, such as "Needs AHPRA"
+  matchScore: number; // 0-100
+  matchedTitle: string | null; // the wanted role it matched, as the user wrote it
   appliedAt: string | null;
 }
 
-// Yours: every graded job not applied to, best first; Applied: the ones applied to. More roles is fetchOtherJobs.
-export type MatchView = "open" | "yours" | "applied";
+// Yours: every job scored 30+, topped up to 250, best first; Applied: newest applied first. More roles is fetchOtherJobs.
+export type MatchView = "yours" | "applied";
 
 export interface MatchCounts {
   yours: number;
@@ -16,19 +16,25 @@ export interface MatchCounts {
   applied: number;
 }
 
-export function fetchMatches(token: string, params: URLSearchParams, view: MatchView = "open") {
-  if (view !== "open") params.set("view", view);
-  return request<{ matches: Match[]; nextCursor: string | null; counts: MatchCounts }>(`/matches?${params}`, { token });
+export interface MatchPage {
+  matches: Match[];
+  nextCursor: string | null;
+  counts: MatchCounts;
 }
 
-// The jobs not graded for the user, newest posted first: their More roles.
+export function fetchMatches(token: string, params: URLSearchParams, view: MatchView) {
+  params.set("view", view);
+  return request<MatchPage>(`/matches?${params}`, { token });
+}
+
+// Every other open job, newest first, unscored: the user's More roles.
 export function fetchOtherJobs(token: string, params: URLSearchParams) {
   return request<{ jobs: Job[]; nextCursor: string | null }>(`/matches/others?${params}`, { token });
 }
 
-// Marks the user's match applied, or moves it back to their matches. Its applied_at as saved.
+// Marks the user's match applied, or moves it back to Yours. Its applied_at as saved.
 export async function setApplied(token: string, jobId: string, applied: boolean): Promise<string | null> {
-  const result = await request<{ appliedAt: string | null }>(`/matches/${encodeURIComponent(jobId)}/applied`, {
+  const result = await request<{ jobId: string; appliedAt: string | null }>(`/matches/${encodeURIComponent(jobId)}/applied`, {
     method: applied ? "POST" : "DELETE",
     token,
   });

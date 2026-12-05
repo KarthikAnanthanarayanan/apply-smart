@@ -1,6 +1,8 @@
+import type { EmploymentType, WorkMode } from "../api/jobs";
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-const EMPLOYMENT: Record<string, string> = {
+const EMPLOYMENT: Record<EmploymentType, string> = {
   internship: "Internship",
   graduate: "Graduate program",
   full_time: "Full-time",
@@ -9,24 +11,32 @@ const EMPLOYMENT: Record<string, string> = {
   casual: "Casual",
 };
 
-const WORK_MODE: Record<string, string> = { on_site: "On-site", hybrid: "Hybrid", remote: "Remote" };
+const WORK_MODE: Record<WorkMode, string> = { on_site: "On-site", hybrid: "Hybrid", remote: "Remote" };
 
-export function employmentLabel(value: string | null): string | null {
+export function employmentLabel(value: EmploymentType | null): string | null {
   return value ? (EMPLOYMENT[value] ?? null) : null;
 }
 
-export function workModeLabel(value: string | null): string | null {
+export function workModeLabel(value: WorkMode | null): string | null {
   return value ? (WORK_MODE[value] ?? null) : null;
 }
 
-// Whole days since the job was posted, never weeks: "Posted today", "Posted 1 day ago", "Posted 12 days ago".
+// The posted chip: "Today", "1 day ago", "12 days ago" up to 20 days, then weeks up to 8, then "2+ months ago".
+// Screen readers hear "Posted" before it.
 export function postedText(postedAt: string | null, now: number = Date.now()): string | null {
   if (!postedAt) return null;
   const at = Date.parse(postedAt);
   if (Number.isNaN(at)) return null;
   const days = Math.max(0, Math.floor((now - at) / DAY_MS));
-  if (days === 0) return "Posted today";
-  return days === 1 ? "Posted 1 day ago" : `Posted ${days} days ago`;
+  if (days === 0) return "Today";
+  if (days === 1) return "1 day ago";
+  if (days <= 20) return `${days} days ago`;
+  return days <= 56 ? `${Math.round(days / 7)} weeks ago` : "2+ months ago";
+}
+
+// A tab's count: 1,000 and up reads as "16.2k".
+export function countText(n: number): string {
+  return n >= 1000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, "")}k` : String(n);
 }
 
 // The score ring: brand from 75, slate below, and faded under 50.

@@ -11,9 +11,15 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "e2e": "playwright test",
-    "e2e:clickthrough": "playwright test e2e/clickthrough.spec.ts --project=desktop"
+    "e2e:clickthrough": "playwright test e2e/clickthrough.spec.ts --project=desktop",
+    "perf": "npm run perf:build && npm run perf:lighthouse && npm run perf:timing",
+    "perf:build": "vite build --mode development --outDir perf/dist",
+    "perf:lighthouse": "node perf/lighthouse.mjs",
+    "perf:timing": "playwright test -c perf/playwright.config.ts"
   },
   "dependencies": {
+    "@fontsource-variable/figtree": "^5.3.0",
+    "@fontsource-variable/inter": "^5.3.0",
     "@supabase/supabase-js": "^2.120.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
@@ -30,6 +36,7 @@
     "@vitejs/plugin-react": "^6.3.1",
     "dotenv": "^18.0.10",
     "jsdom": "^29.1.1",
+    "lighthouse": "^13.7.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.1",
     "vitest": "^5.1.2"

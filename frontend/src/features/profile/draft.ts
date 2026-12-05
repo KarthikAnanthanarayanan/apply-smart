@@ -1,26 +1,20 @@
-import type { ConfirmedProfile, Level, ProfileProject, ProfileRole } from "../../api/profile";
+import type { ConfirmedProfile, Education, Level, ProfileProject, ProfileRole } from "../../api/profile";
 import type { ResumeProfile } from "../../api/resume";
 
 const MAX_ROLES = 5;
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-// The four levels the profile offers. A saved junior shows as Entry and an executive as Lead.
+// Entry covers internships and graduate roles; Senior covers leads and managers.
 export const LEVEL_CHOICES: { label: string; level: Level }[] = [
   { label: "Entry", level: "entry" },
   { label: "Mid", level: "mid" },
   { label: "Senior", level: "senior" },
-  { label: "Lead", level: "lead" },
 ];
-
-function shownLevel(level: Level): Level {
-  if (level === "junior") return "entry";
-  if (level === "executive") return "lead";
-  return level;
-}
 
 export interface RoleDraft {
   title: string;
   company: string;
-  dates: string; // "Feb 2024 – present"
+  dates: string; // "Jul 2026 – Present"
   points: string[];
 }
 
@@ -34,9 +28,10 @@ export interface Draft {
   roles: string[];
   level: Level;
   institution: string;
-  degree: string;
+  degree: string; // the qualification
   gradYear: string;
-  moreEducation: string[]; // education entries after the first, kept as they are
+  completed: boolean; // false: the year is when they expect to finish
+  moreEducation: Education[]; // entries after the first, kept as they are
   experience: RoleDraft[];
   projects: ProjectDraft[];
 }
@@ -47,48 +42,59 @@ export const blankDraft: Draft = {
   institution: "",
   degree: "",
   gradYear: "",
+  completed: true,
   moreEducation: [],
   experience: [],
   projects: [],
 };
 
-// "Bachelor of Nursing, Western Sydney University (2026)" into its degree, institution and year.
-export function readEducation(entry: string | undefined): { degree: string; institution: string; gradYear: string } {
-  const text = (entry ?? "").trim();
-  const year = /\(?\b((?:19|20)\d{2})\)?\s*$/.exec(text);
-  const rest = (year ? text.slice(0, year.index) : text)
-    .trim()
-    .replace(/[,–-]\s*$/, "")
-    .trim();
-  const comma = rest.indexOf(",");
-  if (comma === -1) return { degree: rest, institution: "", gradYear: year?.[1] ?? "" };
-  return { degree: rest.slice(0, comma).trim(), institution: rest.slice(comma + 1).trim(), gradYear: year?.[1] ?? "" };
+// "2026-07" reads "Jul 2026", "2026" reads "2026".
+export function monthYear(value: string | null): string {
+  if (!value) return "";
+  const at = /^(\d{4})(?:-(\d{2}))?$/.exec(value.trim());
+  if (!at) return value;
+  const month = at[2] ? MONTHS[Number(at[2]) - 1] : undefined;
+  return month ? `${month} ${at[1]}` : at[1]!;
 }
 
-export function educationText(degree: string, institution: string, gradYear: string): string {
-  const named = [degree.trim(), institution.trim()].filter(Boolean).join(", ");
-  const year = gradYear.trim();
-  if (!year) return named;
-  return named ? `${named} (${year})` : year;
-}
-
-function datesOf(start: string | null, end: string | null): string {
+// "Jul 2026 – Present": the role's dates as the page shows them.
+export function datesText(start: string | null, end: string | null): string {
   if (!start && !end) return "";
-  if (!start) return end ?? "";
-  return `${start} – ${end ?? "present"}`;
+  if (!start) return monthYear(end);
+  return `${monthYear(start)} – ${end ? monthYear(end) : "Present"}`;
 }
 
-// "Feb 2024 – present" back into start and end; a missing or "present" end is the current role.
+// One date as typed ("Jul 2026", "July 2026", "07/2026", "2026-07", "2026") into "YYYY-MM" or "YYYY"; null if it isn't one.
+function readDate(text: string): string | null {
+  const t = text.trim();
+  const iso = /^(\d{4})(?:-(\d{1,2}))?$/.exec(t);
+  if (iso) return iso[2] ? `${iso[1]}-${iso[2].padStart(2, "0")}` : iso[1]!;
+  const slash = /^(\d{1,2})\/(\d{4})$/.exec(t);
+  if (slash && Number(slash[1]) >= 1 && Number(slash[1]) <= 12) return `${slash[2]}-${slash[1]!.padStart(2, "0")}`;
+  const named = /^([a-z]{3})[a-z]*\.?\s+(\d{4})$/i.exec(t);
+  const month = named ? MONTHS.findIndex((m) => m.toLowerCase() === named[1]!.toLowerCase()) : -1;
+  if (named && month >= 0) return `${named[2]}-${String(month + 1).padStart(2, "0")}`;
+  return null;
+}
+
+// "Feb 2024 – Present" back into start and end; a missing or "Present" end is the current role.
 export function readDates(dates: string): { start: string | null; end: string | null } {
   const [start = "", end = ""] = dates.split(/\s+[–—-]\s+|\s*[–—]\s*/).map((part) => part.trim());
   return {
-    start: start || null,
-    end: !end || /^(present|current|now)$/i.test(end) ? null : end,
+    start: start ? readDate(start) : null,
+    end: !end || /^(present|current|now)$/i.test(end) ? null : readDate(end),
   };
 }
 
+// "Expected 2027" while studying, else the year.
+export function graduationText(year: number | string | null, completed: boolean): string {
+  const y = String(year ?? "").trim();
+  if (!y) return "";
+  return completed ? y : `Expected ${y}`;
+}
+
 function roleDraft(role: ProfileRole): RoleDraft {
-  return { title: role.title, company: role.company ?? "", dates: datesOf(role.start, role.end), points: role.highlights };
+  return { title: role.title, company: role.company ?? "", dates: datesText(role.start, role.end), points: role.highlights };
 }
 
 // One description box per project: the name leads it, as on a resume.
@@ -97,10 +103,13 @@ function projectDraft(project: ProfileProject): ProjectDraft {
   return { name: project.name, desc: named ? `${project.name}: ${project.description}` : project.description, tools: project.tools };
 }
 
-function details(education: string[], experience: ProfileRole[], projects: ProfileProject[]) {
+function details(education: Education[], experience: ProfileRole[], projects: ProfileProject[]) {
   const [first, ...more] = education;
   return {
-    ...readEducation(first),
+    degree: first?.qualification ?? "",
+    institution: first?.institution ?? "",
+    gradYear: first?.graduation_year ? String(first.graduation_year) : "",
+    completed: first?.completed ?? true,
     moreEducation: more,
     experience: experience.map(roleDraft),
     projects: projects.map(projectDraft),
@@ -110,7 +119,7 @@ function details(education: string[], experience: ProfileRole[], projects: Profi
 export function draftFromProfile(profile: ConfirmedProfile): Draft {
   return {
     roles: profile.wanted_roles,
-    level: shownLevel(profile.level),
+    level: profile.level,
     ...details(profile.education ?? [], profile.experience ?? [], profile.projects ?? []),
   };
 }
@@ -118,7 +127,7 @@ export function draftFromProfile(profile: ConfirmedProfile): Draft {
 export function draftFromResume(resume: ResumeProfile): Draft {
   return {
     roles: resume.suggested_roles.slice(0, MAX_ROLES),
-    level: shownLevel(resume.level),
+    level: resume.level,
     ...details(resume.education, resume.experience, resume.projects),
   };
 }
@@ -129,12 +138,25 @@ export function withRole(roles: string[], role: string): string[] {
   return [...roles, text];
 }
 
+// A year typed by hand: later than this year means still studying.
+export function completedBy(gradYear: string, now: Date = new Date()): boolean {
+  const year = Number(gradYear);
+  return !year || year <= now.getFullYear();
+}
+
+function firstEducation(draft: Draft): Education[] {
+  const qualification = draft.degree.trim();
+  const institution = draft.institution.trim();
+  const year = Number(draft.gradYear);
+  if (!qualification && !institution && !year) return [];
+  return [{ qualification, institution: institution || null, graduation_year: year || null, completed: draft.completed }];
+}
+
 export function profileFromDraft(draft: Draft): ConfirmedProfile {
-  const education = educationText(draft.degree, draft.institution, draft.gradYear);
   return {
     wanted_roles: draft.roles,
     level: draft.level,
-    education: [...(education ? [education] : []), ...draft.moreEducation],
+    education: [...firstEducation(draft), ...draft.moreEducation],
     experience: draft.experience
       .map((role) => ({
         title: role.title.trim(),

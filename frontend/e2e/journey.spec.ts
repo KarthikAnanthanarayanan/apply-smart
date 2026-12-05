@@ -49,8 +49,8 @@ test("a visitor browses, signs in, adds a resume, gets scored matches, clicks Ap
   await expect(page.locator("article.job").first()).toBeVisible();
   await expect(page.getByRole("button", { name: /See your match score for/ }).first()).toBeVisible();
 
-  await nav.getByRole("button", { name: "How it works" }).click();
-  await expect(page.getByRole("heading", { name: "Only jobs worth your time" })).toBeVisible();
+  await nav.getByRole("button", { name: "How we score" }).click();
+  await expect(page.getByRole("heading", { name: "How we score every job" })).toBeVisible();
   await expect(page.locator(".stat b").first()).not.toHaveText("—");
   await nav.getByRole("button", { name: "Jobs" }).click();
 
@@ -99,7 +99,7 @@ test("a visitor browses, signs in, adds a resume, gets scored matches, clicks Ap
     await (await opened).close();
   };
   await applyFirst();
-  const toast = page.getByRole("status").filter({ hasText: "Moved to Applied." });
+  const toast = page.getByRole("status").filter({ hasText: "Saved to Applied." });
   await expect(toast).toBeVisible();
   // By its id: other jobs can have the same title ("Electrician").
   await expect(page.locator(`article.job[data-id="${firstId}"]`)).toHaveCount(0);
@@ -110,17 +110,17 @@ test("a visitor browses, signs in, adds a resume, gets scored matches, clicks Ap
   const clicked = page.locator("article.job").first();
   await expect(clicked).toHaveAttribute("data-id", firstId);
   await expect(clicked.locator("h3")).toHaveText(firstTitle);
-  await expect(clicked).toContainText(/Applied on \d{1,2} [A-Z][a-z]{2}/);
+  await expect(clicked).toContainText(/Applied \d{1,2} [A-Z][a-z]{2}/);
   await clicked.getByRole("button", { name: "Move back" }).click();
   await expect(page.getByRole("heading", { name: "Nothing applied to yet" })).toBeVisible();
 
   await page.getByRole("button", { name: /Account menu/ }).click();
   await page.getByRole("menuitem", { name: "Your profile" }).click();
   await expect(page.locator(".fbar")).toHaveCount(0);
-  // A level other than the one read from the resume (an electrician who supervises may already be Lead).
+  // A level other than the one read from the resume (an electrician who supervises may already be Senior).
   const level = page.getByRole("radiogroup", { name: "Level" });
-  const lead = level.getByRole("radio", { name: "Lead" });
-  await level.getByRole("radio", { name: (await lead.getAttribute("aria-checked")) === "true" ? "Senior" : "Lead" }).click();
+  const senior = level.getByRole("radio", { name: "Senior" });
+  await level.getByRole("radio", { name: (await senior.getAttribute("aria-checked")) === "true" ? "Mid" : "Senior" }).click();
   await page.getByRole("button", { name: "Save and rescore" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Saved. Your jobs have been rescored." })).toBeVisible();
 
@@ -131,7 +131,7 @@ test("a visitor browses, signs in, adds a resume, gets scored matches, clicks Ap
 
   await page.getByRole("button", { name: "Profile", exact: true }).click();
   await page.getByRole("menuitem", { name: "Log in" }).click();
-  await expect(dialog.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  await expect(dialog.getByRole("heading", { name: "Log in" })).toBeVisible();
   expect(await signInAs(page, email, "Microsoft")).toBe("email profile"); // Microsoft is asked for the email address
   await expect(page.getByRole("status").filter({ hasText: `Signed in as ${email}.` })).toBeVisible();
   // The rescore from the profile edit may still be going: it's picked up, and the headline settles once it's done.

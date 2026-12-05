@@ -1,4 +1,4 @@
-import { supabase, type SignInCallback } from "../../lib/auth";
+import { loadSupabase, type SignInCallback } from "../../lib/auth";
 
 export type Provider = "google" | "azure";
 
@@ -41,6 +41,7 @@ export function tidyAddress(): void {
 // Leaves for Google or Microsoft, which send the browser back to this page. Returns an error message if it can't.
 export async function startSignIn(provider: Provider): Promise<string | null> {
   const { origin, pathname, hash } = window.location;
+  const supabase = await loadSupabase();
   const { error } = await supabase.auth.signInWithOAuth({
     provider,
     options: {

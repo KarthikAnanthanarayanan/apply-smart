@@ -7,7 +7,7 @@ const state = (patch: Partial<SignInState> = {}): SignInState => ({ kind: "signi
 
 function renderSignIn(signIn: SignInState) {
   const onProvider = vi.fn();
-  render(<SignInDialog state={signIn} onProvider={onProvider} />);
+  render(<SignInDialog state={signIn} onProvider={onProvider} onClose={() => {}} />);
   return onProvider;
 }
 
@@ -20,10 +20,10 @@ describe("SignInDialog", () => {
     expect(screen.queryByRole("textbox")).toBeNull();
   });
 
-  it("asks a returning user who opened it from the header to sign in with the account they signed up with", () => {
+  it("is Log in when opened from the header", () => {
     renderSignIn(state({ returning: true }));
-    expect(screen.getByRole("heading", { name: "Sign in" })).toBeInTheDocument();
-    expect(screen.getByText("Use the Google or Microsoft account with the email address you signed up with.")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Log in" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Close" })).toBeInTheDocument();
   });
 
   it("asks someone saving a profile to sign in to save it", () => {

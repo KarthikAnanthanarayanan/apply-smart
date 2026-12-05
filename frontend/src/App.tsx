@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { errorMessage } from "./api/client";
 import { fetchStats, type Job, type Stats } from "./api/jobs";
@@ -16,11 +16,11 @@ import { callbackProblem, startSignIn, tidyAddress, type Provider } from "./feat
 import { SignInDialog, type SignInState } from "./features/auth/SignInDialog";
 import { forgetSignInReturn, saveSignInReturn, takeSignInReturn, takeStashedResume } from "./features/auth/signInReturn";
 import { useSession } from "./features/auth/useSession";
-import { isMatch } from "./features/jobs/JobCard";
 import { forgetShownCards } from "./features/jobs/useCardMotion";
 import { useClicked } from "./features/jobs/useClicked";
+import { nudgeUpload } from "./features/upload/nudge";
 import { useInfiniteScroll } from "./features/jobs/useInfiniteScroll";
-import { useJobList, type Tab } from "./features/jobs/useJobList";
+import { isMatch, useJobList, wordsMatch, type Tab } from "./features/jobs/useJobList";
 import { useLiveScoring } from "./features/jobs/useLiveScoring";
 import {
   blankDraft,
@@ -34,31 +34,47 @@ import {
 import { ParsingDialog, PARSING_STEPS, type ParsingState } from "./features/upload/ParsingDialog";
 import { uploadAndRead } from "./features/upload/readResume";
 import { fileProblem } from "./features/upload/resumeFile";
-import { signInCallback, supabase } from "./lib/auth";
+import { loadSupabase, signInCallback } from "./lib/auth";
 import { initialsOf } from "./lib/format";
-import { celebrate } from "./lib/celebrate";
 import { stillMotion } from "./lib/motion";
 import { useRoute, type View } from "./lib/router";
-import { readStored, STORAGE_KEYS, writeStored } from "./lib/storage";
 import { useToast } from "./lib/useToast";
-import { AddProfilePage } from "./pages/AddProfilePage";
-import { HowPage } from "./pages/HowPage";
 import { JobsPage } from "./pages/JobsPage";
-import { PrivacyPage } from "./pages/PrivacyPage";
-import { ProfilePage } from "./pages/ProfilePage";
+
+// Jobs comes with the page; the others load when first opened, or once the page has settled, so they're there in time.
+const pages = {
+  how: () => import("./pages/HowPage"),
+  privacy: () => import("./pages/PrivacyPage"),
+  add: () => import("./pages/AddProfilePage"),
+  profile: () => import("./pages/ProfilePage"),
+};
+const HowPage = lazy(() => pages.how().then((m) => ({ default: m.HowPage })));
+const PrivacyPage = lazy(() => pages.privacy().then((m) => ({ default: m.PrivacyPage })));
+const AddProfilePage = lazy(() => pages.add().then((m) => ({ default: m.AddProfilePage })));
+const ProfilePage = lazy(() => pages.profile().then((m) => ({ default: m.ProfilePage })));
+const PREFETCH_AFTER_MS = 4000;
+
+function prefetchPages(): () => void {
+  const timer = setTimeout(() => {
+    const run = () => Object.values(pages).forEach((load) => void load());
+    if ("requestIdleCallback" in window) requestIdleCallback(run);
+    else run();
+  }, PREFETCH_AFTER_MS);
+  return () => clearTimeout(timer);
+}
 
 type Dialog = ParsingState | SignInState;
 // What a visitor was doing when they were asked to sign in, carried on once they have.
 type Pending = { kind: "file"; file: File } | { kind: "basics" } | null;
 
 const UNREADABLE = "We couldn’t read that resume. Try another file.";
-const SEARCH_DELAY_MS = 350;
+const SEARCH_DELAY_MS = 300; // the rows already shown are filtered at once; the server is asked once typing pauses
 const DIALOG_CLOSE_MS = 180;
 const FINISHED_SHOWN_MS = 5200; // the banner's fade (app.css) takes 5s
 const signInStart: SignInState = { kind: "signin", busy: null, error: "" };
 
 function pageTitle(view: View, hasProfile: boolean): string {
-  const page = { jobs: "Jobs", how: "How it works", profile: hasProfile ? "Your profile" : "Add your profile", privacy: "Privacy Policy" }[
+  const page = { jobs: "Jobs", how: "How we score", profile: hasProfile ? "Your profile" : "Add your profile", privacy: "Privacy Policy" }[
     view
   ];
   return `${page} · Apply Smart`;
@@ -67,15 +83,6 @@ function pageTitle(view: View, hasProfile: boolean): string {
 function userName(session: Session | null): string {
   const meta = session?.user.user_metadata;
   return (meta?.full_name as string | undefined) ?? (meta?.name as string | undefined) ?? "";
-}
-
-function wordsMatch(match: Match, q: string): boolean {
-  const text = `${match.title} ${match.company ?? ""}`.toLowerCase();
-  return q
-    .toLowerCase()
-    .split(/\s+/)
-    .filter(Boolean)
-    .every((word) => text.includes(word));
 }
 
 export default function App() {
@@ -116,6 +123,8 @@ export default function App() {
     fetchStats().then(setStats, () => setStats(null));
   }, []);
 
+  useEffect(prefetchPages, []);
+
   useEffect(() => {
     document.title = pageTitle(view, hasProfile);
   }, [view, hasProfile]);
@@ -139,7 +148,7 @@ export default function App() {
     [query],
   );
 
-  const jobs = useJobList({ enabled: loaded, ready, token, userId, q, tab });
+  const jobs = useJobList({ enabled: loaded, ready, token, userId, tab, query, q });
   const { reload, refresh } = jobs;
   const [settling, setSettling] = useState(false); // a run has ended: its rows stay up until Yours has loaded again
   const onScored = useCallback(
@@ -150,7 +159,7 @@ export default function App() {
         setSettling(false);
       });
       setFinished(scored);
-      celebrate();
+      void import("./lib/celebrate").then((m) => m.celebrate());
     },
     [refresh],
   );
@@ -164,8 +173,7 @@ export default function App() {
   const clicked = useClicked({
     token: ready ? token : null,
     tab,
-    list: jobs.list,
-    setList: jobs.setList,
+    lists: jobs,
     showToast,
     onGone: (jobId, isGone) =>
       setGone((s) => {
@@ -275,8 +283,6 @@ export default function App() {
           return;
         }
         const parsed = status.profile;
-        const current = sessionRef.current;
-        if (current) writeStored("local", STORAGE_KEYS.resumeName(current.user.id), file.name);
         closeDialog(() =>
           go("profile", () => {
             setResume(status);
@@ -462,6 +468,7 @@ export default function App() {
   // --- account
 
   const signOutLocally = async () => {
+    const supabase = await loadSupabase();
     await supabase.auth.signOut();
     resetSignedOut();
     setSession(null);
@@ -475,15 +482,14 @@ export default function App() {
 
   // --- the job lists
 
-  const { list, loadPage } = jobs;
-  // Scored jobs arrive in Yours; More roles lists the jobs not graded, so it's reloaded once scoring's done. When a run
+  const { list, loadMore } = jobs;
+  // Scored jobs arrive in Yours; More roles lists the jobs not scored, so it's reloaded once scoring's done. When a run
   // ends, its rows stay as they are until Yours has loaded again, so the list never blinks back to the skeleton.
   const scoringHere = (scoring.running || settling) && tab === "yours";
-  const loadMore = useCallback(() => void loadPage(list.key, list.nextCursor), [loadPage, list.key, list.nextCursor]);
   const canLoadMore = !!list.nextCursor && !list.loading && !list.error && !scoringHere;
   const sentinel = useInfiniteScroll(canLoadMore, loadMore, `${view}|${tab}`);
 
-  const inTab = (m: Match) => !gone.has(m.jobId) && wordsMatch(m, q);
+  const inTab = (m: Match) => !gone.has(m.jobId) && wordsMatch(m, query.trim());
   const arrived = scoring.released.filter(inTab);
   let items = list.items;
   if (scoringHere && scoring.mode === "fresh") items = arrived;
@@ -520,55 +526,62 @@ export default function App() {
       <main>
         <Hero view={view} climb={climbTarget(ready, hasProfile)} />
         <div id="view">
-          {view === "jobs" && (
-            <JobsPage
-              ready={ready}
-              name={name}
-              search={search}
-              tab={tab}
-              onTab={setTab}
-              items={items}
-              clickedAt={list.clickedAt}
-              scoring={scoringHere}
-              run={{ running: scoring.running, graded: saved?.matches ?? 0, shortlist: saved?.shortlist ?? 0, finished }}
-              totalJobs={stats?.jobs ?? null}
-              arriving={arriving}
-              leaving={clicked.leaving}
-              loading={!scoringHere && jobs.loading}
-              error={jobs.current && !scoringHere ? list.error || null : null}
-              retry={() => void loadPage(jobs.listKey, list.items.length ? list.nextCursor : null)}
-              sentinel={sentinel}
-              onApply={clicked.apply}
-              onMoveBack={(job) => void clicked.moveBack(job)}
-              goProfile={() => go("profile")}
-              goHow={() => go("how")}
-            />
-          )}
-          {view === "how" && <HowPage stats={stats} scored={ready ? (saved?.matches ?? 0) : null} />}
-          {view === "profile" && !hasProfile && (
-            <AddProfilePage
-              key={restores}
-              draft={draft}
-              setDraft={setDraft}
-              error={formError}
-              creating={busy === "create"}
-              onFile={onFile}
-              onCreate={() => void submitProfile("create")}
-            />
-          )}
-          {view === "profile" && hasProfile && (
-            <ProfilePage
-              draft={draft}
-              setDraft={setDraft}
-              name={name}
-              initials={initialsOf(name, "You")}
-              hasResume={!!resume}
-              resumeName={userId && resume ? readStored("local", STORAGE_KEYS.resumeName(userId)) : null}
-              barShown={reviewBar || saveBar}
-              onFile={onFile}
-            />
-          )}
-          {view === "privacy" && <PrivacyPage go={go} />}
+          <Suspense fallback={null}>
+            {view === "jobs" && (
+              <JobsPage
+                ready={ready}
+                name={name}
+                search={search}
+                tab={tab}
+                onTab={setTab}
+                counts={jobs.counts}
+                items={items}
+                clickedAt={list.clickedAt}
+                scoring={scoringHere}
+                run={{ running: scoring.running, graded: saved?.matches ?? 0, shortlist: saved?.shortlist ?? 0, finished }}
+                totalJobs={stats?.jobs ?? null}
+                arriving={arriving}
+                leaving={clicked.leaving}
+                loading={!scoringHere && list.loading}
+                error={!scoringHere ? list.error || null : null}
+                retry={jobs.retry}
+                sentinel={sentinel}
+                onApply={clicked.apply}
+                onMoveBack={(job) => void clicked.moveBack(job)}
+                goProfile={() => go("profile")}
+                seeScore={() => {
+                  go("profile");
+                  nudgeUpload();
+                }}
+                goHow={() => go("how")}
+              />
+            )}
+            {view === "how" && <HowPage stats={stats} scored={ready ? (saved?.matches ?? 0) : null} />}
+            {view === "profile" && !hasProfile && (
+              <AddProfilePage
+                key={restores}
+                draft={draft}
+                setDraft={setDraft}
+                error={formError}
+                creating={busy === "create"}
+                onFile={onFile}
+                onCreate={() => void submitProfile("create")}
+              />
+            )}
+            {view === "profile" && hasProfile && (
+              <ProfilePage
+                draft={draft}
+                setDraft={setDraft}
+                name={name}
+                initials={initialsOf(name, "You")}
+                hasResume={!!resume}
+                resumeName={resume?.fileName ?? null}
+                barShown={reviewBar || saveBar}
+                onFile={onFile}
+              />
+            )}
+            {view === "privacy" && <PrivacyPage go={go} />}
+          </Suspense>
         </div>
       </main>
       <SiteFooter go={go} />
@@ -610,7 +623,9 @@ export default function App() {
       {dialog && (
         <Modal closing={dialogClosing} closable={dialog.kind !== "parsing"} focusKey={dialog.kind} onClose={() => closeDialog()}>
           {dialog.kind === "parsing" && <ParsingDialog state={dialog} />}
-          {dialog.kind === "signin" && <SignInDialog state={dialog} onProvider={(provider) => void signInWith(provider)} />}
+          {dialog.kind === "signin" && (
+            <SignInDialog state={dialog} onProvider={(provider) => void signInWith(provider)} onClose={() => closeDialog()} />
+          )}
         </Modal>
       )}
     </>

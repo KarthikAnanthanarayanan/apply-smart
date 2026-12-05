@@ -49,7 +49,7 @@ interface Props {
 }
 
 // Each page's art plays its intro on every visit, once the tab is visible; the first visit in a session also gets the
-// cinematic intro (lib/cine). How it works ends its intro itself, once its pipeline's last badge pops. Privacy has no
+// cinematic intro (lib/cine). How we score ends its intro itself, once its pipeline's last badge pops. Privacy has no
 // art; with reduced motion the art shows its final state.
 export function Hero({ view, climb }: Props) {
   const hero = useRef<HTMLElement>(null);

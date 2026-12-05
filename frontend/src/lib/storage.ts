@@ -1,7 +1,6 @@
 type Kind = "local" | "session";
 
 export const STORAGE_KEYS = {
-  resumeName: (userId: string) => `applysmart:resumeName:${userId}`,
   signInReturn: "applysmart:signInReturn",
   visitorClicks: "applysmart:clicked",
 };

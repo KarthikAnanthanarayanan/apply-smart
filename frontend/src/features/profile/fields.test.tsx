@@ -18,16 +18,15 @@ describe("LevelField", () => {
   it("is one Tab stop, and the arrow keys move the choice and the focus, wrapping round", () => {
     render(<Harness start={{ level: "mid" }} field="level" />);
     const radios = screen.getAllByRole("radio");
-    expect(radios.map((r) => r.tabIndex)).toEqual([-1, 0, -1, -1]);
+    expect(radios.map((r) => r.tabIndex)).toEqual([-1, 0, -1]);
     radios[1]!.focus();
     fireEvent.keyDown(radios[1]!, { key: "ArrowRight" });
     expect(screen.getByRole("radio", { name: "Senior" })).toHaveAttribute("aria-checked", "true");
     expect(screen.getByRole("radio", { name: "Senior" })).toHaveFocus();
     fireEvent.keyDown(document.activeElement!, { key: "ArrowRight" });
-    fireEvent.keyDown(document.activeElement!, { key: "ArrowRight" });
     expect(screen.getByRole("radio", { name: "Entry" })).toHaveAttribute("aria-checked", "true");
     fireEvent.keyDown(document.activeElement!, { key: "ArrowLeft" });
-    expect(screen.getByRole("radio", { name: "Lead" })).toHaveFocus();
+    expect(screen.getByRole("radio", { name: "Senior" })).toHaveFocus();
   });
 });
 

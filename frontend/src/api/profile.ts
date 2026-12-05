@@ -1,7 +1,15 @@
 import { jsonBody, request } from "./client";
 
-export type Level = "entry" | "junior" | "mid" | "senior" | "lead" | "executive";
+export type Level = "entry" | "mid" | "senior";
 
+export interface Education {
+  qualification: string;
+  institution: string | null;
+  graduation_year: number | null;
+  completed: boolean;
+}
+
+// start and end are "YYYY-MM" or "YYYY"; a null end is the current role.
 export interface ProfileRole {
   title: string;
   company: string | null;
@@ -17,18 +25,18 @@ export interface ProfileProject {
 }
 
 export interface ConfirmedProfile {
-  wanted_roles: string[];
+  wanted_roles: string[]; // 1-5
   level: Level;
-  education?: string[];
+  education?: Education[];
   experience?: ProfileRole[];
   projects?: ProfileProject[];
 }
 
 export interface SavedProfile {
   profile: ConfirmedProfile | null;
-  matches: number; // jobs graded so far
+  matches: number; // jobs scored so far
   scoring: boolean;
-  shortlist: number; // jobs being graded: the ones closest to the roles wanted
+  shortlist: number; // jobs being scored
 }
 
 export function fetchProfile(token: string) {

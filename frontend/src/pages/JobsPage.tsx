@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent, type RefObject } from "react";
+import { memo, useEffect, useRef, useState, type MouseEvent, type RefObject } from "react";
 import type { Job } from "../api/jobs";
 import type { Match } from "../api/matches";
 import { ArrowIcon, SearchIcon, StarIcon } from "../components/Icons";
@@ -7,7 +7,7 @@ import { headlineLines, headlineState } from "../features/jobs/headline";
 import { JobCard } from "../features/jobs/JobCard";
 import { ScoringBanner, type ScoringRun } from "../features/jobs/ScoringBanner";
 import { Tabs } from "../features/jobs/Tabs";
-import { TABS, type Tab } from "../features/jobs/useJobList";
+import { TABS, type Counts, type Tab } from "../features/jobs/useJobList";
 import { dayMonth } from "../lib/format";
 import { firstName } from "../lib/jobText";
 import { stillMotion } from "../lib/motion";
@@ -15,6 +15,11 @@ import { stillMotion } from "../lib/motion";
 const FEED_HEADING: Record<Tab, string> = { yours: "Your jobs", more: "More roles", clicked: "Applied jobs" };
 const PHONE_MAX_PX = 420; // narrower than this, the search prompt is short so it never truncates
 const SKELETON_ROWS = 4;
+const STAT = 78;
+const STAT_MS = 1700;
+const STAT_FIRST_WAIT_MS = 2400; // on the first visit, after the intro, so it isn't missed
+const STAT_WAIT_MS = 600;
+const STAT_POP_MS = 560;
 
 interface Search {
   query: string;
@@ -29,6 +34,7 @@ interface Props {
   search: Search;
   tab: Tab;
   onTab: (tab: Tab) => void;
+  counts: Counts | null;
   items: (Job | Match)[];
   clickedAt: Record<string, string>;
   scoring: boolean; // live scoring: rows arrive one at a time
@@ -43,6 +49,7 @@ interface Props {
   onApply: (job: Job | Match, event: MouseEvent<HTMLAnchorElement>) => void;
   onMoveBack: (job: Job | Match) => void;
   goProfile: () => void;
+  seeScore: () => void; // a visitor's "See score" on a row
   goHow: () => void;
 }
 
@@ -61,6 +68,48 @@ function useNarrow(): boolean {
     };
   }, []);
   return narrow;
+}
+
+let statRuns = 0;
+
+// The one number in the pitch counts up from 0 each time the Jobs page opens, once it's on screen (and, the first
+// time, once the intro has finished), then lands with a small pop.
+function StatPop() {
+  const el = useRef<HTMLElement>(null);
+  const [shown, setShown] = useState(STAT);
+  useEffect(() => {
+    if (stillMotion()) return;
+    const wait = performance.now() + (statRuns++ === 0 ? STAT_FIRST_WAIT_MS : STAT_WAIT_MS);
+    let start = 0;
+    let raf = 0;
+    const step = (now: number) => {
+      const node = el.current;
+      if (!node) return;
+      if (!start) {
+        const box = node.getBoundingClientRect();
+        if (now < wait || document.hidden || box.bottom < 0 || box.top > window.innerHeight) {
+          raf = requestAnimationFrame(step);
+          return;
+        }
+        start = now;
+      }
+      const k = Math.min(1, (now - start) / STAT_MS);
+      setShown(Math.round(STAT * (1 - Math.pow(1 - k, 3))));
+      if (k < 1) raf = requestAnimationFrame(step);
+      else
+        node.animate?.([{ transform: "scale(1)" }, { transform: "scale(1.2)" }, { transform: "scale(1)" }], {
+          duration: STAT_POP_MS,
+          easing: "cubic-bezier(.22,1,.36,1)",
+        });
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+  return (
+    <strong ref={el} className="stat-pop">
+      {shown}%
+    </strong>
+  );
 }
 
 function SearchBox({ id, search, prompt }: { id: string; search: Search; prompt: string }) {
@@ -146,11 +195,11 @@ function Empty({ props }: { props: Props }) {
         </button>
       </div>
     );
-  if (tab === "clicked")
+  if (tab === "clicked" && !search.query.trim())
     return (
       <div className="notice">
         <h3>Nothing applied to yet</h3>
-        <p>Jobs you Apply to land here, so you can keep track of where you’ve been.</p>
+        <p>Jobs you open with Apply land here, so you can keep track of where you’ve been.</p>
       </div>
     );
   if (search.query.trim())
@@ -176,12 +225,57 @@ function Empty({ props }: { props: Props }) {
   );
 }
 
+// The headline card: a user's typed headline, the scoring banner and the search; a visitor's pitch.
+const Top = memo(function Top({
+  ready,
+  search,
+  run,
+  totalJobs,
+  prompt,
+  goProfile,
+  goHow,
+}: Pick<Props, "ready" | "search" | "run" | "totalJobs" | "goProfile" | "goHow"> & { prompt: string }) {
+  const lines = headlineLines({ ready, scoring: run.running, totalJobs, graded: run.graded });
+  const lineState = headlineState({ ready, scoring: run.running });
+  if (ready)
+    return (
+      <section className="narrow" aria-labelledby="jobs-h">
+        <div className="card jobs-card">
+          <Typewriter id="jobs-h" className="title" lines={lines} state={lineState} settle={!run.running} />
+          <ScoringBanner run={run} />
+          <SearchBox id="q-hero" search={search} prompt={prompt} />
+        </div>
+      </section>
+    );
+  return (
+    <section className="narrow" aria-labelledby="up-h">
+      <div className="card">
+        <div className="welcome">
+          <Typewriter id="up-h" className="title" lines={lines} state={lineState} settle />
+          <p className="lede">
+            <span className="lede-rest">
+              <u>Less saturated</u> jobs scored against your profile helped <StatPop /> of users land an interview.
+            </span>
+          </p>
+          <div className="cta-row">
+            <button type="button" className="choose" onClick={goProfile}>
+              Add your profile
+            </button>
+            <button type="button" className="ghost how-btn" onClick={goHow}>
+              <StarIcon />
+              How we score
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+});
+
 export function JobsPage(props: Props) {
-  const { ready, name, search, tab, onTab, items, clickedAt, scoring, run, arriving, leaving, loading, error, sentinel } = props;
+  const { ready, name, search, tab, onTab, counts, items, clickedAt, scoring, arriving, leaving, loading, error, sentinel } = props;
   const panel = useRef<HTMLDivElement>(null);
   const narrow = useNarrow();
-  const lines = headlineLines({ ready, scoring: run.running, totalJobs: props.totalJobs, graded: run.graded });
-  const lineState = headlineState({ ready, scoring: run.running });
   const prompt = narrow ? "Search roles" : ready && firstName(name) ? "What’s your next move?" : "What’s your dream role?";
 
   const changeTab = (next: Tab) => {
@@ -205,40 +299,18 @@ export function JobsPage(props: Props) {
   const showEmpty = !loading && items.length === 0 && !waitingForRows;
   return (
     <>
-      {ready ? (
-        <section className="narrow" aria-labelledby="jobs-h">
-          <div className="card jobs-card">
-            <Typewriter id="jobs-h" className="title" lines={lines} state={lineState} settle={!run.running} />
-            <ScoringBanner run={run} />
-            <SearchBox id="q-hero" search={search} prompt={prompt} />
-          </div>
-        </section>
-      ) : (
-        <section className="narrow" aria-labelledby="up-h">
-          <div className="card">
-            <div className="welcome">
-              <Typewriter id="up-h" className="title" lines={lines} state={lineState} settle />
-              <p className="lede">
-                <span className="lede-rest">
-                  Niche roles matched to <u>your</u> profile helped <strong>78%</strong> of users land an interview.
-                </span>
-              </p>
-              <div className="cta-row">
-                <button type="button" className="choose" onClick={props.goProfile}>
-                  Add your profile
-                </button>
-                <button type="button" className="ghost how-btn" onClick={props.goHow}>
-                  <StarIcon />
-                  How it works
-                </button>
-              </div>
-            </div>
-          </div>
-        </section>
-      )}
+      <Top
+        ready={ready}
+        search={search}
+        run={props.run}
+        totalJobs={props.totalJobs}
+        prompt={prompt}
+        goProfile={props.goProfile}
+        goHow={props.goHow}
+      />
       <section className={`feed${ready ? "" : " feed-v"}`}>
         {!ready && <SearchBox id="q-feed" search={search} prompt={prompt} />}
-        <Tabs tab={tab} onTab={changeTab} />
+        <Tabs tab={tab} onTab={changeTab} counts={counts} />
         <div id="tab-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} aria-busy={showSkeleton} className="list" ref={panel}>
           <h2 className="sr">{FEED_HEADING[tab]}</h2>
           {showSkeleton && <SkeletonRows />}
@@ -247,12 +319,12 @@ export function JobsPage(props: Props) {
             <JobCard
               key={job.jobId}
               job={job}
-              clickedOn={tab === "clicked" && clickedAt[job.jobId] ? dayMonth(clickedAt[job.jobId]!) : null}
+              appliedOn={tab === "clicked" && clickedAt[job.jobId] ? dayMonth(clickedAt[job.jobId]!) : null}
               arriving={arriving.has(job.jobId)}
               leaving={leaving.has(job.jobId)}
               onApply={props.onApply}
               onMoveBack={props.onMoveBack}
-              onAddProfile={props.goProfile}
+              onAddProfile={props.seeScore}
               locked={!ready}
             />
           ))}

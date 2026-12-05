@@ -1,4 +1,4 @@
-import { GoogleIcon, MicrosoftIcon } from "../../components/Icons";
+import { CrossIcon, GoogleIcon, MicrosoftIcon } from "../../components/Icons";
 import type { Provider } from "./signIn";
 
 export interface SignInState {
@@ -11,53 +11,48 @@ export interface SignInState {
 interface Props {
   state: SignInState;
   onProvider: (provider: Provider) => void;
+  onClose: () => void;
 }
 
 const NAMES: Record<Provider, string> = { google: "Google", azure: "Microsoft" };
+const PROVIDERS: { id: Provider; Icon: () => React.JSX.Element }[] = [
+  { id: "google", Icon: GoogleIcon },
+  { id: "azure", Icon: MicrosoftIcon },
+];
 
-// Asks for an account the first time a profile is saved, or from the header's Log in. The two buttons follow
-// Google's and Microsoft's sign-in branding: their own logos, colours and type, on our button shape.
-export function SignInDialog({ state, onProvider }: Props) {
-  const choose = (provider: Provider) => {
-    if (!state.busy) onProvider(provider);
-  };
-
+// "Log in" from the header, or the first time a profile is saved: Google or Microsoft, nothing to type. Each button
+// carries its provider's own mark, as their sign-in branding asks.
+export function SignInDialog({ state, onProvider, onClose }: Props) {
   return (
     <>
-      <h2 id="m-h">{state.returning ? "Sign in" : "Sign in to save your profile"}</h2>
-      <p className="muted">
-        {state.returning
-          ? "Use the Google or Microsoft account with the email address you signed up with."
-          : "Your resume, profile and matches are kept under your account."}
-      </p>
-      <div className="signin">
-        <button
-          type="button"
-          className="ghost oauth google"
-          aria-disabled={state.busy !== null || undefined}
-          onClick={() => choose("google")}
-          data-autofocus
-        >
-          <GoogleIcon />
-          Continue with Google
-        </button>
-        <button
-          type="button"
-          className="ghost oauth microsoft"
-          aria-disabled={state.busy !== null || undefined}
-          onClick={() => choose("azure")}
-        >
-          <MicrosoftIcon />
-          Continue with Microsoft
+      <div className="signin-head">
+        <h2 id="m-h">{state.returning ? "Log in" : "Sign in to save your profile"}</h2>
+        <button type="button" className="ibtn" aria-label="Close" onClick={onClose}>
+          <CrossIcon />
         </button>
       </div>
+      <div className="signin">
+        {PROVIDERS.map(({ id, Icon }, i) => (
+          <button
+            key={id}
+            type="button"
+            className="ghost prov"
+            aria-disabled={state.busy !== null || undefined}
+            onClick={() => !state.busy && onProvider(id)}
+            data-autofocus={i === 0 || undefined}
+          >
+            <Icon />
+            Continue with {NAMES[id]}
+          </button>
+        ))}
+      </div>
       {state.busy && (
-        <p role="status" className="muted">
+        <p role="status" className="muted small signin-note">
           Taking you to {NAMES[state.busy]}…
         </p>
       )}
       {state.error && !state.busy && (
-        <p role="alert" className="err">
+        <p role="alert" className="err small signin-note">
           {state.error}
         </p>
       )}

@@ -1,20 +1,34 @@
 import { describe, expect, it } from "vitest";
 import type { ConfirmedProfile } from "../../api/profile";
-import { draftChanged, draftFromProfile, draftProblem, educationText, profileFromDraft, readDates, readEducation, withRole } from "./draft";
+import {
+  completedBy,
+  datesText,
+  draftChanged,
+  draftFromProfile,
+  draftProblem,
+  graduationText,
+  monthYear,
+  profileFromDraft,
+  readDates,
+  withRole,
+} from "./draft";
 
 const saved: ConfirmedProfile = {
   wanted_roles: ["Registered Nurse"],
-  level: "junior",
-  education: ["Bachelor of Nursing, Western Sydney University (2026)", "Basic Life Support certificate"],
+  level: "entry",
+  education: [
+    { qualification: "Bachelor of Nursing", institution: "Western Sydney University", graduation_year: 2026, completed: false },
+    { qualification: "Basic Life Support certificate", institution: null, graduation_year: null, completed: true },
+  ],
   experience: [
     {
       title: "Student Nurse, Surgical Ward",
       company: "Westmead Hospital",
-      start: "Jul 2025",
-      end: "Oct 2025",
+      start: "2025-07",
+      end: "2025-10",
       highlights: ["Cared for up to 5 post-operative patients a shift"],
     },
-    { title: "Assistant in Nursing", company: "Bupa Aged Care Penrith", start: "Feb 2023", end: null, highlights: [] },
+    { title: "Assistant in Nursing", company: "Bupa Aged Care Penrith", start: "2023-02", end: null, highlights: [] },
   ],
   projects: [{ name: "Falls prevention audit", description: "Reviewed falls risk checks on a 30-bed wing.", tools: ["Clinical audit"] }],
 };
@@ -29,9 +43,14 @@ describe("profile draft", () => {
   it("shows a saved profile in the page's fields", () => {
     const draft = draftFromProfile(saved);
     expect(draft.level).toBe("entry");
-    expect([draft.degree, draft.institution, draft.gradYear]).toEqual(["Bachelor of Nursing", "Western Sydney University", "2026"]);
-    expect(draft.moreEducation).toEqual(["Basic Life Support certificate"]);
-    expect(draft.experience.map((role) => role.dates)).toEqual(["Jul 2025 – Oct 2025", "Feb 2023 – present"]);
+    expect([draft.degree, draft.institution, draft.gradYear, draft.completed]).toEqual([
+      "Bachelor of Nursing",
+      "Western Sydney University",
+      "2026",
+      false,
+    ]);
+    expect(draft.moreEducation).toEqual([saved.education![1]]);
+    expect(draft.experience.map((role) => role.dates)).toEqual(["Jul 2025 – Oct 2025", "Feb 2023 – Present"]);
     expect(draft.projects[0]!.desc).toBe("Falls prevention audit: Reviewed falls risk checks on a 30-bed wing.");
   });
 
@@ -74,20 +93,40 @@ describe("profile draft", () => {
 });
 
 describe("education and dates", () => {
-  it("reads a degree, institution and year, and writes them back", () => {
-    expect(readEducation("Certificate III in Electrotechnology, TAFE NSW (2021)")).toEqual({
-      degree: "Certificate III in Electrotechnology",
-      institution: "TAFE NSW",
-      gradYear: "2021",
-    });
-    expect(readEducation("Bachelor of Accounting")).toEqual({ degree: "Bachelor of Accounting", institution: "", gradYear: "" });
-    expect(educationText("Bachelor of Accounting", "UTS", "2021")).toBe("Bachelor of Accounting, UTS (2021)");
-    expect(educationText("", "", "")).toBe("");
+  it("shows a year, or Expected and the year while still studying", () => {
+    expect(graduationText(2027, false)).toBe("Expected 2027");
+    expect(graduationText("2021", true)).toBe("2021");
+    expect(graduationText(null, false)).toBe("");
+    expect(completedBy("2027", new Date("2026-12-05"))).toBe(false);
+    expect(completedBy("2026", new Date("2026-12-05"))).toBe(true);
+    expect(completedBy("", new Date("2026-12-05"))).toBe(true);
   });
 
-  it("splits dates into start and end, with present as the current role", () => {
-    expect(readDates("Feb 2024 – present")).toEqual({ start: "Feb 2024", end: null });
-    expect(readDates("Jan 2017 - Jun 2021")).toEqual({ start: "Jan 2017", end: "Jun 2021" });
+  it("writes the first education back as its parts, leaving out an empty one", () => {
+    const draft = draftFromProfile(saved);
+    expect(
+      profileFromDraft({ ...draft, degree: "Bachelor of Accounting", institution: " ", gradYear: "2021", completed: true }).education![0],
+    ).toEqual({
+      qualification: "Bachelor of Accounting",
+      institution: null,
+      graduation_year: 2021,
+      completed: true,
+    });
+    expect(profileFromDraft({ ...draft, degree: "", institution: "", gradYear: "", moreEducation: [] }).education).toEqual([]);
+  });
+
+  it("shows dates as month and year, with Present for the current role", () => {
+    expect(monthYear("2026-07")).toBe("Jul 2026");
+    expect(monthYear("2026")).toBe("2026");
+    expect(datesText("2026-07", null)).toBe("Jul 2026 – Present");
+    expect(datesText("2019", "2021-12")).toBe("2019 – Dec 2021");
+    expect(datesText(null, null)).toBe("");
+  });
+
+  it("reads typed dates back into YYYY-MM or YYYY, with Present as the current role", () => {
+    expect(readDates("Feb 2024 – present")).toEqual({ start: "2024-02", end: null });
+    expect(readDates("January 2017 - Jun 2021")).toEqual({ start: "2017-01", end: "2021-06" });
+    expect(readDates("03/2020 – 2022")).toEqual({ start: "2020-03", end: "2022" });
     expect(readDates("")).toEqual({ start: null, end: null });
   });
 });

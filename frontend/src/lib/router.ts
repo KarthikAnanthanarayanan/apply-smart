@@ -49,14 +49,16 @@ function swap(update: () => void) {
 
 export function useRoute() {
   const [view, setView] = useState<View>(() => viewFromHash(window.location.hash));
+  // The page being shown or on its way: a page swap renders a moment later (a view transition first captures the old
+  // page), and a Back or a link in that moment must compare against where it's going, not where it was.
   const current = useRef(view);
-  current.current = view;
 
   useEffect(() => {
     window.history.replaceState({ view: current.current }, "", `#${current.current}`);
     const onPop = () => {
       const next = viewFromHash(window.location.hash);
       if (next === current.current) return;
+      current.current = next;
       swap(() => setView(next));
     };
     window.addEventListener("popstate", onPop);
@@ -70,6 +72,7 @@ export function useRoute() {
       window.scrollTo({ top: 0, behavior: stillMotion() ? "auto" : "smooth" });
       return;
     }
+    current.current = next;
     swap(() => {
       before?.();
       setView(next);

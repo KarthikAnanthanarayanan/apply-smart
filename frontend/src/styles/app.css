@@ -1,5 +1,6 @@
 /* Apply Smart. Morning light: a luminous, barely-blue page with one white sheet on it.
-   Motion moves transform and opacity only. The tokens are in tokens.css. */
+   Everything from "* box-sizing" to the reduced-motion block is docs/design/apply-smart-prototype.html's own CSS,
+   unchanged; the tokens are in tokens.css. The app's own additions are at the end. */
 *,*::before,*::after{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%;scroll-padding-top:calc(env(safe-area-inset-top,0px) + 84px);scroll-padding-bottom:96px}
 body{background:var(--bg);color:var(--ink);font:400 15px/1.5 var(--body);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
@@ -170,6 +171,8 @@ main::after{background:radial-gradient(30% 46% at 22% 24%, color-mix(in srgb, va
 .lede u,.em-u{text-decoration-color:color-mix(in srgb, var(--brand) 45%, transparent);text-decoration-thickness:2px;text-underline-offset:4px}
 .em-u{color:var(--ink);font-weight:600}
 .lede-rest{display:block}
+/* the one number in the pitch: larger and bolder, in navy */
+.lede .stat-pop{color:var(--navy);font:700 1.2em/1.3 var(--display);letter-spacing:-0.01em;text-decoration:none}
 .cta-row{margin-top:10px;display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
 
 /* ---------- controls ---------- */
@@ -240,7 +243,7 @@ main::after{background:radial-gradient(30% 46% at 22% 24%, color-mix(in srgb, va
 @media (pointer:coarse){.tabs .seg{min-height:44px}}
 
 .list{display:flex;flex-direction:column}
-.job{position:relative;isolation:isolate;margin:0 -16px;padding:20px 16px;border-radius:var(--r-lg);display:flex;flex-direction:column;gap:14px;opacity:0;transform:translateY(14px);transition:opacity 420ms var(--ease),transform 560ms var(--ease)}
+.job{position:relative;isolation:isolate;margin:0 -16px;padding:22px 16px;border-radius:var(--r-lg);display:flex;flex-direction:column;gap:14px;opacity:0;transform:translateY(14px);transition:opacity 420ms var(--ease),transform 560ms var(--ease)}
 .job:not(.in){will-change:transform,opacity}
 .job::before{content:"";position:absolute;left:16px;right:16px;top:0;height:1px;background:var(--line);transition:opacity var(--t-press) linear}
 /* the row's hover and press tint is a layer that fades (opacity only) */
@@ -251,38 +254,85 @@ main::after{background:radial-gradient(30% 46% at 22% 24%, color-mix(in srgb, va
 .job.arrive.in::after{z-index:0;background:none;border:1.5px solid var(--brand);animation:flash 1300ms var(--ease) 120ms both}
 @keyframes flash{0%{opacity:0}20%,55%{opacity:.85}100%{opacity:0}}
 .job.leaving{transition:opacity 200ms var(--ease-exit),transform 200ms var(--ease-exit)!important;opacity:0!important;transform:translateX(24px)!important}
-/* Apply: a copy of the card flies into the Applied tab (flyToTab.ts), which pops as it lands */
-.job.flying{position:fixed;z-index:70;margin:0;transform-origin:50% 50%;background:var(--surface);box-shadow:var(--shadow-2);pointer-events:none;transition:none;will-change:transform,opacity}
-.job.flying::before{opacity:0}
-.tabs .seg.got{animation:got 520ms var(--ease)}
-.tabs .seg.got::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:0 0 0 2px var(--brand);pointer-events:none;animation:gotring 700ms var(--ease) both}
-@keyframes got{0%{transform:scale(1)}30%{transform:scale(1.12)}60%{transform:scale(.97)}100%{transform:scale(1)}}
-@keyframes gotring{0%{opacity:.9;transform:scale(1)}100%{opacity:0;transform:scale(1.35)}}
 .head{display:flex;flex-wrap:wrap;align-items:flex-start;gap:14px 18px}
 .tile,.lock{flex:0 0 52px;width:52px;height:52px;margin-top:2px;display:flex;align-items:center;justify-content:center}
 .ring{position:relative;width:52px;height:52px}
 .ring svg{display:block;width:52px;height:52px}
 .ring circle{stroke-width:6px}
-.job:not(.in) .arc{stroke-dashoffset:188.5}
-.job.in:not(.instant) .arc{transition:stroke-dashoffset 1100ms var(--ease) 120ms}
+/* each time a score scrolls into view, its arc sweeps round from empty until it reaches the score */
+.tile .ring:not(.sweep) .arc{stroke-dashoffset:188.5}
+.tile .ring.sweep .arc{animation:arcSweep 1400ms var(--ease) 100ms both}
+.tile .ring.sweep.instant .arc{animation:none}
+@keyframes arcSweep{from{stroke-dashoffset:188.5}}
 .num{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:600 17px var(--body);font-variant-numeric:tabular-nums;letter-spacing:-0.02em}
 .lock{padding:0;border:0;border-radius:var(--r-full);background:transparent;color:var(--brand);cursor:pointer}
 .lock .lock-ring{position:absolute;inset:0;width:100%;height:100%}
-.jt{flex:1 1 0%;min-width:0;display:flex;flex-direction:column;gap:5px}
-.jt h3{font:600 17px/1.3 var(--display);letter-spacing:-0.01em;text-wrap:balance}
-.co{color:var(--slate);min-width:0;overflow-wrap:anywhere}
-.co i{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;margin:-2px 8px 0 0;vertical-align:middle;border-radius:6px;background:var(--wash);color:var(--slate);font:700 12px var(--display);font-style:normal}
-.co b{margin-right:8px;color:var(--ink);font-weight:500}
+.jt{flex:1 1 0%;min-width:0;display:flex;flex-direction:column;gap:7px}
+/* a title never takes more than two lines, however long the employer made it */
+.jt h3{min-width:0;font:600 17px/1.3 var(--display);letter-spacing:-0.01em;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden}
+.co{display:flex;align-items:center;gap:10px;color:var(--slate);min-width:0}
+/* employer and location always share one line: the name keeps its room, the location gives way first */
+.co-t{display:flex;align-items:baseline;gap:8px;min-width:0;white-space:nowrap}
+.loc{flex:0 1000 auto;min-width:7ch;overflow:hidden;text-overflow:ellipsis}
+/* employer logos: every logo sits in the same rounded frame, so rows stay even whatever the brand looks like.
+   The logo always sits beside the company name. */
+.logo{display:inline-block;overflow:hidden;box-shadow:0 0 0 1px color-mix(in srgb, var(--navy) 7%, transparent)}
+.logo svg{display:block;width:100%;height:100%}
+.logo-none{display:inline-flex;align-items:center;justify-content:center;background:var(--wash);color:var(--slate);font:700 12px var(--display)}
+.co .logo{flex:none;width:32px;height:32px;border-radius:9px}
+.co .logo-none{font-size:14px}
+/* visitors: the score's place holds the ring with a question mark, labelled "See score"; one button to Add your profile */
+.tease{flex:0 0 auto;min-width:52px;margin-top:2px;padding:0;border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:7px;color:var(--brand);cursor:pointer;transition:transform var(--t-press) var(--ease)}
+.tease:active{transform:scale(.96)}
+.t-num{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:600 20px var(--body);color:var(--brand)}
+.t-num::after{content:attr(data-n)}
+/* "See score" is a real button: a small solid pill under the ring */
+.tease-t{display:inline-flex;align-items:center;min-height:24px;padding:0 10px;border-radius:var(--r-full);background:var(--brand);color:var(--surface);font:600 11.5px/1 var(--body);white-space:nowrap;box-shadow:0 1px 2px color-mix(in srgb, var(--brand) 30%, transparent)}
+/* hover or keyboard focus: the pill deepens from brand blue to navy, stops pulsing and holds a little larger */
+.tease-t{transition:transform 120ms var(--ease)}
+@media (hover:hover){.job .tease:hover .tease-t{background:var(--navy);color:var(--surface);box-shadow:0 3px 10px color-mix(in srgb, var(--navy) 35%, transparent);animation:none;transform:scale(1.1)}.tease:hover .t-num{color:var(--navy)}}
+.job .tease:focus-visible .tease-t{background:var(--navy);color:var(--surface);box-shadow:0 3px 10px color-mix(in srgb, var(--navy) 35%, transparent);animation:none;transform:scale(1.1)}
+.tease:focus-visible .t-num{color:var(--navy)}
+/* the pill pulses twice, straight in and out, as its row arrives on screen */
+.tease-t.beat{animation:dance 1s ease-in-out 2}
+/* after "See score": Choose your resume pulses three times as the page arrives, then rests */
+.nudge-upload .welcome .upl{animation:dance .8s ease-in-out 3}
+@keyframes dance{0%,100%{transform:scale(1)}50%{transform:scale(1.1)}}
+/* sign in: one calm sheet, two provider buttons */
+.dialog:has(.signin){max-width:360px;padding:24px}
+.signin-head{display:flex;align-items:center;justify-content:space-between;margin:-4px -8px 4px 0}
+.signin{display:flex;flex-direction:column;gap:10px}
+.prov{width:100%;min-height:50px;gap:12px}
+.co b{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--ink);font-weight:500}
 /* chips: fully rounded, one soft hue per kind */
-.meta{margin-top:5px;display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.meta{margin-top:3px;display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .mc{display:inline-flex;align-items:center;gap:5px;min-height:24px;padding:0 10px;border-radius:var(--r-full);font:500 12.5px/1 var(--body);white-space:nowrap}
 .mc[data-c="blue"]{background:var(--c-type-bg);color:var(--c-type-fg)}
 .mc[data-c="teal"]{background:var(--c-mode-bg);color:var(--c-mode-fg)}
 .mc[data-c="slate"]{background:var(--c-date-bg);color:var(--c-date-fg)}
 .mc[data-c="green"]{background:var(--c-new-bg);color:var(--c-new-fg)}
 .mc[data-c="block"]{padding-left:7px;background:var(--c-stop-bg);color:var(--c-stop-fg)}
-.applied{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 12px;margin-left:70px;font-size:14px;color:var(--slate)}
-.applied strong{color:var(--ink);font-weight:500}
+/* every row has two zones: what the job is on the left (with the pay leading its facts line); the action on the right */
+.pay-t{display:inline-flex;align-items:center;min-height:24px;margin-right:4px;padding-right:10px;border-right:1px solid var(--line-strong);font:600 14px/1 var(--body);color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+.tab-n{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;margin-left:7px;padding:0 6px;border-radius:var(--r-full);background:var(--brand);color:var(--surface);font:600 11.5px/1 var(--body);font-variant-numeric:tabular-nums}
+.fly{background:var(--surface);border-radius:var(--r-lg);opacity:1!important;transform-origin:center}
+.act{flex:0 0 auto;align-self:stretch;display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+/* Applied: the date sits beside the title; "Move back" is a quiet link in the bottom-right corner */
+.jt-top{display:flex;align-items:flex-start;gap:10px;min-width:0}
+.jt-top h3{flex:0 1 auto}
+.jt-top .mc{flex:none;margin-top:1px}
+.applied-m{display:none}
+.act .meta-undo{margin-top:auto}
+.pay{margin:2px 2px 0 0;font:600 14px/1.3 var(--body);color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+/* "Move back" sits right beside the Applied chip it undoes; its tap area is taller than it looks */
+.meta-undo{position:relative;min-height:24px;margin-left:2px;padding:0 2px;font-size:13px}
+.meta-undo::after{content:"";position:absolute;inset:-10px -6px}
+/* the facts line is always type, mode and date; anything that rules you out gets its own line beneath */
+.meta-warn,.meta-status{margin-top:0}
+.mc svg{flex:none}
+.mc[data-c="done"]{padding-left:8px;background:var(--surface);color:var(--slate);box-shadow:inset 0 0 0 1px var(--line-strong)}
+.mc[data-c="done"] svg{width:12px;height:12px}
+.apply-again{background:var(--surface);color:var(--brand);border-color:color-mix(in srgb, var(--brand) 40%, var(--surface));box-shadow:none}
 .notice{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;padding:52px 12px 36px;border-top:1px solid var(--line)}
 .notice h3{font:600 20px/1.25 var(--display);letter-spacing:-0.015em}
 .notice p{max-width:30em;color:var(--slate);line-height:1.55;text-wrap:balance}
@@ -290,13 +340,22 @@ main::after{background:radial-gradient(30% 46% at 22% 24%, color-mix(in srgb, va
 @media (max-width:600px){
   .job{margin:0 -8px;padding:18px 8px}
   .job::before{left:8px;right:8px}
-  /* phones: Apply sits under the chips, lined up with the title, always in view */
-  .head{display:grid;grid-template-columns:52px minmax(0,1fr);gap:12px 14px}
-  .head>.jt{grid-column:2}
-  .head>.apply{grid-column:2;justify-self:start;min-height:44px;padding:0 20px}
-  .head>.jt:first-child,.head>.jt:first-child + .apply{grid-column:1 / -1}
-  .applied{margin-left:66px}
-  .head:has(>.jt:first-child) + .applied{margin-left:0}
+  /* phones: the score sits beside the title and employer; the facts and the action each get the card's full width,
+     so the facts fit on one line and nothing is squeezed */
+  .head{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:14px;row-gap:7px;align-items:start}
+  .head>.tile,.head>.tease{grid-column:1;grid-row:1 / span 2;align-self:start}
+  .head>.jt{display:contents}
+  .jt-top,.co{grid-column:2}
+  .head:not(:has(>.tile,>.tease)) :is(.jt-top,.co){grid-column:1 / -1}
+  .meta{grid-column:1 / -1;margin-top:5px}
+  .head>.act{grid-column:1 / -1;margin-top:5px;flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:flex-start;gap:8px 12px}
+  .act .apply{min-height:44px;padding:0 20px}
+  .act .meta-undo{margin:0 0 0 auto}
+  .applied-d{display:none}
+  .applied-m{display:inline-flex}
+  .meta{gap:5px}
+  .mc{font-size:12px;padding:0 8px}
+  .pay-t{margin-right:3px;padding-right:0;border-right:0;font-size:13.5px}
   .search input{font-size:16px}
 }
 
@@ -380,21 +439,21 @@ main::after{background:radial-gradient(30% 46% at 22% 24%, color-mix(in srgb, va
 .pgroup .field > .h3{font:400 12.5px/1.3 var(--body);color:var(--mute)}
 .pgroup .tag{min-height:36px;gap:3px;padding:0 5px 0 14px;border:0;background:var(--tint);color:var(--navy)}
 .pgroup .tag button{width:26px;height:26px;color:color-mix(in srgb, var(--navy) 62%, var(--tint))}
-.pgroup .tag button::after,.pgroup .chipbox .addlink::after,.pgroup .lvl .seg::after{content:"";position:absolute}
+.pgroup .tag button::after,.pgroup .addlink::after,:is(.pgroup,.basics) .lvl .seg::after{content:"";position:absolute}
 .pgroup .tag button::after{inset:-9px}
-.pgroup .chipbox .addlink{align-self:center;min-height:36px;margin:0;padding:0 14px;border:1px dashed var(--line-strong);border-radius:var(--r-full);color:var(--slate);font:500 15px var(--body)}
-.pgroup .chipbox .addlink::after{inset:-5px -1px}
+.pgroup .addlink{align-self:center;min-height:36px;margin:0;padding:0 14px;border:1px dashed var(--line-strong);border-radius:var(--r-full);color:var(--slate);font:500 15px var(--body)}
+.pgroup .addlink::after{inset:-5px -1px}
 .pgroup .chipbox input{flex:0 1 200px;min-height:36px}
-.pgroup .lvl{display:inline-flex;flex-wrap:nowrap;align-self:flex-start;gap:2px;max-width:100%;padding:4px;border-radius:var(--r-md);background:var(--wash)}
-.pgroup .lvl .seg{min-width:58px;min-height:36px;padding:0 clamp(10px, 3.4vw, 16px);border:0;border-radius:9px;background:transparent;color:var(--slate);box-shadow:none}
-.pgroup .lvl .seg::after{inset:-4px 0}
-.pgroup .lvl .seg[aria-checked="true"]{background:var(--surface);color:var(--ink);font-weight:600;box-shadow:0 0 0 1px color-mix(in srgb, var(--navy) 5%, transparent),0 1px 3px color-mix(in srgb, var(--navy) 14%, transparent)}
+:is(.pgroup,.basics) .lvl{display:inline-flex;flex-wrap:nowrap;align-self:flex-start;gap:2px;max-width:100%;padding:4px;border-radius:var(--r-md);background:var(--wash)}
+:is(.pgroup,.basics) .lvl .seg{min-width:58px;min-height:36px;padding:0 clamp(10px, 3.4vw, 16px);border:0;border-radius:9px;background:transparent;color:var(--slate);box-shadow:none}
+:is(.pgroup,.basics) .lvl .seg::after{inset:-4px 0}
+:is(.pgroup,.basics) .lvl .seg[aria-checked="true"]{background:var(--surface);color:var(--ink);font-weight:600;box-shadow:0 0 0 1px color-mix(in srgb, var(--navy) 5%, transparent),0 1px 3px color-mix(in srgb, var(--navy) 14%, transparent)}
 @media (hover:hover){
   .pgroup .tag button:hover{color:var(--navy)}
   .pgroup .tag button:hover::before{opacity:.16}
-  .pgroup .chipbox .addlink:hover{color:var(--ink);border-color:color-mix(in srgb, var(--slate) 58%, var(--surface))}
-  .pgroup .lvl .seg:hover{color:var(--ink)}
-  .pgroup .lvl .seg[aria-checked="true"]:hover::before{opacity:0}
+  .pgroup .addlink:hover{color:var(--ink);border-color:color-mix(in srgb, var(--slate) 58%, var(--surface))}
+  :is(.pgroup,.basics) .lvl .seg:hover{color:var(--ink)}
+  :is(.pgroup,.basics) .lvl .seg[aria-checked="true"]:hover::before{opacity:0}
 }
 /* the basics: a short form, opened under the upload */
 .pcard.basics{width:100%;max-width:480px;margin:32px auto 0;padding-top:28px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:22px;scroll-margin-top:96px;animation:reveal 280ms var(--ease) both}
@@ -543,6 +602,43 @@ main::after{background:radial-gradient(30% 46% at 22% 24%, color-mix(in srgb, va
   .item:hover .row-btns .ibtn,.row-btns .ibtn:focus-visible{opacity:1}
 }
 /* page changes (View Transitions API): the new page dissolves in over the old one and settles; the sheet never blinks */
+/* ---------- alive: small moments of motion wherever you look, point or press (transform and opacity only) ---------- */
+/* a press sends a soft ripple out from where you touched */
+.choose,.apply,.cta{overflow:hidden}
+.ripple{position:absolute;border-radius:50%;background:currentColor;opacity:.24;transform:scale(0);pointer-events:none;animation:ripple 620ms var(--ease) forwards}
+@keyframes ripple{to{transform:scale(1);opacity:0}}
+/* job chips arrive one after another as their row appears */
+.job.in:not(.instant) .mc{animation:chipIn 440ms var(--ease) both}
+.job.in:not(.instant) .mc:nth-child(1){animation-delay:140ms}
+.job.in:not(.instant) .mc:nth-child(2){animation-delay:200ms}
+.job.in:not(.instant) .mc:nth-child(3){animation-delay:260ms}
+.job.in:not(.instant) .mc:nth-child(n+4){animation-delay:320ms}
+@keyframes chipIn{from{opacity:0;transform:translateY(6px) scale(.94)}}
+/* things lean in when you point at them */
+.brand svg{transition:transform 320ms var(--spring)}
+.co .logo,.tile .ring,.tease .ring,.apply svg,.ask svg,.search>svg,.how-btn .star,.avatar span,.pbtn .chev{transition:transform 220ms var(--ease)}
+.search:focus-within>svg{transform:scale(1.14)}
+/* the artwork drifts a few pixels towards your pointer */
+.art svg{transform:translate3d(var(--px, 0px), var(--py, 0px), 0);transition:transform 360ms var(--ease)}
+.lede .stat-pop{display:inline-block;min-width:2.5em;text-align:center;font-variant-numeric:tabular-nums}
+@media (hover:hover){
+  .brand:hover svg{transform:rotate(-8deg) scale(1.08)}
+  .link:not([aria-current="page"]):hover::after{transform:scaleX(.45)}
+  .apply:hover svg{transform:translate(2px,-2px)}
+  .ask:hover svg{transform:translateX(2px)}
+  .how-btn:hover .star{transform:rotate(18deg) scale(1.15)}
+  .avatar:hover span{transform:scale(1.06)}
+  .prov:hover{transform:translateY(-2px)}
+  /* a glint of light crosses the main buttons */
+  .choose:not(.is-busy)::after,.apply::after{content:"";position:absolute;top:0;bottom:0;left:-45%;width:38%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.38),transparent);opacity:0;pointer-events:none}
+  .choose:not(.is-busy):hover::after,.apply:hover::after{animation:glint 760ms var(--ease)}
+  @keyframes glint{0%{opacity:0;transform:translateX(0) skewX(-18deg)}18%{opacity:1}100%{opacity:0;transform:translateX(460%) skewX(-18deg)}}
+}
+@media (prefers-reduced-motion:reduce){.ripple{display:none!important}.art svg{transform:none}}
+/* keyboard: a skip link that appears on focus */
+.skip{position:fixed;left:12px;top:calc(env(safe-area-inset-top,0px) + 10px);z-index:80;min-height:44px;padding:0 16px;border:0;border-radius:var(--r-md);background:var(--ink);color:var(--surface);font:600 15px var(--body);cursor:pointer;transform:translateY(-220%);transition:transform 160ms var(--ease)}
+.skip:focus{transform:none}
+#view:focus{outline:none}
 #view{view-transition-name:page}
 .hdr{view-transition-name:hdr}
 ::view-transition-old(root){animation:vt-out 200ms linear both}
@@ -568,52 +664,59 @@ main::after{background:radial-gradient(30% 46% at 22% 24%, color-mix(in srgb, va
   ::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important}
 }
 
-/* ---------- the app's own: the page base the prototype's viewer supplies, and states the prototype has no need for ---------- */
+/* ---------- the app's own: the page base the prototype's viewer supplies, fonts, and states the prototype has no need for ---------- */
 :root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 body{margin:0}
-/* The fonts load without holding up the first paint. Until they arrive, Arial stands in, resized to Inter's and
-   Figtree's widths and heights (measured against the text of the pages), so lines don't re-wrap when they swap in. */
+img{max-width:100%}
+[hidden]:not([hidden="until-found" i]){display:none!important}
+/* Figtree and Inter are served from here (their variable Latin files, preloaded by index.html), not from Google. Until
+   they arrive, Arial stands in, resized to their widths and heights (measured against the text of the pages), so lines
+   don't re-wrap when they swap in. */
+@font-face{font-family:Inter;font-style:normal;font-display:swap;font-weight:100 900;src:url("@fontsource-variable/inter/files/inter-latin-wght-normal.woff2") format("woff2-variations");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:Figtree;font-style:normal;font-display:swap;font-weight:300 900;src:url("@fontsource-variable/figtree/files/figtree-latin-wght-normal.woff2") format("woff2-variations");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 @font-face{font-family:"Inter fallback";src:local("Arial"),local("ArialMT");font-weight:100 500;size-adjust:107%;ascent-override:90.65%;descent-override:22.43%;line-gap-override:0%}
 @font-face{font-family:"Inter fallback";src:local("Arial Bold"),local("Arial-BoldMT");font-weight:600 900;size-adjust:101.4%;ascent-override:95.66%;descent-override:23.67%;line-gap-override:0%}
 @font-face{font-family:"Figtree fallback";src:local("Arial Bold"),local("Arial-BoldMT");font-weight:100 900;size-adjust:95.9%;ascent-override:99.06%;descent-override:26.07%;line-gap-override:0%}
 :root{--display:Figtree, "Figtree fallback", Inter, system-ui, sans-serif; --body:Inter, "Inter fallback", system-ui, -apple-system, sans-serif}
-img{max-width:100%}
-.jt h3,.pcard strong,.pj-p{overflow-wrap:anywhere}
 label.ghost:focus-within,label.choose:focus-within{outline:2px solid var(--brand);outline-offset:2px}
 /* hit areas: the controls the design draws under 44px still take a 44px tap, with nothing drawn differently */
-.brand,.link{position:relative}
+.brand{position:relative}
 .brand::after{content:"";position:absolute;inset:0 -8px}
 .link::before{content:"";position:absolute;inset:0 -4px}
 .cta::after{content:"";position:absolute;inset:-3px 0}
 .ask::after,.ibtn::after{content:"";position:absolute;inset:-2px}
-.tabs .seg::after,.apply::after,.lvl .seg::after,.addlink::after,.file .ghost::after{content:"";position:absolute;inset:-2px 0}
+.file .ghost::after{content:"";position:absolute;inset:-2px 0}
 .toc-link::after{content:"";position:absolute;inset:-4px 0}
-[hidden]:not([hidden="until-found" i]){display:none!important}
-/* sign-in dialog: Google's and Microsoft's own colours, type and logos (their sign-in branding), on our button shape */
-.signin{display:flex;flex-direction:column;gap:10px;margin-top:4px}
-.oauth{width:100%;padding:0 12px;background:#FFFFFF}
-.oauth[aria-disabled="true"]{cursor:progress}
-.oauth.google{gap:10px;border-color:#747775;color:#1F1F1F;font:500 14px/20px "Google Sans", Roboto, Arial, sans-serif}
-.oauth.microsoft{gap:12px;border-color:#8C8C8C;color:#5E5E5E;font:600 15px "Segoe UI", Inter, system-ui, -apple-system, sans-serif}
-.dialog{position:relative}
-.dialog .x{position:absolute;top:12px;right:12px;background:transparent;color:var(--slate)}
+/* a row's facts stay on one line whatever the ad brings: chips that don't fit are left off the end (screen readers still
+   hear them), and a long pay ends in an ellipsis. Rows stay under 170px (230px on phones). */
+.meta{max-height:24px;overflow:clip;overflow-clip-margin:5px}
+.pay-t{display:inline-block;max-width:100%;line-height:24px;overflow:hidden;text-overflow:ellipsis}
+/* employer logos arrive as 96px images, shown in the 32px frame */
+.logo img{display:block;width:100%;height:100%;object-fit:contain;background:#fff}
+/* the year a course is expected to finish, under its field */
+.fl-yr .small{margin-top:-2px}
+/* sign-in: the providers' own marks on the prototype's buttons */
+.prov svg{flex:none}
+.prov[aria-disabled="true"]{cursor:progress}
+.signin-note{margin-top:2px}
 /* the end of a list that couldn't load its next page */
 .list-end{display:flex;justify-content:center;padding:8px 0}
 .notice .err{margin:0}
-/* rows held in place while the first page loads, each the height of a one-line row, so nothing moves when jobs arrive */
-.skel{position:relative;margin:0 -16px;padding:20px 16px;display:flex;align-items:flex-start;gap:14px 18px}
+/* rows held in place while the first page loads, each the height of a row, so nothing moves when jobs arrive */
+.skel{position:relative;margin:0 -16px;padding:22px 16px;display:flex;align-items:flex-start;gap:14px 18px}
 .skel::before{content:"";position:absolute;left:16px;right:16px;top:0;height:1px;background:var(--line)}
 .skel span,.skel i{display:block;background:var(--wash);animation:skel 1.2s ease-in-out infinite alternate}
 .sk-tile{flex:0 0 52px;height:52px;margin-top:2px;border-radius:var(--r-full)}
-.skel .sk-body{flex:1 1 0%;min-width:0;display:flex;flex-direction:column;gap:5px;background:none;animation:none}
+.skel .sk-body{flex:1 1 0%;min-width:0;display:flex;flex-direction:column;gap:7px;background:none;animation:none}
 .sk-body i{border-radius:var(--r-full)}
-.sk-t{width:min(62%,320px);height:14px;margin:4px 0}
-.sk-c{width:min(42%,220px);height:12px;margin:5px 0}
-.sk-m{width:min(56%,260px);height:24px;margin-top:5px}
+.sk-t{width:min(62%,320px);height:16px;margin:2px 0}
+.sk-c{width:min(42%,220px);height:32px}
+.sk-m{width:min(56%,260px);height:24px;margin-top:3px}
 .sk-btn{flex:0 0 92px;height:40px;border-radius:var(--r-md)}
 @keyframes skel{to{opacity:.5}}
 @media (max-width:600px){
-  .skel{margin:0 -8px;padding:18px 8px;display:grid;grid-template-columns:52px minmax(0,1fr);gap:12px 14px}
+  .skel{margin:0 -8px;padding:18px 8px;display:grid;grid-template-columns:52px minmax(0,1fr);gap:7px 14px}
   .skel::before{left:8px;right:8px}
-  .sk-btn{grid-column:2;width:96px;height:44px}
+  .sk-btn{grid-column:1 / -1;width:96px;height:44px;margin-top:5px}
 }
+@media (prefers-reduced-motion:reduce){.skel span,.skel i{animation:none!important}}

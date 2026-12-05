@@ -1,13 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { employmentLabel, postedText, ringStyle, workModeLabel } from "./jobText";
+import { countText, employmentLabel, postedText, ringStyle, workModeLabel } from "./jobText";
 
 const NOW = Date.parse("2026-12-03T10:00:00Z");
 
 describe("postedText", () => {
-  it("counts whole days and never weeks", () => {
-    expect(postedText("2026-12-03T01:00:00Z", NOW)).toBe("Posted today");
-    expect(postedText("2026-12-02T09:00:00Z", NOW)).toBe("Posted 1 day ago");
-    expect(postedText("2026-11-12T10:00:00Z", NOW)).toBe("Posted 21 days ago");
+  it("counts whole days up to 20, then weeks, then 2+ months", () => {
+    expect(postedText("2026-12-03T01:00:00Z", NOW)).toBe("Today");
+    expect(postedText("2026-12-02T09:00:00Z", NOW)).toBe("1 day ago");
+    expect(postedText("2026-11-13T10:00:00Z", NOW)).toBe("20 days ago");
+    expect(postedText("2026-11-12T10:00:00Z", NOW)).toBe("3 weeks ago");
+    expect(postedText("2026-10-08T10:00:00Z", NOW)).toBe("8 weeks ago");
+    expect(postedText("2026-10-07T10:00:00Z", NOW)).toBe("2+ months ago");
   });
 
   it("has no tag without a date", () => {
@@ -16,7 +19,15 @@ describe("postedText", () => {
   });
 
   it("calls a date a moment ahead of the clock today", () => {
-    expect(postedText("2026-12-03T10:05:00Z", NOW)).toBe("Posted today");
+    expect(postedText("2026-12-03T10:05:00Z", NOW)).toBe("Today");
+  });
+});
+
+describe("countText", () => {
+  it("shortens a thousand and up", () => {
+    expect(countText(999)).toBe("999");
+    expect(countText(1000)).toBe("1k");
+    expect(countText(16233)).toBe("16.2k");
   });
 });
 

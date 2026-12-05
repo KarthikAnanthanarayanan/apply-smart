@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { listParams } from "../../api/jobs";
 import { fetchMatches, type Match } from "../../api/matches";
 import { fetchProfile, type SavedProfile } from "../../api/profile";
-import { supabase } from "../../lib/auth";
+import { loadSupabase } from "../../lib/auth";
 import { stillMotion } from "../../lib/motion";
 
 const RELEASE_MS = 650;
@@ -22,7 +22,7 @@ async function openMatches(token: string): Promise<Match[]> {
   const all: Match[] = [];
   let cursor: string | null = null;
   for (let page = 0; page < MAX_PAGES; page++) {
-    const result: { matches: Match[]; nextCursor: string | null } = await fetchMatches(token, listParams("", PAGE, cursor), "open");
+    const result: { matches: Match[]; nextCursor: string | null } = await fetchMatches(token, listParams("", PAGE, cursor), "yours");
     all.push(...result.matches);
     cursor = result.nextCursor;
     if (!cursor) break;
@@ -73,17 +73,20 @@ export function useLiveScoring({ token, userId, onProfile, onDone }: Options) {
       clearTimeout(timer);
       timer = setTimeout(() => void refresh(), FETCH_DEBOUNCE_MS);
     };
-    const channel = supabase
-      .channel(`job_matches:${userId}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "job_matches", filter: `user_id=eq.${userId}` }, soon)
-      .subscribe();
+    const subscribed = loadSupabase().then((supabase) => {
+      const channel = supabase
+        .channel(`job_matches:${userId}`)
+        .on("postgres_changes", { event: "*", schema: "public", table: "job_matches", filter: `user_id=eq.${userId}` }, soon)
+        .subscribe();
+      return () => void supabase.removeChannel(channel);
+    });
     const poll = setInterval(() => void refresh(), POLL_MS);
     void refresh();
     return () => {
       stopped = true;
       clearTimeout(timer);
       clearInterval(poll);
-      void supabase.removeChannel(channel);
+      void subscribed.then((unsubscribe) => unsubscribe());
     };
   }, [running, token, userId]);
 
