@@ -11,7 +11,7 @@ export const PRIVACY_POLICY = `<article class="doc" aria-labelledby="pol-h">
     <li><strong>Your resume</strong>, if you upload one (PDF or Word).</li>
     <li><strong>Your profile</strong>: your name, email, the roles you want, your level, education, experience and projects. We fill this in from your resume, and you can change any of it.</li>
     <li><strong>Your sign-in details</strong>: when you sign in with Google or Microsoft, we receive your name, email address and profile picture from them, only to set up and secure your account. We never see your password.</li>
-    <li><strong>Your activity</strong>: the jobs you open with Apply, so we can show them under Applied.</li>
+    <li><strong>Your activity</strong>: the jobs you open with Apply, so we can show them under Applied. Which jobs you see and apply to is also used to improve matching.</li>
     <li><strong>Technical details</strong>: basic information your browser sends, such as device type and IP address, kept in our service logs to keep the service secure and working.</li></ul>
     <p>We don’t ask for sensitive information such as health, ethnicity, religion, or citizenship or visa status, and we don’t use it in matching. If your resume contains any, consider removing it before you upload.</p></section>
   <section class="pol-sec" aria-labelledby="p-use"><h2 id="p-use">How we use it</h2><ul>

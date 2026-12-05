@@ -38,8 +38,15 @@ test.afterAll(async () => {
   if (error && !/not.?found/i.test(error.message)) throw error;
 });
 
+// What the user did with the job, as recorded for retraining (user_job_feedback), once the API has written it.
+async function feedbackOf(jobId: string) {
+  const { data, error } = await admin.from("user_job_feedback").select("job_id, best_pos, seen_count, outcome").eq("user_id", userId!);
+  if (error) throw error;
+  return { row: data.find((r) => r.job_id === jobId) ?? null, seen: data.filter((r) => r.seen_count > 0).length };
+}
+
 // Against the real local API, worker, database and Gemini (the resume parse and the embeddings when the profile is
-// confirmed); scoring streams to the page.
+// confirmed); scoring streams to the page. Moving a job shows at once, and what the user sees and does is recorded.
 test("a visitor browses, signs in, adds a resume, gets scored matches, clicks Apply and undoes, edits the profile, signs out and logs in again", async ({
   page,
 }) => {
@@ -86,7 +93,9 @@ test("a visitor browses, signs in, adds a resume, gets scored matches, clicks Ap
     timeout: 8 * 60 * 1000,
   });
 
-  if ((await page.locator("article.job").count()) === 0) await page.getByRole("tab", { name: "More roles" }).click();
+  const inYours = (await page.locator("article.job").count()) > 0;
+  if (!inYours) await page.getByRole("tab", { name: "More roles" }).click();
+  await page.waitForTimeout(1_000); // the top jobs on screen long enough to count as seen
   const firstTitle = (await page.locator("article.job h3").first().textContent())!;
   const firstId = (await page.locator("article.job").first().getAttribute("data-id"))!;
   // Apply opens the job's page in a new tab and moves the job to Applied.
@@ -103,17 +112,23 @@ test("a visitor browses, signs in, adds a resume, gets scored matches, clicks Ap
   const toast = page.getByRole("status").filter({ hasText: "Saved to Applied." });
   await expect(toast).toBeVisible();
   // By its id: other jobs can have the same title ("Electrician").
-  await expect(page.locator(`article.job[data-id="${firstId}"]`)).toHaveCount(0);
+  await expect(page.locator(`article.job[data-id="${firstId}"]`)).toHaveCount(0, { timeout: 1_500 });
   await toast.getByRole("button", { name: "Undo" }).click();
-  await expect(page.locator("article.job").first()).toHaveAttribute("data-id", firstId);
+  await expect(page.locator("article.job").first()).toHaveAttribute("data-id", firstId, { timeout: 1_000 });
+  await expect.poll(async () => (await feedbackOf(firstId)).row?.outcome).toBe(-1); // Undo is recorded too
   await applyFirst();
-  await page.getByRole("tab", { name: "Applied" }).click();
+  await page.getByRole("tab", { name: "Applied" }).click(); // leaving Yours sends the jobs seen there
+  await expect
+    .poll(async () => feedbackOf(firstId))
+    .toMatchObject({ row: { outcome: 1, best_pos: inYours ? 1 : null }, ...(inYours ? {} : { seen: 0 }) });
+  if (inYours) await expect.poll(async () => (await feedbackOf(firstId)).seen).toBeGreaterThan(0);
   const clicked = page.locator("article.job").first();
   await expect(clicked).toHaveAttribute("data-id", firstId);
   await expect(clicked.locator("h3")).toHaveText(firstTitle);
   await expect(clicked).toContainText(/Applied \d{1,2} [A-Z][a-z]{2}/);
   await clicked.getByRole("button", { name: "Move back" }).click();
-  await expect(page.getByRole("heading", { name: "Nothing applied to yet" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Nothing applied to yet" })).toBeVisible({ timeout: 1_000 });
+  await expect.poll(async () => (await feedbackOf(firstId)).row?.outcome).toBe(-1);
 
   await page.getByRole("button", { name: /Account menu/ }).click();
   await page.getByRole("menuitem", { name: "Your profile" }).click();

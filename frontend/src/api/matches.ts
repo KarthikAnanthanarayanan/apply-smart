@@ -1,4 +1,4 @@
-import { request } from "./client";
+import { jsonBody, request } from "./client";
 import type { Job } from "./jobs";
 
 export interface Match extends Job {
@@ -39,4 +39,10 @@ export async function setApplied(token: string, jobId: string, applied: boolean)
     token,
   });
   return result.appliedAt;
+}
+
+// Tells the server which jobs of Yours the user has seen (features/jobs/useSeenJobs.ts), for retraining the match
+// model. keepalive lets it finish as the page goes away.
+export async function sendSeen(token: string, jobIds: string[]): Promise<void> {
+  await request<{ recorded: number }>("/matches/seen", { method: "POST", token, keepalive: true, ...jsonBody({ jobIds }) });
 }

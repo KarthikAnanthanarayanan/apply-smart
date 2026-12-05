@@ -21,6 +21,7 @@ import { nudgeUpload } from "./features/upload/nudge";
 import { useInfiniteScroll } from "./features/jobs/useInfiniteScroll";
 import { isMatch, useJobList, wordsMatch, type Tab } from "./features/jobs/useJobList";
 import { useLiveScoring } from "./features/jobs/useLiveScoring";
+import { useSeenJobs } from "./features/jobs/useSeenJobs";
 import {
   blankDraft,
   draftAfterFailedSave,
@@ -525,6 +526,8 @@ export default function App() {
     const score = (item: Job | Match) => (isMatch(item) ? item.matchScore : 0);
     items = [...list.items, ...arrived.filter((m) => !known.has(m.jobId))].sort((a, b) => score(b) - score(a));
   }
+  // Which of the top jobs in Yours the user looks at, for retraining the match model (no change on screen).
+  useSeenJobs({ token: ready ? token : null, watching: view === "jobs" && tab === "yours", jobIds: items.map((item) => item.jobId) });
   // Cards that came from the stream flash as they arrive; one the list already showed (a run picked up again) doesn't.
   const listed = useMemo(() => new Set(list.items.map((item) => item.jobId)), [list.items]);
   const arriving = useMemo(
