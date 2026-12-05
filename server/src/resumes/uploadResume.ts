@@ -106,6 +106,7 @@ async function reuploaded(
 ): Promise<UploadResult> {
   const latest = await store.loadLatestResume(existing.user_id);
   const isLatest = latest?.id === existing.id;
+  const reparse = existing.parse_status === "failed"; // read before and failed: reading it again is a re-parse
   // existing comes from current fileHash which is built using its contents
   // so if the current file has already been stored and is latest, just return as no parsing etc. is needed
   if (existing.parse_status === "ready" && isLatest) return { ok: true, resumeId: existing.id, status: "ready" };
@@ -138,7 +139,7 @@ async function reuploaded(
   }
 
   // jobs that had thier status's flipped to parsing are queued!
-  await queueParse({ userId: row.user_id, resumeId: row.id });
+  await queueParse({ userId: row.user_id, resumeId: row.id, ...(reparse && { reparse }) });
   return { ok: true, resumeId: row.id, status: "parsing" };
 }
 

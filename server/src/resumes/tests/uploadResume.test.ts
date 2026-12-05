@@ -54,7 +54,8 @@ describe("uploadResume of a file already uploaded", () => {
     assert.deepEqual(result, { ok: true, resumeId: "r1", status: "parsing" });
     assert.equal(row.parse_status, "parsing");
     assert.ok(Date.parse(row.uploaded_at) >= before);
-    assert.equal(queued.length, 1);
+    // A re-parse: its Gemini request waits behind first uploads.
+    assert.deepEqual(queued, [{ userId: "u1", resumeId: "r1", reparse: true }]);
   });
 
   it("stores the file again, as deleting an older resume may have removed it from under its row", async () => {

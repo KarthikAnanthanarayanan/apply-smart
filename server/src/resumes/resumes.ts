@@ -9,6 +9,7 @@ import { ResumeProfileSchema, type ResumeProfile } from "./profile.js";
 export interface ParseResumeData {
   userId: string;
   resumeId: string;
+  reparse?: boolean; // a file read before and failed, uploaded again: its Gemini request waits behind first uploads
 }
 
 export interface ResumeStatus {

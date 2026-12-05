@@ -9,7 +9,8 @@ import {
   type ResumeRow,
 } from "../../../database/queries/resumes.js";
 import { buildResumeParsingInstruction } from "../ai/prompts/resumeParsing.js";
-import { GeminiDailyQuotaError } from "../ai/llm/client/errors.js";
+import { GeminiDailyQuotaError, GeminiRefusedError } from "../ai/llm/client/errors.js";
+import { FairLine, type Requester } from "../ai/llm/client/fairLine.js";
 import { generateStructured } from "../ai/llm/structured.js";
 import { detectFormat, extractTextIsolated } from "./extractText.js";
 import { ParsedResumeSchema, type ResumeProfile } from "./profile.js";
@@ -30,6 +31,15 @@ const NOT_A_RESUME = "This doesn't look like a resume. Upload one with your expe
 const FILE_GONE = "We couldn't find the file. Please upload it again.";
 class UnparseableResume extends Error {}
 
+// Files read at once, each in its own worker thread of up to 256 MB (extractTextIsolated): reading takes well under a
+// second, so many uploads at once queue here briefly instead of all holding a thread's memory together.
+const MAX_READING_AT_ONCE = 8;
+const reading = new FairLine(() => ({ maxInFlight: MAX_READING_AT_ONCE, perWindow: Number.MAX_SAFE_INTEGER }));
+
+// Resumes this process has already asked Gemini to read: asking again (pg-boss retrying the job) is a retry, which
+// waits behind first uploads. Forgotten once the resume is parsed or has failed for good.
+const askedBefore = new Set<string>();
+
 export const parseDeps = {
   loadResume,
   loadLatestResume,
@@ -39,13 +49,13 @@ export const parseDeps = {
   deleteOlderResumes,
   deleteResumeFile,
   extractText: extractTextIsolated,
-  readProfile: (contents: string) => readProfile(contents),
+  readProfile: (contents: string, requester: Requester) => readProfile(contents, generateStructured, requester),
 };
 
 // Parses a resume and validates
 export async function parseResume(
   queueParse: (data: ParseResumeData) => Promise<void>,
-  { userId, resumeId }: ParseResumeData,
+  { userId, resumeId, reparse }: ParseResumeData,
   lastAttempt: boolean,
   deps = parseDeps,
 ): Promise<void> {
@@ -58,22 +68,31 @@ export async function parseResume(
 
   let profile;
   try {
-    const text = await readResume(resume, deps);
-    profile = await deps.readProfile(`Resume:\n${text.slice(0, MAX_TEXT_CHARS)}`);
+    const text = await reading.run({ key: userId }, () => readResume(resume, deps));
+    const requester = { key: userId, again: reparse === true || askedBefore.has(resume.id) };
+    askedBefore.add(resume.id);
+    profile = await deps.readProfile(`Resume:\n${text.slice(0, MAX_TEXT_CHARS)}`, requester);
   } catch (err) {
     if (err instanceof UnparseableResume) {
       await deps.markResumeFailed(resume.id, err.message);
       return;
     }
     if (!(await deps.loadResume({ id: resume.id }))) {
+      askedBefore.delete(resume.id);
       console.log(`resume ${resume.id}: deleted while it was being parsed`);
       return;
     }
-    // No retry gets past the daily quota, so the user is told now instead of after every retry fails.
-    if (lastAttempt || err instanceof GeminiDailyQuotaError) await deps.markResumeFailed(resume.id, GEMINI_FAILED);
-    if (err instanceof GeminiDailyQuotaError) return;
+    // Neither a retry within the day nor a pg-boss retry gets past every model refusing (the fallback included) or
+    // the daily quota, so the user is told now instead of after every retry fails.
+    const refused = err instanceof GeminiDailyQuotaError || err instanceof GeminiRefusedError;
+    if (lastAttempt || refused) {
+      askedBefore.delete(resume.id);
+      await deps.markResumeFailed(resume.id, GEMINI_FAILED);
+    }
+    if (refused) return;
     throw err;
   }
+  askedBefore.delete(resume.id);
 
   if (await supersede(queueParse, resume, deps)) return;
   const saved = await retrySave(() => deps.saveParsedProfile(resume.id, profile));
@@ -87,13 +106,18 @@ export async function parseResume(
   console.log(`user ${userId}: resume ${resume.id} parsed`);
 }
 
-// Asks Gemini once more when the summary names the candidate. If that one does too, the sentences that do are dropped.
-export async function readProfile(contents: string, generate: typeof generateStructured = generateStructured): Promise<ResumeProfile> {
+// Asks Gemini once more when the summary names the candidate (behind first tries, as a retry). If that one does too,
+// the sentences that do are dropped.
+export async function readProfile(
+  contents: string,
+  generate: typeof generateStructured = generateStructured,
+  requester?: Requester,
+): Promise<ResumeProfile> {
   const instruction = buildResumeParsingInstruction();
-  let parsed = await generate(ParsedResumeSchema, instruction, contents);
+  let parsed = await generate(ParsedResumeSchema, instruction, contents, { requester });
   if (summaryNamesCandidate(parsed.summary, parsed.candidate_name)) {
     console.warn("resume summary named the candidate, asking again");
-    parsed = await generate(ParsedResumeSchema, instruction, contents);
+    parsed = await generate(ParsedResumeSchema, instruction, contents, { requester: requester && { ...requester, again: true } });
   }
   const { candidate_name: candidateName, ...profile } = parsed;
   if (summaryNamesCandidate(profile.summary, candidateName)) profile.summary = withoutCandidate(profile.summary, candidateName);
