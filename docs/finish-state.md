@@ -22,7 +22,7 @@ migrations, no pushes while streams run; small commits, tests passing.
 
 | stream | branch | worktree | owns | status |
 | --- | --- | --- | --- | --- |
-| backend | stream/backend | /private/tmp/claude-502/s/540816734131/scratchpad/wt/backend | server/, database/ (migrations from 0085), local DB writes | started: 3 logos (WIP commit from me), 4, 6 backend, 7, 7b data, LAST A |
+| backend | stream/backend | /private/tmp/claude-502/s/540816734131/scratchpad/wt/backend | server/, database/ (migrations from 0085), local DB writes | 3, 4, 6, 7, 7b done (7 commits d4b88ee..d9a9092; migrations 0085-0087 local only; logos 651/1,156 companies, 49.7% of open jobs, 1.06 MB); LAST A running. Details: scratchpad/streams/backend.md |
 | frontend | stream/frontend | /private/tmp/claude-502/s/540816734131/scratchpad/wt/frontend | frontend/ only; mocked API (e2e/mockApi.ts), never the DB | started: 5 UI, 7b speed, 6 frontend |
 
 Logo WIP notes handed to backend: trial of 60 companies gave 33 logos in 47s; ICON matched the wrong icon.com.au (guess
