@@ -4,7 +4,16 @@ import { after, before, beforeEach, describe, it } from "node:test";
 import "../../../../database/env.js";
 import pg from "pg";
 import { MATCH_FORMULA, FEATURES, matchScore, probability, type Feature } from "../matchFormula.js";
-import { featuresOf, loadFeatures, scoreAndSave, type Role, type ScoredJob, type ScoringArgs } from "../shortlist.js";
+import {
+  featuresOf,
+  inParallel,
+  loadFeatures,
+  scoreAndSave,
+  type Role,
+  type SavingProgress,
+  type ScoredJob,
+  type ScoringArgs,
+} from "../shortlist.js";
 import type { Field } from "../signals.js";
 
 const { DATABASE_URL } = process.env;
@@ -143,10 +152,9 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
   const score = (roles: (string | Role)[], over: Partial<ScoringArgs> = {}) => scoreAndSave(db, args(roles, over));
   const matches = async (userId = user) =>
     new Map(
-      (await q("select job_id, match_score, matched_title, applied_at from job_matches where user_id = $1", [userId])).rows.map((row) => [
-        names.get(row.job_id)!,
-        row as { match_score: number; matched_title: string | null; applied_at: Date | null },
-      ]),
+      (await q("select job_id, match_score, matched_title, applied_at, scored_at from job_matches where user_id = $1", [userId])).rows.map(
+        (row) => [names.get(row.job_id)!, row as { match_score: number; matched_title: string | null; applied_at: Date | null }],
+      ),
     );
 
   before(async () => {
@@ -329,10 +337,11 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
       order.slice(over).every(([, s]) => s < 30),
       "the jobs under the cutoff come last",
     );
-    assert.deepEqual(
-      order.map(([n]) => n),
-      [...order.map(([n]) => n)].sort(),
-      "best summary first",
+    const byName = [...order].sort(([a], [b]) => (a < b ? -1 : 1));
+    assert.equal(byName.at(-1)![0], "t249", "the 250 best summaries");
+    assert.ok(
+      byName.every(([, s], i) => i === 0 || s <= byName[i - 1]![1]),
+      "the better a job's summary, the higher (or equal) its score",
     );
   });
 
@@ -459,11 +468,105 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
     close(stats.resumeMean, 0.5);
   });
 
+  it("saves the best 30 of Yours first, best first, then the rest in batches, each told once it's saved", async () => {
+    await steppedJobs(300);
+    await q("insert into job_matches (user_id, job_id, match_score, applied_at) values ($1, $2, 50, now())", [user, ids.get("t299")]);
+    const told: SavingProgress[] = [];
+    const saved: number[] = [];
+    const tracking = {
+      query: async (text: string, values: unknown[]) => {
+        const result = await q(text, values);
+        if (text.startsWith("insert into job_matches")) saved.push((values[1] as string[]).length);
+        return result as never;
+      },
+    };
+    const stats = await scoreAndSave(tracking, args(["nurse"], { formula: BY_TITLE() }), {
+      onSaved: (progress) => void told.push(structuredClone(progress)),
+      concurrency: 3,
+    });
+    assert.deepEqual(saved, [30, 100, 100, 21], "30 first, then the other 220 of Yours and the applied job in batches of 100");
+    assert.deepEqual(
+      told.map((t) => [t.saved.length, t.found, t.scored]),
+      [
+        [30, 30, 300],
+        [100, 130, 300],
+        [100, 230, 300],
+        [21, 251, 300],
+      ],
+    );
+    const first = told[0]!.saved;
+    assert.ok(first.every((k) => k.inYours));
+    assert.deepEqual(
+      first.map((k) => k.id),
+      [...first].sort((a, b) => b.score - a.score || (a.id < b.id ? 1 : -1)).map((k) => k.id),
+      "best score first, then job id as the list orders a run's matches",
+    );
+    const all = told.flatMap((t) => t.saved);
+    assert.equal(new Set(all.map((k) => k.id)).size, 251);
+    assert.ok(
+      Math.min(...first.map((k) => k.score)) >=
+        Math.max(
+          ...all
+            .slice(30)
+            .filter((k) => k.inYours)
+            .map((k) => k.score),
+        ),
+    );
+    assert.deepEqual(all.at(-1)!, { id: ids.get("t299"), score: all.at(-1)!.score, matchedTitle: "nurse", inYours: false });
+    assert.equal(stats.yours, 250);
+    assert.equal(stats.applied, 1);
+    assert.equal(stats.saved, 251, "every batch's rows counted, the batches saved at once");
+    const rows = await matches();
+    assert.equal(rows.size, 251);
+    assert.equal(new Set([...rows.values()].map((m) => String((m as { scored_at?: Date }).scored_at))).size, 1, "one time for the run");
+  });
+
+  it("stops saving after a failed statement and fails the run", async () => {
+    await steppedJobs(300);
+    let inserts = 0;
+    const failing = {
+      query: async (text: string, values: unknown[]) => {
+        if (text.startsWith("insert into job_matches") && ++inserts === 2) throw new Error("connection lost");
+        return (await q(text, values)) as never;
+      },
+    };
+    await assert.rejects(scoreAndSave(failing, args(["nurse"], { formula: BY_TITLE() }), { concurrency: 1 }), /connection lost/);
+    assert.equal(inserts, 2, "no batch starts after the failure");
+  });
+
   it("gives a p of 0 or 1, not an error, however large the logit", async () => {
     await fourJobs();
     const huge = await features(["nurse"], { formula: { ...MODEL, intercept: 1e6 } });
     assert.ok([...huge.values()].every((j) => j.p > 0.999999));
     const tiny = await features(["nurse"], { formula: { ...MODEL, intercept: -1e6 } });
     assert.ok([...tiny.values()].every((j) => j.p < 1e-6));
+  });
+});
+
+describe("inParallel", () => {
+  it("runs the tasks in order, at most limit at once", async () => {
+    let running = 0;
+    let most = 0;
+    const started: number[] = [];
+    const tasks = Array.from({ length: 7 }, (_, i) => async () => {
+      started.push(i);
+      most = Math.max(most, ++running);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      running--;
+    });
+    await inParallel(tasks, 3);
+    assert.deepEqual(started, [0, 1, 2, 3, 4, 5, 6]);
+    assert.equal(most, 3);
+  });
+
+  it("starts nothing after a failure and throws it once the running ones end", async () => {
+    const ended: number[] = [];
+    const tasks = Array.from({ length: 6 }, (_, i) => async () => {
+      await new Promise((resolve) => setTimeout(resolve, i === 1 ? 1 : 10));
+      if (i === 1) throw new Error("task 1 failed");
+      ended.push(i);
+    });
+    await assert.rejects(inParallel(tasks, 2), /task 1 failed/);
+    assert.deepEqual(ended.sort(), [0], "task 0 ran to its end; nothing after task 1 started");
   });
 });

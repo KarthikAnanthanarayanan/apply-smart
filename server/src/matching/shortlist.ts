@@ -115,6 +115,9 @@ const FIXED_TYPES: Record<(typeof FIXED)[number], string> = {
   cutoff: "float8",
   intercept: "float8",
 };
+// A fixed parameter, typed: read straight from the statement's parameters (not the params row), a subquery using it is
+// worked out once for the statement rather than once per job.
+const fixedParam = (name: (typeof FIXED)[number]) => `$${FIXED.indexOf(name) + 1}::${FIXED_TYPES[name]}`;
 const ROLE_FIELDS = ["words", "field", "summary", "shown_internship", "shown_other"] as const;
 const FIRST_ROLE = FIXED.length + FEATURES.length + 1;
 const roleParam = (i: number, which: (typeof ROLE_FIELDS)[number]) =>
@@ -139,11 +142,9 @@ const GRADES = `case when j.stage is not null then int4range(0, 0, '[]') when j.
     when j.level = 'mid' then int4range(2, 2, '[]') when j.leads = 'exec' then int4range(5, 5, '[]')
     when j.leads = 'lead' then int4range(4, 4, '[]') when j.level = 'senior' then int4range(3, 3, '[]') end`;
 
-// A job's grades above the user's (-1 when it's for people below them, null when it states no level).
-function levelGapSql(job: string, grade: string): string {
-  const grades = GRADES.replaceAll("j.", `${job}.`);
-  return `(select case when g is null then null when lower(g) > ${grade} then lower(g) - ${grade} when upper(g) - 1 < ${grade} then -1 else 0 end
-    from (select ${grades} as g) grades)`;
+// A job's grades above the user's (-1 when it's for people below them, null when it states no level), from its grades g.
+function levelGapSql(g: string, grade: string): string {
+  return `case when ${g} is null then null when lower(${g}) > ${grade} then lower(${g}) - ${grade} when upper(${g}) - 1 < ${grade} then -1 else 0 end`;
 }
 
 // The share of role i's words (count of them) the job's title has (wordOverlap in signals.ts), 0 for a role of no
@@ -200,11 +201,11 @@ applied as (
 ),
 sims as materialized (
   select j.id, j.content_embedding is not null as has_ad, j.title_field, j.stage, j.leads, j.credentials, j.graduation,
-         ${levelGapSql("j", "params.grade")} as level_gap,
+         ${levelGapSql("grades.g", fixedParam("grade"))} as level_gap,
          ${roleCount === 0 ? "0.0::float8" : `greatest(${each((i) => wordOverlapSql(i, wordCounts[i]!), ", ")})`} as title_word_overlap,
          ${each((i) => `1 - (j.summary_embedding <=> (select r.embedding from role_summaries r where r.summary = ${roleParam(i, "summary")})) as s${i}`)}${comma}
-         1 - (j.content_embedding <=> (select p.profile_embedding from profiles p where p.id = params.user_id and params.use_profile)) as resume
-  from jobs j cross join params
+         1 - (j.content_embedding <=> (select p.profile_embedding from profiles p where p.id = ${fixedParam("user_id")} and ${fixedParam("use_profile")})) as resume
+  from jobs j cross join lateral (select ${GRADES} as g) grades
   where j.summary_embedding is not null
 ),
 matched as (
@@ -216,7 +217,8 @@ matched as (
   from sims s
 ),
 own as (
-  select count(m.resume)::int as ads, avg(m.resume) as resume_mean, stddev_pop(m.resume) as resume_sd, max(m.role_match) as best${comma}
+  select count(m.resume)::int as ads, avg(m.resume order by m.id) as resume_mean, stddev_pop(m.resume order by m.id) as resume_sd,
+         max(m.role_match) as best${comma}
          ${each((i) => `max(m.s${i}) as best${i}`)}
   from matched m
 ),
@@ -258,7 +260,9 @@ graded as materialized (
 )`;
 }
 
-// The statement for roles of these numbers of words: scores and saves, then says what it did.
+// The statement for roles of these numbers of words: scores every open job, saving nothing, and gives the matches to
+// save (kept: Yours, best first as the list shows a run's matches, then the jobs applied to) with what it found. Saving
+// nothing, Postgres can scan the jobs with parallel workers.
 export function scoringSql(wordCounts: number[]): string {
   const roles = Array.from({ length: wordCounts.length }, (_, i) => i);
   return `${scoredCtes(wordCounts)},
@@ -267,41 +271,36 @@ ranked as (
   from graded g
   where g.id not in (select id from applied)
 ),
-over_cutoff as (
-  select count(*)::int as n from ranked, params where ranked.score >= params.cutoff
-),
 kept as (
   select r.id, r.score, r.matched_title, true as in_yours from ranked r, params
   where r.score >= params.cutoff or r.rank <= params.min_yours
   union all
   select g.id, g.score, g.matched_title, false from graded g where g.id in (select id from applied)
-),
-removed as (
-  delete from job_matches m using params
-  where m.user_id = params.user_id and m.applied_at is null and not exists (select 1 from kept k where k.id = m.job_id)
-  returning m.job_id
-),
-saved as (
-  insert into job_matches as m (user_id, job_id, match_score, matched_title, scored_at)
-  select params.user_id, k.id, k.score, k.matched_title, now() from kept k cross join params
-  on conflict (user_id, job_id) do update
-    set match_score = excluded.match_score, matched_title = excluded.matched_title, scored_at = excluded.scored_at
-    where m.match_score is distinct from excluded.match_score or m.matched_title is distinct from excluded.matched_title
-  returning m.job_id
 )
 select json_build_object(
          'best', json_build_array(${roles.map((i) => `o.best${i}`).join(", ")}),
          'ads', o.ads,
          'resumeMean', o.resume_mean,
          'resumeSd', o.resume_sd,
-         'overCutoff', (select n from over_cutoff),
-         'yours', (select count(*) from kept where in_yours)::int,
-         'applied', (select count(*) from kept where not in_yours)::int,
-         'saved', (select count(*) from saved)::int,
-         'removed', (select count(*) from removed)::int
-       ) as stats
+         'scored', (select count(*) from graded)::int,
+         'overCutoff', (select count(*) from ranked, params where ranked.score >= params.cutoff)::int
+       ) as stats,
+       (select coalesce(json_agg(json_build_array(k.id, k.score, k.matched_title, k.in_yours)
+                                 order by k.in_yours desc, k.score desc, k.id desc), '[]')
+        from kept k) as kept
 from own o`;
 }
+
+// Saves these matches of the user, each a row only when its score or matched title changes (so Realtime sends only
+// changes), all stamped with the run's time. How many rows it wrote.
+const SAVE_SQL = `insert into job_matches as m (user_id, job_id, match_score, matched_title, scored_at)
+  select $1::uuid, k.id, k.score, k.title, $5::timestamptz from unnest($2::uuid[], $3::smallint[], $4::text[]) as k (id, score, title)
+  on conflict (user_id, job_id) do update
+    set match_score = excluded.match_score, matched_title = excluded.matched_title, scored_at = excluded.scored_at
+    where m.match_score is distinct from excluded.match_score or m.matched_title is distinct from excluded.matched_title`;
+
+// Deletes the user's matches not applied to that this run doesn't keep.
+const REMOVE_SQL = `delete from job_matches where user_id = $1::uuid and applied_at is null and not (job_id = any ($2::uuid[]))`;
 
 function values(args: ScoringArgs): unknown[] {
   const fixed: Record<(typeof FIXED)[number], unknown> = {
@@ -333,10 +332,116 @@ function values(args: ScoringArgs): unknown[] {
 
 const wordCounts = (args: ScoringArgs) => args.roles.map((role) => role.signals.words.length);
 
-// Scores every open job for the user and saves their matches: what it found and did.
-export async function scoreAndSave(db: Queryable, args: ScoringArgs): Promise<ScoringStats> {
-  const { rows } = await db.query<{ stats: ScoringStats }>(scoringSql(wordCounts(args)), values(args));
-  return rows[0]!.stats;
+export interface Kept {
+  id: string;
+  score: number;
+  matchedTitle: string | null;
+  inYours: boolean;
+}
+
+// What a run tells as it saves: matches saved (best first within each batch: the first batch is the best FIRST_SAVED of
+// Yours) and how many of all it keeps are saved so far.
+export interface SavingProgress {
+  scored: number; // open jobs the run scored
+  saved: Kept[]; // this batch
+  found: number; // matches saved so far, this batch included
+}
+
+export const FIRST_SAVED = 30; // saved and told first, so the best cards show at once
+const BATCH = 100; // matches saved by each later statement
+
+// The database: queryAll runs the scoring statement, which reads every open job (queryInParallel lets it use parallel
+// workers); query runs the saves, up to concurrency at once (each on its own pooled connection).
+export interface ScoringDb extends Queryable {
+  queryAll?: Queryable["query"];
+}
+
+// Scores every open job for the user and saves their matches: the best FIRST_SAVED of Yours first, then the rest in
+// batches, up to concurrency statements at once, while their matches no longer kept are deleted. onSaved hears of
+// each batch once it's saved. What it found and did.
+export async function scoreAndSave(
+  db: ScoringDb,
+  args: ScoringArgs,
+  {
+    onSaved = async () => {},
+    concurrency = 1,
+    at = new Date(),
+  }: { onSaved?: (progress: SavingProgress) => unknown; concurrency?: number; at?: Date } = {},
+): Promise<ScoringStats> {
+  const { rows } = await (db.queryAll ?? db.query)<{
+    stats: Omit<ScoringStats, "yours" | "applied" | "saved" | "removed"> & { scored: number };
+    kept: [string, number, string | null, boolean][];
+  }>(scoringSql(wordCounts(args)), values(args));
+  const { stats, kept: keptRows } = rows[0]!;
+  const kept: Kept[] = keptRows.map(([id, score, matchedTitle, inYours]) => ({ id, score, matchedTitle, inYours }));
+  const save = async (batch: Kept[]) => {
+    const result = (await db.query(SAVE_SQL, [
+      args.userId,
+      batch.map((k) => k.id),
+      batch.map((k) => k.score),
+      batch.map((k) => k.matchedTitle),
+      at.toISOString(),
+    ])) as { rowCount?: number | null };
+    return result.rowCount ?? 0;
+  };
+
+  const yours = kept.filter((k) => k.inYours).length;
+  const batches = [kept.slice(0, Math.min(FIRST_SAVED, yours))];
+  for (let start = batches[0]!.length; start < kept.length; start += BATCH) batches.push(kept.slice(start, start + BATCH));
+  let saved = 0;
+  let found = 0;
+  const tell = async (batch: Kept[]) => {
+    found += batch.length;
+    await onSaved({ scored: stats.scored, saved: batch, found });
+  };
+
+  saved += await save(batches[0]!);
+  await tell(batches[0]!);
+  // The rest, and the deletion, share the pool: up to concurrency statements at once, each batch told as it's saved.
+  let removed = 0;
+  const tasks: (() => Promise<void>)[] = [
+    async () => {
+      const result = (await db.query(REMOVE_SQL, [args.userId, kept.map((k) => k.id)])) as { rowCount?: number | null };
+      removed = result.rowCount ?? 0;
+    },
+    ...batches.slice(1).map((batch) => async () => {
+      const written = await save(batch); // not saved += await: the batches run at once
+      saved += written;
+      await tell(batch);
+    }),
+  ];
+  await inParallel(tasks, concurrency);
+  return {
+    best: stats.best,
+    ads: stats.ads,
+    resumeMean: stats.resumeMean,
+    resumeSd: stats.resumeSd,
+    overCutoff: stats.overCutoff,
+    yours,
+    applied: kept.length - yours,
+    saved,
+    removed,
+  };
+}
+
+// Runs the tasks in order, up to limit at once. After a failure no more start, and it throws the first failure once the
+// running ones have ended.
+export async function inParallel(tasks: (() => Promise<void>)[], limit: number): Promise<void> {
+  let next = 0;
+  let failed = false;
+  const lanes = Array.from({ length: Math.max(1, Math.min(limit, tasks.length)) }, async () => {
+    while (next < tasks.length && !failed) {
+      try {
+        await tasks[next++]!();
+      } catch (err) {
+        failed = true;
+        throw err;
+      }
+    }
+  });
+  const results = await Promise.allSettled(lanes);
+  const rejected = results.find((result) => result.status === "rejected");
+  if (rejected) throw rejected.reason;
 }
 
 // Every open job with its features, p and cap for the user, saving nothing: for retraining the model and checking it.
