@@ -43,6 +43,13 @@ anything querying roles/titles is tested; step 5 alone at the end.
   step 3 scoring speed + SSE; snapshot scores first; only local-DB writer). Step 0 DONE (da04a0b): pipeline run
   locally (Workday in maintenance: its boards kept their jobs), messy-data e2e + fixtures, 1,137 server + 92 frontend
   unit tests pass. Logs in scratchpad/streams/*.md.
+- gemini stream MERGED (18a6832), 1,151 server tests pass. Limits: Google no longer publishes RPM/TPM/RPD for text
+  models (per project in AI Studio, login); official Tier 1 spend cap $10 per rolling 10 min (Tier 2/3 $200), monthly
+  billing cap Tier 1 $250 / Tier 2 $2,000. Assumed paid Tier 1. Set: GEMINI_GENERATE_REQUESTS_PER_MINUTE=150 (~$2-6
+  per 10 min worst case), GEMINI_GENERATE_MAX_IN_FLIGHT=60, RESUME_PARSE_CONCURRENCY=50, GEMINI_FALLBACK_MODEL=
+  gemini-3.6-flash (429: one retry <=5s then fallback; both refuse -> user sentence). 50 simultaneous uploads (mock
+  300ms parse): slowest ready at 327ms. Real smoke parse on gemini-3.6-flash: 200, 3.9s. Follow-ups sent to schema
+  stream: env.ts default 300 -> drop/150 + checkSettings, pg-boss notify for parse queue, sharedJobs test flake.
 - Final report (short): what was stopped/rewritten in step 0, what changed, Gemini limits found + concurrency set, time
   to first 30 jobs and full list, manual Supabase/Google/Azure settings.
 
