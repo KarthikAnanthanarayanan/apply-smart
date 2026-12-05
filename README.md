@@ -140,5 +140,5 @@ With `--save`, commit `weights.ts` and deploy.
 ## Production
 
 Set `APP_ENV=production` with `server/.env.production` and `frontend/.env.production` (applyahead.com.au). Back up the
-database before migrating; then `APP_ENV=production npm run migrate -w server`, run one API and one worker, and serve
-`frontend/dist`.
+database before migrating; then `npm run migrate -w server -- --env production` (migrate takes `--env`, not `APP_ENV`),
+run one API and one worker, and serve `frontend/dist`.
