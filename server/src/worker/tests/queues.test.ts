@@ -13,6 +13,8 @@ import {
   SCHEDULE_TIME_ZONE,
   SYNC_JOBS_QUEUES,
   WEEKLY_DISCOVERY_CRON,
+  NOTIFY_POLLING_SECONDS,
+  WORKER_BOSS_OPTIONS,
   isScoring,
   lastScoringFailed,
   queueMatchScoring,
@@ -140,6 +142,42 @@ describe("deleteRetiredQueues", { skip: !process.env.DATABASE_URL && "DATABASE_U
       assert.equal(await boss.getQueue(retired), null);
     } finally {
       await boss.stop({ graceful: false });
+    }
+  });
+});
+
+describe("a parse queued", { skip: !process.env.DATABASE_URL && "DATABASE_URL isn't set" }, () => {
+  it("wakes an idle parse worker at once through LISTEN/NOTIFY, long before its next poll", async () => {
+    assert.equal(QUEUE_SETTINGS[PARSE_RESUME]!.notify, true);
+    const options = { connectionString: process.env.DATABASE_URL!, max: 2, supervise: false, schedule: false } as const;
+    const worker = new PgBoss({ ...options, ...WORKER_BOSS_OPTIONS });
+    const api = new PgBoss(options); // the API sends without listening, as the API's pg-boss does
+    const queue = `test-parse-${randomUUID().slice(0, 8)}`;
+    for (const boss of [worker, api]) {
+      boss.on("error", () => {});
+      await boss.start();
+    }
+    try {
+      const { policy, ...settings } = QUEUE_SETTINGS[PARSE_RESUME]!;
+      await worker.createQueue(queue, { policy, ...settings });
+      let sentAt = 0;
+      const picked = new Promise<number>((resolve) =>
+        worker.work(
+          queue,
+          { pollingIntervalSeconds: 30, notifyPollingIntervalSeconds: NOTIFY_POLLING_SECONDS, localConcurrency: 3 },
+          async () => {
+            resolve(Date.now() - sentAt);
+          },
+        ),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 1500)); // the workers' first fetch finds nothing; they wait
+      sentAt = Date.now();
+      await api.send(queue, {});
+      const waited = await picked;
+      assert.ok(waited < 1500, `picked up after ${waited}ms`);
+    } finally {
+      await worker.deleteQueue(queue).catch(() => {});
+      for (const boss of [worker, api]) await boss.stop({ graceful: false });
     }
   });
 });

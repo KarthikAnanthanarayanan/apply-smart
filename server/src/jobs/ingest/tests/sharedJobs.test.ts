@@ -38,11 +38,12 @@ describe("a job two companies' boards share", { skip: !DATABASE_URL && "DATABASE
       ])
     ).rows;
 
+  // The test users' matches only: a scoring run on the same database meanwhile can score the job for someone else.
   const matchesOf = async (jobId: string) =>
     (
       await client.query<{ user_id: string; match_score: number }>(
-        "select user_id, match_score from job_matches where job_id = $1 order by user_id",
-        [jobId],
+        "select user_id, match_score from job_matches where job_id = $1 and user_id = any($2) order by user_id",
+        [jobId, users],
       )
     ).rows;
 

@@ -85,7 +85,7 @@ const HOUR = 60 * 60;
 
 const DAY = 24 * HOUR;
 
-type QueueSettings = Pick<Queue, "policy" | "retryLimit" | "retryDelay" | "expireInSeconds" | "deleteAfterSeconds">;
+type QueueSettings = Pick<Queue, "policy" | "retryLimit" | "retryDelay" | "expireInSeconds" | "deleteAfterSeconds" | "notify">;
 
 export const QUEUE_SETTINGS: Record<string, QueueSettings> = {
   [DISPATCH_JOB_SYNCS]: {
@@ -131,11 +131,14 @@ export const QUEUE_SETTINGS: Record<string, QueueSettings> = {
     retryDelay: 60,
     expireInSeconds: 15 * 60,
   },
+  // A user waits on every parse: a new one wakes an idle worker straight away (LISTEN/NOTIFY, see WORKER_BOSS_OPTIONS)
+  // instead of on its next poll, so the 50 parse workers can poll rarely.
   [PARSE_RESUME]: {
     policy: "stately",
     retryLimit: 2,
     retryDelay: 20,
     expireInSeconds: 15 * 60,
+    notify: true,
   },
   [REFRESH_LOGOS]: {
     policy: "exclusive",
@@ -150,6 +153,12 @@ export const QUEUE_SETTINGS: Record<string, QueueSettings> = {
     expireInSeconds: 12 * HOUR,
   },
 };
+
+// The worker's pg-boss: it holds one LISTEN connection, so a queue with notify wakes its idle workers at once; they
+// still poll, every NOTIFY_POLLING_SECONDS, in case a notification is lost. Production's DATABASE_URL is Supabase's
+// session pooler, which keeps LISTEN (the transaction pooler wouldn't).
+export const WORKER_BOSS_OPTIONS = { useListenNotify: true } as const;
+export const NOTIFY_POLLING_SECONDS = 30;
 
 // Starts everything
 // options: e.g. a smaller pool and no maintenance for a process that only sends jobs.

@@ -74,10 +74,26 @@ describe("checkSettings", () => {
     }
     checkSettings();
   });
+
+  it("rejects an unusable generation limit or parse concurrency at startup", () => {
+    process.env.GEMINI_API_KEY ||= "key";
+    process.env.GEMINI_MODEL ||= "a-model";
+    for (const name of ["GEMINI_GENERATE_REQUESTS_PER_MINUTE", "GEMINI_GENERATE_MAX_IN_FLIGHT", "RESUME_PARSE_CONCURRENCY"]) {
+      const saved = process.env[name];
+      process.env[name] = "0";
+      try {
+        assert.throws(() => checkSettings(), new RegExp(`${name} must be a positive integer, got "0"`));
+      } finally {
+        if (saved === undefined) delete process.env[name];
+        else process.env[name] = saved;
+      }
+    }
+    checkSettings();
+  });
 });
 
 describe("numberSettings", () => {
-  const names = ["GEMINI_GENERATE_REQUESTS_PER_MINUTE", "GEMINI_EMBED_TEXTS_PER_MINUTE", "ACTIVE_USER_DAYS"] as const;
+  const names = ["GEMINI_EMBED_TEXTS_PER_MINUTE", "ACTIVE_USER_DAYS"] as const;
   const saved = Object.fromEntries(names.map((name) => [name, process.env[name]]));
   afterEach(() => {
     for (const name of names) {
@@ -86,9 +102,9 @@ describe("numberSettings", () => {
     }
   });
 
-  it("defaults to the paid tier: 300 generation requests and 1,000 embedded texts a minute", () => {
+  it("defaults to the paid tier's 1,000 embedded texts a minute, and leaves generation's limits to generationSettings.ts", () => {
     for (const name of names) delete process.env[name];
-    assert.equal(numberSettings.geminiGenerateRequestsPerMinute(), 300);
+    assert.ok(!("geminiGenerateRequestsPerMinute" in numberSettings));
     assert.equal(numberSettings.geminiEmbedTextsPerMinute(), 1_000);
     assert.ok(!("scoringConcurrency" in numberSettings));
     assert.ok(!("geminiGenerateBackgroundRequestsPerDay" in numberSettings));

@@ -1,3 +1,4 @@
+import { generationLimits, generationModels } from "../ai/llm/client/generationSettings.js";
 import { geminiMode } from "../ai/llm/client/mode.js";
 
 // An optional whole-number setting: null when unset or blank, an error naming it when it isn't a positive integer.
@@ -24,12 +25,10 @@ export function requireEnv<const Names extends readonly string[]>(...names: Name
 }
 
 // Optional number settings with their defaults (documented in .env.example). Read on every use, so a test can change one.
-// The Gemini defaults are the free tier's limits for Flash-Lite: 10 generation requests a minute and 500 a day.
-// Each process counts only its own requests against them, so run one worker. The API is a second process, so the
-// requests it sends when users confirm a profile come on top of the worker's.
+// Generation's limits (paid Tier 1) are read by ai/llm/client/generationSettings.ts, and the parse concurrency by
+// resumes/parseConcurrency.ts; checkSettings checks them too.
 export const numberSettings = {
   geminiRequestTimeoutMs: () => readPositiveInt("GEMINI_REQUEST_TIMEOUT_MS") ?? 120_000,
-  geminiGenerateRequestsPerMinute: () => readPositiveInt("GEMINI_GENERATE_REQUESTS_PER_MINUTE") ?? 300,
   geminiEmbedTextsPerMinute: () => readPositiveInt("GEMINI_EMBED_TEXTS_PER_MINUTE") ?? 1_000,
   ingestLimit: () => readPositiveInt("INGEST_LIMIT"),
   // A pause between batches of saved jobs, for a one-off run that mustn't crowd a small database (unset: none).
@@ -72,4 +71,7 @@ export function readGeminiSettings(): GeminiSettings {
 export function checkSettings(): void {
   geminiSettings();
   for (const read of Object.values(numberSettings)) read();
+  generationLimits(); // GEMINI_GENERATE_REQUESTS_PER_MINUTE, GEMINI_GENERATE_MAX_IN_FLIGHT
+  generationModels(); // GEMINI_FALLBACK_MODEL
+  readPositiveInt("RESUME_PARSE_CONCURRENCY");
 }

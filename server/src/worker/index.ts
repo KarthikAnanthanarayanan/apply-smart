@@ -42,6 +42,8 @@ import {
   queueEmbeddingIfSyncsDone,
   scoringKey,
   startBoss,
+  NOTIFY_POLLING_SECONDS,
+  WORKER_BOSS_OPTIONS,
 } from "./queues.js";
 import type { JobBoard } from "../jobs/boards/shared/http.js";
 import { checkSettings, numberSettings } from "../shared/env.js";
@@ -53,7 +55,7 @@ checkSettings();
 // WORKER_SCHEDULES=off (server/.env.local) keeps the nightly and weekly runs from starting by themselves, so a local
 // worker never sends Gemini a whole night's work; npm run pipeline:run and discover:run still queue them.
 const schedulesOn = process.env.WORKER_SCHEDULES?.trim() !== "off";
-const boss = await startBoss({ schedule: schedulesOn });
+const boss = await startBoss({ schedule: schedulesOn, ...WORKER_BOSS_OPTIONS });
 if (!schedulesOn) console.log("WORKER_SCHEDULES=off: the nightly and weekly runs won't start on their own");
 
 // The nightly chain starts at 3am; every later step is queued by the one before it.
@@ -187,6 +189,7 @@ await boss.work(SCORE_MATCHES, { includeMetadata: true, minPriority: ON_DEMAND_P
 const parseOptions = {
   includeMetadata: true,
   localConcurrency: PARSE_CONCURRENCY,
+  notifyPollingIntervalSeconds: NOTIFY_POLLING_SECONDS,
 } as const;
 await boss.work<ParseResumeData, void, { includeMetadata: true }>(PARSE_RESUME, parseOptions, async ([job]) => {
   await logFailure(job!.name, () => runOnDemand(() => parseResume((data) => queueResumeParse(boss, data), job!.data, isLastAttempt(job!))));
