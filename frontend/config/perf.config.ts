@@ -4,11 +4,12 @@ import { defineConfig, devices } from "@playwright/test";
 const port = Number(process.env.PERF_PORT ?? 5183);
 
 export default defineConfig({
-  testDir: ".",
+  testDir: "../perf",
+  outputDir: "../test-results/perf",
   testMatch: "timing.spec.ts",
   timeout: 3 * 60 * 1000,
   workers: 1,
   reporter: [["list"]],
   use: { ...devices["Desktop Chrome"], baseURL: `http://127.0.0.1:${port}` },
-  webServer: { command: "node server.mjs", url: `http://127.0.0.1:${port}/`, reuseExistingServer: false },
+  webServer: { command: "node perf/server.mjs", cwd: "..", url: `http://127.0.0.1:${port}/`, reuseExistingServer: false },
 });

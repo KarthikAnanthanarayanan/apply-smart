@@ -1,8 +1,9 @@
-import { baseURL } from "./e2e/env";
+import { baseURL } from "../e2e/env.ts";
 import { defineConfig, devices } from "@playwright/test";
 
 export default defineConfig({
-  testDir: "./e2e",
+  testDir: "../e2e",
+  outputDir: "../test-results",
   timeout: 10 * 60 * 1000,
   expect: { timeout: 15 * 1000 },
   fullyParallel: false,
@@ -19,6 +20,7 @@ export default defineConfig({
   ],
   webServer: {
     command: "npm run dev:local",
+    cwd: "..",
     url: baseURL,
     reuseExistingServer: true,
   },
