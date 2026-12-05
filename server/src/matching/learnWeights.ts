@@ -58,6 +58,7 @@ export const SIGN_LIMITS: Partial<Record<Feature, "positive" | "negative">> = {
   internshipAfterStudy: "negative",
   nearYou: "positive",
   inYourState: "positive",
+  levelTwoBelow: "negative",
 };
 // The least a sign-limited weight is allowed to be, in the right direction: "positive" means at least this.
 export const SMALLEST_LIMITED_WEIGHT = 0.01;

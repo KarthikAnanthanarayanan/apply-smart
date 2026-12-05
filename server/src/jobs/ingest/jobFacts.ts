@@ -313,7 +313,7 @@ const TITLE_LEVELS: [RegExp, Seniority | null][] = [
   [/\blead (generation|gen|qualification)\b/i, null],
   [/\b(assistant (\w+ )?manager|(executive|personal|legal|administrative) assistant)\b/i, null],
   [
-    /\b(team lead(er)?|tech(nical)? lead|lead|principal|supervisor|foreman|superintendent|(engineering|team|people|nurse unit|unit|group|store|branch|area|regional|site|plant|warehouse|production|workshop|venue|restaurant|centre|center|department|operations|practice|delivery) manager|NUM|EL ?2)\b/i,
+    /\b(team lead(er)?|tech(nical)? lead|lead|principal|supervisor|foreman|superintendent|(teacher|nurse|engineer) in charge|(engineering|team|people|nurse unit|unit|group|store|branch|area|regional|site|plant|warehouse|production|workshop|venue|restaurant|centre|center|department|operations|practice|delivery) manager|NUM|EL ?2)\b/i,
     "lead",
   ],
   [
@@ -329,7 +329,8 @@ const TITLE_LEVELS: [RegExp, Seniority | null][] = [
     /\b(junior|jnr|jr\.?|entry[- ]level|trainees?|traineeships?|apprentices?|apprenticeships?|school leavers?|assistant|(level|grade) (1|i)|APS ?[1-3])\b/i,
     "entry",
   ],
-  [/\b(intermediate|mid[- ]level|mid[- ]weight|(level|grade) (2|ii)|APS ?[4-6]|II)\b/, "mid"],
+  [/\b(intermediate|mid[- ]level|mid[- ]weight|(level|grade) (2|ii)|APS ?[4-6]|experienced)\b/i, "mid"],
+  [/\bII\b/, "mid"], // "Engineer II": upper case only, so "ii" in a word list isn't read
 ];
 
 // A placement or work integrated learning named beside a staff role ("Placement Coordinator", "Advisor Employability

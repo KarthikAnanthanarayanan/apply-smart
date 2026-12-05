@@ -28,6 +28,9 @@
 //                 who wants remote work only, 1 only when it's remote; 1 for every job when their resume doesn't say
 //   inYourState   the same for their state: 1 when the job is in it, or remote
 //   placeUnknown  1 when the job states no place at all and isn't remote (0 when the user's home isn't known)
+//   levelTwoBelow 1 when the job's grades end two or more below the user's (an executive shown a manager's job)
+//   levelUnknownForBeginner  1 when the job states no level and the user is a student, graduate or junior (grade 0
+//                 or 1): for them a plain "Civil Engineer" is usually a job for someone with experience
 // p = 1 / (1 + e^-(intercept + the sum of each weight times its feature)), the chance the job is a good match.
 // Its score is 100p, between MIN_SCORE and MAX_SCORE: no job is a sure thing or hopeless. A hard requirement then
 // scales it into the range below its cap, so capped jobs keep their order: a credential they don't show to
@@ -56,6 +59,8 @@ export const FEATURES = [
   "nearYou",
   "inYourState",
   "placeUnknown",
+  "levelTwoBelow",
+  "levelUnknownForBeginner",
 ] as const;
 export type Feature = (typeof FEATURES)[number];
 export type Weights = Record<Feature, number>;
@@ -89,6 +94,8 @@ export const MODEL = {
     nearYou: 0,
     inYourState: 0,
     placeUnknown: 0,
+    levelTwoBelow: 0,
+    levelUnknownForBeginner: 0,
   } satisfies Weights,
   learnedWith: { weightRestraint: 0.03, sharpness: 0.25 },
 };

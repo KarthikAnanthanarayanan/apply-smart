@@ -73,6 +73,8 @@ const MODEL: Formula = {
     nearYou: 0.6,
     inYourState: 0.4,
     placeUnknown: -0.3,
+    levelTwoBelow: -0.5,
+    levelUnknownForBeginner: -0.4,
   },
   minYours: 10,
 };
@@ -261,8 +263,37 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
     assert.deepEqual(await gaps(0), { internship: 0, graduate: 0, entry: 0, mid: 2, senior: 3, lead: 4, exec: 5, none });
     // junior: an entry job takes them in, an internship or graduate program is below them
     assert.deepEqual(await gaps(1), { internship: -1, graduate: -1, entry: 0, mid: 1, senior: 2, lead: 3, exec: 4, none });
-    assert.deepEqual(await gaps(2), { internship: -1, graduate: -1, entry: -1, mid: 0, senior: 1, lead: 2, exec: 3, none });
-    assert.deepEqual(await gaps(5), { internship: -1, graduate: -1, entry: -1, mid: -1, senior: -1, lead: -1, exec: 0, none });
+    // below them by how far: an executive is two above a senior job, five above an internship
+    assert.deepEqual(await gaps(2), { internship: -2, graduate: -2, entry: -1, mid: 0, senior: 1, lead: 2, exec: 3, none });
+    assert.deepEqual(await gaps(5), { internship: -5, graduate: -5, entry: -4, mid: -3, senior: -2, lead: -1, exec: 0, none });
+    const flags = async (grade: number) =>
+      Object.fromEntries(
+        [...(await features(["nurse"], { grade }))].map(([n, j]) => [
+          n,
+          `${featuresOf(j).levelTwoBelow}${featuresOf(j).levelUnknownForBeginner}`,
+        ]),
+      );
+    // levelUnknownForBeginner: a job stating no level, for a student, graduate or junior only
+    assert.deepEqual(await flags(1), {
+      internship: "00",
+      graduate: "00",
+      entry: "00",
+      mid: "00",
+      senior: "00",
+      lead: "00",
+      exec: "00",
+      none: "01",
+    });
+    assert.deepEqual(await flags(5), {
+      internship: "10",
+      graduate: "10",
+      entry: "10",
+      mid: "10",
+      senior: "10",
+      lead: "00",
+      exec: "00",
+      none: "00",
+    });
   });
 
   it("prefers internships for an early student, graduate programs for a final-year one, and neither after study", async () => {

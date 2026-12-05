@@ -237,6 +237,11 @@ describe("titleSeniority", () => {
     ["Graduate Recruitment Manager", null],
     ["Lead Generation Specialist", null],
     ["Software Engineer", null],
+    ["Software Engineer - Mid Level", "mid"],
+    ["Intermediate Accountant", "mid"],
+    ["Experienced Waitstaff & Bartenders", "mid"],
+    ["Network Engineer II", "mid"],
+    ["Teacher in Charge, Biology", "lead"],
   ] as const) {
     it(`reads "${title}" as ${level ?? "no level"}`, () => assert.equal(titleSeniority(title), level));
   }

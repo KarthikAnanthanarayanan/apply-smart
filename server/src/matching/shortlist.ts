@@ -58,7 +58,7 @@ export interface ScoredJob {
   has_ad: boolean;
   title_word_overlap: number;
   field_match: boolean;
-  level_gap: number | null; // levels above the user's (below 0 when below it), null when the job states none
+  level_gap: number | null; // levels above the user's (below 0 by how far below it), null when the job states none
   stage_preferred: boolean;
   stage_other: boolean;
   internship_after_study: boolean;
@@ -66,6 +66,7 @@ export interface ScoredJob {
   near_you: boolean;
   in_your_state: boolean;
   place_unknown: boolean;
+  level_unknown_for_beginner: boolean;
 }
 
 // The model's features for a job, as the SQL works them out, its level one-hot.
@@ -91,6 +92,8 @@ export function featuresOf(job: ScoredJob): Record<Feature, number> {
     nearYou: job.near_you ? 1 : 0,
     inYourState: job.in_your_state ? 1 : 0,
     placeUnknown: job.place_unknown ? 1 : 0,
+    levelTwoBelow: gap !== null && gap <= -2 ? 1 : 0,
+    levelUnknownForBeginner: job.level_unknown_for_beginner ? 1 : 0,
   };
 }
 
@@ -163,9 +166,10 @@ const GRADES = `case when j.stage is not null then int4range(0, 0, '[]') when j.
     when j.level = 'mid' then int4range(2, 2, '[]') when j.leads = 'exec' then int4range(5, 5, '[]')
     when j.leads = 'lead' then int4range(4, 4, '[]') when j.level = 'senior' then int4range(3, 3, '[]') end`;
 
-// A job's grades above the user's (-1 when it's for people below them, null when it states no level), from its grades g.
+// A job's grades above the user's (below 0 by how far its highest grade is below theirs, null when it states no level),
+// from its grades g.
 function levelGapSql(g: string, grade: string): string {
-  return `case when ${g} is null then null when lower(${g}) > ${grade} then lower(${g}) - ${grade} when upper(${g}) - 1 < ${grade} then -1 else 0 end`;
+  return `case when ${g} is null then null when lower(${g}) > ${grade} then lower(${g}) - ${grade} when upper(${g}) - 1 < ${grade} then upper(${g}) - 1 - ${grade} else 0 end`;
 }
 
 // The share of role i's words (count of them) the job's title has (wordOverlap in signals.ts), 0 for a role of no
@@ -264,6 +268,7 @@ featured as (
          case when not params.has_home then true when params.remote_only then m.remote
               else m.remote or coalesce(m.state = params.home_state, false) end as in_your_state,
          (params.has_home and not params.remote_only and not m.remote and m.state is null) as place_unknown,
+         (m.level_gap is null and params.grade <= 1) as level_unknown_for_beginner,
          case when m.stage = 'internship' then ${ofNearest(roleCount, "shown_internship")} else ${ofNearest(roleCount, "shown_other")} end
            as matched_title
   from matched m cross join own o cross join params
@@ -279,7 +284,9 @@ scored as (
            + ${weight("studentPlainRole")} * f.student_plain_role::int
            + ${weight("levelUnknown")} * (f.level_gap is null)::int
            + ${weight("nearYou")} * f.near_you::int + ${weight("inYourState")} * f.in_your_state::int
-           + ${weight("placeUnknown")} * f.place_unknown::int)))) as p
+           + ${weight("placeUnknown")} * f.place_unknown::int
+           + ${weight("levelTwoBelow")} * coalesce((f.level_gap <= -2)::int, 0)
+           + ${weight("levelUnknownForBeginner")} * f.level_unknown_for_beginner::int)))) as p
   from featured f cross join params
 ),
 capped as (
@@ -491,7 +498,8 @@ export async function loadFeatures(db: Queryable, args: ScoringArgs): Promise<Sc
     `${scoredCtes(wordCounts(args))}
      select g.id as job_id, g.p, g.cap, g.role_match, g.role_match_gap, g.fit_z, g.has_ad, g.title_word_overlap,
             g.field_match, g.level_gap, g.stage_preferred, g.stage_other, g.internship_after_study,
-            g.student_plain_role, g.near_you, g.in_your_state, g.place_unknown
+            g.student_plain_role, g.near_you, g.in_your_state, g.place_unknown,
+            g.level_unknown_for_beginner
      from graded g`,
     values(args),
   );

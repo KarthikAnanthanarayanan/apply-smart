@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { paragraphKey } from "../adSections.js";
-import { contentKey, contentText, storedRaw, withReadFacts } from "../jobContent.js";
+import { changesOnRereading, contentKey, contentText, readFromTitleAndAd, storedRaw, withReadFacts } from "../jobContent.js";
 
 // An ad long enough to keep: its duties and requirements, then the company's pitch.
 const DRIVER_AD = [
@@ -116,5 +116,18 @@ describe("storedRaw", () => {
       const raw2 = { ...raw, description: raw.description ?? `<p>${title}: you must hold a current driver licence.</p>` };
       assert.deepEqual(storedRaw(withReadFacts(title, raw2)), withReadFacts(title, storedRaw(raw2)), board);
     }
+  });
+});
+
+describe("changesOnRereading", () => {
+  const job = (title: string, raw: Record<string, unknown>) => ({ id: "j", title, employment_type: null, raw_data: raw });
+
+  it("gives nothing for a job the current rules read the same, and only what changed otherwise", () => {
+    const raw = { description: "Join our team." };
+    const read = readFromTitleAndAd("Intermediate Accountant", raw, null);
+    assert.equal(changesOnRereading(job("Intermediate Accountant", { ...raw, ...read, ad: "kept" })), null);
+    const stale = { ...raw, ...read, facts: {}, ad: "kept" };
+    assert.deepEqual(changesOnRereading(job("Intermediate Accountant", stale)), { facts: read.facts });
+    assert.deepEqual(read.facts, { level: "mid" });
   });
 });
