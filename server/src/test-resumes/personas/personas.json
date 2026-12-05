@@ -2,13 +2,13 @@
   {
     "key": "cs_student",
     "label": "CS student",
-    "roles": ["Software Engineer", "Frontend Developer"],
+    "roles": ["Software Engineer Intern", "Software Engineer", "Frontend Developer"],
     "level": "entry"
   },
   {
     "key": "graduate_nurse",
     "label": "Graduate nurse",
-    "roles": ["Registered Nurse", "Graduate Nurse"],
+    "roles": ["Registered Nurse", "Practice Nurse"],
     "level": "entry"
   },
   {
@@ -19,8 +19,8 @@
   },
   {
     "key": "civil_engineer",
-    "label": "Graduate civil engineer",
-    "roles": ["Graduate Civil Engineer", "Civil Engineer"],
+    "label": "Final-year civil engineering student",
+    "roles": ["Civil Engineer", "Civil Designer"],
     "level": "entry"
   }
 ]
