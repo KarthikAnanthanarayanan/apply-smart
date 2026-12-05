@@ -1,6 +1,6 @@
 import { FEATURES, MAX_SCORE, MIN_SCORE, type Feature, type MatchFormula } from "./matchFormula.js";
 import type { PersonStage } from "./factChecks.js";
-import type { RoleSignals } from "./signals.js";
+import { coreWords, type RoleSignals } from "./signals.js";
 
 // Every open job scored for one user in one statement against the database, and their matches saved: no vector leaves
 // it. Each open job is read once, its summary and title words compared with each of the user's roles and its ad with
@@ -103,6 +103,7 @@ const FIXED = [
   "window_cap",
   "cutoff",
   "intercept",
+  "core_words",
 ] as const;
 const FIXED_TYPES: Record<(typeof FIXED)[number], string> = {
   user_id: "uuid",
@@ -117,6 +118,7 @@ const FIXED_TYPES: Record<(typeof FIXED)[number], string> = {
   window_cap: "float8",
   cutoff: "float8",
   intercept: "float8",
+  core_words: "text[]",
 };
 // A fixed parameter, typed: read straight from the statement's parameters (not the params row), a subquery using it is
 // worked out once for the statement rather than once per job.
@@ -203,7 +205,7 @@ applied as (
   select m.job_id as id from job_matches m, params where m.user_id = params.user_id and m.applied_at is not null
 ),
 sims as materialized (
-  select j.id, j.content_embedding is not null as has_ad, j.title_field, j.stage, j.leads, j.credentials, j.graduation,
+  select j.id, j.content_embedding is not null as has_ad, j.title_field, j.title_words, j.stage, j.leads, j.credentials, j.graduation,
          ${levelGapSql("grades.g", fixedParam("grade"))} as level_gap,
          ${roleCount === 0 ? "0.0::float8" : `greatest(${each((i) => wordOverlapSql(i, wordCounts[i]!), ", ")})`} as title_word_overlap,
          ${each((i) => `1 - (j.summary_embedding <=> (select r.embedding from role_summaries r where r.summary = ${roleParam(i, "summary")})) as s${i}`)}${comma}
@@ -212,7 +214,7 @@ sims as materialized (
   where j.summary_embedding is not null
 ),
 matched as (
-  select s.id, s.has_ad, s.resume, s.level_gap, s.stage, s.credentials, s.graduation, s.title_field,
+  select s.id, s.has_ad, s.resume, s.level_gap, s.stage, s.credentials, s.graduation, s.title_field, s.title_words,
          coalesce(s.title_word_overlap, 0.0) as title_word_overlap,
          ${each((i) => `s.s${i}`, ", ")}${comma}
          ${greatest("s")} as role_match,
@@ -230,7 +232,8 @@ featured as (
          m.title_word_overlap, m.level_gap, m.credentials, m.graduation,
          coalesce(m.title_field = ${ofNearest(roleCount, "field")}, false) as field_match,
          case when m.resume is null or not (o.resume_sd > 0) then 0.0 else (m.resume - o.resume_mean) / o.resume_sd end as fit_z,
-         coalesce((m.stage = 'internship' and params.person_stage = 'early') or (m.stage = 'graduate' and params.person_stage = 'final'), false)
+         coalesce(((m.stage = 'internship' and params.person_stage = 'early') or (m.stage = 'graduate' and params.person_stage = 'final'))
+                  and m.title_field = ${ofNearest(roleCount, "field")} and m.title_words && params.core_words, false)
            as stage_preferred,
          coalesce((m.stage = 'graduate' and params.person_stage = 'early') or (m.stage = 'internship' and params.person_stage = 'final'), false)
            as stage_other,
@@ -322,6 +325,7 @@ function values(args: ScoringArgs): unknown[] {
     window_cap: args.formula.windowCap,
     cutoff: args.formula.cutoff,
     intercept: args.formula.intercept,
+    core_words: [...new Set(args.roles.flatMap((role) => coreWords(role.signals.words)))],
   };
   return [
     ...FIXED.map((name) => fixed[name]),

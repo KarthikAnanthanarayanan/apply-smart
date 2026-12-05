@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { jobSummaryText, roleSignals, roleSummaryText, stageRoleTitle, titleField, titleWords, wordOverlap } from "../signals.js";
+import {
+  coreWords,
+  jobSummaryText,
+  roleSignals,
+  roleSummaryText,
+  stageRoleTitle,
+  titleField,
+  titleWords,
+  wordOverlap,
+} from "../signals.js";
 
 describe("titleWords", () => {
   it("keeps a title's meaningful words without its stage and seniority words, places and work terms, singular", () => {
@@ -21,6 +30,16 @@ describe("titleWords", () => {
     assert.deepEqual(titleWords("full time position"), []);
     // A title that is only a stage word keeps it, as baseTitle keeps a title it would leave empty.
     assert.deepEqual(titleWords("graduate"), ["graduate"]);
+  });
+});
+
+describe("coreWords", () => {
+  it("keeps the words that name a field, not the kind of work or the student stage", () => {
+    assert.deepEqual(coreWords(titleWords("software engineering intern")), ["software"]);
+    assert.deepEqual(coreWords(titleWords("research engineer intern")), ["research"]);
+    assert.deepEqual(coreWords(titleWords("business analyst intern")), ["business"]);
+    assert.deepEqual(coreWords(titleWords("backend developer")), ["backend"]);
+    assert.deepEqual(coreWords(["graduate", "engineer"]), []);
   });
 });
 

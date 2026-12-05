@@ -52,6 +52,17 @@ const educationList = withMax(z.array(EducationSchema), 4)
   .transform((entries) => entries.filter((entry) => entry.qualification || entry.institution))
   .refine((entries) => entries.length <= 4, "at most 4 education entries");
 
+export const STATES = ["NSW", "VIC", "QLD", "WA", "SA", "TAS", "ACT", "NT"] as const;
+// Where the candidate lives, as their resume says (a city or town and its state, never a street address), and whether
+// they want remote work only. Scoring compares it with each job's location.
+export const LocationSchema = z.object({
+  city: z.string().nullable(),
+  state: z.enum(STATES).nullable().catch(null),
+  remote_only: z.boolean(),
+});
+export type Location = z.infer<typeof LocationSchema>;
+export const NO_LOCATION: Location = { city: null, state: null, remote_only: false };
+
 // Gemini's reading of a resume, as it's asked for it and saved to resumes.gemini_profile. The user confirms its roles,
 // level, education, experience and projects. candidate_name is only used to check the summary leaves it out, and isn't
 // saved. suggested_roles asks for 3 to 5; fewer is still kept, rather than failing a parse that found fewer.
@@ -67,8 +78,12 @@ export const ParsedResumeSchema = z.object({
     .refine((roles) => roles.length <= 8, "at most 8 roles"),
   education: educationList,
   projects: projectList,
+  // A parse saved before locations were read has none.
+  location: LocationSchema.optional(),
   candidate_name: z.string().nullable(),
 });
+// What Gemini is asked for: every field, the location included.
+export const ParsedResumeRequest = ParsedResumeSchema.extend({ location: LocationSchema });
 
 // A saved parse. Keys it doesn't name are dropped when it loads.
 // A parse as stored: one saved before projects has none, and one saved with a level from before there were three reads

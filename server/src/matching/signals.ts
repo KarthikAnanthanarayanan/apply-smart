@@ -38,6 +38,20 @@ function singular(word: string): string {
   return word;
 }
 
+// Words that name a kind of work found in many fields, or a student stage, rather than the field itself: "engineer" is in
+// "software engineer" and "research engineer" alike. A title's core words are the rest.
+const GENERIC_TITLE_WORDS = new Set(
+  (
+    "engineer engineering developer development analyst intern internship graduate grad trainee cadet student " +
+    "program programme officer assistant associate specialist consultant coordinator technician"
+  ).split(" "),
+);
+
+// The words of a title (titleWords) that say which field it is in: "software engineer" is ["software"].
+export function coreWords(words: readonly string[]): string[] {
+  return words.filter((word) => !GENERIC_TITLE_WORDS.has(word));
+}
+
 // The share of the role's words the job's title has: 1 when it names every one of them, 0 when it shares none.
 export function wordOverlap(roleWords: readonly string[], jobWords: readonly string[]): number {
   if (roleWords.length === 0) return 0;

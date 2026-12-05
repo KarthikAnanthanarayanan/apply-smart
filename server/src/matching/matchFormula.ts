@@ -14,8 +14,10 @@
 //   titleWordOverlap  the share of the words of the user's role its title has, the most over their roles (signals.ts:
 //                 titleWords, wordOverlap)
 //   fieldMatch    1 when its title's field (titleField) is the field of the role its summary is nearest
-//   stagePreferred    1 when it's the stage a student wants first: an internship for an early student, a graduate
-//                 program for a final-year one (factChecks' personStage, jobFacts' stage)
+//   stagePreferred    1 when it's the stage a student wants first in their own field: an internship for an early
+//                 student, a graduate program for a final-year one (factChecks' personStage, jobFacts' stage), whose
+//                 title is in the field of the role its summary is nearest and shares a core word (signals.ts:
+//                 coreWords) with one of their roles. An internship in another field gets 0.
 //   stageOther    1 when it's the other student stage: a graduate program for an early student, an internship for a
 //                 final-year one
 //   internshipAfterStudy  1 when it's an internship and the user isn't studying

@@ -13,7 +13,7 @@ import { GeminiDailyQuotaError, GeminiRefusedError } from "../ai/llm/client/erro
 import { FairLine, type Requester } from "../ai/llm/client/fairLine.js";
 import { generateStructured } from "../ai/llm/structured.js";
 import { detectFormat, extractTextIsolated, READERS } from "./extractText.js";
-import { ParsedResumeSchema, type ResumeProfile } from "./profile.js";
+import { ParsedResumeRequest, ParsedResumeSchema, type ResumeProfile } from "./profile.js";
 import { summaryNamesCandidate, withoutCandidate } from "./summary.js";
 import type { ParseResumeData } from "./resumes.js";
 import { UNSUPPORTED_FILE } from "./uploadResume.js";
@@ -114,10 +114,13 @@ export async function readProfile(
   requester?: Requester,
 ): Promise<ResumeProfile> {
   const instruction = buildResumeParsingInstruction();
-  let parsed = await generate(ParsedResumeSchema, instruction, contents, { requester });
+  let parsed = await generate(ParsedResumeSchema, instruction, contents, { requester, responseSchema: ParsedResumeRequest });
   if (summaryNamesCandidate(parsed.summary, parsed.candidate_name)) {
     console.warn("resume summary named the candidate, asking again");
-    parsed = await generate(ParsedResumeSchema, instruction, contents, { requester: requester && { ...requester, again: true } });
+    parsed = await generate(ParsedResumeSchema, instruction, contents, {
+      requester: requester && { ...requester, again: true },
+      responseSchema: ParsedResumeRequest,
+    });
   }
   const { candidate_name: candidateName, ...profile } = parsed;
   if (summaryNamesCandidate(profile.summary, candidateName)) profile.summary = withoutCandidate(profile.summary, candidateName);

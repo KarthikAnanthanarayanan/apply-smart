@@ -14,7 +14,7 @@ import {
   type ScoredJob,
   type ScoringArgs,
 } from "../shortlist.js";
-import type { Field } from "../signals.js";
+import { titleField, titleWords, type Field } from "../signals.js";
 
 const { DATABASE_URL } = process.env;
 
@@ -254,9 +254,10 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
   });
 
   it("prefers internships for an early student, graduate programs for a final-year one, and neither after study", async () => {
-    await job("internship", title({ nurse: 0.9 }), null, { level: "entry", stage: "internship" });
-    await job("graduate", title({ nurse: 0.9 }), null, { level: "entry", stage: "graduate" });
-    await job("plain", title({ nurse: 0.9 }), null, { level: "entry" });
+    const nursing = { words: ["nurse"], field: "health" };
+    await job("internship", title({ nurse: 0.9 }), null, { level: "entry", stage: "internship" }, nursing);
+    await job("graduate", title({ nurse: 0.9 }), null, { level: "entry", stage: "graduate" }, nursing);
+    await job("plain", title({ nurse: 0.9 }), null, { level: "entry" }, nursing);
     const flags = async (stage: ScoringArgs["stage"]) =>
       Object.fromEntries(
         [...(await features(["nurse"], { stage }))].map(([n, j]) => [
@@ -268,6 +269,39 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
     assert.deepEqual(await flags("early"), { internship: "1000", graduate: "0100", plain: "0001" });
     assert.deepEqual(await flags("final"), { internship: "0100", graduate: "1000", plain: "0001" });
     assert.deepEqual(await flags("graduated"), { internship: "0010", graduate: "0000", plain: "0000" });
+  });
+
+  it("prefers only a student's in-field programs: their roles' field and a core word of one of their roles", async () => {
+    // A software student. Every job's summary is nearest their first role, so its field is the one compared.
+    const role = (name: string, summary: string): Role => ({
+      title: name,
+      signals: { words: titleWords(name), field: titleField(name), summary },
+      shown: { internship: name, other: name },
+    });
+    const roles = [role("software engineer intern", "Role: nurse."), role("backend developer", "Role: midwife.")];
+    const titles = [
+      "research engineer intern",
+      "business analyst intern",
+      "technology consulting intern",
+      "software engineering intern",
+      "backend engineering intern",
+    ];
+    for (const name of titles)
+      await job(
+        name,
+        title({ nurse: 0.9 }),
+        null,
+        { level: "entry", stage: "internship" },
+        { words: titleWords(name), field: titleField(name) },
+      );
+    const preferred = Object.fromEntries([...(await features(roles, { stage: "early" }))].map(([n, j]) => [n, j.stage_preferred]));
+    assert.deepEqual(preferred, {
+      "research engineer intern": false,
+      "business analyst intern": false,
+      "technology consulting intern": false,
+      "software engineering intern": true,
+      "backend engineering intern": true,
+    });
   });
 
   it("marks a job that states no level as levelUnknown", async () => {
