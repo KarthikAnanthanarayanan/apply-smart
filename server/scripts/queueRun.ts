@@ -11,7 +11,7 @@ import {
 } from "../src/worker/queues.js";
 
 // Queues a run now instead of waiting for its schedule. The worker (npm run worker) does the work.
-//   npm run pipeline:run   the nightly chain: syncs -> tagging -> cleansing -> scoring
+//   npm run pipeline:run   the nightly chain: syncs -> embedding -> cleansing -> scoring
 //   npm run discover:run   the weekly discovery of new companies
 //   npm run scoring:run    the chain's last step alone: a scoring run for every active user
 //   npm run logos:run      the monthly logo refresh
