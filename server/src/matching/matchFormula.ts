@@ -24,6 +24,10 @@
 //   studentPlainRole  1 when the user is an early or final-year student and the job is neither an internship nor a
 //                 graduate program
 //   levelUnknown  1 when the job states no level
+//   nearYou       1 when the job is within about an hour of where the user lives (nearby.ts), or remote; for someone
+//                 who wants remote work only, 1 only when it's remote; 1 for every job when their resume doesn't say
+//   inYourState   the same for their state: 1 when the job is in it, or remote
+//   placeUnknown  1 when the job states no place at all and isn't remote (0 when the user's home isn't known)
 // p = 1 / (1 + e^-(intercept + the sum of each weight times its feature)), the chance the job is a good match.
 // Its score is 100p, between MIN_SCORE and MAX_SCORE: no job is a sure thing or hopeless. A hard requirement then
 // scales it into the range below its cap, so capped jobs keep their order: a credential they don't show to
@@ -49,6 +53,9 @@ export const FEATURES = [
   "internshipAfterStudy",
   "studentPlainRole",
   "levelUnknown",
+  "nearYou",
+  "inYourState",
+  "placeUnknown",
 ] as const;
 export type Feature = (typeof FEATURES)[number];
 export type Weights = Record<Feature, number>;
@@ -79,6 +86,9 @@ export const MODEL = {
     internshipAfterStudy: -0.6249,
     studentPlainRole: 0,
     levelUnknown: 0,
+    nearYou: 0,
+    inYourState: 0,
+    placeUnknown: 0,
   } satisfies Weights,
   learnedWith: { weightRestraint: 0.03, sharpness: 0.25 },
 };

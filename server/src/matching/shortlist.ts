@@ -1,4 +1,5 @@
 import { FEATURES, MAX_SCORE, MIN_SCORE, type Feature, type MatchFormula } from "./matchFormula.js";
+import type { Home } from "../jobs/location/nearby.js";
 import type { PersonStage } from "./factChecks.js";
 import { coreWords, type RoleSignals } from "./signals.js";
 
@@ -31,6 +32,7 @@ export interface ScoringArgs {
   missingCredentials: string[]; // the capping credentials (CAPPING_CREDENTIALS) the profile doesn't show
   graduationYear: number | null;
   thisYear: number;
+  home: Home | null; // where they live; null when their resume doesn't say, and then every job counts as near them
   formula: Pick<MatchFormula, "intercept" | "weights" | "minYours" | "cutoff" | "credentialCap" | "windowCap">;
 }
 
@@ -61,6 +63,9 @@ export interface ScoredJob {
   stage_other: boolean;
   internship_after_study: boolean;
   student_plain_role: boolean;
+  near_you: boolean;
+  in_your_state: boolean;
+  place_unknown: boolean;
 }
 
 // The model's features for a job, as the SQL works them out, its level one-hot.
@@ -83,6 +88,9 @@ export function featuresOf(job: ScoredJob): Record<Feature, number> {
     internshipAfterStudy: job.internship_after_study ? 1 : 0,
     studentPlainRole: job.student_plain_role ? 1 : 0,
     levelUnknown: gap === null ? 1 : 0,
+    nearYou: job.near_you ? 1 : 0,
+    inYourState: job.in_your_state ? 1 : 0,
+    placeUnknown: job.place_unknown ? 1 : 0,
   };
 }
 
@@ -104,6 +112,10 @@ const FIXED = [
   "cutoff",
   "intercept",
   "core_words",
+  "has_home",
+  "home_state",
+  "home_places",
+  "remote_only",
 ] as const;
 const FIXED_TYPES: Record<(typeof FIXED)[number], string> = {
   user_id: "uuid",
@@ -119,6 +131,10 @@ const FIXED_TYPES: Record<(typeof FIXED)[number], string> = {
   cutoff: "float8",
   intercept: "float8",
   core_words: "text[]",
+  has_home: "boolean",
+  home_state: "text",
+  home_places: "text[]",
+  remote_only: "boolean",
 };
 // A fixed parameter, typed: read straight from the statement's parameters (not the params row), a subquery using it is
 // worked out once for the statement rather than once per job.
@@ -205,7 +221,8 @@ applied as (
   select m.job_id as id from job_matches m, params where m.user_id = params.user_id and m.applied_at is not null
 ),
 sims as materialized (
-  select j.id, j.content_embedding is not null as has_ad, j.title_field, j.title_words, j.stage, j.leads, j.credentials, j.graduation,
+  select j.id, j.content_embedding is not null as has_ad, j.title_field, j.title_words, j.stage,
+         coalesce(j.work_mode = 'remote', false) as remote, j.city || '|' || j.state as place, j.state, j.leads, j.credentials, j.graduation,
          ${levelGapSql("grades.g", fixedParam("grade"))} as level_gap,
          ${roleCount === 0 ? "0.0::float8" : `greatest(${each((i) => wordOverlapSql(i, wordCounts[i]!), ", ")})`} as title_word_overlap,
          ${each((i) => `1 - (j.summary_embedding <=> (select r.embedding from role_summaries r where r.summary = ${roleParam(i, "summary")})) as s${i}`)}${comma}
@@ -215,6 +232,7 @@ sims as materialized (
 ),
 matched as (
   select s.id, s.has_ad, s.resume, s.level_gap, s.stage, s.credentials, s.graduation, s.title_field, s.title_words,
+         s.remote, s.place, s.state,
          coalesce(s.title_word_overlap, 0.0) as title_word_overlap,
          ${each((i) => `s.s${i}`, ", ")}${comma}
          ${greatest("s")} as role_match,
@@ -239,6 +257,13 @@ featured as (
            as stage_other,
          coalesce(m.stage = 'internship' and params.person_stage = 'graduated', false) as internship_after_study,
          (m.stage is null and params.person_stage in ('early', 'final')) as student_plain_role,
+         -- Where the job is against where the user lives. Without a home every job counts as near; wanting remote work
+         -- only, only a remote job does; otherwise a remote job or one within commuting distance (nearby.ts).
+         case when not params.has_home then true when params.remote_only then m.remote
+              else m.remote or coalesce(m.place = any (params.home_places), false) end as near_you,
+         case when not params.has_home then true when params.remote_only then m.remote
+              else m.remote or coalesce(m.state = params.home_state, false) end as in_your_state,
+         (params.has_home and not params.remote_only and not m.remote and m.state is null) as place_unknown,
          case when m.stage = 'internship' then ${ofNearest(roleCount, "shown_internship")} else ${ofNearest(roleCount, "shown_other")} end
            as matched_title
   from matched m cross join own o cross join params
@@ -252,7 +277,9 @@ scored as (
            + ${weight("stagePreferred")} * f.stage_preferred::int + ${weight("stageOther")} * f.stage_other::int
            + ${weight("internshipAfterStudy")} * f.internship_after_study::int
            + ${weight("studentPlainRole")} * f.student_plain_role::int
-           + ${weight("levelUnknown")} * (f.level_gap is null)::int)))) as p
+           + ${weight("levelUnknown")} * (f.level_gap is null)::int
+           + ${weight("nearYou")} * f.near_you::int + ${weight("inYourState")} * f.in_your_state::int
+           + ${weight("placeUnknown")} * f.place_unknown::int)))) as p
   from featured f cross join params
 ),
 capped as (
@@ -326,6 +353,10 @@ function values(args: ScoringArgs): unknown[] {
     cutoff: args.formula.cutoff,
     intercept: args.formula.intercept,
     core_words: [...new Set(args.roles.flatMap((role) => coreWords(role.signals.words)))],
+    has_home: args.home !== null,
+    home_state: args.home?.state ?? null,
+    home_places: args.home?.places ?? [],
+    remote_only: args.home?.remoteOnly ?? false,
   };
   return [
     ...FIXED.map((name) => fixed[name]),
@@ -460,7 +491,7 @@ export async function loadFeatures(db: Queryable, args: ScoringArgs): Promise<Sc
     `${scoredCtes(wordCounts(args))}
      select g.id as job_id, g.p, g.cap, g.role_match, g.role_match_gap, g.fit_z, g.has_ad, g.title_word_overlap,
             g.field_match, g.level_gap, g.stage_preferred, g.stage_other, g.internship_after_study,
-            g.student_plain_role
+            g.student_plain_role, g.near_you, g.in_your_state, g.place_unknown
      from graded g`,
     values(args),
   );

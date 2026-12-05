@@ -14,6 +14,7 @@ import {
   type ScoredJob,
   type ScoringArgs,
 } from "../shortlist.js";
+import { homeOf } from "../../jobs/location/nearby.js";
 import { titleField, titleWords, type Field } from "../signals.js";
 
 const { DATABASE_URL } = process.env;
@@ -69,6 +70,9 @@ const MODEL: Formula = {
     internshipAfterStudy: -1.2,
     studentPlainRole: -0.9,
     levelUnknown: -0.2,
+    nearYou: 0.6,
+    inYourState: 0.4,
+    placeUnknown: -0.3,
   },
   minYours: 10,
 };
@@ -106,6 +110,9 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
     leads?: string;
     credentials?: string[];
     graduation?: object;
+    city?: string;
+    state?: string;
+    workMode?: string;
   }
   // A job with this summary and ad (similarities as vec makes them), facts, and title signals: its title's words and
   // field (by default neither).
@@ -121,8 +128,8 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
     names.set(id, name);
     await q(
       `insert into jobs (id, summary_embedding, content_embedding, title_words, title_field, level, stage, leads, credentials,
-                         graduation)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+                         graduation, city, state, work_mode)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
       [
         id,
         summary && vec(summary, 128),
@@ -134,6 +141,9 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
         facts.leads ?? null,
         facts.credentials ?? null,
         facts.graduation ?? null,
+        facts.city ?? null,
+        facts.state ?? null,
+        facts.workMode ?? null,
       ],
     );
   }
@@ -146,6 +156,7 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
     missingCredentials: [],
     graduationYear: null,
     thisYear: 2026,
+    home: null,
     formula: MODEL,
     ...over,
   });
@@ -163,7 +174,8 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
     await client.connect();
     await q("begin");
     await q(`create temporary table jobs (id uuid primary key, summary_embedding halfvec(128), content_embedding vector(768),
-             title_words text[], title_field text, level text, stage text, leads text, credentials text[], graduation jsonb)
+             title_words text[], title_field text, level text, stage text, leads text, credentials text[], graduation jsonb,
+             city text, state text, work_mode text)
              on commit drop`);
     await q("create temporary table role_summaries (summary text primary key, embedding halfvec(128)) on commit drop");
     await q("create temporary table profiles (id uuid primary key, profile_embedding vector(768)) on commit drop");
@@ -302,6 +314,37 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
       "software engineering intern": true,
       "backend engineering intern": true,
     });
+  });
+
+  it("tells a job near the user, in their state or of no stated place from one elsewhere, remote jobs counting as near", async () => {
+    await job("parramatta", title({ nurse: 0.9 }), null, { city: "Parramatta", state: "New South Wales" });
+    await job("newcastle", title({ nurse: 0.9 }), null, { city: "Newcastle", state: "New South Wales" });
+    await job("melbourne", title({ nurse: 0.9 }), null, { city: "Melbourne", state: "Victoria" });
+    await job("remote", title({ nurse: 0.9 }), null, { city: "Melbourne", state: "Victoria", workMode: "remote" });
+    await job("nowhere", title({ nurse: 0.9 }), null);
+    const flags = async (home: ScoringArgs["home"]) =>
+      Object.fromEntries(
+        [...(await features(["nurse"], { home }))].map(([n, j]) => [
+          n,
+          [j.near_you, j.in_your_state, j.place_unknown].map(Number).join(""),
+        ]),
+      );
+    assert.deepEqual(await flags(homeOf({ city: "Sydney", state: "NSW", remote_only: false })), {
+      parramatta: "110",
+      newcastle: "010",
+      melbourne: "000",
+      remote: "110",
+      nowhere: "001",
+    });
+    // Wanting remote work only, only a remote job is near; without a home, every job is.
+    assert.deepEqual(await flags(homeOf({ city: "Sydney", state: "NSW", remote_only: true })), {
+      parramatta: "000",
+      newcastle: "000",
+      melbourne: "000",
+      remote: "110",
+      nowhere: "000",
+    });
+    assert.deepEqual(await flags(null), { parramatta: "110", newcastle: "110", melbourne: "110", remote: "110", nowhere: "110" });
   });
 
   it("marks a job that states no level as levelUnknown", async () => {

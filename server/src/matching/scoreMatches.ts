@@ -1,6 +1,7 @@
 import { loadProfileForScoring } from "../../../database/queries/profiles.js";
 import { normaliseTitle } from "../../../database/queries/titles.js";
 import { baseTitle } from "../jobs/ingest/baseTitle.js";
+import { homeOf, type Home } from "../jobs/location/nearby.js";
 import type { ResumeProfile } from "../resumes/profile.js";
 import { loadLatestResumeProfile } from "../resumes/resumes.js";
 import { query, queryInParallel, SCORING_CONNECTIONS } from "../shared/database.js";
@@ -43,6 +44,7 @@ export interface ScoringInputs {
   candidate: CandidateFacts;
   useProfile: boolean;
   staleProfile: boolean; // its embedding is of text the profile no longer has (a resume parsed since they confirmed)
+  home: Home | null; // where their newest resume says they live; null when it doesn't say
 }
 
 // The user's scoring inputs, or null without a confirmed profile.
@@ -58,6 +60,7 @@ export function scoringInputs(loaded: unknown, parsed: ResumeProfile | null, now
     // The embedding of the text the profile had when it was last confirmed; without one no job's ad counts (fitZ 0).
     useProfile: saved !== null,
     staleProfile: saved !== null && saved !== profileHash(profileText(details)),
+    home: homeOf(parsed?.location),
   };
 }
 
@@ -108,11 +111,12 @@ export async function scoreMatches(
 }
 
 export function scoringArgs(userId: string, inputs: ScoringInputs, formula: MatchFormula, now: Date): ScoringArgs {
-  const { roles, candidate, useProfile } = inputs;
+  const { roles, candidate, useProfile, home } = inputs;
   return {
     userId,
     roles,
     useProfile,
+    home,
     grade: personGrade(
       candidate,
       roles.map((role) => role.title),
