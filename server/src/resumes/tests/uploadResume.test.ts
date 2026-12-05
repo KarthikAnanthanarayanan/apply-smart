@@ -31,7 +31,11 @@ function fakeStore(rows: ResumeRow[] = []) {
       rows.push(row);
       return { row, added: true };
     },
-    deleteResume: async (id) => void rows.splice(rows.findIndex((r) => r.id === id), 1),
+    deleteResume: async (id) =>
+      void rows.splice(
+        rows.findIndex((r) => r.id === id),
+        1,
+      ),
     uploadResumeFile: async (path) => void stored.push(path),
     updateResume: async (id, update) => {
       const row = rows.find((r) => r.id === id);

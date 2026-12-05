@@ -39,10 +39,10 @@ describe("job search SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn'
       );
     }
     const agencyId = (
-      await client.query(
-        "insert into companies (name, job_board, company_board_id) values ($1, 'jobadder', $2) returning id",
-        [agency, `agency-${tag}`],
-      )
+      await client.query("insert into companies (name, job_board, company_board_id) values ($1, 'jobadder', $2) returning id", [
+        agency,
+        `agency-${tag}`,
+      ])
     ).rows[0].id;
     for (const [key, companyId, title, ago] of [
       ["freshGrad", null, `Graduate Analyst ${tag}`, "1 hour"],

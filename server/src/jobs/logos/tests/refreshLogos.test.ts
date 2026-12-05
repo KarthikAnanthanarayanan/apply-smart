@@ -55,10 +55,7 @@ describe("refreshLogos", () => {
       "https://www.westpac.com.au/icons/apple.png": () => ({ status: 200, body: ICON }),
     });
     const run = await refreshLogos(deps, [company({ hosts: ["ebuu.fa.ap1.oraclecloud.com", "www.westpac.com.au"] })]);
-    assert.deepEqual(
-      { ...run, errors: run.errors.length },
-      { companies: 1, saved: 1, unchanged: 0, none: 0, removed: 0, errors: 0 },
-    );
+    assert.deepEqual({ ...run, errors: run.errors.length }, { companies: 1, saved: 1, unchanged: 0, none: 0, removed: 0, errors: 0 });
     assert.equal(fetched.at(-1), "https://www.westpac.com.au/icons/apple.png");
     assert.match(saved[0]!.logo.path, /^c1\.[0-9a-f]{12}\.webp$/);
   });

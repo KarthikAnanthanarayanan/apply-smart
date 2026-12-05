@@ -244,9 +244,7 @@ test.describe("click-through", () => {
     await expect(page.locator(".scan")).toHaveCount(0, { timeout: 10_000 }); // it fades, and there's no toast
     // Yours: every graded job, best first, each with its score ring
     await expect(page.locator("article.job h3")).toHaveText(SHORTLIST.map((j) => j.title));
-    await expect(
-      card(page, "2028 Technology Graduate Program").getByRole("img", { name: "Match score 91 out of 100" }),
-    ).toBeVisible();
+    await expect(card(page, "2028 Technology Graduate Program").getByRole("img", { name: "Match score 91 out of 100" })).toBeVisible();
     await expect(page.getByRole("tab", { name: "Yours" })).toHaveText(`Yours, ${SHORTLIST.length} jobs`);
     // More roles: the jobs not graded, newest first, with no score
     await page.getByRole("tab", { name: "More roles" }).click();

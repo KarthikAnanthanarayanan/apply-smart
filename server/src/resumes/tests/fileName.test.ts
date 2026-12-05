@@ -19,7 +19,7 @@ describe("resumeFilePath and fileNameOf", () => {
       "Résumé – Zoë O'Brien.docx",
       "简历.pdf",
       "cv=final+v2#3?.pdf",
-      "a~b[1]{2}^\"<>|`:*%.pdf",
+      'a~b[1]{2}^"<>|`:*%.pdf',
       "emoji 🎓.pdf",
     ]) {
       const path = resumeFilePath("u1", name, "pdf");
