@@ -10,6 +10,7 @@ describe("job search SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn'
   const client = new pg.Client({ connectionString: DATABASE_URL });
   const tag = randomUUID();
   const company = `Acme ${tag}`;
+  const agency = `Pearl Recruitment ${tag}`; // a recruitment agency: its jobs are shown like anyone's
   const user = randomUUID();
   const jobs: Record<string, string> = {};
 
@@ -39,21 +40,21 @@ describe("job search SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn'
     }
     const agencyId = (
       await client.query(
-        "insert into companies (name, job_board, company_board_id, intermediary) values ($1, 'jobadder', $2, true) returning id",
-        [`Agency ${tag}`, `agency-${tag}`],
+        "insert into companies (name, job_board, company_board_id) values ($1, 'jobadder', $2) returning id",
+        [agency, `agency-${tag}`],
       )
     ).rows[0].id;
     for (const [key, companyId, title, ago] of [
       ["freshGrad", null, `Graduate Analyst ${tag}`, "1 hour"],
       ["freshGrad2", null, `Junior Analyst ${tag}`, "2 hours"],
-      ["agencyGrad", agencyId, `Graduate Recruiter ${tag}`, "1 hour"],
+      ["agencyGrad", agencyId, `Graduate Recruiter ${tag}`, "90 minutes"],
     ] as const) {
       const id = randomUUID();
       jobs[key] = id;
       await client.query(
         `insert into jobs (id, company_id, company_name, board_job_id, duplicate_key, title, raw_data, last_updated)
          values ($1::uuid, coalesce($2::uuid, (select company_id from jobs where id = $5::uuid)), $3, $1::text, $1::text, $4, '{}', now() - $6::interval)`,
-        [id, companyId, company, title, jobs.welder, ago],
+        [id, companyId, companyId ? agency : company, title, jobs.welder, ago],
       );
     }
     await client.query("insert into auth.users (id, email) values ($1, $2)", [user, `${user}@example.test`]);
@@ -84,8 +85,8 @@ describe("job search SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn'
     return (await client.query<{ job_id: string }>(sql, [user, ...Object.values(args)])).rows.map((r) => r.job_id);
   };
 
-  it("lists matching jobs newest posted first, jobs without a posting date last, leaves agencies out, and pages without repeats", async () => {
-    const all = [jobs.welder, jobs.grad, jobs.loose, jobs.remote, jobs.part, jobs.freshGrad, jobs.freshGrad2];
+  it("lists matching jobs newest posted first, jobs without a posting date last, and pages without repeats", async () => {
+    const all = [jobs.welder, jobs.grad, jobs.loose, jobs.remote, jobs.part, jobs.freshGrad, jobs.agencyGrad, jobs.freshGrad2];
     assert.deepEqual(await feed({ p_words: [`%${tag}%`] }), all);
     const paged: string[] = [];
     let cursor: { posted_at: string | null; last_updated: string; job_id: string } | null = null;
@@ -99,12 +100,36 @@ describe("job search SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn'
       cursor = result.at(-1)!;
     }
     assert.deepEqual(paged, all);
-    assert.equal(await count({ p_words: [`%${tag}%`] }), 7);
+    assert.equal(await count({ p_words: [`%${tag}%`] }), 8);
+  });
+
+  it("shows a recruitment agency's job in every feed, the visitor's included, under the name it's attributed to", async () => {
+    const card = async (sql: string, params: unknown[]) =>
+      (await client.query<{ job_id: string; company: string }>(sql, params)).rows.find((r) => r.job_id === jobs.agencyGrad);
+    const words = [`%${tag}%`];
+    // The visitor feed, and its count, found by the agency's name as well as the title.
+    assert.equal((await card("select * from feed_jobs(10, p_words => $1)", [words]))?.company, agency);
+    assert.equal(await count({ p_words: ["%pearl recruitment%", `%${tag}%`] }), 1);
+    // A signed-in user's More roles: the jobs not graded for them.
+    assert.equal((await card("select * from feed_jobs(10, p_words => $1, p_exclude_user => $2)", [words, user]))?.company, agency);
+    await client.query("savepoint agency");
+    try {
+      // Yours, then Applied, once it's matched.
+      await client.query("insert into job_matches (user_id, job_id, match_score, scored_at) values ($1, $2, 85, '2026-11-01')", [
+        user,
+        jobs.agencyGrad,
+      ]);
+      assert.equal((await card("select * from list_matches($1, 10, 'yours')", [user]))?.company, agency);
+      assert.equal((await card("select * from match_cards($1, $2)", [user, [jobs.agencyGrad]]))?.company, agency);
+      await client.query("update job_matches set applied_at = now() where user_id = $1 and job_id = $2", [user, jobs.agencyGrad]);
+      assert.equal((await card("select * from list_matches($1, 10, 'applied')", [user]))?.company, agency);
+    } finally {
+      await client.query("rollback to savepoint agency");
+    }
   });
 
   it("pages through the whole unfiltered feed in posting order without repeats", async () => {
     const rows = (await client.query("select job_id from feed_jobs(60)")).rows.map((r) => r.job_id);
-    assert.equal(rows.includes(jobs.agencyGrad), false);
     const paged: string[] = [];
     let cursor: { posted_at: string | null; last_updated: string; job_id: string } | null = null;
     for (let page = 0; page < 4; page++) {

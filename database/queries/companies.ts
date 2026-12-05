@@ -1,5 +1,4 @@
 import { supabase } from "../client.js";
-import { inList, inListBatches } from "./inList.js";
 import { allPages } from "./pages.js";
 
 const PAGE_SIZE = 1_000;
@@ -114,21 +113,11 @@ async function deleted(query: ReturnType<ReturnType<typeof supabase.from>["delet
   return data as DeletedCompany[];
 }
 
-export interface FlaggableCompany {
+export interface NamedCompany {
   id: string;
   name: string;
-  intermediary: boolean;
 }
 
-export async function loadFlaggableCompanies(): Promise<FlaggableCompany[]> {
-  return allPages<FlaggableCompany>("companies", (from, to) =>
-    supabase.from("companies").select("id, name, intermediary").order("id").range(from, to),
-  );
-}
-
-export async function setIntermediary(companyIds: string[], intermediary: boolean): Promise<void> {
-  for (const batch of inListBatches(companyIds)) {
-    const { error } = await supabase.from("companies").update({ intermediary }).filter("id", "in", inList(batch));
-    if (error) throw new Error(`Could not flag companies: ${error.message}`);
-  }
+export async function loadCompanyNames(): Promise<NamedCompany[]> {
+  return allPages<NamedCompany>("companies", (from, to) => supabase.from("companies").select("id, name").order("id").range(from, to));
 }

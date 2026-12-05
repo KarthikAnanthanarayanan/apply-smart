@@ -1,16 +1,14 @@
 import {
   deleteCompaniesFailingFetches,
   deleteCompaniesWithoutJobsSince,
-  loadFlaggableCompanies,
+  loadCompanyNames,
   renameCompany,
-  setIntermediary,
   type DeletedCompany,
-  type FlaggableCompany,
+  type NamedCompany,
 } from "../../../database/queries/companies.js";
 import { deleteFeedbackBefore } from "../../../database/queries/feedback.js";
 import { deleteUnneededResumeFiles } from "../../../database/queries/resumes.js";
 import { normaliseCompanyName } from "../jobs/companyNames.js";
-import { isIntermediary } from "../jobs/intermediaries.js";
 import { deleteCrossBoardCopies } from "./crossBoardCopies.js";
 import { daysBefore } from "../shared/time.js";
 
@@ -33,9 +31,6 @@ export async function cleanseData(): Promise<void> {
 
   const renamed = await normaliseCompanyNames();
   console.log(`Renamed ${renamed.length} companies without their legal form${renamed.length > 0 ? `: ${renamed.join(", ")}` : ""}`);
-
-  const { flagged, unflagged } = await flagIntermediaries();
-  console.log(`Flagged ${flagged} companies as agencies or aggregators, unflagged ${unflagged}`);
 
   const forgotten = await forgetOldFeedback();
   console.log(`Deleted ${forgotten} feedback rows not updated in ${FEEDBACK_DAYS} days`);
@@ -62,9 +57,9 @@ export async function forgetOldFeedback(now = Date.now(), deleteBefore = deleteF
 // does the same for a company as it syncs; this reaches every company at once. The names it changed, as "old -> new".
 export async function normaliseCompanyNames(
   deps: {
-    load: () => Promise<FlaggableCompany[]>;
+    load: () => Promise<NamedCompany[]>;
     rename: (id: string, name: string) => Promise<string | null>;
-  } = { load: loadFlaggableCompanies, rename: renameCompany },
+  } = { load: loadCompanyNames, rename: renameCompany },
 ): Promise<string[]> {
   const renamed: string[] = [];
   for (const company of await deps.load()) {
@@ -75,21 +70,6 @@ export async function normaliseCompanyNames(
     else renamed.push(`${company.name} -> ${name}`);
   }
   return renamed;
-}
-
-// Brings each company's intermediary flag in line with its current name, which a sync may have changed.
-export async function flagIntermediaries(
-  deps: {
-    load: () => Promise<FlaggableCompany[]>;
-    set: (ids: string[], intermediary: boolean) => Promise<void>;
-  } = { load: loadFlaggableCompanies, set: setIntermediary },
-): Promise<{ flagged: number; unflagged: number }> {
-  const companies = await deps.load();
-  const flag = companies.filter((c) => !c.intermediary && isIntermediary(c.name)).map((c) => c.id);
-  const unflag = companies.filter((c) => c.intermediary && !isIntermediary(c.name)).map((c) => c.id);
-  if (flag.length > 0) await deps.set(flag, true);
-  if (unflag.length > 0) await deps.set(unflag, false);
-  return { flagged: flag.length, unflagged: unflag.length };
 }
 
 function logDeleted(reason: string, companies: DeletedCompany[]): void {

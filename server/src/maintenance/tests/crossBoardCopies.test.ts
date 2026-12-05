@@ -12,9 +12,9 @@ describe("deleteCrossBoardCopies", { skip: !DATABASE_URL && "DATABASE_URL isn't 
   const client = new pg.Client({ connectionString: DATABASE_URL });
   const q = (sql: string, params: unknown[] = []) => client.query(sql, params);
 
-  async function company(name: string, board: string, boardId: string, intermediary = false): Promise<string> {
+  async function company(name: string, board: string, boardId: string): Promise<string> {
     const id = randomUUID();
-    await q("insert into companies values ($1, $2, $3, $4, $5)", [id, name, board, boardId, intermediary]);
+    await q("insert into companies values ($1, $2, $3, $4)", [id, name, board, boardId]);
     return id;
   }
   async function job(companyId: string, title: string, city: string | null, state: string | null, companyName: string | null = null) {
@@ -28,8 +28,8 @@ describe("deleteCrossBoardCopies", { skip: !DATABASE_URL && "DATABASE_URL isn't 
   before(async () => {
     await client.connect();
     await q("begin");
-    await q(`create temporary table companies (id uuid primary key, name text, job_board text, company_board_id text,
-             intermediary boolean) on commit drop`);
+    await q(`create temporary table companies (id uuid primary key, name text, job_board text, company_board_id text)
+             on commit drop`);
     await q(`create temporary table jobs (id uuid primary key, company_id uuid, title text, city text, state text,
              company_name text) on commit drop`);
   });
@@ -96,18 +96,18 @@ describe("deleteCrossBoardCopies", { skip: !DATABASE_URL && "DATABASE_URL isn't 
     assert.deepEqual(await run(), []);
   });
 
-  it("keeps an employer's copy over an agency's that names the same employer", async () => {
-    const agency = await company("Big Agency", "jobadder", "bigagency", true);
+  it("treats a recruitment agency's board like any other: the one listing more of the employer's jobs keeps its copy", async () => {
+    const agency = await company("Big Recruitment", "jobadder", "bigrecruitment");
     const employer = await company("Acme", "lever", "acme");
     await job(agency, "Accountant", "Brisbane", "Queensland", "Acme");
     await job(agency, "Bookkeeper", "Brisbane", "Queensland", "Acme");
     await job(employer, "Accountant", "Brisbane", "Queensland");
-    assert.equal((await run())[0]!.deleted_board, "jobadder/bigagency");
+    assert.equal((await run())[0]!.deleted_board, "lever/acme");
     assert.deepEqual(
-      (await left()).map((row) => [row.title, row.company_id === employer]),
+      (await left()).map((row) => [row.title, row.company_id === agency]),
       [
         ["Accountant", true],
-        ["Bookkeeper", false],
+        ["Bookkeeper", true],
       ],
     );
   });

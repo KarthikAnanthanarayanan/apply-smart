@@ -1,48 +1,15 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { flagIntermediaries, forgetOldFeedback, normaliseCompanyNames } from "../cleanseData.js";
-
-describe("flagIntermediaries", () => {
-  it("flags agencies, unflags a company renamed since, and leaves the rest untouched", async () => {
-    const sets: [string[], boolean][] = [];
-    const result = await flagIntermediaries({
-      load: async () => [
-        { id: "a", name: "Pearl Recruitment Group", intermediary: false },
-        { id: "b", name: "Jobgether", intermediary: true },
-        { id: "c", name: "Bellroy", intermediary: true },
-        { id: "d", name: "Canva", intermediary: false },
-      ],
-      set: async (ids, intermediary) => {
-        sets.push([ids, intermediary]);
-      },
-    });
-    assert.deepEqual(result, { flagged: 1, unflagged: 1 });
-    assert.deepEqual(sets, [
-      [["a"], true],
-      [["c"], false],
-    ]);
-  });
-
-  it("writes nothing when every flag is already right", async () => {
-    let writes = 0;
-    await flagIntermediaries({
-      load: async () => [{ id: "a", name: "Canva", intermediary: false }],
-      set: async () => {
-        writes++;
-      },
-    });
-    assert.equal(writes, 0);
-  });
-});
+import { forgetOldFeedback, normaliseCompanyNames } from "../cleanseData.js";
 
 describe("normaliseCompanyNames", () => {
   it("renames every company with a legal form or bracketed region, and only those", async () => {
     const renames: [string, string][] = [];
     const renamed = await normaliseCompanyNames({
       load: async () => [
-        { id: "a", name: "Cleanaway Waste Management Ltd", intermediary: false },
-        { id: "b", name: "Tennis Australia", intermediary: false },
-        { id: "c", name: "KPMG (Australia)", intermediary: false },
+        { id: "a", name: "Cleanaway Waste Management Ltd" },
+        { id: "b", name: "Tennis Australia" },
+        { id: "c", name: "KPMG (Australia)" },
       ],
       rename: async (id, name) => {
         renames.push([id, name]);
@@ -58,7 +25,7 @@ describe("normaliseCompanyNames", () => {
 
   it("leaves out a rename that failed", async () => {
     const renamed = await normaliseCompanyNames({
-      load: async () => [{ id: "a", name: "Acme Pty Ltd", intermediary: false }],
+      load: async () => [{ id: "a", name: "Acme Pty Ltd" }],
       rename: async () => "permission denied",
     });
     assert.deepEqual(renamed, []);

@@ -54,12 +54,11 @@ export async function countRows(table: "jobs"): Promise<number> {
   return count ?? 0;
 }
 
-// Employer boards whose last fetch worked: recruitment agencies and job aggregators aren't counted.
+// Boards whose last fetch worked.
 export async function countActiveBoards(): Promise<number> {
   const { count, error } = await supabase
     .from("companies")
     .select("id", { count: "exact", head: true })
-    .eq("intermediary", false)
     .eq("fetch_failures", 0)
     .neq("job_board", "prosple"); // a job site isn't an employer
   if (error) throw new Error(`Could not count active boards: ${error.message}`);

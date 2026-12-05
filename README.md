@@ -100,7 +100,7 @@ flowchart TB
   subgraph AFTER["AFTER THE SYNCS"]
     direction LR
     F1("<b>Retry embeddings</b><br/><small>what the syncs missed</small>"):::step
-    F2("<b>Cleanse</b><br/><small>flag agencies · prune</small>"):::step
+    F2("<b>Cleanse</b><br/><small>prune · resume files</small>"):::step
     F3("<b>Pick active users</b><br/><small>used in 14 days</small>"):::step
     F4("<b>Queue scoring</b><br/><small>score-matches · nightly</small>"):::queue
     F1 --> F2
@@ -133,7 +133,7 @@ flowchart TB
     U4("<b>Edit profile</b><br/><small>all matches re-graded</small>"):::user
     U5("<b>More roles</b><br/><small>every other open job</small>"):::see
     U6("<b>Search</b><br/><small>?q= keywords</small>"):::see
-    U7("<b>Visitor feed</b><br/><small>no agencies · newest first</small>"):::see
+    U7("<b>Visitor feed</b><br/><small>every job · newest first</small>"):::see
     U1 --> U2
     U2 --> U3
     U6 --> U7

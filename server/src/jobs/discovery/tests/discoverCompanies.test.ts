@@ -28,19 +28,6 @@ describe("verifyCandidates", () => {
     assert.deepEqual(kept.map((c) => c.name).sort(), ["Acme Co", "Bellroy"]);
   });
 
-  it("flags a recruitment agency by the name it saves", async () => {
-    const { kept } = await verifyCandidates(
-      [candidate("bellroy"), candidate("pearl")],
-      async (_board: string, id: string) => ({ ...sydney, companyName: id === "pearl" ? "Pearl Recruitment Group" : "Bellroy" }),
-      0,
-      0,
-    );
-    assert.deepEqual(kept.map((c) => [c.name, c.intermediary]).sort(), [
-      ["Bellroy", false],
-      ["Pearl Recruitment Group", true],
-    ]);
-  });
-
   it("tries boards that failed for a passing reason again, and skips the rest", async () => {
     const calls: string[] = [];
     const fetch = async (_board: string, id: string) => {
