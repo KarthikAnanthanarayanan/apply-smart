@@ -1,10 +1,8 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
-import path from "node:path";
 import { describe, it } from "node:test";
-import { fileURLToPath } from "node:url";
 import { looksLikeResume, parseDeps, parseResume, unreadableFileReason } from "../parseResume.js";
 import type { ResumeRow } from "../../../../database/queries/resumes.js";
+import { RESUME_TEXT } from "./resumeText.js";
 
 describe("unreadableFileReason", () => {
   it("tells the user the reader's own reasons", () => {
@@ -90,11 +88,8 @@ describe("parseResume when the resume goes while it's parsed", () => {
 });
 
 describe("looksLikeResume", () => {
-  const personas = path.join(path.dirname(fileURLToPath(import.meta.url)), "../../test-resumes/personas");
-
-  it("takes every persona resume", () => {
-    for (const file of readdirSync(personas).filter((name) => name.endsWith(".txt")))
-      assert.equal(looksLikeResume(readFileSync(path.join(personas, file), "utf8")), true, file);
+  it("takes a full resume", () => {
+    assert.equal(looksLikeResume(RESUME_TEXT), true);
   });
 
   it("takes a short resume with one section, a year and an email", () => {
@@ -162,10 +157,6 @@ describe("parseResume of a readable file", () => {
     }
     return calls;
   };
-  const RESUME_TEXT = readFileSync(
-    path.join(path.dirname(fileURLToPath(import.meta.url)), "../../test-resumes/personas/graduate_nurse.txt"),
-    "utf8",
-  );
 
   it("deletes the file once its parse is saved, keeping only the parse and the file's name", async () => {
     const calls = await run(RESUME_TEXT);

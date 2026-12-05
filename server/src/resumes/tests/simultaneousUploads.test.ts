@@ -1,9 +1,6 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { afterEach, describe, it } from "node:test";
-import { fileURLToPath } from "node:url";
 import type { ResumeRow } from "../../../../database/queries/resumes.js";
 import { mockFetch } from "../../ai/llm/client/fakeGemini.js";
 import { DEFAULT_GENERATE_MAX_IN_FLIGHT, DEFAULT_GENERATE_REQUESTS_PER_MINUTE } from "../../ai/llm/client/generationSettings.js";
@@ -11,6 +8,7 @@ import { PARSE_CONCURRENCY } from "../parseConcurrency.js";
 import { parseDeps, parseResume } from "../parseResume.js";
 import type { ParseResumeData } from "../resumes.js";
 import { uploadResume, type ResumeStore } from "../uploadResume.js";
+import { RESUME_TEXT } from "./resumeText.js";
 
 process.env.GEMINI_API_KEY ||= "test-key";
 process.env.GEMINI_MODEL = "primary-model";
@@ -18,10 +16,6 @@ process.env.GEMINI_FALLBACK_MODEL = "fallback-model";
 
 const PARSE_MS = 300; // how long the mocked Gemini takes to read one resume
 const USERS = 50;
-const RESUME_TEXT = readFileSync(
-  path.join(path.dirname(fileURLToPath(import.meta.url)), "../../test-resumes/personas/graduate_nurse.txt"),
-  "utf8",
-);
 
 const realFetch = globalThis.fetch;
 afterEach(() => {

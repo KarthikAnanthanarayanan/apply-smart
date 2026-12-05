@@ -1,17 +1,14 @@
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { test, expect, type Page } from "@playwright/test";
+import { RESUME_TEXT } from "./resumeText";
 import { admin, signInAs } from "./session";
 
-const root = fileURLToPath(new URL("../../..", import.meta.url));
 let email = "";
 let userId: string | null = null;
 
 async function resumePdf(page: Page): Promise<Buffer> {
-  const text = readFileSync(`${root}server/src/test-resumes/personas/electrician.txt`, "utf8");
   const writer = await page.context().newPage();
   await writer.setContent(`<pre style="font: 12px/1.4 sans-serif; white-space: pre-wrap"></pre>`);
-  await writer.locator("pre").evaluate((el, value) => (el.textContent = value), text);
+  await writer.locator("pre").evaluate((el, value) => (el.textContent = value), RESUME_TEXT);
   const pdf = await writer.pdf({ format: "A4" });
   await writer.close();
   return pdf;

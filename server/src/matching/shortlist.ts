@@ -444,7 +444,7 @@ export async function inParallel(tasks: (() => Promise<void>)[], limit: number):
   if (rejected) throw rejected.reason;
 }
 
-// Every open job with its features, p and cap for the user, saving nothing: for retraining the model and checking it.
+// Every open job with its features, p and cap for the user, saving nothing: for checking the scoring.
 export async function loadFeatures(db: Queryable, args: ScoringArgs): Promise<ScoredJob[]> {
   const { rows } = await db.query<ScoredJob>(
     `${scoredCtes(wordCounts(args))}

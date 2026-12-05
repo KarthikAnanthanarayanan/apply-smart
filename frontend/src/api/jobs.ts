@@ -3,7 +3,7 @@ import { request } from "./client";
 export type WorkMode = "on_site" | "hybrid" | "remote";
 export type EmploymentType = "internship" | "graduate" | "full_time" | "part_time" | "contract" | "casual";
 
-// The job card: one shape for every list (project/docs/api-contract.md).
+// The job card: one shape for every list.
 export interface Job {
   jobId: string;
   title: string;

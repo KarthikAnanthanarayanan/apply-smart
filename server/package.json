@@ -9,15 +9,8 @@
     "dev:prod": "APP_ENV=production npm run api & APP_ENV=production npm run worker & wait",
     "worker": "tsx src/worker/index.ts",
     "api": "tsx src/api/index.ts",
-    "pipeline:run": "tsx scripts/queueRun.ts pipeline",
-    "discover:run": "tsx scripts/queueRun.ts discover",
-    "scoring:run": "tsx scripts/queueRun.ts scoring",
-    "logos:run": "tsx scripts/queueRun.ts logos",
-    "regrade": "tsx scripts/regradePersonas.ts",
-    "calibrate": "APP_ENV=${APP_ENV:-local} tsx scripts/calibrate.ts",
-    "e2e:retrain": "APP_ENV=local tsx --test --test-timeout=7200000 src/matching/tests/retrainFeedback.e2e.ts",
     "typecheck": "tsc --noEmit -p config/tsconfig.json",
-    "migrate": "tsx scripts/migrate.ts",
+    "migrate": "tsx src/maintenance/migrate.ts",
     "test": "APP_ENV=local tsx --test 'src/**/*.test.ts'"
   },
   "dependencies": {

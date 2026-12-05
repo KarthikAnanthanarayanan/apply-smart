@@ -55,7 +55,7 @@ const INSERT_BATCH_SIZE = 500; // messages per pg-boss insert
 
 checkSettings();
 // WORKER_SCHEDULES=off (project/env/server/.env.local) keeps the nightly and weekly runs from starting by themselves, so a local
-// worker never sends Gemini a whole night's work; npm run pipeline:run and discover:run still queue them.
+// worker never sends Gemini a whole night's work.
 const schedulesOn = process.env.WORKER_SCHEDULES?.trim() !== "off";
 const boss = await startBoss({ schedule: schedulesOn, ...WORKER_BOSS_OPTIONS });
 if (!schedulesOn) console.log("WORKER_SCHEDULES=off: the nightly and weekly runs won't start on their own");

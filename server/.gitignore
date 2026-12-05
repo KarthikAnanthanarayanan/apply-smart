@@ -1,5 +1,5 @@
 # Dependencies (npm ci here, or npm ci in project/ for every package)
 node_modules/
 
-# Local run output: calibration and persona regrade results, the mocked Gemini's fault file
+# Local run output: logs, the mocked Gemini's fault file
 data/

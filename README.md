@@ -48,11 +48,11 @@ flowchart TB
     U4["Edit profile<br/>all matches re-graded"]
   end
 
-  subgraph FEEDBACK["Feedback · retraining"]
+  subgraph FEEDBACK["Feedback"]
     direction LR
     B1["Seen<br/>top 20 of Yours · half on screen 800ms<br/>once a session · sent every 15 s"] --> B3["user_job_feedback<br/>one row per user and job<br/>best place · sessions seen · outcome"]
     B2["Apply 1 · Undo or Move back -1<br/>in the same request"] --> B3
-    B3 --> B4["calibrate --with-feedback<br/>300 actions from 50 users<br/>within 20% of live · no worse on both holdouts"]
+    B3 --> B4["Kept for retraining<br/>deleted after 90 days unchanged"]
   end
 
   subgraph PLATFORM["Platform"]
@@ -66,10 +66,10 @@ flowchart TB
 
   subgraph REPO["Repository"]
     direction LR
-    G1["project/<br/>package.json: npm ci installs all<br/>env/ · supabase/ · certs/<br/>docs/guide.md · prettier"]
+    G1["project/<br/>npm ci: installs every package<br/>npm run supabase:start · test · typecheck<br/>env/ · supabase/ · certs/ · prettier"]
     G2["database/<br/>migrations · queries"]
-    G3["server/<br/>config/ · scripts/ · src/**/tests/"]
-    G4["frontend/<br/>config/ · src/**/tests/<br/>tests/ e2e · perf · support"]
+    G3["server/<br/>npm run migrate · dev<br/>config/ · src/**/tests/"]
+    G4["frontend/<br/>npm run dev · build<br/>config/ · src/**/tests/<br/>tests/ e2e · perf · support"]
   end
 
   A7 --> U1
@@ -84,6 +84,5 @@ flowchart TB
   U2 --> U3
   U3 --> B1
   U3 --> B2
-  B4 -->|"weights.ts"| M5
   U4 --> P1
 ```

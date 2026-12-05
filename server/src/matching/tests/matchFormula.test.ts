@@ -1,53 +1,16 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { readFileSync } from "node:fs";
-import {
-  MATCH_FORMULA,
-  FEATURES,
-  MAX_SCORE,
-  MIN_SCORE,
-  formulaWith,
-  matchScore,
-  probability,
-  weightsFile,
-  type Feature,
-} from "../matchFormula.js";
+import { MATCH_FORMULA, FEATURES, MAX_SCORE, MIN_SCORE, matchScore, probability, type Feature } from "../matchFormula.js";
 import { MODEL } from "../weights.js";
 
 const zero = Object.fromEntries(FEATURES.map((feature) => [feature, 0])) as Record<Feature, number>;
 const STEPS = Array.from({ length: 101 }, (_, i) => i / 100);
-
-describe("formulaWith", () => {
-  it("is the trained model with a formula file's values over it", () => {
-    const weights = { ...zero, roleMatch: 10 };
-    assert.deepEqual(formulaWith({ intercept: -5, weights, minYours: 300 }), { ...MATCH_FORMULA, intercept: -5, weights, minYours: 300 });
-    assert.deepEqual(formulaWith({}), MATCH_FORMULA);
-  });
-
-  it("refuses a file that isn't a formula, such as weights missing one", () => {
-    const { fitZ: _, ...missing } = MATCH_FORMULA.weights;
-    assert.throws(() => formulaWith({ weights: missing }));
-    assert.throws(() => formulaWith({ minYours: -1 }));
-    assert.throws(() => formulaWith({ margin: 0.1 }));
-  });
-});
 
 describe("the trained model", () => {
   it("is weights.ts's, with every feature weighted", () => {
     assert.equal(MATCH_FORMULA.intercept, MODEL.intercept);
     assert.deepEqual(Object.keys(MATCH_FORMULA.weights).sort(), [...FEATURES].sort());
     assert.ok(Number.isInteger(MODEL.version) && /^\d{4}-\d{2}-\d{2}$/.test(MODEL.trained));
-  });
-
-  it("is weights.ts as retraining writes it, so a retrain changes only the model", () => {
-    const file = readFileSync(new URL("../weights.ts", import.meta.url), "utf8");
-    const comments = file.split("\n").filter((line) => line.startsWith("//"));
-    const about = comments
-      .slice(comments.findIndex((line) => line.startsWith("// Version ")))
-      .map((line) => line.slice(3))
-      .join(" ")
-      .replace(/^Version \d+, trained \S+: /, "");
-    assert.equal(weightsFile(MODEL, about), file);
   });
 });
 

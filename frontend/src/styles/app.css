@@ -1,6 +1,6 @@
 /* ApplyAhead. Morning light: a luminous, barely-blue page with one white sheet on it.
-   Everything from "* box-sizing" to the reduced-motion block is project/docs/design/applyahead-prototype.html's own
-   CSS, unchanged; the tokens are in tokens.css. The app's own additions are at the end. */
+   Everything from "* box-sizing" to the reduced-motion block is the design's own CSS; the tokens are in tokens.css.
+   The app's own additions are at the end. */
 *,*::before,*::after{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%;scroll-padding-top:calc(env(safe-area-inset-top,0px) + 84px);scroll-padding-bottom:96px}
 body{background:var(--bg);color:var(--ink);font:400 15px/1.5 var(--body);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
@@ -675,7 +675,7 @@ main::after{background:radial-gradient(30% 46% at 22% 24%, color-mix(in srgb, va
   ::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important}
 }
 
-/* ---------- the app's own: the page base the prototype's viewer supplies, fonts, and states the prototype has no need for ---------- */
+/* ---------- the app's own: the page base, fonts, and states the design has no need for ---------- */
 :root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 body{margin:0}
 img{max-width:100%}
@@ -706,7 +706,7 @@ label.ghost:focus-within,label.choose:focus-within{outline:2px solid var(--brand
 .logo img{display:block;width:100%;height:100%;object-fit:contain;background:#fff}
 /* the year a course is expected to finish, under its field */
 .fl-yr .small{margin-top:-2px}
-/* sign-in: the providers' own marks on the prototype's buttons */
+/* sign-in: the providers' own marks on the buttons */
 .prov svg{flex:none}
 .prov[aria-disabled="true"]{cursor:progress}
 .signin-note{margin-top:2px}

@@ -9,7 +9,7 @@ import pg from "pg";
 //   add --dry-run to list what would be applied without applying it.
 // The record lives outside public, which PostgREST serves.
 
-const MIGRATIONS_DIR = path.resolve(import.meta.dirname, "../../database/migrations");
+const MIGRATIONS_DIR = path.resolve(import.meta.dirname, "../../../database/migrations");
 
 function parseArgs(argv: string[]): { env: string; dryRun: boolean } {
   let env = "local";
@@ -27,7 +27,7 @@ function parseArgs(argv: string[]): { env: string; dryRun: boolean } {
 async function main(): Promise<void> {
   const { env, dryRun } = parseArgs(process.argv.slice(2));
   process.env.APP_ENV = env;
-  const { appEnv, envFile } = await import("../../database/env.js");
+  const { appEnv, envFile } = await import("../../../database/env.js");
   const { DATABASE_URL } = process.env;
   if (!DATABASE_URL) throw new Error(`DATABASE_URL isn't set in ${envFile}`);
 

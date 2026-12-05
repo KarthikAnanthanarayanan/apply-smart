@@ -1,8 +1,7 @@
-import { z } from "zod";
 import { MODEL } from "./weights.js";
 
 // How a user's matches are picked and graded, with no AI call: a logistic regression learned from labelled jobs
-// (npm run calibrate -- --retrain, weights.ts), worked out in Postgres for every open job (shortlist.ts). A job's features, for one user:
+// (weights.ts), worked out in Postgres for every open job (shortlist.ts). A job's features, for one user:
 //   roleMatch     the cosine similarity of its summary (its title without stage and seniority words, field, level and
 //                 required credentials: jobSummaryText) to the nearest of the user's role summaries (the role, its field,
 //                 their level and credentials: roleSummaryText)
@@ -60,56 +59,6 @@ export const MATCH_FORMULA = {
 };
 export type MatchFormula = typeof MATCH_FORMULA;
 
-const FormulaSchema = z
-  .object({
-    intercept: z.number(),
-    weights: z.object(Object.fromEntries(FEATURES.map((feature) => [feature, z.number()])) as Record<Feature, z.ZodNumber>).strict(),
-    minYours: z.number().int().min(0),
-    cutoff: z.number().min(0).max(100),
-    credentialCap: z.number().min(0).max(100),
-    windowCap: z.number().min(0).max(100),
-  })
-  .partial()
-  .strict();
-
-// The formula with a formula file's values over the live one (npm run calibrate -- --formula measures another model so).
-export function formulaWith(override: unknown): MatchFormula {
-  return { ...MATCH_FORMULA, ...FormulaSchema.parse(override) };
-}
-
-// weights.ts with this model in it, as npm run calibrate -- --retrain --save or --with-feedback --save writes it. about: the comment's sentence on
-// how it was trained.
-export function weightsFile(model: { version: number; trained: string; intercept: number; weights: Weights }, about: string): string {
-  const words = `Version ${model.version}, trained ${model.trained}: ${about}`.split(" ");
-  const lines: string[] = [];
-  let line = "//";
-  for (const word of words) {
-    if (`${line} ${word}`.length > 120) {
-      lines.push(line);
-      line = "//";
-    }
-    line += ` ${word}`;
-  }
-  lines.push(line);
-  return [
-    "// The match model (matchFormula.ts) as trained: written by npm run calibrate -- --retrain --save (on the calibration",
-    "// labels) or --with-feedback --save (on them and real users' behaviour), which bump the version, so a new model ships as",
-    "// a code change.",
-    ...lines,
-    'import type { Weights } from "./matchFormula.js";',
-    "",
-    "export const MODEL = {",
-    `  version: ${model.version},`,
-    `  trained: ${JSON.stringify(model.trained)},`,
-    `  intercept: ${model.intercept},`,
-    "  weights: {",
-    ...FEATURES.map((feature) => `    ${feature}: ${model.weights[feature]},`),
-    "  } satisfies Weights,",
-    "};",
-    "",
-  ].join("\n");
-}
-
 // The chance a job with these features is a good match.
 export function probability(formula: Pick<MatchFormula, "intercept" | "weights">, features: Record<Feature, number>): number {
   let logit = formula.intercept;
@@ -118,7 +67,7 @@ export function probability(formula: Pick<MatchFormula, "intercept" | "weights">
 }
 
 // A job's score from its chance of being a good match and the cap its unmet requirements set (MAX_SCORE with none).
-// The scoring SQL works out the same (shortlist.ts); this is for retraining, which replays it.
+// The scoring SQL works out the same (shortlist.ts); the tests check it against this.
 export function matchScore(p: number, cap: number = MAX_SCORE): number {
   return Math.round(clamp((clamp(100 * p) * cap) / MAX_SCORE));
 }

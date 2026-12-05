@@ -1,5 +1,4 @@
-// The privacy policy, as project/docs/design/applyahead-prototype.html has it, except where the prototype would no
-// longer be true: matches flag no requirements, Google's AI also turns the roles a user wants into embeddings, some
+// The privacy policy. Matches flag no requirements, Google's AI also turns the roles a user wants into embeddings, some
 // Apply links open a listing rather than the employer's own site, and a resume chosen before signing in waits in the
 // browser. [legal name and ABN] and [privacy email] are placeholders, highlighted until they're filled in.
 export const PRIVACY_POLICY = `<article class="doc" aria-labelledby="pol-h">

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { LOGO_HOST, mockApi } from "./mockApi";
 
-// The visitor feed with nothing but messy jobs: the prototype's two and 20 real ones taken from the database as the API
+// The visitor feed with nothing but messy jobs: two made-up ones and 20 real ones taken from the database as the API
 // sends them (fixtures/messy-jobs.json: the longest titles and employer names, jobs in many places, no place, long
 // hourly pay, and jobs with nothing but a title and employer). Every row must stay compact and nothing may scroll
 // sideways. SHOTS_DIR=<folder> saves a screenshot at each width.

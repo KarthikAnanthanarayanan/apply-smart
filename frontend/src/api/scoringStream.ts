@@ -2,7 +2,7 @@ import { config } from "../lib/config";
 import { ApiError } from "./client";
 import type { Match, MatchCounts } from "./matches";
 
-// GET /matches/stream (project/docs/api-contract.md, Live scoring): the scoring run as server-sent events, read with
+// GET /matches/stream: the scoring run as server-sent events, read with
 // fetch and a stream reader so the request can carry the Authorization header.
 
 export interface ScoringProgress {

@@ -64,7 +64,7 @@ export function scoringInputs(loaded: unknown, parsed: ResumeProfile | null, now
 // Scores every open job for the user and saves their matches (shortlist.ts: Yours and the jobs they applied to; each
 // change reaches their feed through Realtime). Every profile change runs it again over the whole list. A run with
 // errors fails its queue job (worker/index.ts), so pg-boss tries it again.
-// formula: the trained model unless another is being measured (npm run calibrate -- --formula).
+// formula: the trained model unless a test gives another.
 export async function scoreMatches(
   userId: string,
   deps = scoringDeps,

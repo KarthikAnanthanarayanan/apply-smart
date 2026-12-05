@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { isLocalUrl } from "../../src/site/localOnly";
+import { RESUME_TEXT } from "./resumeText";
 import { admin, createSession } from "./session";
 
 // Resume uploads through the real local API, queue and worker, with Gemini mocked: start the stack with
@@ -29,9 +30,8 @@ test.afterAll(async () => {
 });
 
 async function resumePdf(page: Page, marker: string): Promise<Buffer> {
-  const text = readFileSync(`${root}server/src/test-resumes/personas/graduate_nurse.txt`, "utf8");
   await page.setContent(`<pre style="font: 12px/1.4 sans-serif; white-space: pre-wrap"></pre>`);
-  await page.locator("pre").evaluate((el, value) => (el.textContent = value), `${text}\n\nRef ${marker}`);
+  await page.locator("pre").evaluate((el, value) => (el.textContent = value), `${RESUME_TEXT}\n\nRef ${marker}`);
   return page.pdf({ format: "A4" });
 }
 

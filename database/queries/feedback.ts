@@ -1,7 +1,7 @@
 import { supabase } from "../client.js";
 
-// What users do with the jobs they're shown (user_job_feedback, migration 0093), which retraining reads
-// (npm run calibrate -- --with-feedback). One row per user and job, updated in place.
+// What users do with the jobs they're shown (user_job_feedback, migration 0093), kept to retrain the match
+// model on. One row per user and job, updated in place.
 
 export type Outcome = 1 | -1; // applied and kept; taken back (Undo or Move back)
 

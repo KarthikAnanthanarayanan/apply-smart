@@ -1,4 +1,4 @@
-// The hero art for Jobs, Why you’re ahead and the profile pages, as in project/docs/design/applyahead-prototype.html.
+// The hero art for Jobs, Why you’re ahead and the profile pages.
 // It's static markup: Hero shows the art for the page and plays its intro by toggling the "play" class.
 export const HERO_ART = `
     <div class="art art-main" aria-hidden="true">

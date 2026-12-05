@@ -1,4 +1,5 @@
-Jack O'Brien
+// A made-up resume for the tests to upload and parse.
+export const RESUME_TEXT = `Jack O'Brien
 A-Grade Electrician | Ipswich QLD | 0400 555 303 | jack.obrien.sparky@example.com
 
 SUMMARY
@@ -23,4 +24,4 @@ Testing and tagging
 SKILLS
 Switchboard installation, cable pulling and termination, PLC basics (Allen-Bradley), fault finding, reading drawings, solar PV, data cabling (Cat6)
 
-Driver licence: Open QLD C class, own tools and ute.
+Driver licence: Open QLD C class, own tools and ute.`;
