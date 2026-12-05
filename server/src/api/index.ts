@@ -1,5 +1,6 @@
 import { serve } from "@hono/node-server";
-import { listMatches } from "../matching/listMatches.js";
+import { listMatches, matchCards } from "../matching/listMatches.js";
+import { listenForScoring } from "../matching/scoringEvents.js";
 import { confirmProfile } from "../resumes/confirmProfile.js";
 import { loadResumeStatus } from "../resumes/resumes.js";
 import { uploadResume } from "../resumes/uploadResume.js";
@@ -11,11 +12,12 @@ import { touchLastActive } from "../../../database/queries/profiles.js";
 import { checkSettings } from "../shared/env.js";
 import { cachedFirstPage, isFirstPage, listFeed } from "../jobs/search/listFeed.js";
 import { countActiveBoards, countRows } from "../../../database/queries/feed.js";
-import { countMatches, setApplied } from "../../../database/queries/matches.js";
+import { countMatches, countMatchViews, setApplied } from "../../../database/queries/matches.js";
 import { loadProfile } from "../../../database/queries/profiles.js";
 import { ConfirmedProfileSchema } from "../resumes/profile.js";
 import { addressReader } from "./clientAddress.js";
 import type { JobStats } from "./types.js";
+import { ScoringRelay } from "./scoringStream.js";
 
 // This connects boss to API
 
@@ -24,6 +26,9 @@ const corsOrigins = readCorsOrigins(process.env.CORS_ORIGINS);
 const proxyHops = readProxyHops(process.env.TRUSTED_PROXY_HOPS);
 const port = readApiPort(process.env.API_PORT);
 const boss = await startBoss({ max: 2, supervise: false, schedule: false });
+// The worker's scoring runs, heard on their own connection, for GET /matches/stream.
+const scoringRuns = new ScoringRelay();
+const scoringEvents = listenForScoring((event) => scoringRuns.handle(event));
 
 // The visitor feed's first page, built now so the first visitor doesn't wait for it.
 const firstPage = cachedFirstPage(() => listFeed({}));
@@ -49,6 +54,13 @@ const app = createApp(
       const [saved, matches, scoring] = await Promise.all([loadProfile(userId), countMatches(userId), isScoring(boss, userId)]);
       const parsed = ConfirmedProfileSchema.safeParse(saved);
       return { profile: parsed.success ? parsed.data : null, matches, scoring, shortlist: matches };
+    },
+    scoring: {
+      runs: scoringRuns,
+      isScoring: (userId) => isScoring(boss, userId),
+      lastRunFailed: (userId) => lastScoringFailed(boss, userId),
+      matchCards: (userId, jobIds) => matchCards(userId, jobIds),
+      countMatchViews,
     },
     listFeed: (query) => (isFirstPage(query) ? firstPage() : listFeed(query)),
     listOtherJobs: (userId, query) => listFeed(query, undefined, userId),
@@ -82,6 +94,7 @@ async function shutdown(signal: NodeJS.Signals): Promise<void> {
   stopping = true;
   console.log(`${signal} received, stopping the API`);
   server.close();
+  await scoringEvents.stop();
   try {
     await boss.stop({ graceful: true });
   } catch (err) {

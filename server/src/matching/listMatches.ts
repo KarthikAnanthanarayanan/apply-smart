@@ -1,5 +1,12 @@
 import { z } from "zod";
-import { countMatchViews, loadMatchRows, type MatchCursor, type MatchRow, type MatchView } from "../../../database/queries/matches.js";
+import {
+  countMatchViews,
+  loadMatchCards,
+  loadMatchRows,
+  type MatchCursor,
+  type MatchRow,
+  type MatchView,
+} from "../../../database/queries/matches.js";
 import { validationMessage } from "../shared/errors.js";
 import { cardDetails } from "../jobs/jobCard.js";
 import { readJobFilters } from "../jobs/search/filters.js";
@@ -25,7 +32,7 @@ const Timestamp = z.iso.datetime({ offset: true }).refine((at) => !at.startsWith
 const OpenCursorSchema = z.tuple([z.number().int().min(0).max(100), Timestamp, z.uuid()]);
 const AppliedCursorSchema = z.tuple([z.literal("applied"), Timestamp, z.uuid()]);
 
-interface Match {
+export interface Match {
   jobId: string;
   title: string;
   company: string | null;
@@ -96,6 +103,18 @@ export async function listMatches(
     nextCursor: rows.length > limit && last ? encodeCursor(view, last) : null,
     counts,
   };
+}
+
+// The user's matches of these jobs, best first: the cards the live scoring stream sends as a run saves them.
+export async function matchCards(
+  userId: string,
+  jobIds: string[],
+  load: (userId: string, jobIds: string[]) => Promise<MatchRow[]> = loadMatchCards,
+  loadListed: (jobIds: string[]) => Promise<Set<string>> = loadListedJobIds,
+): Promise<Match[]> {
+  const rows = await load(userId, jobIds);
+  const listed = await loadListed(rows.map((row) => row.job_id));
+  return rows.map((row) => toMatch(row, listed.has(row.job_id)));
 }
 
 function toMatch(row: MatchRow, listing: boolean): Match {

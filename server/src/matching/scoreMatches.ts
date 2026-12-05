@@ -3,12 +3,12 @@ import { normaliseTitle } from "../../../database/queries/titles.js";
 import { baseTitle } from "../jobs/ingest/baseTitle.js";
 import type { ResumeProfile } from "../resumes/profile.js";
 import { loadLatestResumeProfile } from "../resumes/resumes.js";
-import { queryInParallel } from "../shared/database.js";
+import { query, queryInParallel, SCORING_CONNECTIONS } from "../shared/database.js";
 import { errorMessage } from "../shared/errors.js";
 import { candidateFacts, missingCredentials, personGrade, type CandidateFacts } from "./factChecks.js";
 import { MATCH_FORMULA, type MatchFormula } from "./matchFormula.js";
 import { profileDetails, profileHash, profileText, ScoringProfileSchema, type ScoringProfile } from "./profileText.js";
-import { scoreAndSave, type Role, type ScoringArgs, type ScoringStats } from "./shortlist.js";
+import { scoreAndSave, type Role, type SavingProgress, type ScoringArgs, type ScoringStats } from "./shortlist.js";
 import { titleField, titleWords } from "./signals.js";
 
 // Database calls, passed in so tests can run without them. A scoring run is SQL with the trained weights (weights.ts)
@@ -16,13 +16,22 @@ import { titleField, titleWords } from "./signals.js";
 export const scoringDeps = {
   loadProfile: loadProfileForScoring,
   loadLatestResumeProfile,
-  scoreAndSave: (args: ScoringArgs) => scoreAndSave({ query: queryInParallel }, args),
+  countScorable: async () =>
+    (await query<{ n: number }>("select count(*)::int as n from jobs where summary_embedding is not null", [])).rows[0]!.n,
+  // The scoring statement may use parallel workers; the saves after it share the pool, one less than its connections
+  // at once so another run can still score.
+  scoreAndSave: (args: ScoringArgs, onSaved: (progress: SavingProgress) => unknown) =>
+    scoreAndSave({ queryAll: queryInParallel, query }, args, { onSaved, concurrency: Math.max(1, SCORING_CONNECTIONS - 1) }),
 };
+
+// What a run tells as it goes (scoringEvents.ts sends it on to the API): progress (jobs scored of the open jobs, and
+// Yours matches saved), from 0 at its start, and the Yours matches each save saved, best first; the best 30 first.
+export type RunEvent = { kind: "progress"; scored: number; total: number; found: number } | { kind: "saved"; jobIds: string[] };
 
 // How a run ended, for the log: "nothing to score" is a user without a confirmed profile.
 type ScoringOutcome = "scored" | "nothing to score";
 
-interface ScoringResult {
+export interface ScoringResult {
   outcome: ScoringOutcome;
   stats: ScoringStats | null;
   errors: string[];
@@ -59,15 +68,20 @@ export function scoringInputs(loaded: unknown, parsed: ResumeProfile | null, now
 export async function scoreMatches(
   userId: string,
   deps = scoringDeps,
-  { now = new Date(), formula = MATCH_FORMULA }: { now?: Date; formula?: MatchFormula } = {},
+  {
+    now = new Date(),
+    formula = MATCH_FORMULA,
+    onEvent = async () => {},
+  }: { now?: Date; formula?: MatchFormula; onEvent?: (event: RunEvent) => unknown } = {},
 ): Promise<ScoringResult> {
   const errors: string[] = [];
-  const [loaded, parsed] = await Promise.all([
+  const [loaded, parsed, total] = await Promise.all([
     deps.loadProfile(userId),
     deps.loadLatestResumeProfile(userId).catch((err) => {
       errors.push(`loading their resume failed: ${errorMessage(err)}`);
       return null;
     }),
+    deps.countScorable().catch(() => 0),
   ]);
   const inputs = scoringInputs(loaded, parsed, now);
   if (!inputs) {
@@ -77,7 +91,14 @@ export async function scoreMatches(
   if (inputs.staleProfile) console.log(`user ${userId}: their profile's embedding is of the profile they last confirmed`);
 
   try {
-    const stats = await deps.scoreAndSave(scoringArgs(userId, inputs, formula, now));
+    await onEvent({ kind: "progress", scored: 0, total, found: 0 });
+    let found = 0; // Yours matches saved so far
+    const stats = await deps.scoreAndSave(scoringArgs(userId, inputs, formula, now), async (progress) => {
+      const yours = progress.saved.filter((match) => match.inYours).map((match) => match.id);
+      found += yours.length;
+      if (yours.length > 0) await onEvent({ kind: "saved", jobIds: yours });
+      await onEvent({ kind: "progress", scored: progress.scored, total: progress.scored, found });
+    });
     console.log(`user ${userId}: ${describe(stats, inputs.roles)}`);
     return { outcome: "scored", stats, errors };
   } catch (err) {

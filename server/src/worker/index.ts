@@ -7,7 +7,7 @@ import { cleanseData } from "../maintenance/cleanseData.js";
 import { discoverCompanies } from "../jobs/discovery/discoverCompanies.js";
 import { refreshLogos } from "../jobs/logos/refreshLogos.js";
 import { logoStorageBytes } from "../../../database/queries/logos.js";
-import { scoreMatches } from "../matching/scoreMatches.js";
+import { scoreAndTell } from "../matching/scoringEvents.js";
 import { fillMissingSummaries } from "../matching/userRoles.js";
 import { parseResume } from "../resumes/parseResume.js";
 import { PARSE_CONCURRENCY } from "../resumes/parseConcurrency.js";
@@ -177,18 +177,11 @@ try {
 }
 
 // On demand queue connection (user facing, whole differnet pipeline)
+// Each run tells the API how it's going (matching/scoringEvents.ts), for users watching it.
 const scoreMatchesJob = async ([job]: JobWithMetadata<{
   userId: string;
 }>[]) => {
-  const onDemand = job!.priority >= ON_DEMAND_PRIORITY;
-  const run = async () => {
-    const { errors } = await scoreMatches(job!.data.userId);
-    if (errors.length > 0) throw new Error(errors.join("\n"));
-  };
-  await logFailure(
-    job!.name,
-    () => (onDemand ? runOnDemand(run) : run()), // set it to on-demand so its on the frontlines
-  );
+  await logFailure(job!.name, () => scoreAndTell({ userId: job!.data.userId, runId: job!.id, lastAttempt: isLastAttempt(job!) }));
 };
 
 // HELPERS

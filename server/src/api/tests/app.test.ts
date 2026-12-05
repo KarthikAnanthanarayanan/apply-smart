@@ -26,6 +26,13 @@ function app(overrides: Partial<ApiDeps & PublicDeps> = {}, options: Parameters<
       listOtherJobs: async () => ({ ok: true, jobs: [], nextCursor: null, total: null }),
       setApplied: async () => undefined,
       loadProfile: async () => ({ profile: null, matches: 0, scoring: false, shortlist: 0 }),
+      scoring: {
+        runs: { current: () => null, subscribe: () => () => {} },
+        isScoring: async () => false,
+        lastRunFailed: async () => false,
+        matchCards: async () => [],
+        countMatchViews: async () => ({ yours: 0, more: 0, applied: 0 }),
+      },
       listFeed: async () => ({ ok: true, jobs: [], nextCursor: null, total: 0 }),
       loadStats: async () => ({ jobs: 3, employers: 2 }),
       clientAddress: addressReader(2),

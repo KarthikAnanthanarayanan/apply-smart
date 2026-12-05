@@ -60,6 +60,14 @@ export async function loadMatchRows({
   return data as MatchRow[];
 }
 
+// The user's matches of these jobs, as list_matches gives each, best first.
+export async function loadMatchCards(userId: string, jobIds: string[]): Promise<MatchRow[]> {
+  if (jobIds.length === 0) return [];
+  const { data, error } = await supabase.rpc("match_cards", { p_user_id: userId, p_job_ids: jobIds });
+  if (error) throw new Error(`Could not load matches: ${error.message}`);
+  return data as MatchRow[];
+}
+
 export async function countMatches(userId: string): Promise<number> {
   const { count, error } = await supabase.from("job_matches").select("job_id", { count: "exact", head: true }).eq("user_id", userId);
   if (error) throw new Error(`Could not count matches: ${error.message}`);

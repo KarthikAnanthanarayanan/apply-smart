@@ -125,11 +125,14 @@ export const QUEUE_SETTINGS: Record<string, QueueSettings> = {
     retryDelay: 15 * 60,
     expireInSeconds: 15 * 60,
   },
+  // A user may be watching a run (GET /matches/stream): a new one wakes an idle worker at once, and a failed one is
+  // tried again soon.
   [SCORE_MATCHES]: {
     policy: "stately",
     retryLimit: 1,
-    retryDelay: 60,
+    retryDelay: 5,
     expireInSeconds: 15 * 60,
+    notify: true,
   },
   // A user waits on every parse: a new one wakes an idle worker straight away (LISTEN/NOTIFY, see WORKER_BOSS_OPTIONS)
   // instead of on its next poll, so the 50 parse workers can poll rarely.

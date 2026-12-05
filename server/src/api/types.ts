@@ -5,6 +5,7 @@ import type { MatchPage } from "../matching/listMatches.js";
 import type { Context } from "hono";
 import type { FeedPage } from "../jobs/search/listFeed.js";
 import type { ConfirmedProfile } from "../resumes/profile.js";
+import type { ScoringStreamDeps } from "./scoringStream.js";
 
 // Everything the routes need, passed in so tests can run the app without Supabase or pg-boss.
 export interface ApiDeps {
@@ -18,6 +19,7 @@ export interface ApiDeps {
   // The applied_at after the change (null once moved back), or undefined when the job doesn't exist.
   setApplied: (userId: string, jobId: string, applied: boolean) => Promise<string | null | undefined>;
   loadProfile: (userId: string) => Promise<SavedProfile>;
+  scoring: ScoringStreamDeps; // GET /matches/stream
 }
 
 interface SavedProfile {

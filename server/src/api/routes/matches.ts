@@ -1,6 +1,8 @@
 import { Hono, type Context } from "hono";
+import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import { rateLimit } from "../middleware/rateLimit.js";
+import { streamScoring } from "../scoringStream.js";
 import type { ApiDeps, ApiEnv } from "../types.js";
 
 // Gets job matches per resume
@@ -16,6 +18,10 @@ export function matchesRoutes(deps: ApiDeps): Hono<ApiEnv> {
     if (!page.ok) return c.json({ error: page.reason }, 400);
     return c.json({ matches: page.matches, nextCursor: page.nextCursor, counts: page.counts });
   });
+
+  // The user's scoring run as it goes (api/scoringStream.ts). A page opens it after confirming, or on loading mid-run.
+  const streamRate = rateLimit({ name: "match stream", limit: 60, windowMs: 60_000 });
+  routes.get("/matches/stream", streamRate, (c) => streamSSE(c, (sse) => streamScoring(sse, c.get("userId"), deps.scoring)));
 
   // The jobs not graded for the user, newest posted first: their More roles.
   routes.get("/matches/others", listRate, async (c) => {

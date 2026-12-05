@@ -8,7 +8,7 @@ import { MATCH_FORMULA } from "../matchFormula.js";
 import { roleSummaries } from "../userRoles.js";
 import { MODEL } from "../weights.js";
 import { profileDetails, profileHash, profileText } from "../profileText.js";
-import { describe as describeRun, scoreMatches, scoringDeps, scoringRoles } from "../scoreMatches.js";
+import { describe as describeRun, scoreMatches, scoringDeps, scoringRoles, type RunEvent } from "../scoreMatches.js";
 import type { ScoringArgs, ScoringStats } from "../shortlist.js";
 
 process.env.GEMINI_API_KEY ||= "test-key";
@@ -54,6 +54,7 @@ function fakes(over: Partial<typeof scoringDeps> = {}) {
   const deps: typeof scoringDeps = {
     loadProfile: async () => SAVED,
     loadLatestResumeProfile: async () => RESUME,
+    countScorable: async () => 900,
     scoreAndSave: async (args) => {
       calls.scored.push(args);
       return STATS;
@@ -115,6 +116,28 @@ describe("scoreMatches", () => {
     const none = fakes({ loadProfile: async () => ({ ...SAVED, profile_hash: null }) });
     await scoreMatches("u1", none.deps, { now: NOW });
     assert.equal(none.calls.scored[0]!.useProfile, false);
+  });
+
+  it("tells the run's start, then each batch of Yours saved and how far it's got", async () => {
+    const kept = (id: string, inYours = true) => ({ id, score: 50, matchedTitle: "Registered Nurse", inYours });
+    const { deps } = fakes({
+      scoreAndSave: async (_args, onSaved) => {
+        await onSaved({ scored: 880, saved: [kept("a"), kept("b")], found: 2 });
+        await onSaved({ scored: 880, saved: [kept("c"), kept("applied", false)], found: 4 });
+        await onSaved({ scored: 880, saved: [kept("applied too", false)], found: 5 });
+        return STATS;
+      },
+    });
+    const events: RunEvent[] = [];
+    await scoreMatches("u1", deps, { now: NOW, onEvent: (event) => events.push(event) });
+    assert.deepEqual(events, [
+      { kind: "progress", scored: 0, total: 900, found: 0 },
+      { kind: "saved", jobIds: ["a", "b"] },
+      { kind: "progress", scored: 880, total: 880, found: 2 },
+      { kind: "saved", jobIds: ["c"] },
+      { kind: "progress", scored: 880, total: 880, found: 3 },
+      { kind: "progress", scored: 880, total: 880, found: 3 },
+    ]);
   });
 
   it("reports a failed scoring statement, so the queue tries the run again", async () => {
