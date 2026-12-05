@@ -66,6 +66,15 @@ anything querying roles/titles is tested; step 5 alone at the end.
   Left for step 5: port-checklist.md (still says How we score) deleted with LAST B; old worktrees scratchpad/old and
   ~/apply-smart-clean; user branches backup-before-squash (4 unmerged commits, 2026-11-29) and free-tier-limits
   (merged) are the user's: leave, mention in report.
+- STEP 5 progress: real-stack journey e2e passes desktop/tablet/phone (spec fixed for "See score for"). Browser timing
+  on the real local stack (live Gemini embed in confirm ~0.7s): first card ~0.95s after Find my matches, first 30 and
+  full list ~1.0-1.1s; the UI's card pacing had made the full list wait ~8.6s -> fixed (5104e69: first 30 card by card,
+  rest at once). Uploads e2e (f96dfc4, npm run dev:mock + npm run e2e:uploads): 429 -> retry -> fallback ready; 50 at
+  once was slowest 9.6s vs 1.6s alone (a new reader thread per PDF, 8 at a time, ~0.5s each) -> pool of 8 warm reader
+  threads: with a 3s mock parse, alone 3.2s, 50 at once median 4.2s slowest 4.6s. Step 9 Prosple: adapter already sends
+  PROSPLE_CLIENT_ID/SECRET and skips cleanly without them; NOT SET in any env file (user to add to prod env).
+  No linter configured: "lint" = prettier format:check + tsc. Next: prototype visual check, LAST B, LAST C, project_id
+  rename, fresh clone, README/svg, prod.
 - Final report (short): what was stopped/rewritten in step 0, what changed, Gemini limits found + concurrency set, time
   to first 30 jobs and full list, manual Supabase/Google/Azure settings.
 
