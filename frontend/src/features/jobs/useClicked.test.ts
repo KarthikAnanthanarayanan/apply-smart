@@ -22,7 +22,6 @@ function setup(token: string | null, tab: Tab, job: Job | Match) {
       counts: null,
       loading: false,
       error: "",
-      retryAt: null,
     });
     return { list, ...useClicked({ token, tab, list, setList, showToast, onGone: () => undefined }) };
   });

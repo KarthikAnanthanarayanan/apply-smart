@@ -20,9 +20,7 @@ describe("request", () => {
     expect(err).toMatchObject({ message: "Too many requests", status: 429 });
   });
 
-  it("returns nothing for 204 and explains a network failure", async () => {
-    respondWith(204);
-    await expect(request("/account", { method: "DELETE" })).resolves.toBeUndefined();
+  it("explains a network failure", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => Promise.reject(new TypeError("offline"))),

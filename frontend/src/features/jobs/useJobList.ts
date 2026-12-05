@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError, errorMessage } from "../../api/client";
+import { errorMessage } from "../../api/client";
 import { fetchJobs, listParams, type Job } from "../../api/jobs";
 import { fetchMatches, fetchOtherJobs, type Match, type MatchCounts, type MatchView } from "../../api/matches";
 import { visitorClicked, visitorClicks } from "../../lib/visitorClicks";
@@ -18,7 +18,6 @@ export interface ListState {
   counts: MatchCounts | null; // the user's matches in each tab, once a page of matches has loaded
   loading: boolean;
   error: string;
-  retryAt: number | null; // when a rate-limited request may be retried, in epoch ms
 }
 
 interface Page {
@@ -69,7 +68,7 @@ async function fetchPage(options: Options, cursor: string | null): Promise<Page>
 
 export function useJobList(options: Options) {
   const { enabled, ready, userId, q, tab } = options;
-  const [list, setList] = useState<ListState>({ key: "", ...empty, loading: true, error: "", retryAt: null });
+  const [list, setList] = useState<ListState>({ key: "", ...empty, loading: true, error: "" });
   const latest = useRef(0);
   const opts = useRef(options);
   opts.current = options;
@@ -83,7 +82,6 @@ export function useJobList(options: Options) {
       key,
       loading: true,
       error: "",
-      retryAt: null,
     }));
     try {
       const page = await fetchPage(opts.current, cursor);
@@ -99,13 +97,11 @@ export function useJobList(options: Options) {
           counts: page.counts ?? l.counts,
           loading: false,
           error: "",
-          retryAt: null,
         };
       });
     } catch (err) {
       if (request !== latest.current) return;
-      const wait = err instanceof ApiError ? err.retryAfterSeconds : null;
-      setList((l) => ({ ...l, key, loading: false, error: errorMessage(err), retryAt: wait ? Date.now() + wait * 1000 : null }));
+      setList((l) => ({ ...l, key, loading: false, error: errorMessage(err) }));
     }
   }, []);
 

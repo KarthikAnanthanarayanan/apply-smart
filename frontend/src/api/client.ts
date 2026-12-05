@@ -4,7 +4,6 @@ export class ApiError extends Error {
   constructor(
     message: string,
     readonly status: number,
-    readonly retryAfterSeconds: number | null = null,
   ) {
     super(message);
   }
@@ -32,13 +31,10 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   } catch {
     throw new ApiError(NETWORK_ERROR, 0);
   }
-  if (res.status === 204) return undefined as T;
   const body = await readJson(res);
   if (!res.ok) {
     const message = (body as { error?: unknown } | null)?.error;
-    const retryAfter = Number(res.headers.get("retry-after"));
-    const retryAfterSeconds = res.status === 429 && retryAfter > 0 ? Math.ceil(retryAfter) : null;
-    throw new ApiError(typeof message === "string" ? message : UNKNOWN_ERROR, res.status, retryAfterSeconds);
+    throw new ApiError(typeof message === "string" ? message : UNKNOWN_ERROR, res.status);
   }
   return body as T;
 }
