@@ -1,4 +1,4 @@
-# API contract (frontend <-> server)
+# API contract (frontend <-> server), ApplyAhead
 
 Agreed before the backend and frontend streams build against it. Either side changes a shape only by changing this
 file first, in its own commit on main. All paths are under `/api/v1`. Bodies are JSON; keys are camelCase except the
@@ -101,6 +101,30 @@ interface ConfirmedProfile {
   education?: Education[]; experience?: Role[]; projects?: Project[];
 }
 ```
+
+## Live scoring (token)
+
+Scoring is SQL only (the trained weights in server/src/matching/weights.ts; no Gemini call while scoring). A run
+starts when a profile is confirmed (or changed). It saves the user's best 30 jobs first, then the rest.
+
+- `GET /matches/stream` -> `text/event-stream`, sent with the `Authorization` header (the frontend reads it with
+  `fetch` and a stream reader, not `EventSource`). Events, each `event: <name>` + `data: <JSON>`:
+  - `progress` `{ scored: number, total: number, found: number }`: jobs scored so far, jobs this run scores, and
+    matches saved so far. The status card shows `Math.round(scored / total * 100)`% and the counts. Sent as the run
+    moves, at most every 250ms.
+  - `matches` `{ matches: Match[] }`: matches as they are saved, best first within each event. The first event holds
+    the best 30 (fewer when fewer qualify); cards appear one by one as events arrive.
+  - `done` `{ counts: MatchCounts }`: the run finished; the stream closes.
+  - `failed` `{ error: string }`: the run failed (a calm sentence); the stream closes.
+  With no run going, the stream sends `done` straight away. A client that reconnects mid-run gets a `progress` event
+  and the matches saved so far, then the rest live.
+- `GET /profile` keeps `scoring`, `matches` and `shortlist`, so a page that loads mid-run knows to open the stream.
+
+## Optimistic updates (no new endpoints)
+
+Apply, Undo, Move back, profile edits and role changes show their result at once; the request runs behind. When it
+fails, the UI rolls back (a card glides back to where it was) and shows the error sentence in the black toast. The
+server's error bodies stay one calm sentence.
 
 ## Gone
 
