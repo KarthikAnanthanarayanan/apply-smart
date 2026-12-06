@@ -125,11 +125,11 @@ flowchart TB
     direction LR
     M1("<b>Read profile</b><br/><small>embedded at confirm</small>"):::step
     M2("<b>Role match</b><br/><small>summaries · title words</small>"):::step
-    M3("<b>Ad fit</b><br/><small>z-score among their ads</small>"):::step
+    M3("<b>Ad fit</b><br/><small>vs their average fit</small>"):::step
     M4("<b>Level</b><br/><small>below · fits · 1, 2 or 3+ up</small>"):::step
-    M5("<b>Logistic model</b><br/><small>p · newest saved weights</small>"):::step
+    M5("<b>Logistic model</b><br/><small>chance · newest saved weights</small>"):::step
     M6("<b>Yours</b><br/><small>score ≥ 30 · at least 250</small>"):::step
-    M7("<b>Score · caps</b><br/><small>100 × p · hard needs</small>"):::step
+    M7("<b>Score · caps</b><br/><small>100 × chance · hard needs</small>"):::step
     M8("<b>Save changes</b><br/><small>best 30 first · no AI</small>"):::step
     M1 --> M2
     M2 --> M3
