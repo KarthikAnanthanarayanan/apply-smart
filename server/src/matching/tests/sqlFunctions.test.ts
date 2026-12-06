@@ -115,6 +115,32 @@ describe("matching SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn't 
     }
   });
 
+  it("leaves a row kept only for its feedback out of Yours, Applied and the counts, its job in More roles", async () => {
+    await client.query("savepoint feedback");
+    try {
+      await client.query(
+        "update job_matches set match_score = null, scored_at = null, seen_count = 2, feedback_at = now() where user_id = $1 and job_id = $2",
+        [alice, jobs.unknown],
+      );
+      const view = async (name: string) =>
+        (await client.query<{ job_id: string }>("select job_id from list_matches($1, 10, $2)", [alice, name])).rows.map((r) => r.job_id);
+      assert.ok(!(await view("yours")).includes(jobs.unknown!));
+      assert.ok(!(await view("applied")).includes(jobs.unknown!));
+      const { rows } = await client.query("select yours::int, more::int, applied::int from match_view_counts($1)", [alice]);
+      const all = (await client.query<{ n: number }>("select count(*)::int as n from jobs")).rows[0]!.n;
+      assert.deepEqual(rows, [{ yours: 2, more: all - 2, applied: 0 }]);
+      const more = await client.query("select job_id from feed_jobs(100000, p_exclude_user => $1) where job_id = $2", [
+        alice,
+        jobs.unknown,
+      ]);
+      assert.equal(more.rowCount, 1, "its job is in More roles");
+      const cards = await client.query("select job_id from match_cards($1, $2)", [alice, [jobs.unknown]]);
+      assert.equal(cards.rowCount, 0);
+    } finally {
+      await client.query("rollback to savepoint feedback");
+    }
+  });
+
   it("lists every graded match not applied to in Yours, whatever its score, and counts the feed's other jobs as More roles", async () => {
     await client.query("savepoint bands");
     try {

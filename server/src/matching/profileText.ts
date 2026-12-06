@@ -8,7 +8,7 @@ import { GRADE_WORDS } from "./signals.js";
 // A saved profile as scoring and the matches list read it. The education, experience and projects are the ones the user
 // confirmed or edited, used instead of the resume parse's; a profile saved before it had them has them null.
 export const ScoringProfileSchema = z.object({
-  wanted_roles: z.array(z.string()).min(1), // the user's roles (user_role_summaries), in their order
+  wanted_roles: z.array(z.string()).min(1), // the user's roles, in their order
   role_summaries: z.array(z.string().nullable()).default([]), // each role's summary, null while it isn't worked out
   level: z.preprocess(readLevel, z.enum(LEVELS)),
   education: z

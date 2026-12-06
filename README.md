@@ -43,7 +43,7 @@ flowchart TB
     P2("<b>Normalise roles</b><br/><small>trim · no blanks or repeats</small>"):::step
     P3("<b>Save profile</b><br/><small>profiles · level · details</small>"):::step
     P4("<b>Embed new only</b><br/><small>role summaries · titles · profile</small>"):::step
-    P5("<b>Save roles</b><br/><small>user_role_summaries</small>"):::step
+    P5("<b>Save roles</b><br/><small>on the profile, with summaries</small>"):::step
     P6("<b>Check changes</b><br/><small>roles · details · failed run</small>"):::step
     P7("<b>Queue scoring</b><br/><small>on demand · right away</small>"):::queue
     P1 --> P2

@@ -35,11 +35,17 @@ test.afterAll(async () => {
   if (error && !/not.?found/i.test(error.message)) throw error;
 });
 
-// What the user did with the job, as recorded for retraining (user_job_feedback), once the API has written it.
+// What the user did with the job, as recorded for retraining (job_matches' feedback), once the API has written it:
+// outcome 1 applied, -1 taken back, 0 only seen, as retraining reads it.
 async function feedbackOf(jobId: string) {
-  const { data, error } = await admin.from("user_job_feedback").select("job_id, best_pos, seen_count, outcome").eq("user_id", userId!);
+  const { data, error } = await admin
+    .from("job_matches")
+    .select("job_id, best_pos, seen_count, applied_at, taken_back")
+    .eq("user_id", userId!)
+    .not("feedback_at", "is", null);
   if (error) throw error;
-  return { row: data.find((r) => r.job_id === jobId) ?? null, seen: data.filter((r) => r.seen_count > 0).length };
+  const rows = data.map(({ applied_at, taken_back, ...r }) => ({ ...r, outcome: applied_at ? 1 : taken_back ? -1 : 0 }));
+  return { row: rows.find((r) => r.job_id === jobId) ?? null, seen: rows.filter((r) => r.seen_count > 0).length };
 }
 
 // Against the real local API, worker, database and Gemini (the resume parse and the embeddings when the profile is

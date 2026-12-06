@@ -1,6 +1,6 @@
 // What real users did with the jobs they were shown, turned into lessons the match model can learn from.
 //
-// In: rows of user_job_feedback (one per user and job: the best place it reached in their Yours list, how many sessions
+// In: job_matches' feedback rows (one per user and job: the best place it reached in their Yours list, how many sessions
 // they saw it in near the top, and whether they applied and kept it, or took it back), with when each account was made.
 // Out: for each user, a list of labelled jobs: GOOD (they want jobs like this) or BAD (they don't), each with a weight
 // saying how much it should count.

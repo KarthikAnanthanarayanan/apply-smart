@@ -156,7 +156,8 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
     await q("create temporary table role_summaries (summary text primary key, embedding halfvec(128)) on commit drop");
     await q("create temporary table profiles (id uuid primary key, profile_embedding vector(768)) on commit drop");
     await q(`create temporary table job_matches (user_id uuid, job_id uuid, match_score smallint, scored_at timestamptz,
-             applied_at timestamptz, primary key (user_id, job_id)) on commit drop`);
+             applied_at timestamptz, best_pos smallint, seen_count smallint not null default 0,
+             taken_back boolean not null default false, feedback_at timestamptz, primary key (user_id, job_id)) on commit drop`);
   });
 
   after(async () => {
@@ -442,6 +443,24 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
     assert.notEqual(mine.get("t000")!.applied_at, null, "the applied job stays, graded");
     assert.ok(!mine.has("t001") || mine.get("t001")!.applied_at === null);
     assert.equal((await matches(other)).size, 1, "another user's match is untouched");
+  });
+
+  it("keeps a match that holds feedback once it falls off Yours, without its score, and scores it again when it's back", async () => {
+    await steppedJobs(20);
+    const formula = BY_TITLE({ minYours: 10, cutoff: 101 });
+    await score(["nurse"], { formula });
+    await q("update job_matches set seen_count = 2, best_pos = 10, feedback_at = now() where user_id = $1 and job_id = $2", [
+      user,
+      ids.get("t009"),
+    ]);
+    const fewer = await score(["nurse"], { formula: { ...formula, minYours: 5 } });
+    assert.equal(fewer.removed, 5);
+    const seen = (await q("select match_score, seen_count from job_matches where user_id = $1 and job_id = $2", [user, ids.get("t009")]))
+      .rows[0];
+    assert.deepEqual(seen, { match_score: null, seen_count: 2 });
+    assert.equal((await matches()).size, 6, "five in Yours, and the one kept for its feedback");
+    await score(["nurse"], { formula });
+    assert.notEqual((await matches()).get("t009")!.match_score, null);
   });
 
   it("keeps Yours at its size after an Apply, an Undo and a Move back, once the top-up run scores again", async () => {

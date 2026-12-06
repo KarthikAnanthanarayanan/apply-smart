@@ -16,7 +16,7 @@ const NO_AU_JOBS_DAYS = 30; // a company listing no Australian job for this long
 // A company whose fetch failed this many nights in a row is deleted with its jobs. Until then its jobs are kept,
 // however old: ingestion keeps every job a board still lists.
 const MAX_FAILED_NIGHTS = 7;
-const FEEDBACK_DAYS = 90; // a user_job_feedback row not updated for this long is deleted
+const FEEDBACK_DAYS = 90; // feedback not updated for this long is forgotten
 
 // clean the db after the ingestion and right before the analysis (to save costs)
 export async function cleanseData(): Promise<void> {
@@ -47,7 +47,7 @@ export async function cleanseData(): Promise<void> {
   );
 }
 
-// Deletes what users did with jobs (user_job_feedback) when it hasn't changed in FEEDBACK_DAYS: retraining reads only
+// Forgets what users did with jobs (job_matches' feedback) when it hasn't changed in FEEDBACK_DAYS: retraining reads only
 // the recent past, and nothing is kept longer than it's useful. The number deleted.
 export async function forgetOldFeedback(now = Date.now(), deleteBefore = deleteFeedbackBefore): Promise<number> {
   return deleteBefore(new Date(daysBefore(now, FEEDBACK_DAYS)).toISOString());

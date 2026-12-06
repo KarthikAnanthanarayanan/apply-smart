@@ -1,7 +1,7 @@
 import { supabase } from "../client.js";
 
-// What users do with the jobs they're shown (user_job_feedback, migration 0093), kept to retrain the match
-// model on. One row per user and job, updated in place.
+// What users do with the jobs they're shown, kept on their job_matches row (migration 0105) to retrain the match model
+// on: the best place it reached in Yours, sessions seen, whether they took an apply back, and when (feedback_at).
 
 type Outcome = 1 | -1; // applied and kept; taken back (Undo or Move back)
 
@@ -19,9 +19,20 @@ export async function recordJobOutcome(userId: string, jobId: string, outcome: O
   if (error) throw new Error(`Could not record the outcome: ${error.message}`);
 }
 
-// Deletes the rows not updated since before; the number deleted.
+// Forgets the feedback not updated since before: a row held only for it is deleted, any other loses it. The number of
+// rows forgotten.
 export async function deleteFeedbackBefore(before: string): Promise<number> {
-  const { count, error } = await supabase.from("user_job_feedback").delete({ count: "exact" }).lt("updated_at", before);
-  if (error) throw new Error(`Could not delete old feedback: ${error.message}`);
-  return count ?? 0;
+  const deleted = await supabase
+    .from("job_matches")
+    .delete({ count: "exact" })
+    .lt("feedback_at", before)
+    .is("match_score", null)
+    .is("applied_at", null);
+  if (deleted.error) throw new Error(`Could not delete old feedback: ${deleted.error.message}`);
+  const cleared = await supabase
+    .from("job_matches")
+    .update({ best_pos: null, seen_count: 0, taken_back: false, feedback_at: null }, { count: "exact" })
+    .lt("feedback_at", before);
+  if (cleared.error) throw new Error(`Could not delete old feedback: ${cleared.error.message}`);
+  return (deleted.count ?? 0) + (cleared.count ?? 0);
 }

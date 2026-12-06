@@ -19,8 +19,7 @@ describe("browser privileges", { skip: !DATABASE_URL && "DATABASE_URL isn't set"
     await client.query("begin");
     for (const id of [user, other]) {
       await client.query("insert into auth.users (id, email) values ($1, $2)", [id, `${id}@example.test`]);
-      await client.query("insert into profiles (id, level) values ($1, 'mid')", [id]);
-      await client.query("insert into user_role_summaries (user_id, role_title, position) values ($1, 'Nurse', 0)", [id]);
+      await client.query("insert into profiles (id, level, wanted_roles, role_summaries) values ($1, 'mid', '{Nurse}', '{null}')", [id]);
     }
     const company = (
       await client.query("insert into companies (name, job_board, company_board_id) values ('Acme', 'lever', $1) returning id", [
@@ -56,22 +55,15 @@ describe("browser privileges", { skip: !DATABASE_URL && "DATABASE_URL isn't set"
     }
   }
 
-  it("reads its own matches, for Realtime, and nobody else's", async () => {
-    const { rows } = await client.query("select user_id, match_score from job_matches where job_id = $1", [job]);
-    assert.deepEqual(rows, [{ user_id: user, match_score: 80 }]);
-  });
-
-  it("reads nothing else straight from the database: the API reads it", async () => {
-    for (const table of ["profiles", "user_role_summaries", "resumes", "companies", "jobs", "role_summaries"])
+  it("reads nothing straight from the database, its own matches included: the API reads it", async () => {
+    for (const table of ["job_matches", "profiles", "resumes", "companies", "jobs", "role_summaries", "title_embeddings", "match_models"])
       assert.match((await attempt(`select 1 from ${table} limit 1`)) ?? "", /permission denied/, table);
   });
 
-  it("can't write its profile or roles, which only the API does", async () => {
+  it("can't write its profile, roles or matches, which only the API does", async () => {
     assert.match((await attempt("update profiles set level = 'senior' where id = $1", [user])) ?? "", /permission denied/);
-    assert.match(
-      (await attempt("insert into user_role_summaries (user_id, role_title, position) values ($1, 'x', 1)", [user])) ?? "",
-      /permission denied/,
-    );
+    assert.match((await attempt("update profiles set wanted_roles = '{x}' where id = $1", [user])) ?? "", /permission denied/);
+    assert.match((await attempt("update job_matches set applied_at = now() where user_id = $1", [user])) ?? "", /permission denied/);
     assert.match((await attempt("insert into profiles (id) values ($1)", [randomUUID()])) ?? "", /permission denied/);
   });
 });

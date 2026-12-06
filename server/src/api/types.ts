@@ -20,7 +20,7 @@ export interface ApiDeps {
   setApplied: (userId: string, jobId: string, applied: boolean) => Promise<string | null | undefined>;
   // Queues a scoring run for the user straight away, so Yours is back to its size rule after a job leaves or rejoins it.
   topUpYours: (userId: string) => Promise<void>;
-  // What the user does with the jobs they're shown (user_job_feedback), for retraining the match model.
+  // What the user does with the jobs they're shown (job_matches' feedback), for retraining the match model.
   feedback: {
     seen: (userId: string, jobIds: string[]) => Promise<number>; // the number recorded: those in the top 20 of Yours
     outcome: (userId: string, jobId: string, outcome: 1 | -1) => Promise<void>; // applied, or taken back

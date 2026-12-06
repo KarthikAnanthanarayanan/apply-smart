@@ -20,7 +20,7 @@ import {
 
 // Retrains the match model from what real users did, and saves the new weights as a new version in match_models.
 //
-// In: user_job_feedback (what users applied to, took back, or kept scrolling past), and each of those users' open jobs
+// In: job_matches' feedback (what users applied to, took back, or kept scrolling past), and each of those users' open jobs
 // with their signals, read exactly as a scoring run reads them. Nothing else: no hand-made labels.
 // Out: either the model in use unchanged (modelInUse.ts: the newest saved version, or matchFormula.ts's MODEL), or a
 // new version of it saved in match_models with what it was learned from. The worker runs this nightly before the job
@@ -41,11 +41,15 @@ export interface RetrainResult {
   details: string[];
 }
 
-// 1. Everything in user_job_feedback, with when each account was made (for the new-account guard).
+// 1. Every job_matches row with feedback, with when each account was made (for the new-account guard): applied is
+// outcome 1, taken back -1, only seen 0.
 async function loadFeedback(): Promise<FeedbackRow[]> {
   const { rows } = await query<FeedbackRow>(
-    `select f.user_id, f.job_id, f.best_pos, f.seen_count, f.outcome, f.updated_at, u.created_at as account_created
-     from user_job_feedback f join auth.users u on u.id = f.user_id`,
+    `select f.user_id, f.job_id, f.best_pos, f.seen_count,
+            case when f.applied_at is not null then 1 when f.taken_back then -1 else 0 end as outcome,
+            f.feedback_at as updated_at, u.created_at as account_created
+     from job_matches f join auth.users u on u.id = f.user_id
+     where f.feedback_at is not null`,
     [],
   );
   return rows;

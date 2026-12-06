@@ -1,5 +1,4 @@
 import { loadProfileForScoring, saveProfileEmbedding } from "../../../database/queries/profiles.js";
-import { supabase } from "../../../database/client.js";
 import { normaliseTitle } from "../../../database/queries/titles.js";
 import { embedProfile, embedRoleSummaries, embedTitles } from "../ai/embeddings/embeddings.js";
 import type { ResumeProfile } from "../resumes/profile.js";
@@ -14,7 +13,7 @@ import { roleSummaryText, roleTitleText } from "./signals.js";
 // What a scoring run compares, made when the user confirms their profile so the run itself is SQL and calls no AI:
 // each role's summary (signals.ts: the role, its field and the user's grade) in role_summaries and its title
 // (roleTitleText) in title_embeddings, each with its embedding, made once for every user with it; the user's roles with
-// their summaries in user_role_summaries, in their order; and the embedding of their profile's text.
+// their summaries on their profile, in their order; and the embedding of their profile's text.
 
 // Each of the user's roles' summary, in their order: a role written two ways that normalise alike has one summary.
 export function roleSummaries(wanted: string[], candidate: CandidateFacts): string[] {
@@ -29,20 +28,13 @@ export interface UserRole {
   summary: string | null; // null when it couldn't be embedded
 }
 
-// Saves the user's roles in this order, in one statement: a role they dropped goes, a kept one gets its new place and
-// summary.
+// Saves the user's roles, in this order, each with its summary.
 export async function saveUserRoles(db: Queryable, userId: string, roles: UserRole[]): Promise<void> {
-  await db.query(
-    `with gone as (
-       delete from user_role_summaries where user_id = $1 and not (role_title = any ($2::text[]))
-     )
-     insert into user_role_summaries (user_id, role_title, position, summary)
-     select $1, r.title, (r.n - 1)::smallint, r.summary from unnest($2::text[], $3::text[]) with ordinality as r (title, summary, n)
-     on conflict (user_id, role_title) do update set position = excluded.position, summary = excluded.summary
-       where user_role_summaries.position is distinct from excluded.position
-          or user_role_summaries.summary is distinct from excluded.summary`,
-    [userId, roles.map((role) => role.title), roles.map((role) => role.summary)],
-  );
+  await db.query("update profiles set wanted_roles = $2::text[], role_summaries = $3::text[] where id = $1", [
+    userId,
+    roles.map((role) => role.title),
+    roles.map((role) => role.summary),
+  ]);
 }
 
 // Database and embedding calls, passed in so tests can run without them.
@@ -142,12 +134,11 @@ export async function prepareScoring(
   return { changed: embeddedProfile || summaryChanged, errors };
 }
 
-// The users with a role whose summary isn't worked out: those whose roles were moved from profiles.wanted_roles by
-// migration 0090, and any whose embedding failed when they confirmed.
+// The users with a role whose summary isn't worked out: any whose embedding failed when they confirmed, or whose
+// summaries a migration cleared.
 async function loadUsersMissingSummaries(): Promise<string[]> {
-  const { data, error } = await supabase.from("user_role_summaries").select("user_id").is("summary", null);
-  if (error) throw new Error(`Could not load roles without a summary: ${error.message}`);
-  return [...new Set(data.map((row) => row.user_id as string))];
+  const { rows } = await query<{ id: string }>("select id from profiles where array_position(role_summaries, null) is not null", []);
+  return rows.map((row) => row.id);
 }
 
 // Works out the summaries scoring is missing, at the worker's start, so no run scores a role without one for long.

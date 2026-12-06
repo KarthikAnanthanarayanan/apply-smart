@@ -4,7 +4,6 @@ import { after, before, describe, it } from "node:test";
 import "../../../../database/env.js";
 import pg from "pg";
 import { loadProfile, loadProfileForScoring, loadScorableUsers } from "../../../../database/queries/profiles.js";
-import { supabase } from "../../../../database/client.js";
 import type { ResumeProfile } from "../../resumes/profile.js";
 import { candidateFacts } from "../factChecks.js";
 import { profileDetails, profileHash, profileText } from "../profileText.js";
@@ -166,18 +165,18 @@ describe("fillMissingSummaries", () => {
 
 // Against the database: saving inside a transaction that's rolled back; loading through the Data API, with a user
 // committed for it and deleted after.
-describe("user_role_summaries", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () => {
+describe("profiles' roles", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () => {
   const client = new pg.Client({ connectionString: DATABASE_URL });
   const user = randomUUID();
   const run = user.slice(0, 8);
   const summaries = ["a", "b", "c"].map((s) => `Role: test ${s} ${run}.`);
   const rows = async () =>
     (
-      await client.query<{ role_title: string; position: number; summary: string | null }>(
-        "select role_title, position, summary from user_role_summaries where user_id = $1 order by position",
+      await client.query<{ wanted_roles: string[]; role_summaries: (string | null)[] }>(
+        "select wanted_roles, role_summaries from profiles where id = $1",
         [user],
       )
-    ).rows;
+    ).rows[0];
 
   before(async () => {
     await client.connect();
@@ -190,32 +189,20 @@ describe("user_role_summaries", { skip: !DATABASE_URL && "DATABASE_URL isn't set
     await client.end();
   });
 
-  it("saves the roles in order, drops a removed one and moves the rest, in one statement", async () => {
+  it("saves the roles in order with their summaries, replacing the ones before", async () => {
     await client.query("begin");
     try {
-      const vector = `[${Array.from({ length: 128 }, () => 0.1).join(",")}]`;
-      for (const summary of summaries) await client.query("insert into role_summaries values ($1, $2)", [summary, vector]);
       await saveUserRoles(client, user, [
         { title: "Nurse", summary: summaries[0]! },
         { title: "Midwife", summary: summaries[1]! },
         { title: "Carer", summary: null },
       ]);
-      assert.deepEqual(await rows(), [
-        { role_title: "Nurse", position: 0, summary: summaries[0] },
-        { role_title: "Midwife", position: 1, summary: summaries[1] },
-        { role_title: "Carer", position: 2, summary: null },
-      ]);
+      assert.deepEqual(await rows(), { wanted_roles: ["Nurse", "Midwife", "Carer"], role_summaries: [summaries[0], summaries[1], null] });
       await saveUserRoles(client, user, [
         { title: "Carer", summary: summaries[2]! },
         { title: "Nurse", summary: summaries[0]! },
       ]);
-      assert.deepEqual(await rows(), [
-        { role_title: "Carer", position: 0, summary: summaries[2] },
-        { role_title: "Nurse", position: 1, summary: summaries[0] },
-      ]);
-      await client.query("savepoint unknown");
-      await assert.rejects(saveUserRoles(client, user, [{ title: "Chef", summary: "Role: never embedded." }]), /foreign key/);
-      await client.query("rollback to savepoint unknown");
+      assert.deepEqual(await rows(), { wanted_roles: ["Carer", "Nurse"], role_summaries: [summaries[2], summaries[0]] });
     } finally {
       await client.query("rollback");
     }
@@ -239,14 +226,10 @@ describe("user_role_summaries", { skip: !DATABASE_URL && "DATABASE_URL isn't set
     assert.ok(!(await loadScorableUsers()).some((row) => row.id === user), "nor one without roles");
   });
 
-  it("replaced profiles.wanted_roles and settings", async () => {
-    const { rows: columns } = await client.query(
-      "select column_name from information_schema.columns where table_schema = 'public' and table_name = 'profiles'",
+  it("live on the profile: no link table or settings table holds them", async () => {
+    const { rows: tables } = await client.query(
+      "select to_regclass('public.settings') as settings, to_regclass('public.user_role_summaries') as roles",
     );
-    assert.ok(!columns.some((row) => row.column_name === "wanted_roles"));
-    const { rows: tables } = await client.query("select to_regclass('public.settings') as settings");
-    assert.equal(tables[0].settings, null);
-    const { error } = await supabase.from("user_role_summaries").select("user_id").limit(1);
-    assert.equal(error, null);
+    assert.deepEqual(tables[0], { settings: null, roles: null });
   });
 });

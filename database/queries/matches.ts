@@ -66,7 +66,11 @@ export async function loadMatchCards(userId: string, jobIds: string[]): Promise<
 }
 
 export async function countMatches(userId: string): Promise<number> {
-  const { count, error } = await supabase.from("job_matches").select("job_id", { count: "exact", head: true }).eq("user_id", userId);
+  const { count, error } = await supabase
+    .from("job_matches")
+    .select("job_id", { count: "exact", head: true })
+    .eq("user_id", userId)
+    .or("match_score.not.is.null,applied_at.not.is.null");
   if (error) throw new Error(`Could not count matches: ${error.message}`);
   return count ?? 0;
 }
@@ -82,7 +86,8 @@ export async function countMatchViews(userId: string): Promise<{ yours: number; 
 
 // Marks the user's job applied at a time, or not applied with null. Its applied_at as saved, or undefined when the job
 // doesn't exist (or the user has no profile). A job the user has no match for (one from More roles) gets a match with no
-// score, which the next scoring run scores; moving it back deletes that match, so the job returns to More roles.
+// score, which the next scoring run scores; moving it back deletes that match (unless it holds feedback, which keeps
+// it without a score), so the job returns to More roles.
 export async function setApplied(userId: string, jobId: string, at: string | null): Promise<string | null | undefined> {
   if (at === null) {
     const { data: removed, error } = await supabase
@@ -91,6 +96,7 @@ export async function setApplied(userId: string, jobId: string, at: string | nul
       .eq("user_id", userId)
       .eq("job_id", jobId)
       .is("match_score", null)
+      .is("feedback_at", null)
       .select("job_id");
     if (error) throw new Error(`Could not update the match: ${error.message}`);
     if (removed.length > 0) return null;

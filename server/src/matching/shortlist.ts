@@ -9,9 +9,9 @@ import { roleTitleText } from "./signals.js";
 // chance of being a good match worked out with the model's weights (matchFormula.ts), then its score: SCORE_CURVE's for
 // that total, scaled under windowCap when the user doesn't meet the job's graduation window. Copies of one posting
 // score alike. Yours is every job not applied to that scores the cutoff or more, topped up with the next best to
-// minYours. Those and the jobs the user applied to are saved to job_matches (a row only when its score changes, so
-// Realtime sends only changes) and every other match not applied to is deleted. Sent as SQL from here, built for the
-// number of roles, rather than kept as a database function.
+// minYours. Those and the jobs the user applied to are saved to job_matches (a row only when its score changes) and
+// every other match not applied to leaves Yours: its row is deleted, or loses its score when it holds what the user did
+// with the job (feedback). Sent as SQL from here, built for the number of roles, rather than kept as a database function.
 
 export interface Role {
   title: string; // normalised (normaliseTitle)
@@ -248,16 +248,26 @@ select json_build_object(
 from own o`;
 }
 
-// Saves these matches of the user, each a row only when its score changes (so Realtime sends only changes), all stamped
-// with the run's time. How many rows it wrote.
+// Saves these matches of the user, each a row only when its score changes, all stamped with the run's time. How many rows
+// it wrote.
 const SAVE_SQL = `insert into job_matches as m (user_id, job_id, match_score, scored_at)
   select $1::uuid, k.id, k.score, $4::timestamptz from unnest($2::uuid[], $3::smallint[]) as k (id, score)
   on conflict (user_id, job_id) do update
     set match_score = excluded.match_score, scored_at = excluded.scored_at
     where m.match_score is distinct from excluded.match_score`;
 
-// Deletes the user's matches not applied to that this run doesn't keep.
-const REMOVE_SQL = `delete from job_matches where user_id = $1::uuid and applied_at is null and not (job_id = any ($2::uuid[]))`;
+// Takes the user's matches not applied to that this run doesn't keep out of Yours: a row with feedback keeps it and loses
+// its score, any other is deleted. How many left Yours.
+const REMOVE_SQL = `with gone as (
+    delete from job_matches where user_id = $1::uuid and applied_at is null and feedback_at is null and not (job_id = any ($2::uuid[]))
+    returning 1
+  ), unscored as (
+    update job_matches set match_score = null, scored_at = null
+    where user_id = $1::uuid and applied_at is null and feedback_at is not null and match_score is not null
+      and not (job_id = any ($2::uuid[]))
+    returning 1
+  )
+  select ((select count(*) from gone) + (select count(*) from unscored))::int as removed`;
 
 function values(args: ScoringArgs): unknown[] {
   const fixed: Record<(typeof FIXED)[number], unknown> = {
@@ -344,8 +354,8 @@ export async function scoreAndSave(
   let removed = 0;
   const tasks: (() => Promise<void>)[] = [
     async () => {
-      const result = (await db.query(REMOVE_SQL, [args.userId, kept.map((k) => k.id)])) as { rowCount?: number | null };
-      removed = result.rowCount ?? 0;
+      const { rows } = await db.query<{ removed: number }>(REMOVE_SQL, [args.userId, kept.map((k) => k.id)]);
+      removed = rows[0]?.removed ?? 0;
     },
     ...batches.slice(1).map((batch) => async () => {
       const written = await save(batch); // not saved += await: the batches run at once
@@ -420,7 +430,8 @@ select now() as at, (select count(*) from graded)::int as scored,
                                  order by g.score desc, g.id desc), '[]')
         from graded g, params
         where g.score >= params.cutoff
-           or exists (select 1 from job_matches m where m.user_id = params.user_id and m.job_id = g.id)) as kept`;
+           or exists (select 1 from job_matches m where m.user_id = params.user_id and m.job_id = g.id
+                        and (m.match_score is not null or m.applied_at is not null))) as kept`;
 }
 
 export async function scoreChanged(
