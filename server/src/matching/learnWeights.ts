@@ -46,7 +46,8 @@ export interface LearningSettings {
 
 // Signals whose weight must keep its sign however learning goes, because common sense says which way they point: a
 // closer summary or title never counts against a job; a job two or more levels up, a plain job for a student, an
-// internship after study or a graduate program before the final year never counts for one.
+// internship after study, a graduate program before the final year or once experienced, or a job two or more levels
+// down never counts for one.
 export const SIGN_LIMITS: Partial<Record<Feature, "positive" | "negative">> = {
   roleMatch: "positive",
   levelTwoAbove: "negative",
@@ -54,6 +55,8 @@ export const SIGN_LIMITS: Partial<Record<Feature, "positive" | "negative">> = {
   internshipAfterStudy: "negative",
   titleMatch: "positive",
   graduateBeforeFinalYear: "negative",
+  levelTwoBelow: "negative",
+  graduateWhenExperienced: "negative",
 };
 // The least a sign-limited weight is allowed to be, in the right direction: "positive" means at least this.
 export const SMALLEST_LIMITED_WEIGHT = 0.01;

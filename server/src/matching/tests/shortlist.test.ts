@@ -60,6 +60,8 @@ const MODEL: Formula = {
     studentPlainRole: -0.9,
     internshipAfterStudy: -1.2,
     graduateBeforeFinalYear: -0.4,
+    levelTwoBelow: -0.7,
+    graduateWhenExperienced: -2,
   },
   minYours: 10,
 };
@@ -129,6 +131,7 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
     useProfile: true,
     grade: 0,
     stage: "graduated",
+    experienced: false,
     formula: MODEL,
     ...over,
   });
@@ -240,20 +243,33 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
     // below them by how far: an executive is two above a senior job, five above an internship
     assert.deepEqual(await gaps(2), { internship: -2, graduate: -2, entry: -1, mid: 0, senior: 1, lead: 2, exec: 3, none });
     assert.deepEqual(await gaps(5), { internship: -5, graduate: -5, entry: -4, mid: -3, senior: -2, lead: -1, exec: 0, none });
-    // levelTwoAbove: two or more grades above the user; levelUnknown: no level stated
+    // levelTwoAbove: two or more grades above the user; levelTwoBelow: two or more below; levelUnknown: no level stated
     const flags = async (grade: number) =>
       Object.fromEntries(
-        [...(await features(["nurse"], { grade }))].map(([n, j]) => [n, `${featuresOf(j).levelTwoAbove}${featuresOf(j).levelUnknown}`]),
+        [...(await features(["nurse"], { grade }))].map(([n, j]) => {
+          const f = featuresOf(j);
+          return [n, `${f.levelTwoAbove}${f.levelTwoBelow}${f.levelUnknown}`];
+        }),
       );
     assert.deepEqual(await flags(1), {
-      internship: "00",
-      graduate: "00",
-      entry: "00",
-      mid: "00",
-      senior: "10",
-      lead: "10",
-      exec: "10",
-      none: "01",
+      internship: "000",
+      graduate: "000",
+      entry: "000",
+      mid: "000",
+      senior: "100",
+      lead: "100",
+      exec: "100",
+      none: "001",
+    });
+    assert.deepEqual(await flags(3), {
+      internship: "010",
+      graduate: "010",
+      entry: "010",
+      mid: "000",
+      senior: "000",
+      lead: "000",
+      exec: "100",
+      none: "001",
     });
   });
 
@@ -271,6 +287,11 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
     assert.deepEqual(await flags("early"), { internship: "000", graduate: "001", plain: "010" });
     assert.deepEqual(await flags("final"), { internship: "000", graduate: "000", plain: "010" });
     assert.deepEqual(await flags("graduated"), { internship: "100", graduate: "000", plain: "000" });
+    // graduateWhenExperienced: a graduate program for someone mid-level or above, or with more than 2 years' experience
+    const experienced = async (on: boolean) =>
+      Object.fromEntries([...(await features(["nurse"], { experienced: on }))].map(([n, j]) => [n, Number(j.graduate_when_experienced)]));
+    assert.deepEqual(await experienced(true), { internship: 0, graduate: 1, plain: 0 });
+    assert.deepEqual(await experienced(false), { internship: 0, graduate: 0, plain: 0 });
   });
 
   it("with the model in use, ranks a student's jobs of equal fit by their stage, and a job in their role above any other", async () => {
