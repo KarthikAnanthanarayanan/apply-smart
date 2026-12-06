@@ -8,8 +8,8 @@ import { jobDescription } from "./ingest/jobDescription.js";
 
 const WORK_MODES = ["on_site", "hybrid", "remote"] as const;
 const EMPLOYMENT_TYPES = ["internship", "graduate", "full_time", "part_time", "contract", "casual"] as const;
-export type WorkMode = (typeof WORK_MODES)[number];
-export type EmploymentType = (typeof EMPLOYMENT_TYPES)[number];
+type WorkMode = (typeof WORK_MODES)[number];
+type EmploymentType = (typeof EMPLOYMENT_TYPES)[number];
 
 export interface JobMetadata {
   workMode: WorkMode | null;

@@ -6,7 +6,7 @@ import type { ScoringEvent } from "../matching/scoringEvents.js";
 // (matching/scoringEvents.ts); this process LISTENs and hands them to a ScoringRelay, which remembers each running
 // run (its progress and the matches it has saved) and passes each event on to the user's open streams.
 
-export interface Progress {
+interface Progress {
   scored: number;
   total: number;
   found: number;

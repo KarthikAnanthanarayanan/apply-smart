@@ -22,6 +22,6 @@ export function cardDetails(row: CardRow): { location: string | null; pay: strin
 }
 
 // A logo's address in the public logos bucket.
-export function logoUrl(path: string): string {
+function logoUrl(path: string): string {
   return `${process.env.SUPABASE_URL?.replace(/\/+$/, "")}/storage/v1/object/public/logos/${encodeURI(path)}`;
 }

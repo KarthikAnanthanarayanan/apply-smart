@@ -7,7 +7,7 @@ export interface Match extends Job {
 }
 
 // Yours: every job scored 30+, topped up to 250, best first; Applied: newest applied first. More roles is fetchOtherJobs.
-export type MatchView = "yours" | "applied";
+type MatchView = "yours" | "applied";
 
 export interface MatchCounts {
   yours: number;
@@ -15,7 +15,7 @@ export interface MatchCounts {
   applied: number;
 }
 
-export interface MatchPage {
+interface MatchPage {
   matches: Match[];
   nextCursor: string | null;
   counts: MatchCounts;

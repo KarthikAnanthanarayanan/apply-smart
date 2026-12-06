@@ -4,7 +4,7 @@ import { validationMessage } from "../../shared/errors.js";
 import { cardDetails } from "../jobCard.js";
 import { readJobFilters } from "./filters.js";
 
-export const DEFAULT_LIMIT = 30;
+const DEFAULT_LIMIT = 30;
 const MAX_LIMIT = 100;
 const FIRST_PAGE_TTL_MS = 60_000;
 const COUNT_CACHE_MS = 10 * 60_000;

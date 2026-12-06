@@ -12,7 +12,7 @@ const MAX_ASPECT = 1.25;
 const VECTOR_RENDER = 2 * LOGO_SIZE; // a vector icon is drawn this big before it's shrunk, so it stays sharp
 const WHITE = { r: 255, g: 255, b: 255, alpha: 1 };
 
-export type Logo = { webp: Buffer; hash: string } | { refused: string };
+type Logo = { webp: Buffer; hash: string } | { refused: string };
 
 export async function makeLogo(bytes: Buffer): Promise<Logo> {
   if (bytes.length === 0) return { refused: "not an image" };

@@ -59,7 +59,7 @@ export async function confirmProfile(
 }
 
 // The user's roles normalised, without blanks or repeats.
-export function roleTitles(roles: string[] | null | undefined): string[] {
+function roleTitles(roles: string[] | null | undefined): string[] {
   return [...new Set((roles ?? []).map(normaliseTitle).filter(Boolean))];
 }
 

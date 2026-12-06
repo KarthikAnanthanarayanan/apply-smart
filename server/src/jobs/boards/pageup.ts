@@ -52,7 +52,7 @@ export async function fetchJobs(companyBoardId: string, get: Get = politeGet): P
   return companyName ? { ok: true, jobs, companyName, companyNameSource: "page" } : { ok: true, jobs };
 }
 
-export interface ListedJob {
+interface ListedJob {
   id: string;
   slug: string;
   title: string;

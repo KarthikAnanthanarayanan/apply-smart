@@ -1,7 +1,7 @@
 // An opening tag longer than this is junk, not markup to read. (No tag is copied twice, so it doesn't bound the time.)
 const MAX_TAG_CHARS = 200_000;
 
-export interface Element {
+interface Element {
   open: string; // the opening tag, "<a href=...>"
   inner: string | null; // what follows it up to its closing tag, or null when it's never closed
   start: number; // where the opening tag starts

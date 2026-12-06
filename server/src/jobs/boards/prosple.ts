@@ -39,7 +39,7 @@ const QUERY = `query Opportunities($parameters: OpportunitiesSearchInput!) {
   }
 }`;
 
-export interface Credentials {
+interface Credentials {
   clientId: string;
   clientSecret: string;
 }

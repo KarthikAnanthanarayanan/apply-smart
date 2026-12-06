@@ -7,7 +7,7 @@ import { isEmployer, titleSimilarity, TITLE_MATCH } from "../web/fuzzy.js";
 // same employer with a similar title. The employer's copy is deleted when Prosple is read, and left out when the
 // employer's board is read; each pair is logged.
 
-export interface Role {
+interface Role {
   company_name?: string | null;
   title: string;
   apply_url: string | null;
@@ -53,7 +53,7 @@ export function sameRole(prosple: Role, own: Role): boolean {
 const pairLine = (prosple: Role, own: Role, board: string) =>
   `prosple duplicate: kept "${prosple.title}" (${prosple.company_name ?? "no employer"}) over ${board}'s "${own.title}" (${own.company_name ?? "no employer"})`;
 
-export interface Company {
+interface Company {
   id: string;
   name: string;
   job_board: string;

@@ -69,7 +69,7 @@ const ABBREVIATIONS: Record<string, string> = {
   administrator: "administration",
 };
 
-export function words(text: string): string[] {
+function words(text: string): string[] {
   return text
     .normalize("NFKD")
     .replace(/[̀-ͯ]/g, "")

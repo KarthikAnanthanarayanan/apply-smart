@@ -70,7 +70,7 @@ export const SYNC_JOBS_QUEUES: Record<JobBoard, string> = {
 };
 
 // Workers per sync queue to improve speed
-export const SYNC_CONCURRENCY: Partial<Record<JobBoard, number>> = {
+const SYNC_CONCURRENCY: Partial<Record<JobBoard, number>> = {
   workday: 5,
   bamboohr: 5,
   teamtailor: 5,

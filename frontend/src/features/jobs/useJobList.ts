@@ -4,14 +4,14 @@ import { fetchJobs, listParams, type Job } from "../../api/jobs";
 import { fetchMatches, fetchOtherJobs, type Match, type MatchCounts } from "../../api/matches";
 import { visitorClicked, visitorClicks } from "../../lib/visitorClicks";
 
-export const PAGE_SIZE = 30; // the first page of the visitor feed is prebuilt for this size
+const PAGE_SIZE = 30; // the first page of the visitor feed is prebuilt for this size
 const PREFETCH_AFTER_MS = 300;
 
 export type Tab = "yours" | "more" | "clicked";
 export const TABS: Tab[] = ["yours", "more", "clicked"];
 export type Counts = Record<Tab, number>;
 
-export interface List {
+interface List {
   items: (Job | Match)[];
   clickedAt: Record<string, string>; // jobId to when it was applied to, on the Applied tab
   nextCursor: string | null;

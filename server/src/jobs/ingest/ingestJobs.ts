@@ -219,7 +219,7 @@ async function ingestOneCompany(company: Company, lastAttempt: boolean, { refetc
 
 // Whose ad a job is, for the paragraphs an employer repeats across its ads: the employer a Prosple role names, else the
 // company's own.
-export function employerKey(row: Pick<JobRow, "company_name">, companyName: string): string {
+function employerKey(row: Pick<JobRow, "company_name">, companyName: string): string {
   return (row.company_name ?? companyName).trim().toLowerCase();
 }
 
