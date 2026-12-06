@@ -9,6 +9,8 @@ import {
   type ResumeRow,
 } from "../../../database/queries/resumes.js";
 import { buildResumeParsingInstruction } from "../ai/prompts/resumeParsing.js";
+import { baseTitle } from "../jobs/ingest/baseTitle.js";
+import { personStage } from "../matching/factChecks.js";
 import { GeminiDailyQuotaError, GeminiRefusedError } from "../ai/llm/client/errors.js";
 import { FairLine, type Requester } from "../ai/llm/client/fairLine.js";
 import { generateStructured } from "../ai/llm/structured.js";
@@ -113,7 +115,8 @@ export async function readProfile(
   generate: typeof generateStructured = generateStructured,
   requester?: Requester,
 ): Promise<ResumeProfile> {
-  const instruction = buildResumeParsingInstruction();
+  const now = new Date();
+  const instruction = buildResumeParsingInstruction(now);
   let parsed = await generate(ParsedResumeSchema, instruction, contents, { requester });
   if (summaryNamesCandidate(parsed.summary, parsed.candidate_name)) {
     console.warn("resume summary named the candidate, asking again");
@@ -123,7 +126,23 @@ export async function readProfile(
   }
   const { candidate_name: candidateName, ...profile } = parsed;
   if (summaryNamesCandidate(profile.summary, candidateName)) profile.summary = withoutCandidate(profile.summary, candidateName);
+  if (personStage(profile.education, now, profile.level) === "early") profile.suggested_roles = internshipsOnly(profile.suggested_roles);
   return profile;
+}
+
+// The roles for a student more than a year from finishing (personStage's early), who is after internships only: a
+// plain, graduate or junior title among them becomes its internship ("Graduate Software Engineer" is "Software Engineer
+// Intern"), and titles that then read the same are one.
+export function internshipsOnly(roles: string[]): string[] {
+  const interns = roles.map((role) => {
+    if (/\bintern(ship)?s?\b/i.test(role)) return role;
+    const lower = role.toLowerCase();
+    const base = baseTitle(lower);
+    const at = lower.indexOf(base);
+    return `${at >= 0 ? role.slice(at, at + base.length) : role} Intern`;
+  });
+  const seen = new Set<string>();
+  return interns.filter((role) => !seen.has(role.toLowerCase()) && seen.add(role.toLowerCase()));
 }
 
 async function readResume(resume: ResumeRow, deps: typeof parseDeps): Promise<string> {

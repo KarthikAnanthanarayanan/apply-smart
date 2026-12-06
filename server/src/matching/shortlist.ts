@@ -53,6 +53,7 @@ export interface ScoredJob {
   level_gap: number | null; // grades above the user's (below 0 by how far below it), null when the job states no level
   student_plain_role: boolean;
   internship_after_study: boolean;
+  graduate_before_final_year: boolean;
 }
 
 // The model's features for a job, as the SQL works them out.
@@ -66,6 +67,7 @@ export function featuresOf(job: ScoredJob): Record<Feature, number> {
     levelTwoAbove: gap !== null && gap >= 2 ? 1 : 0,
     studentPlainRole: job.student_plain_role ? 1 : 0,
     internshipAfterStudy: job.internship_after_study ? 1 : 0,
+    graduateBeforeFinalYear: job.graduate_before_final_year ? 1 : 0,
   };
 }
 
@@ -175,7 +177,8 @@ featured as (
   select s.id, s.posting, s.level_gap, s.graduation, ${roleMatch} as role_match, ${titleMatch} as title_match,
          case when s.resume is null or not (o.resume_sd > 0) then 0.0 else (s.resume - o.resume_mean) / o.resume_sd end as resume_fit_vs_your_average,
          (s.stage is null and params.person_stage in ('early', 'final')) as student_plain_role,
-         coalesce(s.stage = 'internship' and params.person_stage = 'graduated', false) as internship_after_study
+         coalesce(s.stage = 'internship' and params.person_stage = 'graduated', false) as internship_after_study,
+         coalesce(s.stage = 'graduate' and params.person_stage = 'early', false) as graduate_before_final_year
   from sims s cross join own o cross join params
 ),
 scored as (
@@ -185,7 +188,8 @@ scored as (
            + ${weight("levelUnknown")} * (f.level_gap is null)::int
            + ${weight("levelTwoAbove")} * coalesce((f.level_gap >= 2)::int, 0)
            + ${weight("studentPlainRole")} * f.student_plain_role::int
-           + ${weight("internshipAfterStudy")} * f.internship_after_study::int)) as own_evidence,
+           + ${weight("internshipAfterStudy")} * f.internship_after_study::int
+           + ${weight("graduateBeforeFinalYear")} * f.graduate_before_final_year::int)) as own_evidence,
          case when f.graduation is null or params.graduation_year is null or ${MEETS_WINDOW.replaceAll("g.graduation", "f.graduation")}
               then ${MAX_SCORE} else params.window_cap end as own_cap
   from featured f cross join params
@@ -459,7 +463,7 @@ export async function loadFeatures(db: Queryable, args: ScoringArgs): Promise<Sc
   const { rows } = await db.query<ScoredJob>(
     `${scoredCtes(args.roles.length)}
      select g.id as job_id, g.evidence, g.chance, g.cap, g.role_match, g.title_match, g.resume_fit_vs_your_average,
-            g.level_gap, g.student_plain_role, g.internship_after_study
+            g.level_gap, g.student_plain_role, g.internship_after_study, g.graduate_before_final_year
      from graded g`,
     values(args),
   );

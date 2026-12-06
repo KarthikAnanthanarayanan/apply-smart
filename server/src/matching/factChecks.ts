@@ -35,7 +35,7 @@ export function educationLine(entry: Education): string {
 }
 
 // The year the academic year that's on now ends in: from November, when Australian degrees finish, the next one.
-function academicYear(now: Date): number {
+export function academicYear(now: Date): number {
   return now.getMonth() >= 10 ? now.getFullYear() + 1 : now.getFullYear();
 }
 

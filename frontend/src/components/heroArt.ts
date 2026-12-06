@@ -69,7 +69,7 @@ export const HERO_ART = `
         <g class="hc hc-l"><g transform="translate(250 96) rotate(-7)">
           <rect width="300" height="170" rx="20" style="fill:var(--surface);stroke:var(--line)" stroke-width="2"/>
           <circle cx="52" cy="54" r="24" fill="none" style="stroke:var(--line)" stroke-width="7"/>
-          <circle cx="52" cy="54" r="24" fill="none" style="stroke:var(--slate)" stroke-width="7" stroke-linecap="round" stroke-dasharray="150.8" stroke-dashoffset="45" transform="rotate(-90 52 54)"/>
+          <circle cx="52" cy="54" r="24" fill="none" style="stroke:var(--slate)" stroke-width="7" stroke-linecap="round" stroke-dasharray="150.8" stroke-dashoffset="57" transform="rotate(-90 52 54)"/>
           <rect x="94" y="38" width="150" height="12" rx="6" style="fill:var(--ink)" opacity=".75"/><rect x="94" y="60" width="96" height="9" rx="4.5" style="fill:var(--slate)" opacity=".45"/>
           <rect x="94" y="84" width="70" height="18" rx="9" style="fill:var(--c-type-bg)"/><text x="129.0" y="96.5" text-anchor="middle" style="font-family:Inter,system-ui,sans-serif;font-weight:500;font-size:10.5px;fill:var(--c-type-fg)">Full-time</text><rect x="170" y="84" width="54" height="18" rx="9" style="fill:var(--c-mode-bg)"/><text x="197.0" y="96.5" text-anchor="middle" style="font-family:Inter,system-ui,sans-serif;font-weight:500;font-size:10.5px;fill:var(--c-mode-fg)">On-site</text>
           <rect x="24" y="128" width="252" height="1.5" style="fill:var(--line)"/>

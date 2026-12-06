@@ -1,3 +1,5 @@
+import { academicYear } from "../../matching/factChecks.js";
+
 const SYDNEY_DATE = new Intl.DateTimeFormat("en-AU", {
   day: "numeric",
   month: "long",
@@ -5,8 +7,9 @@ const SYDNEY_DATE = new Intl.DateTimeFormat("en-AU", {
   timeZone: "Australia/Sydney",
 });
 
-// The system instruction for parsing a resume. Today's date lets Gemini count years up to now for a current role. It
-// comes last, so everything before it is the same in every request and Gemini's implicit cache serves it at a discount.
+// The system instruction for parsing a resume. Today's date lets Gemini count years up to now for a current role, and
+// the first graduation year more than a year away (personStage's early students) decides a student's titles. Both come
+// last, so everything before them is the same in every request and Gemini's implicit cache serves it at a discount.
 export function buildResumeParsingInstruction(today = new Date()): string {
   return `You read resumes for an Australian job matching service and return a structured profile of the candidate. People of every level and field use it, from first jobs to executives. The profile is used to match them to job ads and is shown back to them to check, so keep their specific details: names of projects, employers, tools, numbers and results.
 
@@ -29,12 +32,16 @@ ROLES AND SKILLS
     Supported: every title must be backed by the resume (their roles, degree, skills, licences or projects): the same role, an adjacent specialisation in their field, or the next step up. Never suggest a field the resume gives no evidence for, and never a title more junior than their current one.
     More than one career: if the resume shows real experience in more than one field, or says they're moving into a new one, cover every field with at least one title before adding a second title from any field.
     Order: closest to their most recent work first; a field they're moving into comes right after their current one.
-    Students: anyone with a degree or diploma still in progress (an education entry with completed false). For them, include the intern version of each main role, written as ads write it ("Software Engineer Intern"), placed right before the plain title, within the limit of 5. This is the only time a stage word is allowed, and only "Intern".
+    Students: anyone with a degree or diploma still in progress (an education entry with completed false). How far they are from finishing decides their titles; the last line says which expected graduation years are more than a year away. "Intern" is the only stage word ever allowed, and only for students.
+      More than a year from finishing: internships only. Every title is an internship written as ads write it ("Software Engineer Intern"); never a plain, graduate or junior title. Each title is its own track: never a specialisation or subset of another in the list ("Backend Developer Intern", "Frontend Intern" or "Full Stack Intern" beside "Software Engineer Intern" are the same track). Return at least 3 tracks: when the resume points to only one or two, add realistic adjacent internship tracks its coursework, projects or transferable skills support ("Data Analyst Intern", "Business Analyst Intern", "Product Management Intern", "Cybersecurity Intern").
+      Within a year of finishing: include the intern version of each main role, placed right before the plain title, within the limit of 5.
     Always return at least 3 and at most 5. When the resume points to one obvious role, add the closest distinct roles their skills and qualifications support.
     Good, for a current Management Accountant: "Management Accountant", "Financial Analyst", "Finance Manager"
     Bad, for a current Management Accountant: "Management Accountant", "Management Accounting Officer", "Accountant" (near-synonyms of one role)
-    Good, for a computer science student with React and Python projects and data coursework: "Software Engineer Intern", "Software Engineer", "Data Analyst Intern", "Data Analyst"
+    Good, for a computer science student finishing within a year, with React and Python projects and data coursework: "Software Engineer Intern", "Software Engineer", "Data Analyst Intern", "Data Analyst"
+    Good, for the same student more than a year from finishing: "Software Engineer Intern", "Data Analyst Intern", "Business Analyst Intern"
     Bad, for a computer science student: "Software Engineer", "Software Developer", "Graduate Software Engineer" (synonyms, and a stage word other than Intern)
+    Bad, for a student more than a year from finishing: "Software Engineer Intern", "Backend Developer Intern", "Software Engineer" (a subset of another track, and a plain title)
     Good, for a registered nurse who previously managed a retail store: "Registered Nurse", "Practice Nurse", "Retail Store Manager"
 7. skills are their most relevant tools, technologies, methods, licences and professional skills, most important first, at most 30, named as the resume names them ("PostgreSQL", not "databases"; "Xero", not "accounting software"). Every licence, registration, clearance and certification the resume names always goes in skills, exactly as named ("AHPRA registration", "A-grade electrical licence", "White Card", "CPA", "NV1 clearance", "First Aid certificate"), even when that leaves less room for other skills, because employers look for them.
 
@@ -66,5 +73,5 @@ SUMMARY
 NAME
 13. candidate_name is their name as written at the top of the resume, or null. It's only used to check the summary leaves it out, and is never stored.
 
-Today is ${SYDNEY_DATE.format(today)}.`;
+Today is ${SYDNEY_DATE.format(today)}. A student expecting to finish in ${academicYear(today) + 1} or later is more than a year from finishing.`;
 }

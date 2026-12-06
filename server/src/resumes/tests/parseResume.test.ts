@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { looksLikeResume, parseDeps, parseResume, unreadableFileReason } from "../parseResume.js";
+import { internshipsOnly, looksLikeResume, parseDeps, parseResume, readProfile, unreadableFileReason } from "../parseResume.js";
+import { academicYear } from "../../matching/factChecks.js";
+import { buildResumeParsingInstruction } from "../../ai/prompts/resumeParsing.js";
 import type { ResumeRow } from "../../../../database/queries/resumes.js";
 import { RESUME_TEXT } from "./resumeText.js";
 
@@ -171,5 +173,59 @@ describe("parseResume of a readable file", () => {
     const calls = await run(RESUME_TEXT, resume({ file_path: "u1/gone.pdf" }));
     assert.equal(calls.parsed, 0);
     assert.match(calls.failed[0]!, /upload it again/);
+  });
+});
+
+describe("a student's suggested roles", () => {
+  const parsed = (graduationYear: number, roles: string[]) => ({
+    summary: "Studies computer science.",
+    level: "entry",
+    years_experience: 0,
+    suggested_roles: roles,
+    skills: [],
+    experience: [],
+    education: [{ qualification: "Bachelor of Computer Science", institution: null, graduation_year: graduationYear, completed: false }],
+    projects: [],
+    candidate_name: null,
+  });
+  const roles = async (graduationYear: number, suggested: string[]) =>
+    (await readProfile("Resume: ...", (async () => parsed(graduationYear, suggested)) as never)).suggested_roles;
+  const thisAcademicYear = academicYear(new Date());
+
+  it("are internships only, more than a year from finishing: a plain, graduate or junior title becomes its internship", async () => {
+    assert.deepEqual(
+      await roles(thisAcademicYear + 1, [
+        "Software Engineer Intern",
+        "Software Engineer",
+        "Graduate Data Analyst",
+        "Junior UX Designer",
+        "Cybersecurity Internship",
+      ]),
+      ["Software Engineer Intern", "Data Analyst Intern", "UX Designer Intern", "Cybersecurity Internship"],
+    );
+  });
+
+  it("keep graduate and entry roles within a year of finishing, and for anyone not studying", async () => {
+    const suggested = ["Software Engineer Intern", "Software Engineer", "Data Analyst"];
+    assert.deepEqual(await roles(thisAcademicYear, suggested), suggested);
+    assert.deepEqual(
+      (await readProfile("Resume: ...", (async () => ({ ...parsed(2020, suggested), education: [] })) as never)).suggested_roles,
+      suggested,
+    );
+  });
+
+  it("are asked for as at least 3 distinct internship tracks, with the first graduation year that's more than a year away", () => {
+    const instruction = buildResumeParsingInstruction(new Date("2026-12-06T00:00:00+11:00"));
+    assert.match(instruction, /A student expecting to finish in 2028 or later is more than a year from finishing\.$/);
+    assert.match(buildResumeParsingInstruction(new Date("2026-06-15T00:00:00+10:00")), /finish in 2027 or later/);
+    assert.match(instruction, /internships only/);
+    assert.match(instruction, /at least 3 tracks/);
+    assert.match(instruction, /never a specialisation or subset of another/);
+  });
+
+  it("read the same once made internships are one", () => {
+    assert.deepEqual(internshipsOnly(["Software Engineer", "Graduate Software Engineer", "software engineer intern"]), [
+      "Software Engineer Intern",
+    ]);
   });
 });

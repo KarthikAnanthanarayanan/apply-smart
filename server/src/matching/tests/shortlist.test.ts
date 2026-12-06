@@ -59,6 +59,7 @@ const MODEL: Formula = {
     levelTwoAbove: -1.5,
     studentPlainRole: -0.9,
     internshipAfterStudy: -1.2,
+    graduateBeforeFinalYear: -0.4,
   },
   minYours: 10,
 };
@@ -258,7 +259,7 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
     });
   });
 
-  it("flags an internship after study, and a plain job (neither an internship nor a graduate program) for a student", async () => {
+  it("flags an internship after study, a plain job (neither an internship nor a graduate program) for a student, and a graduate program for a student more than a year from finishing", async () => {
     await job("internship", title({ nurse: 0.9 }), null, { level: "entry", stage: "internship" });
     await job("graduate", title({ nurse: 0.9 }), null, { level: "entry", stage: "graduate" });
     await job("plain", title({ nurse: 0.9 }), null, { level: "entry" });
@@ -266,12 +267,50 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
       Object.fromEntries(
         [...(await features(["nurse"], { stage }))].map(([n, j]) => [
           n,
-          [j.internship_after_study, j.student_plain_role].map(Number).join(""),
+          [j.internship_after_study, j.student_plain_role, j.graduate_before_final_year].map(Number).join(""),
         ]),
       );
-    assert.deepEqual(await flags("early"), { internship: "00", graduate: "00", plain: "01" });
-    assert.deepEqual(await flags("final"), { internship: "00", graduate: "00", plain: "01" });
-    assert.deepEqual(await flags("graduated"), { internship: "10", graduate: "00", plain: "00" });
+    assert.deepEqual(await flags("early"), { internship: "000", graduate: "001", plain: "010" });
+    assert.deepEqual(await flags("final"), { internship: "000", graduate: "000", plain: "010" });
+    assert.deepEqual(await flags("graduated"), { internship: "100", graduate: "000", plain: "000" });
+  });
+
+  it("with the model in use, ranks a student's jobs of equal fit by their stage, and a job in their role above any other", async () => {
+    await q("insert into title_embeddings values ('nurse', $1), ('astronaut', $2)", [
+      vec({ [NURSE]: 1 }, 128),
+      vec({ [ASTRONAUT]: 1 }, 128),
+    ]);
+    const inRole = { level: "entry", cleanTitle: "nurse" };
+    await job("internship", title({ nurse: 1 }), { [USER_PROFILE]: 0.5 }, { ...inRole, stage: "internship" });
+    await job("graduate", title({ nurse: 1 }), { [USER_PROFILE]: 0.5 }, { ...inRole, stage: "graduate" });
+    await job("plain", title({ nurse: 1 }), { [USER_PROFILE]: 0.5 }, inRole);
+    await job("mid", title({ nurse: 1 }), { [USER_PROFILE]: 0.5 }, { ...inRole, level: "mid" });
+    await job(
+      "other internship",
+      title({ astronaut: 1 }),
+      { [USER_PROFILE]: 0.5 },
+      { level: "entry", stage: "internship", cleanTitle: "astronaut" },
+    );
+    for (let i = 0; i < 4; i++) await job(`ad ${i}`, null, { [USER_PROFILE]: 0.1 * i });
+    const scored = async (stage: ScoringArgs["stage"]) => {
+      const jobs = await features(["nurse"], { stage, formula: MATCH_FORMULA });
+      const evidence = (n: string) => jobs.get(n)!.evidence;
+      const score = (n: string) => matchScore(evidence(n));
+      return { evidence, score, all: JSON.stringify(Object.fromEntries([...jobs].map(([n, j]) => [n, matchScore(j.evidence)]))) };
+    };
+    const { weights } = MATCH_FORMULA;
+    const early = await scored("early");
+    assert.ok(early.score("internship") > early.score("graduate") && early.score("graduate") > early.score("plain"), early.all);
+    assert.ok(early.score("graduate") > early.score("mid") && early.score("graduate") > early.score("other internship"), early.all);
+    close(early.evidence("internship") - early.evidence("graduate"), -weights.graduateBeforeFinalYear);
+    close(early.evidence("internship") - early.evidence("plain"), -weights.studentPlainRole);
+    const final = await scored("final");
+    assert.ok(final.score("internship") === final.score("graduate") && final.score("graduate") > final.score("plain"), final.all);
+    const graduated = await scored("graduated");
+    assert.ok(
+      graduated.score("graduate") === graduated.score("plain") && graduated.score("plain") > graduated.score("internship"),
+      graduated.all,
+    );
   });
 
   it("gives each job its title's similarity to the nearest role's title, 0 when either isn't embedded", async () => {

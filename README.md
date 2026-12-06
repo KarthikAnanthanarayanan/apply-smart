@@ -124,7 +124,7 @@ flowchart TB
     M1("<b>Read profile</b><br/><small>nightly, same inputs: changed jobs only</small>"):::step
     M2("<b>Role match</b><br/><small>titles · summaries · copies alike</small>"):::step
     M3("<b>Ad fit</b><br/><small>vs their average fit</small>"):::step
-    M4("<b>Level · stage</b><br/><small>2+ up · student · never place or pay</small>"):::step
+    M4("<b>Level · stage</b><br/><small>2+ up · student · intern before grad · never place or pay</small>"):::step
     M5("<b>Logistic model</b><br/><small>chance · newest saved weights</small>"):::step
     M6("<b>Yours</b><br/><small>score ≥ 30 · at least 250</small>"):::step
     M7("<b>Score · caps</b><br/><small>0-100 curve · grad window</small>"):::step

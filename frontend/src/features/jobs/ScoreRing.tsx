@@ -4,7 +4,7 @@ import { useRingSweep } from "./useCardMotion";
 
 const CIRCUMFERENCE = 188.5;
 
-// A scored job's ring: 52px, brand from 75, slate below, faded under 50.
+// A scored job's ring: 52px, brand (blue) from 70, slate below, faded under 50 (ringStyle).
 export function ScoreRing({ jobId, score }: { jobId: string; score: number }) {
   const ring = useRef<HTMLSpanElement>(null);
   const { sweep, instant, shown } = useRingSweep(ring, jobId, score);

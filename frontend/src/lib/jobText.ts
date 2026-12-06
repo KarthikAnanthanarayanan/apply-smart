@@ -39,10 +39,10 @@ export function countText(n: number): string {
   return n >= 1000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, "")}k` : String(n);
 }
 
-// The score ring: brand from 75, slate below, and faded under 50.
+// The score ring: brand (blue) from 70, the GOOD band (the server's SCORE_CURVE), slate below, and faded under 50.
 export function ringStyle(score: number): { colour: string; opacity: number } {
   return {
-    colour: score >= 75 ? "var(--brand)" : "var(--slate)",
+    colour: score >= 70 ? "var(--brand)" : "var(--slate)",
     opacity: score < 50 ? 0.4 : 1,
   };
 }

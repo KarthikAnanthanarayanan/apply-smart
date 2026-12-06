@@ -5,7 +5,7 @@
 // exactly them), so it can't add one.
 //
 // How a user's matches are picked and graded, with no AI call. For every open job, the scoring SQL (shortlist.ts) works
-// out seven signals for the user, multiplies each by its weight (the MODEL below, learned from labelled jobs:
+// out eight signals for the user, multiplies each by its weight (the MODEL below, learned from labelled jobs:
 // learnWeights.ts) and adds them up: the job's evidence total. That gives its chance of being a good match, and its
 // score. Every user's jobs are scored with the same weights; only their signals differ. The signals, for one user:
 //   roleMatch     how alike its summary (its cleaned title, field and level: jobSummaryText) and the nearest of the
@@ -21,6 +21,9 @@
 //   studentPlainRole  1 when the user is a student (factChecks' personStage) and the job is neither an internship nor a
 //                 graduate program
 //   internshipAfterStudy  1 when it's an internship and the user isn't studying
+//   graduateBeforeFinalYear  1 when it's a graduate program and the user is a student more than a year from finishing
+//                 (personStage early), who is after internships: of equal fit, their internships come first, then
+//                 graduate programs, then other jobs (studentPlainRole)
 // The job's evidence total is the starting point plus each signal times its weight; its chance of being a good match is
 // 1 / (1 + e^-evidenceTotal), which turns any total into a number between 0 and 1 (0 gives a chance of a half).
 // The score shown is the evidence total read off SCORE_CURVE, the same for every user: a higher total always scores
@@ -38,6 +41,7 @@ export const FEATURES = [
   "studentPlainRole",
   "internshipAfterStudy",
   "titleMatch",
+  "graduateBeforeFinalYear",
 ] as const;
 export type Feature = (typeof FEATURES)[number];
 export type Weights = Record<Feature, number>;
@@ -51,8 +55,13 @@ export type Weights = Record<Feature, number>;
 // are, for 40 test people across every level and 27 occupations, the weight restraint picked by 5 practice rounds over
 // them. Checked on 17 other people (mistake score 0.34, against 0.36 for version 7's weights without its location
 // signals) and, once, on 15 more held back to the end (0.36 against 0.40).
+// Version 9 (2026-12-06) is version 8 plus graduateBeforeFinalYear, every other weight unchanged, so no one but a
+// student more than a year from finishing scores differently. Its weight is set, not learned: the labelled jobs predate
+// the rule it carries (they mark graduate programs no worse than internships for such a student). At -0.75 a graduate
+// program scores about 5 to 10 points under an internship of the same fit on SCORE_CURVE, so one in their role stays
+// over 80 while it falls below their internships in it.
 export const MODEL = {
-  version: 8,
+  version: 9,
   trained: "2026-12-06",
   startingPoint: -39.1882,
   weights: {
@@ -63,6 +72,7 @@ export const MODEL = {
     studentPlainRole: -3.9115,
     internshipAfterStudy: -4.0201,
     titleMatch: 6.9556,
+    graduateBeforeFinalYear: -0.75,
   } satisfies Weights,
   learnedWith: { weightRestraint: 0.001, sharpness: 0.25 },
 };
