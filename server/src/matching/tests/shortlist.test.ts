@@ -56,12 +56,7 @@ const MODEL: Formula = {
     resumeFitVsYourAverage: 0.5,
     titleMatch: 3,
     levelUnknown: -0.2,
-    levelTwoAbove: -1.5,
-    studentPlainRole: -0.9,
-    internshipAfterStudy: -1.2,
-    graduateBeforeFinalYear: -0.4,
-    levelTwoBelow: -0.7,
-    graduateWhenExperienced: -2,
+    notYourLevel: -1.5,
   },
   minYours: 10,
 };
@@ -131,7 +126,6 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
     useProfile: true,
     grade: 0,
     stage: "graduated",
-    experienced: false,
     formula: MODEL,
     ...over,
   });
@@ -243,58 +237,50 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
     // below them by how far: an executive is two above a senior job, five above an internship
     assert.deepEqual(await gaps(2), { internship: -2, graduate: -2, entry: -1, mid: 0, senior: 1, lead: 2, exec: 3, none });
     assert.deepEqual(await gaps(5), { internship: -5, graduate: -5, entry: -4, mid: -3, senior: -2, lead: -1, exec: 0, none });
-    // levelTwoAbove: two or more grades above the user; levelTwoBelow: two or more below; levelUnknown: no level stated
+    // notYourLevel: two or more grades above or below the user (an internship after study too); levelUnknown: no level stated
     const flags = async (grade: number) =>
       Object.fromEntries(
         [...(await features(["nurse"], { grade }))].map(([n, j]) => {
           const f = featuresOf(j);
-          return [n, `${f.levelTwoAbove}${f.levelTwoBelow}${f.levelUnknown}`];
+          return [n, `${f.notYourLevel}${f.levelUnknown}`];
         }),
       );
     assert.deepEqual(await flags(1), {
-      internship: "000",
-      graduate: "000",
-      entry: "000",
-      mid: "000",
-      senior: "100",
-      lead: "100",
-      exec: "100",
-      none: "001",
+      internship: "10",
+      graduate: "00",
+      entry: "00",
+      mid: "00",
+      senior: "10",
+      lead: "10",
+      exec: "10",
+      none: "01",
     });
     assert.deepEqual(await flags(3), {
-      internship: "010",
-      graduate: "010",
-      entry: "010",
-      mid: "000",
-      senior: "000",
-      lead: "000",
-      exec: "100",
-      none: "001",
+      internship: "10",
+      graduate: "10",
+      entry: "10",
+      mid: "00",
+      senior: "00",
+      lead: "00",
+      exec: "10",
+      none: "01",
     });
   });
 
-  it("flags an internship after study, a plain job (neither an internship nor a graduate program) for a student, and a graduate program for a student more than a year from finishing", async () => {
+  it("marks as not their level a plain job (neither an internship nor a graduate program) for a student, an internship after study, and a graduate program for a student more than a year from finishing or anyone mid-level or above", async () => {
     await job("internship", title({ nurse: 0.9 }), null, { level: "entry", stage: "internship" });
     await job("graduate", title({ nurse: 0.9 }), null, { level: "entry", stage: "graduate" });
     await job("plain", title({ nurse: 0.9 }), null, { level: "entry" });
-    const flags = async (stage: ScoringArgs["stage"]) =>
-      Object.fromEntries(
-        [...(await features(["nurse"], { stage }))].map(([n, j]) => [
-          n,
-          [j.internship_after_study, j.student_plain_role, j.graduate_before_final_year].map(Number).join(""),
-        ]),
-      );
-    assert.deepEqual(await flags("early"), { internship: "000", graduate: "001", plain: "010" });
-    assert.deepEqual(await flags("final"), { internship: "000", graduate: "000", plain: "010" });
-    assert.deepEqual(await flags("graduated"), { internship: "100", graduate: "000", plain: "000" });
-    // graduateWhenExperienced: a graduate program for someone mid-level or above, or with more than 2 years' experience
-    const experienced = async (on: boolean) =>
-      Object.fromEntries([...(await features(["nurse"], { experienced: on }))].map(([n, j]) => [n, Number(j.graduate_when_experienced)]));
-    assert.deepEqual(await experienced(true), { internship: 0, graduate: 1, plain: 0 });
-    assert.deepEqual(await experienced(false), { internship: 0, graduate: 0, plain: 0 });
+    const flags = async (stage: ScoringArgs["stage"], grade = 0) =>
+      Object.fromEntries([...(await features(["nurse"], { stage, grade }))].map(([n, j]) => [n, Number(j.not_your_level)]));
+    assert.deepEqual(await flags("early"), { internship: 0, graduate: 1, plain: 1 });
+    assert.deepEqual(await flags("final"), { internship: 0, graduate: 0, plain: 1 });
+    assert.deepEqual(await flags("graduated"), { internship: 1, graduate: 0, plain: 0 });
+    assert.deepEqual(await flags("graduated", 1), { internship: 1, graduate: 0, plain: 0 });
+    assert.deepEqual(await flags("graduated", 2), { internship: 1, graduate: 1, plain: 0 });
   });
 
-  it("with the model in use, ranks a student's jobs of equal fit by their stage, and a job in their role above any other", async () => {
+  it("with the model in use, ranks a student's jobs of equal fit by their stage, and a job in their role, even not at their level, above any other", async () => {
     await q("insert into title_embeddings values ('nurse', $1), ('astronaut', $2)", [
       vec({ [NURSE]: 1 }, 128),
       vec({ [ASTRONAUT]: 1 }, 128),
@@ -319,10 +305,9 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
     };
     const { weights } = MATCH_FORMULA;
     const early = await scored("early");
-    assert.ok(early.score("internship") > early.score("graduate") && early.score("graduate") > early.score("plain"), early.all);
-    assert.ok(early.score("graduate") > early.score("mid") && early.score("graduate") > early.score("other internship"), early.all);
-    close(early.evidence("internship") - early.evidence("graduate"), -weights.graduateBeforeFinalYear);
-    close(early.evidence("internship") - early.evidence("plain"), -weights.studentPlainRole);
+    assert.ok(early.score("internship") > early.score("graduate") && early.score("graduate") === early.score("plain"), early.all);
+    assert.ok(early.score("mid") > early.score("other internship"), early.all);
+    close(early.evidence("internship") - early.evidence("graduate"), -weights.notYourLevel);
     const final = await scored("final");
     assert.ok(final.score("internship") === final.score("graduate") && final.score("graduate") > final.score("plain"), final.all);
     const graduated = await scored("graduated");

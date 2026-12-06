@@ -54,23 +54,23 @@ describe("judging a list", () => {
 
 describe("keeping learning safe", () => {
   it("keeps every number within 20% of the weights in use, and a sign-limited weight on its side", () => {
-    const now = { startingPoint: -10, weights: { ...zero, roleMatch: 10, titleMatch: 0.05, studentPlainRole: -1 } };
+    const now = { startingPoint: -10, weights: { ...zero, roleMatch: 10, titleMatch: 0.05, notYourLevel: -1 } };
     const next = {
       startingPoint: -20,
-      weights: { ...zero, roleMatch: 5, titleMatch: -3, studentPlainRole: 2, resumeFitVsYourAverage: 4 },
+      weights: { ...zero, roleMatch: 5, titleMatch: -3, notYourLevel: 2, resumeFitVsYourAverage: 4 },
     };
     const limited = limitEachMove(next, now);
     assert.equal(limited.startingPoint, -12);
     assert.equal(limited.weights.roleMatch, 8);
     assert.equal(limited.weights.titleMatch, 0.04);
-    assert.equal(limited.weights.studentPlainRole, -0.8);
+    assert.equal(limited.weights.notYourLevel, -0.8);
     assert.equal(limited.weights.resumeFitVsYourAverage, 0); // a weight of 0 in use can't move
   });
 
   it("puts a sign-limited weight on its side of 0", () => {
-    const kept = keepSigns({ weights: { ...zero, titleMatch: -2, studentPlainRole: 3 } });
+    const kept = keepSigns({ weights: { ...zero, titleMatch: -2, notYourLevel: 3 } });
     assert.equal(kept.weights.titleMatch, SMALLEST_LIMITED_WEIGHT);
-    assert.equal(kept.weights.studentPlainRole, -SMALLEST_LIMITED_WEIGHT);
+    assert.equal(kept.weights.notYourLevel, -SMALLEST_LIMITED_WEIGHT);
   });
 
   it("keeps new weights only when no check is worse, and never on a check with nothing to compare", () => {
@@ -96,7 +96,7 @@ describe("learning", () => {
     assert.ok(fitChanceOfGood(examples, 0.1).weights[0]! > 0);
   });
 
-  it("learns to rank the GOOD jobs first, keeping titleMatch positive and studentPlainRole negative", () => {
+  it("learns to rank the GOOD jobs first, keeping titleMatch positive and notYourLevel negative", () => {
     // Twenty jobs a person: the GOOD ones have a high role match; titleMatch is set on BAD jobs only, so left alone
     // its weight would go negative.
     const people: Person[] = Array.from({ length: 6 }, (_, p) => {
@@ -104,7 +104,7 @@ describe("learning", () => {
         const row = Object.fromEntries(FEATURES.map((feature) => [feature, 0])) as Record<Feature, number>;
         row.roleMatch = 0.5 + ((i * 7 + p) % 20) / 40;
         row.titleMatch = i % 5 === 0 ? 1 : 0;
-        row.studentPlainRole = i % 3 === 0 ? 1 : 0;
+        row.notYourLevel = i % 3 === 0 ? 1 : 0;
         return FEATURES.map((feature) => row[feature]);
       });
       const roleMatch = FEATURES.indexOf("roleMatch");
@@ -118,6 +118,6 @@ describe("learning", () => {
     const learned = learnWeights(people, { weightRestraint: 0.03, sharpness: 0.25, yoursSize: 5 });
     assert.ok(learned.weights.roleMatch > 0);
     assert.ok(learned.weights.titleMatch >= SMALLEST_LIMITED_WEIGHT);
-    assert.ok(learned.weights.studentPlainRole <= -SMALLEST_LIMITED_WEIGHT);
+    assert.ok(learned.weights.notYourLevel <= -SMALLEST_LIMITED_WEIGHT);
   });
 });

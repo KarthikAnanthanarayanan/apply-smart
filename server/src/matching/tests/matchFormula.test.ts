@@ -29,19 +29,19 @@ describe("the trained model", () => {
 });
 
 describe("chanceOfGoodMatch", () => {
-  const formula = { startingPoint: -2, weights: { ...zero, roleMatch: 4, resumeFitVsYourAverage: 1, levelTwoAbove: -3 } };
+  const formula = { startingPoint: -2, weights: { ...zero, roleMatch: 4, resumeFitVsYourAverage: 1, notYourLevel: -3 } };
 
   it("is the logistic of the startingPoint plus each weight times its feature", () => {
     assert.equal(chanceOfGoodMatch(formula, zero), 1 / (1 + Math.exp(2)));
     assert.equal(chanceOfGoodMatch(formula, { ...zero, roleMatch: 0.5 }), 0.5);
-    const p = chanceOfGoodMatch(formula, { ...zero, roleMatch: 1, resumeFitVsYourAverage: 0.5, levelTwoAbove: 1 });
+    const p = chanceOfGoodMatch(formula, { ...zero, roleMatch: 1, resumeFitVsYourAverage: 0.5, notYourLevel: 1 });
     assert.ok(Math.abs(p - 1 / (1 + Math.exp(-(-2 + 4 + 0.5 - 3)))) < 1e-12);
   });
 
   it("rises with a feature whose weight is positive and falls with one whose weight is negative", () => {
     const at = (features: Partial<Record<Feature, number>>) => chanceOfGoodMatch(formula, { ...zero, ...features });
     assert.ok(at({ roleMatch: 0.9 }) > at({ roleMatch: 0.8 }));
-    assert.ok(at({ roleMatch: 0.9, levelTwoAbove: 1 }) < at({ roleMatch: 0.9 }));
+    assert.ok(at({ roleMatch: 0.9, notYourLevel: 1 }) < at({ roleMatch: 0.9 }));
   });
 });
 

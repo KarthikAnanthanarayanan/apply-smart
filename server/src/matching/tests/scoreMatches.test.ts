@@ -93,23 +93,8 @@ describe("scoreMatches", () => {
     assert.equal(args.useProfile, true);
     assert.equal(args.grade, 1, "entry with a year of experience: junior");
     assert.equal(args.stage, "graduated");
-    assert.equal(args.experienced, false, "junior with a year of experience");
     assert.equal(formula, MATCH_FORMULA);
     assert.equal(formula.startingPoint, MODEL.startingPoint);
-  });
-
-  it("counts a user as experienced, past graduate programs, from mid-level or more than 2 years' experience", async () => {
-    const experienced = async (resume: Partial<ResumeProfile>, level = "entry") => {
-      const { deps, calls } = fakes({
-        loadProfile: async () => ({ ...SAVED, level }),
-        loadLatestResumeProfile: async () => ({ ...RESUME, ...resume }),
-      });
-      await scoreMatches("u1", deps, { now: NOW });
-      return calls.scored[0]!.experienced;
-    };
-    assert.equal(await experienced({ years_experience: 2 }), false);
-    assert.equal(await experienced({ years_experience: 3 }), true);
-    assert.equal(await experienced({ years_experience: 0 }, "mid"), true);
   });
 
   it("scores with another formula when one is being measured", async () => {

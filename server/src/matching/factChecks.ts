@@ -3,12 +3,12 @@ import type { Education, Level } from "../resumes/profile.js";
 import type { ProfileDetails } from "./profileText.js";
 
 // What a profile shows that jobs' facts (jobFacts) are compared with: its level and where it is in its studies.
-// Scoring (shortlist.ts) turns the comparison into the level and stage features, and nothing shows them. Experience is never a requirement: a job asking for more years is only
+// Scoring (shortlist.ts) turns the comparison into the notYourLevel feature, and nothing shows them. Experience is never a requirement: a job asking for more years is only
 // graded lower, by its level.
 
 // Where the person is in their studies: early (a qualification in progress that they finish more than a year from
 // now), final-year (one they finish within a year) or graduated (none in progress). Students rank internships and
-// graduate programs differently (the match model's stage features).
+// graduate programs differently (the match model's notYourLevel).
 const PERSON_STAGES = ["early", "final", "graduated"] as const;
 export type PersonStage = (typeof PERSON_STAGES)[number];
 

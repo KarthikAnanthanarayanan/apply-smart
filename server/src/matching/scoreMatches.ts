@@ -157,17 +157,15 @@ export async function scoreMatches(
 
 export function scoringArgs(userId: string, inputs: ScoringInputs, formula: MatchFormula, now: Date): ScoringArgs {
   const { roles, candidate, useProfile } = inputs;
-  const grade = personGrade(
-    candidate,
-    roles.map((role) => role.title),
-  );
   return {
     userId,
     roles,
     useProfile,
-    grade,
+    grade: personGrade(
+      candidate,
+      roles.map((role) => role.title),
+    ),
     stage: candidate.stage,
-    experienced: grade >= 2 || (candidate.yearsExperience ?? 0) > 2,
     formula,
   };
 }

@@ -23,7 +23,6 @@ export interface ScoringArgs {
   useProfile: boolean; // false while the profile's embedding is for text it no longer has: every resumeFitVsYourAverage is 0
   grade: number; // how senior the user is (personGrade), 0 to 5
   stage: PersonStage;
-  experienced: boolean; // mid-level or above, or more than 2 years' experience: graduate programs aren't for them
   formula: Pick<MatchFormula, "startingPoint" | "weights" | "minYours" | "cutoff">;
 }
 
@@ -48,26 +47,17 @@ export interface ScoredJob {
   title_match: number;
   resume_fit_vs_your_average: number;
   level_gap: number | null; // grades above the user's (below 0 by how far below it), null when the job states no level
-  student_plain_role: boolean;
-  internship_after_study: boolean;
-  graduate_before_final_year: boolean;
-  graduate_when_experienced: boolean;
+  not_your_level: boolean;
 }
 
 // The model's features for a job, as the SQL works them out.
 export function featuresOf(job: ScoredJob): Record<Feature, number> {
-  const gap = job.level_gap;
   return {
     roleMatch: job.role_match,
     titleMatch: job.title_match,
     resumeFitVsYourAverage: job.resume_fit_vs_your_average,
-    levelUnknown: gap === null ? 1 : 0,
-    levelTwoAbove: gap !== null && gap >= 2 ? 1 : 0,
-    studentPlainRole: job.student_plain_role ? 1 : 0,
-    internshipAfterStudy: job.internship_after_study ? 1 : 0,
-    graduateBeforeFinalYear: job.graduate_before_final_year ? 1 : 0,
-    levelTwoBelow: gap !== null && gap <= -2 ? 1 : 0,
-    graduateWhenExperienced: job.graduate_when_experienced ? 1 : 0,
+    levelUnknown: job.level_gap === null ? 1 : 0,
+    notYourLevel: job.not_your_level ? 1 : 0,
   };
 }
 
@@ -81,7 +71,6 @@ const FIXED = [
   "min_yours",
   "grade",
   "person_stage",
-  "experienced",
   "cutoff",
   "starting_point",
 ] as const;
@@ -91,7 +80,6 @@ const FIXED_TYPES: Record<(typeof FIXED)[number], string> = {
   min_yours: "int",
   grade: "int",
   person_stage: "text",
-  experienced: "boolean",
   cutoff: "float8",
   starting_point: "float8",
 };
@@ -158,10 +146,10 @@ own as (
 featured as (
   select s.id, s.level_gap, ${roleMatch} as role_match, ${titleMatch} as title_match,
          case when s.resume is null or not (o.resume_sd > 0) then 0.0 else (s.resume - o.resume_mean) / o.resume_sd end as resume_fit_vs_your_average,
-         (s.stage is null and params.person_stage in ('early', 'final')) as student_plain_role,
-         coalesce(s.stage = 'internship' and params.person_stage = 'graduated', false) as internship_after_study,
-         coalesce(s.stage = 'graduate' and params.person_stage = 'early', false) as graduate_before_final_year,
-         coalesce(s.stage = 'graduate' and params.experienced, false) as graduate_when_experienced
+         coalesce(s.level_gap >= 2 or s.level_gap <= -2, false)
+           or (s.stage is null and params.person_stage in ('early', 'final'))
+           or coalesce(s.stage = 'internship' and params.person_stage = 'graduated', false)
+           or coalesce(s.stage = 'graduate' and (params.person_stage = 'early' or params.grade >= 2), false) as not_your_level
   from sims s cross join own o cross join params
 ),
 scored as (
@@ -169,12 +157,7 @@ scored as (
            params.starting_point + ${weight("roleMatch")} * f.role_match + ${weight("titleMatch")} * f.title_match
            + ${weight("resumeFitVsYourAverage")} * f.resume_fit_vs_your_average
            + ${weight("levelUnknown")} * (f.level_gap is null)::int
-           + ${weight("levelTwoAbove")} * coalesce((f.level_gap >= 2)::int, 0)
-           + ${weight("studentPlainRole")} * f.student_plain_role::int
-           + ${weight("internshipAfterStudy")} * f.internship_after_study::int
-           + ${weight("graduateBeforeFinalYear")} * f.graduate_before_final_year::int
-           + ${weight("levelTwoBelow")} * coalesce((f.level_gap <= -2)::int, 0)
-           + ${weight("graduateWhenExperienced")} * f.graduate_when_experienced::int)) as evidence
+           + ${weight("notYourLevel")} * f.not_your_level::int)) as evidence
   from featured f cross join params
 ),
 graded as materialized (
@@ -253,7 +236,6 @@ function values(args: ScoringArgs): unknown[] {
     min_yours: args.formula.minYours,
     grade: args.grade,
     person_stage: args.stage,
-    experienced: args.experienced,
     cutoff: args.formula.cutoff,
     starting_point: args.formula.startingPoint,
   };
@@ -449,8 +431,7 @@ export async function loadFeatures(db: Queryable, args: ScoringArgs): Promise<Sc
   const { rows } = await db.query<ScoredJob>(
     `${scoredCtes(args.roles.length)}
      select g.id as job_id, g.evidence, g.chance, g.role_match, g.title_match, g.resume_fit_vs_your_average,
-            g.level_gap, g.student_plain_role, g.internship_after_study, g.graduate_before_final_year,
-            g.graduate_when_experienced
+            g.level_gap, g.not_your_level
      from graded g`,
     values(args),
   );
