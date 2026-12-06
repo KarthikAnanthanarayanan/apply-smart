@@ -26,7 +26,7 @@ function app(overrides: Partial<ApiDeps & PublicDeps> = {}, options: Parameters<
       listOtherJobs: async () => ({ ok: true, jobs: [], nextCursor: null, total: null }),
       setApplied: async () => undefined,
       topUpYours: async () => {},
-      feedback: { seen: async () => 0, outcome: async () => {} },
+      feedback: { seen: async () => 0, applied: async () => {} },
       loadProfile: async () => ({ profile: null, matches: 0, scoring: false, shortlist: 0 }),
       scoring: {
         runs: { current: () => null, subscribe: () => () => {} },
@@ -280,7 +280,6 @@ describe("GET /api/v1/matches", () => {
     apply_url: null,
     last_updated: "2026-11-29T00:00:00+00:00",
     match_score: score,
-    scored_at: "2026-11-30T00:00:00+00:00",
     applied_at: appliedAt,
     work_mode: "hybrid",
     employment_type: "graduate",
@@ -511,16 +510,19 @@ describe("GET /api/v1/matches", () => {
     "limit=ten",
     "cursor=nope",
     "view=all",
-    // Forged cursors Postgres would reject: a score past smallint, and dates V8 reads but Postgres doesn't.
-    cursor([999999, "2026-11-30T00:00:00+00:00", job]),
-    cursor([50, "1", job]),
-    cursor([50, "Tue Dec 01 2026", job]),
-    cursor([50, "0000-01-01T00:00:00Z", job]),
-    cursor([50, "2026-01-01T00:00:00+23:59", job]),
-    cursor([50, "2026-01-01T00:00:00+16:00", job]),
+    // Forged cursors Postgres would reject: a score past smallint, a job that isn't a uuid, an old cursor with a time.
+    cursor([999999, job]),
+    cursor([50, "1"]),
+    cursor([50, "2026-11-30T00:00:00+00:00", job]),
     // A cursor from the other view.
     cursor(["applied", "2026-11-30T00:00:00+00:00", job]),
-    `view=applied&${cursor([50, "2026-11-30T00:00:00+00:00", job])}`,
+    `view=applied&${cursor([50, job])}`,
+    // Applied cursors' dates V8 reads but Postgres doesn't.
+    `view=applied&${cursor(["applied", "1", job])}`,
+    `view=applied&${cursor(["applied", "Tue Dec 01 2026", job])}`,
+    `view=applied&${cursor(["applied", "0000-01-01T00:00:00Z", job])}`,
+    `view=applied&${cursor(["applied", "2026-01-01T00:00:00+23:59", job])}`,
+    `view=applied&${cursor(["applied", "2026-01-01T00:00:00+16:00", job])}`,
   ]) {
     it(`returns 400 for ${query}`, async () => {
       const res = await matchesApp().request(`/api/v1/matches?${query}`, { headers: auth("alice-token") });
@@ -798,30 +800,27 @@ describe("GET /api/v1/matches/others", () => {
 
 describe("feedback for retraining", () => {
   const JOB = "00000000-0000-4000-8000-000000000001";
-  const recorder = (outcome: (userId: string, jobId: string, outcome: 1 | -1) => Promise<void> = async () => {}) => {
-    const outcomes: [string, string, number][] = [];
+  const recorder = (record: (userId: string, jobId: string) => Promise<void> = async () => {}) => {
+    const outcomes: [string, string][] = [];
     const seen: [string, string[]][] = [];
     const feedback = {
       seen: async (userId: string, jobIds: string[]) => (seen.push([userId, jobIds]), jobIds.length),
-      outcome: async (userId: string, jobId: string, o: 1 | -1) => {
-        outcomes.push([userId, jobId, o]);
-        await outcome(userId, jobId, o);
+      applied: async (userId: string, jobId: string) => {
+        outcomes.push([userId, jobId]);
+        await record(userId, jobId);
       },
     };
     return { outcomes, seen, feedback };
   };
   const settle = () => new Promise((resolve) => setImmediate(resolve));
 
-  it("records Apply as 1 and Undo or Move back as -1, for the signed-in user", async () => {
+  it("records an Apply for the signed-in user, and nothing for Undo or Move back", async () => {
     const { outcomes, feedback } = recorder();
     const api = app({ setApplied: async (_, __, applied) => (applied ? "2026-12-05T00:00:00Z" : null), feedback });
     await api.request(`/api/v1/matches/${JOB}/applied`, { method: "POST", headers: auth("alice-token") });
     await api.request(`/api/v1/matches/${JOB}/applied`, { method: "DELETE", headers: { ...auth("alice-token"), "x-user-id": "bob" } });
     await settle();
-    assert.deepEqual(outcomes, [
-      ["alice", JOB, 1],
-      ["alice", JOB, -1],
-    ]);
+    assert.deepEqual(outcomes, [["alice", JOB]]);
   });
 
   it("tops Yours up after Apply, Undo and Move back by queueing a scoring run for the signed-in user", async () => {

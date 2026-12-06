@@ -29,7 +29,7 @@ const MatchQuerySchema = z.object({
 // Where the next page starts: the last row of this one.
 // Bounded like job_matches' columns, so a forged cursor is refused here rather than failing in Postgres.
 const Timestamp = z.iso.datetime({ offset: true }).refine((at) => !at.startsWith("0000") && !/[+-](1[6-9]|[2-9]\d):?\d\d$/.test(at));
-const OpenCursorSchema = z.tuple([z.number().int().min(0).max(100), Timestamp, z.uuid()]);
+const OpenCursorSchema = z.tuple([z.number().int().min(0).max(100), z.uuid()]);
 const AppliedCursorSchema = z.tuple([z.literal("applied"), Timestamp, z.uuid()]);
 
 export interface Match {
@@ -141,7 +141,7 @@ function toMatch(row: MatchRow, listing: boolean): Match {
 }
 
 function encodeCursor(view: MatchView, last: MatchRow): string {
-  const cursor = view === "applied" ? ["applied", last.applied_at, last.job_id] : [last.match_score, last.scored_at, last.job_id];
+  const cursor = view === "applied" ? ["applied", last.applied_at, last.job_id] : [last.match_score, last.job_id];
   return Buffer.from(JSON.stringify(cursor)).toString("base64url");
 }
 
@@ -157,5 +157,5 @@ function decodeCursor(cursor: string, view: MatchView): MatchCursor | null {
     return parsed.success ? { appliedAt: parsed.data[1], jobId: parsed.data[2] } : null;
   }
   const parsed = OpenCursorSchema.safeParse(value);
-  return parsed.success ? { score: parsed.data[0], scoredAt: parsed.data[1], jobId: parsed.data[2] } : null;
+  return parsed.success ? { score: parsed.data[0], jobId: parsed.data[1] } : null;
 }

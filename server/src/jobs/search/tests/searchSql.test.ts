@@ -60,7 +60,7 @@ describe("job search SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn'
     await client.query("insert into auth.users (id, email) values ($1, $2)", [user, `${user}@example.test`]);
     await client.query("insert into profiles (id) values ($1)", [user]);
     await client.query(
-      "insert into job_matches (user_id, job_id, match_score, scored_at) values ($1, $2, 90, '2026-11-01'), ($1, $3, 80, '2026-11-01'), ($1, $4, 70, '2026-11-01')",
+      "insert into job_matches (user_id, job_id, match_score) values ($1, $2, 90), ($1, $3, 80), ($1, $4, 70)",
       [user, jobs.welder, jobs.remote, jobs.part],
     );
   });
@@ -115,7 +115,7 @@ describe("job search SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn'
     await client.query("savepoint agency");
     try {
       // Yours, then Applied, once it's matched.
-      await client.query("insert into job_matches (user_id, job_id, match_score, scored_at) values ($1, $2, 85, '2026-11-01')", [
+      await client.query("insert into job_matches (user_id, job_id, match_score) values ($1, $2, 85)", [
         user,
         jobs.agencyGrad,
       ]);

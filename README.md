@@ -56,7 +56,7 @@ flowchart TB
   subgraph RECAL["NIGHTLY RECALIBRATION"]
     direction LR
     C1("<b>Nightly recalibration</b><br/><small>pg-boss cron · 1am</small>"):::queue
-    C2("<b>Load feedback</b><br/><small>applies · take-backs</small>"):::step
+    C2("<b>Load feedback</b><br/><small>applies · sightings</small>"):::step
     C3("<b>Enough new?</b><br/><small>300 actions · 50 users</small>"):::step
     C4("<b>Learn weights</b><br/><small>oldest 80% · each within 20%</small>"):::step
     C5("<b>Keep if better</b><br/><small>newest 20% · no more mistakes</small>"):::step

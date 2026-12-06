@@ -134,7 +134,7 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
   const score = (roles: (string | Role)[], over: Partial<ScoringArgs> = {}) => scoreAndSave(db, args(roles, over));
   const matches = async (userId = user) =>
     new Map(
-      (await q("select job_id, match_score, applied_at, scored_at from job_matches where user_id = $1", [userId])).rows.map((row) => [
+      (await q("select job_id, match_score, applied_at from job_matches where user_id = $1", [userId])).rows.map((row) => [
         names.get(row.job_id)!,
         row as { match_score: number; applied_at: Date | null },
       ]),
@@ -150,9 +150,8 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
     await q("create temporary table title_embeddings (title text primary key, embedding halfvec(128)) on commit drop");
     await q("create temporary table role_summaries (summary text primary key, embedding halfvec(128)) on commit drop");
     await q("create temporary table profiles (id uuid primary key, profile_embedding vector(768)) on commit drop");
-    await q(`create temporary table job_matches (user_id uuid, job_id uuid, match_score smallint, scored_at timestamptz,
-             applied_at timestamptz, best_pos smallint, seen_count smallint not null default 0,
-             taken_back boolean not null default false, feedback_at timestamptz, primary key (user_id, job_id)) on commit drop`);
+    await q(`create temporary table job_matches (user_id uuid, job_id uuid, match_score smallint,
+             applied_at timestamptz, best_pos smallint, seen_count smallint not null default 0, feedback_at timestamptz, primary key (user_id, job_id)) on commit drop`);
   });
 
   after(async () => {
@@ -558,7 +557,6 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
     assert.equal(stats.saved, 251, "every batch's rows counted, the batches saved at once");
     const rows = await matches();
     assert.equal(rows.size, 251);
-    assert.equal(new Set([...rows.values()].map((m) => String((m as { scored_at?: Date }).scored_at))).size, 1, "one time for the run");
   });
 
   it("stops saving after a failed statement and fails the run", async () => {

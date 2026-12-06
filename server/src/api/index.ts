@@ -21,7 +21,7 @@ import { checkSettings } from "../shared/env.js";
 import { cachedFirstPage, isFirstPage, listFeed } from "../jobs/search/listFeed.js";
 import { countActiveBoards, countRows, loadJobKinds } from "../../../database/queries/feed.js";
 import { countMatches, countMatchViews, setApplied } from "../../../database/queries/matches.js";
-import { recordJobOutcome, recordJobsSeen } from "../../../database/queries/feedback.js";
+import { recordApply, recordJobsSeen } from "../../../database/queries/feedback.js";
 import { loadProfile } from "../../../database/queries/profiles.js";
 import { ConfirmedProfileSchema } from "../resumes/profile.js";
 import { addressReader } from "./clientAddress.js";
@@ -62,7 +62,7 @@ const app = createApp(
     listMatches: (userId, query, filterQuery) => listMatches(userId, query, undefined, filterQuery),
     setApplied: (userId, jobId, applied) => setApplied(userId, jobId, applied ? new Date().toISOString() : null),
     topUpYours: (userId) => queueMatchScoring(boss, userId, SCORE_MATCHES),
-    feedback: { seen: recordJobsSeen, outcome: recordJobOutcome },
+    feedback: { seen: recordJobsSeen, applied: recordApply },
     loadProfile: async (userId) => {
       const [saved, matches, scoring] = await Promise.all([loadProfile(userId), countMatches(userId), isScoring(boss, userId)]);
       const parsed = ConfirmedProfileSchema.safeParse(saved);

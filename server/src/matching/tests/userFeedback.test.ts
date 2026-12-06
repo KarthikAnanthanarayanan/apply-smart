@@ -35,16 +35,6 @@ describe("what users did, as lessons", () => {
     assert.equal(weightByPlace(null), 3); // found outside Yours
   });
 
-  it("makes Undo or Move back BAD, weight 1", () => {
-    assert.deepEqual(lessonFromRow(row({ outcome: -1 })), {
-      userId: "u1",
-      jobId: "j1",
-      at: new Date("2026-12-01T00:00:00Z"),
-      label: "BAD",
-      weight: 1,
-    });
-  });
-
   it("makes a job seen twice in the top 20 and never applied to a quarter-weight BAD, and anything less nothing", () => {
     assert.equal(lessonFromRow(row({ outcome: 0, seen_count: 2, best_pos: 20 }))?.weight, 0.25);
     assert.equal(lessonFromRow(row({ outcome: 0, seen_count: 1, best_pos: 3 })), null);
@@ -64,10 +54,10 @@ describe("safety guards", () => {
   it("ignores accounts under a day old, and users without both a GOOD and a BAD", () => {
     const rows = [
       row({ user_id: "new", job_id: "a", outcome: 1, account_created: new Date(NOW.getTime() - 3600_000) }),
-      row({ user_id: "new", job_id: "b", outcome: -1, account_created: new Date(NOW.getTime() - 3600_000) }),
+      row({ user_id: "new", job_id: "b", outcome: 0, seen_count: 2, best_pos: 1, account_created: new Date(NOW.getTime() - 3600_000) }),
       row({ user_id: "onlyGood", job_id: "a", outcome: 1 }),
       row({ user_id: "both", job_id: "a", outcome: 1 }),
-      row({ user_id: "both", job_id: "b", outcome: -1 }),
+      row({ user_id: "both", job_id: "b", outcome: 0, seen_count: 2, best_pos: 1 }),
     ];
     assert.deepEqual([...lessonsByUser(rows, NOW).keys()], ["both"]);
   });
@@ -93,9 +83,9 @@ describe("safety guards", () => {
 describe("enough new feedback", () => {
   const since = new Date("2026-11-01T00:00:00Z");
   const actions = (n: number, users: number) =>
-    Array.from({ length: n }, (_, i) => row({ user_id: `u${i % users}`, job_id: `j${i}`, outcome: i % 3 === 0 ? -1 : 1 }));
+    Array.from({ length: n }, (_, i) => row({ user_id: `u${i % users}`, job_id: `j${i}`, outcome: 1 }));
 
-  it("runs only with 300 applies and take-backs from 50 users since the last retrain", () => {
+  it("runs only with 300 applies from 50 users since the last retrain", () => {
     assert.equal(enoughNewFeedback(actions(300, 50), since).enough, true);
     assert.equal(enoughNewFeedback(actions(299, 50), since).enough, false);
     assert.equal(enoughNewFeedback(actions(400, 49), since).enough, false);

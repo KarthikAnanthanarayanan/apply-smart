@@ -208,12 +208,11 @@ select json_build_object(
 from own o`;
 }
 
-// Saves these matches of the user, each a row only when its score changes, all stamped with the run's time. How many rows
-// it wrote.
-const SAVE_SQL = `insert into job_matches as m (user_id, job_id, match_score, scored_at)
-  select $1::uuid, k.id, k.score, $4::timestamptz from unnest($2::uuid[], $3::smallint[]) as k (id, score)
+// Saves these matches of the user, each a row only when its score changes. How many rows it wrote.
+const SAVE_SQL = `insert into job_matches as m (user_id, job_id, match_score)
+  select $1::uuid, k.id, k.score from unnest($2::uuid[], $3::smallint[]) as k (id, score)
   on conflict (user_id, job_id) do update
-    set match_score = excluded.match_score, scored_at = excluded.scored_at
+    set match_score = excluded.match_score
     where m.match_score is distinct from excluded.match_score`;
 
 // Takes the user's matches not applied to that this run doesn't keep out of Yours: a row with feedback keeps it and loses
@@ -222,7 +221,7 @@ const REMOVE_SQL = `with gone as (
     delete from job_matches where user_id = $1::uuid and applied_at is null and feedback_at is null and not (job_id = any ($2::uuid[]))
     returning 1
   ), unscored as (
-    update job_matches set match_score = null, scored_at = null
+    update job_matches set match_score = null
     where user_id = $1::uuid and applied_at is null and feedback_at is not null and match_score is not null
       and not (job_id = any ($2::uuid[]))
     returning 1
@@ -279,8 +278,7 @@ export async function scoreAndSave(
   {
     onSaved = async () => {},
     concurrency = 1,
-    at = new Date(),
-  }: { onSaved?: (progress: SavingProgress) => unknown; concurrency?: number; at?: Date } = {},
+  }: { onSaved?: (progress: SavingProgress) => unknown; concurrency?: number } = {},
 ): Promise<ScoringStats> {
   const { rows } = await (db.queryAll ?? db.query)<{
     stats: Omit<ScoringStats, "yours" | "applied" | "saved" | "removed"> & { scored: number };
@@ -289,7 +287,7 @@ export async function scoreAndSave(
   const { stats, kept: keptRows } = rows[0]!;
   const kept: Kept[] = keptRows.map(([id, score, inYours]) => ({ id, score, inYours }));
   const save = async (batch: Kept[]) => {
-    const result = (await db.query(SAVE_SQL, [args.userId, batch.map((k) => k.id), batch.map((k) => k.score), at.toISOString()])) as {
+    const result = (await db.query(SAVE_SQL, [args.userId, batch.map((k) => k.id), batch.map((k) => k.score)])) as {
       rowCount?: number | null;
     };
     return result.rowCount ?? 0;
@@ -395,7 +393,7 @@ export async function scoreChanged(
   db: ScoringDb,
   args: ScoringArgs,
   state: ScoredState,
-  { onSaved = async () => {}, at = new Date() }: { onSaved?: (progress: SavingProgress) => unknown; at?: Date } = {},
+  { onSaved = async () => {} }: { onSaved?: (progress: SavingProgress) => unknown } = {},
 ): Promise<ScoringStats> {
   const { rows } = await (db.queryAll ?? db.query)<{ at: string | Date; scored: number; kept: [string, number, boolean][] }>(
     changedSql(args.roles.length),
@@ -405,7 +403,7 @@ export async function scoreChanged(
   const kept: Kept[] = row.kept.map(([id, score, inYours]) => ({ id, score, inYours }));
   let saved = 0;
   if (kept.length > 0) {
-    const result = (await db.query(SAVE_SQL, [args.userId, kept.map((k) => k.id), kept.map((k) => k.score), at.toISOString()])) as {
+    const result = (await db.query(SAVE_SQL, [args.userId, kept.map((k) => k.id), kept.map((k) => k.score)])) as {
       rowCount?: number | null;
     };
     saved = result.rowCount ?? 0;

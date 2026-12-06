@@ -28,7 +28,7 @@ import {
 // Where it fits: signals -> score -> Yours -> learning from users. This is the last step, closing the loop.
 //
 // The steps, each a function below:
-//   1. enough new feedback?       300+ applies and take-backs from 50+ users since the current weights were trained
+//   1. enough new feedback?       300+ applies from 50+ users since the current weights were trained
 //   2. turn behaviour into lessons GOOD / BAD per user, with the safety guards (userFeedback.ts)
 //   3. split by time               learn from the oldest 80%, keep the newest 20% back for checking
 //   4. learn                       new weights from the oldest 80% (learnWeights.ts)
@@ -42,11 +42,11 @@ export interface RetrainResult {
 }
 
 // 1. Every job_matches row with feedback, with when each account was made (for the new-account guard): applied is
-// outcome 1, taken back -1, only seen 0.
+// outcome 1, anything else (only seen, or an apply taken back) 0.
 async function loadFeedback(): Promise<FeedbackRow[]> {
   const { rows } = await query<FeedbackRow>(
     `select f.user_id, f.job_id, f.best_pos, f.seen_count,
-            case when f.applied_at is not null then 1 when f.taken_back then -1 else 0 end as outcome,
+            (f.applied_at is not null)::int as outcome,
             f.feedback_at as updated_at, u.created_at as account_created
      from job_matches f join auth.users u on u.id = f.user_id
      where f.feedback_at is not null`,
@@ -124,7 +124,7 @@ export async function retrainFromUsers(now = new Date()): Promise<RetrainResult>
   const rows = await loadFeedback();
   const recent = enoughNewFeedback(rows, current.trainedAt);
   const trained = current.trainedAt.toISOString().slice(0, 10);
-  const seen = `${recent.actions} applies and take-backs from ${recent.users} users since version ${current.version} (${trained})`;
+  const seen = `${recent.actions} applies from ${recent.users} users since version ${current.version} (${trained})`;
   if (!recent.enough) return { outcome: "not enough feedback", details: [seen, `retraining needs ${MIN_ACTIONS} from ${MIN_USERS} users`] };
 
   const users = await usersWithLessons(rows, inUse, now);

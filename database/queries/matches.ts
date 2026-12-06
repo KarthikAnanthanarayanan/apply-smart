@@ -13,7 +13,6 @@ export interface MatchRow {
   apply_url: string | null;
   last_updated: string;
   match_score: number | null; // null for a More roles job applied to before it was scored
-  scored_at: string;
   applied_at: string | null;
   work_mode: string | null;
   employment_type: string | null;
@@ -28,7 +27,7 @@ export interface MatchRow {
 export type MatchView = "open" | "yours" | "more" | "applied";
 
 // Where a page starts: after this open match (best score first) or applied one (most recently applied first).
-export type MatchCursor = { score: number; scoredAt: string; jobId: string } | { appliedAt: string; jobId: string };
+export type MatchCursor = { score: number; jobId: string } | { appliedAt: string; jobId: string };
 
 export async function loadMatchRows({
   userId,
@@ -48,7 +47,6 @@ export async function loadMatchRows({
     p_limit: limit,
     p_view: view,
     p_after_score: after && "score" in after ? after.score : null,
-    p_after_scored_at: after && "scoredAt" in after ? after.scoredAt : null,
     p_after_applied_at: after && "appliedAt" in after ? after.appliedAt : null,
     p_after_job_id: after?.jobId ?? null,
     ...filters,

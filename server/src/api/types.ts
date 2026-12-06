@@ -23,7 +23,7 @@ export interface ApiDeps {
   // What the user does with the jobs they're shown (job_matches' feedback), for retraining the match model.
   feedback: {
     seen: (userId: string, jobIds: string[]) => Promise<number>; // the number recorded: those in the top 20 of Yours
-    outcome: (userId: string, jobId: string, outcome: 1 | -1) => Promise<void>; // applied, or taken back
+    applied: (userId: string, jobId: string) => Promise<void>; // the best place the job reached in Yours
   };
   loadProfile: (userId: string) => Promise<SavedProfile>;
   scoring: ScoringStreamDeps; // GET /matches/stream

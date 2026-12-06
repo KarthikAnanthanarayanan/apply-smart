@@ -3,11 +3,11 @@ import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import "../../../../database/env.js";
 import pg from "pg";
-import { deleteFeedbackBefore, recordJobOutcome, recordJobsSeen } from "../../../../database/queries/feedback.js";
+import { deleteFeedbackBefore, recordApply, recordJobsSeen } from "../../../../database/queries/feedback.js";
 
 const { DATABASE_URL } = process.env;
 
-// Against the database (job_matches' feedback, migration 0105), through the API's own calls: a user committed with 25
+// Against the database (job_matches' feedback, migrations 0105 and 0107), through the API's own calls: a user committed with 25
 // matches on open jobs, deleted after (their feedback goes with them). outcome is read as retraining reads it.
 describe("job_matches' feedback", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () => {
   const client = new pg.Client({ connectionString: DATABASE_URL });
@@ -16,7 +16,7 @@ describe("job_matches' feedback", { skip: !DATABASE_URL && "DATABASE_URL isn't s
   const rows = async () =>
     (
       await client.query<{ job_id: string; best_pos: number | null; seen_count: number; outcome: number }>(
-        `select job_id, best_pos, seen_count, case when applied_at is not null then 1 when taken_back then -1 else 0 end as outcome
+        `select job_id, best_pos, seen_count, (applied_at is not null)::int as outcome
          from job_matches where user_id = $1 and feedback_at is not null`,
         [user],
       )
@@ -29,8 +29,8 @@ describe("job_matches' feedback", { skip: !DATABASE_URL && "DATABASE_URL isn't s
     await client.query("insert into profiles (id, level) values ($1, 'mid')", [user]);
     jobs = (await client.query<{ id: string }>("select id from jobs order by id limit 25")).rows.map((row) => row.id);
     await client.query(
-      `insert into job_matches (user_id, job_id, match_score, scored_at)
-       select $1, job, 99 - n::int, now() from unnest($2::uuid[]) with ordinality as t (job, n)`,
+      `insert into job_matches (user_id, job_id, match_score)
+       select $1, job, 99 - n::int from unnest($2::uuid[]) with ordinality as t (job, n)`,
       [user, jobs],
     );
   });
@@ -52,15 +52,14 @@ describe("job_matches' feedback", { skip: !DATABASE_URL && "DATABASE_URL isn't s
     assert.equal(await rowOf(jobs[22]!), undefined);
   });
 
-  it("records Apply and then Undo on the same row, Apply at its place in Yours", async () => {
+  it("records an Apply at its place in Yours, and an Undo leaves the row as only seen", async () => {
     const job = jobs[21]!; // 22nd, never seen
     await client.query("update job_matches set applied_at = now() where user_id = $1 and job_id = $2", [user, job]);
-    await recordJobOutcome(user, job, 1);
+    await recordApply(user, job);
     assert.deepEqual(await rowOf(job), { job_id: job, best_pos: 21, seen_count: 0, outcome: 1 }); // jobs[2] moved below it
     await client.query("update job_matches set applied_at = null where user_id = $1 and job_id = $2", [user, job]);
-    await recordJobOutcome(user, job, -1);
-    assert.deepEqual(await rowOf(job), { job_id: job, best_pos: 21, seen_count: 0, outcome: -1 });
-    await recordJobOutcome(user, randomUUID(), 1); // no such job: nothing
+    assert.deepEqual(await rowOf(job), { job_id: job, best_pos: 21, seen_count: 0, outcome: 0 });
+    await recordApply(user, randomUUID()); // no such job: nothing
     assert.equal((await rows()).length, 21);
   });
 

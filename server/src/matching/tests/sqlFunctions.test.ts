@@ -43,8 +43,7 @@ describe("matching SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn't 
     }
     // Alice: three matches, two with the same score; Bob: one.
     await client.query(
-      `insert into job_matches (user_id, job_id, match_score, scored_at) values
-       ($1, $2, 90, '2026-11-01'), ($1, $3, 70, '2026-11-02'), ($1, $4, 70, '2026-11-03'), ($5, $6, 99, '2026-11-01')`,
+      `insert into job_matches (user_id, job_id, match_score) values ($1, $2, 90), ($1, $3, 70), ($1, $4, 70), ($5, $6, 99)`,
       [alice, jobs.inState, jobs.remote, jobs.unknown, bob, jobs.elsewhere],
     );
   });
@@ -54,18 +53,20 @@ describe("matching SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn't 
     await client.end();
   });
 
-  const list = async (userId: string, limit: number, after: [number, string, string] | null = null) =>
+  const list = async (userId: string, limit: number, after: [number, string] | null = null) =>
     (
-      await client.query<{ job_id: string; match_score: number; scored_at: Date }>(
-        "select * from list_matches($1, $2, p_after_score => $3, p_after_scored_at => $4, p_after_job_id => $5)",
-        [userId, limit, after?.[0] ?? null, after?.[1] ?? null, after?.[2] ?? null],
+      await client.query<{ job_id: string; match_score: number }>(
+        "select * from list_matches($1, $2, p_after_score => $3, p_after_job_id => $4)",
+        [userId, limit, after?.[0] ?? null, after?.[1] ?? null],
       )
     ).rows;
+  // Alice's two jobs scoring 70, by job id, highest first.
+  const tied = () => [jobs.remote!, jobs.unknown!].sort().reverse();
 
-  it("lists only the user's matches, best score first, then newest", async () => {
+  it("lists only the user's matches, best score first, then by job id", async () => {
     assert.deepEqual(
       (await list(alice, 10)).map((r) => r.job_id),
-      [jobs.inState, jobs.unknown, jobs.remote],
+      [jobs.inState, ...tied()],
     );
     assert.deepEqual(
       (await list(bob, 10)).map((r) => r.job_id),
@@ -75,13 +76,13 @@ describe("matching SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn't 
 
   it("pages from a row without repeating or skipping one, through tied scores", async () => {
     const [first] = await list(alice, 1);
-    const [second] = await list(alice, 1, [first!.match_score, first!.scored_at.toISOString(), first!.job_id]);
-    const [third] = await list(alice, 1, [second!.match_score, second!.scored_at.toISOString(), second!.job_id]);
+    const [second] = await list(alice, 1, [first!.match_score, first!.job_id]);
+    const [third] = await list(alice, 1, [second!.match_score, second!.job_id]);
     assert.deepEqual(
       [first, second, third].map((r) => r!.job_id),
-      [jobs.inState, jobs.unknown, jobs.remote],
+      [jobs.inState, ...tied()],
     );
-    assert.deepEqual(await list(alice, 1, [third!.match_score, third!.scored_at.toISOString(), third!.job_id]), []);
+    assert.deepEqual(await list(alice, 1, [third!.match_score, third!.job_id]), []);
   });
 
   it("splits matches into open and applied views, keeps applied ones out of the open view, and pages applied by date", async () => {
@@ -119,7 +120,7 @@ describe("matching SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn't 
     await client.query("savepoint feedback");
     try {
       await client.query(
-        "update job_matches set match_score = null, scored_at = null, seen_count = 2, feedback_at = now() where user_id = $1 and job_id = $2",
+        "update job_matches set match_score = null, seen_count = 2, feedback_at = now() where user_id = $1 and job_id = $2",
         [alice, jobs.unknown],
       );
       const view = async (name: string) =>

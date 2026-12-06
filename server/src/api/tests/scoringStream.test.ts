@@ -47,7 +47,7 @@ function setup(over: Partial<ScoringStreamDeps> = {}) {
     listOtherJobs: async () => ({ ok: true, jobs: [], nextCursor: null, total: null }),
     setApplied: async () => undefined,
     topUpYours: async () => {},
-    feedback: { seen: async () => 0, outcome: async () => {} },
+    feedback: { seen: async () => 0, applied: async () => {} },
     loadProfile: async () => ({ profile: null, matches: 0, scoring: false, shortlist: 0 }),
     scoring: scoringDeps,
     listFeed: async () => ({ ok: true, jobs: [], nextCursor: null, total: 0 }),

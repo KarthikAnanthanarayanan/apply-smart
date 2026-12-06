@@ -1,14 +1,14 @@
 // What real users did with the jobs they were shown, turned into lessons the match model can learn from.
 //
 // In: job_matches' feedback rows (one per user and job: the best place it reached in their Yours list, how many sessions
-// they saw it in near the top, and whether they applied and kept it, or took it back), with when each account was made.
+// they saw it in near the top, and whether they applied), with when each account was made.
 // Out: for each user, a list of labelled jobs: GOOD (they want jobs like this) or BAD (they don't), each with a weight
 // saying how much it should count.
 // Where it fits: signals -> score -> Yours -> learning from users. This file is the first step of learning: it decides
 // what each user's behaviour means, and whether there is enough of it to learn from at all (retrainFromUsers.ts runs
 // the rest).
 
-// How much behaviour there must be before retraining runs: at least this many applies and take-backs since the
+// How much behaviour there must be before retraining runs: at least this many applies since the
 // current weights were trained...
 export const MIN_ACTIONS = 300;
 // ...from at least this many different users, so a handful of people can't steer everyone's matches.
@@ -24,7 +24,7 @@ const BURST_MS = 60_000;
 const SEEN_WITHOUT_APPLYING_SESSIONS = 2;
 // ...when "near the top" means within the first this-many places of Yours...
 const SEEN_NEAR_TOP_PLACES = 20;
-// ...and it counts a quarter as much as a real "no" (taking an apply back).
+// ...and it counts a quarter as much as an apply at the top of the list.
 const SEEN_WITHOUT_APPLYING_WEIGHT = 0.25;
 // An apply found further down the list counts more (see weightByPlace), up to this many times as much.
 const MOST_AN_APPLY_COUNTS = 3;
@@ -34,7 +34,7 @@ export interface FeedbackRow {
   job_id: string;
   best_pos: number | null; // the best place the job reached in their Yours list (1 is the top); null outside Yours
   seen_count: number; // sessions it was seen in, in the top 20 of Yours
-  outcome: number; // 1 applied and kept, -1 taken back (Undo or Move back), 0 only seen
+  outcome: number; // 1 applied (applied_at set), 0 not: only seen, or an apply taken back (Undo or Move back)
   updated_at: Date;
   account_created: Date;
 }
@@ -57,13 +57,11 @@ export function weightByPlace(bestPlace: number | null): number {
 
 // One feedback row as a lesson, or null when it teaches nothing:
 //   applied and kept -> GOOD, weighted by its place;
-//   taken back (Undo or Move back) -> BAD, weight 1;
 //   seen in two sessions or more in the top 20 and never applied to -> BAD, weight 0.25;
 //   anything else (seen once, or only further down) -> nothing.
 export function lessonFromRow(row: FeedbackRow): Lesson | null {
   const lesson = { userId: row.user_id, jobId: row.job_id, at: row.updated_at };
   if (row.outcome === 1) return { ...lesson, label: "GOOD", weight: weightByPlace(row.best_pos) };
-  if (row.outcome === -1) return { ...lesson, label: "BAD", weight: 1 };
   const seenOftenNearTop =
     row.seen_count >= SEEN_WITHOUT_APPLYING_SESSIONS && row.best_pos !== null && row.best_pos <= SEEN_NEAR_TOP_PLACES;
   if (row.outcome === 0 && seenOftenNearTop) return { ...lesson, label: "BAD", weight: SEEN_WITHOUT_APPLYING_WEIGHT };
@@ -129,7 +127,7 @@ export function splitOldestAndNewest(lessons: Lesson[]): { learnFrom: Lesson[]; 
   return { learnFrom: oldestFirst.slice(0, cut), checkOn: oldestFirst.slice(cut) };
 }
 
-// Whether there's enough new behaviour to retrain on: applies and take-backs since the current weights were trained,
+// Whether there's enough new behaviour to retrain on: applies since the current weights were trained,
 // and how many different users made them.
 export function enoughNewFeedback(rows: FeedbackRow[], since: Date): { actions: number; users: number; enough: boolean } {
   const recent = rows.filter((row) => row.outcome !== 0 && row.updated_at.getTime() >= since.getTime());
