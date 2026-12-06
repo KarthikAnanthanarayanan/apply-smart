@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { explicitlyAustralian, placeJob } from "../normalise.js";
+import { explicitlyAustralian, isTownName, placeJob } from "../normalise.js";
 
 const place = (text: string, company?: string) => placeJob({ locations: [{ text }] }, company);
 const isAustralian = (text: string, company?: string) => place(text, company).country === "Australia";
@@ -405,5 +405,12 @@ describe("placeJob finds the place in an Australian location's words", () => {
 
   it("never takes a place from a foreign location in the same text", () => {
     assert.deepEqual(place("Australia; Perth, Scotland"), { city: null, state: null, country: "Australia" });
+  });
+});
+
+describe("isTownName", () => {
+  it("knows Australian cities and towns in any case, and nothing else", () => {
+    for (const town of ["Bannockburn", "pacific paradise", "Wagga-Wagga", "BALLARAT"]) assert.ok(isTownName(town), town);
+    for (const text of ["nurse", "london", ""]) assert.ok(!isTownName(text), text);
   });
 });

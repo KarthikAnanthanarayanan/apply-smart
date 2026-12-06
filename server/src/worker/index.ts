@@ -2,7 +2,14 @@ import type { JobWithMetadata } from "pg-boss";
 import { loadScorableUsers } from "../../../database/queries/profiles.js";
 import { pickActiveUsers } from "../matching/activeUsers.js";
 import { ingestCompany, loadCompanies, type Company } from "../jobs/ingest/ingestJobs.js";
-import { embedJobContents, embedJobSummaries, jobContentEmbeddingDeps, jobSummaryEmbeddingDeps } from "../ai/embeddings/embeddings.js";
+import {
+  embedJobContents,
+  embedJobSummaries,
+  embedTitles,
+  jobContentEmbeddingDeps,
+  jobSummaryEmbeddingDeps,
+  titleEmbeddingDeps,
+} from "../ai/embeddings/embeddings.js";
 import { embedByBatch } from "../ai/llm/client/embed.js";
 import { cleanseData } from "../maintenance/cleanseData.js";
 import { discoverCompanies } from "../jobs/discovery/discoverCompanies.js";
@@ -104,7 +111,7 @@ for (const [board, queue] of Object.entries(SYNC_JOBS_QUEUES) as [JobBoard, stri
 }
 
 await boss.work(EMBED_JOBS, { includeMetadata: true }, async ([job]) => {
-  // Cleansing follows even when some contents or summaries failed: they're tried again the next night.
+  // Cleansing follows even when some contents, summaries or titles failed: they're tried again the next night.
   await runStep(
     job!,
     async () => {
@@ -113,7 +120,9 @@ await boss.work(EMBED_JOBS, { includeMetadata: true }, async ([job]) => {
       console.log(`Embedded ${contents.embedded}/${contents.missing} job contents ingest left without one, for ${contents.jobs} jobs`);
       const summaries = await embedJobSummaries(null, { ...jobSummaryEmbeddingDeps, embed: embedByBatch }, { page: 5000, batch: true });
       console.log(`Embedded ${summaries.embedded}/${summaries.missing} job summaries ingest left without one, for ${summaries.jobs} jobs`);
-      const errors = [...contents.errors, ...summaries.errors];
+      const titles = await embedTitles(null, { ...titleEmbeddingDeps, embed: embedByBatch }, 5000);
+      console.log(`Embedded ${titles.embedded} job titles ingest left without one`);
+      const errors = [...contents.errors, ...summaries.errors, ...titles.errors];
       if (errors.length > 0) throw new Error(errors.join("\n"));
     },
     () => queueNext(boss, CLEANSE_DATA),

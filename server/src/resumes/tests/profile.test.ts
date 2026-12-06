@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { ParsedResumeRequest, ParsedResumeSchema, ResumeProfileSchema } from "../profile.js";
+import { ParsedResumeSchema, ResumeProfileSchema } from "../profile.js";
 import { buildResumeParsingInstruction } from "../../ai/prompts/resumeParsing.js";
 import { responseJsonSchema } from "../../ai/llm/structured.js";
 
@@ -146,22 +146,12 @@ describe("ParsedResumeSchema", () => {
   it("refuses an answer without projects", () => {
     assert.equal(ParsedResumeSchema.safeParse(OLDER_PROFILE).success, false);
   });
-  it("asks Gemini where they live, and reads a saved parse from before locations were asked for", () => {
-    const schema = responseJsonSchema(ParsedResumeRequest) as { required: string[] };
-    assert.ok(schema.required.includes("location"));
-    assert.match(RESUME_PARSING_INSTRUCTION, /location is where they live now/);
-    assert.match(RESUME_PARSING_INSTRUCTION, /Never a street address or postcode/);
-    assert.equal(ResumeProfileSchema.parse({ ...OLDER_PROFILE, projects: [] }).location, undefined);
-  });
-
-  it("keeps a city and its state code, and drops a state that isn't one", () => {
-    const read = (location: unknown) => ResumeProfileSchema.parse({ ...OLDER_PROFILE, projects: [], location }).location;
-    assert.deepEqual(read({ city: "Geelong", state: "VIC", remote_only: false }), { city: "Geelong", state: "VIC", remote_only: false });
-    assert.deepEqual(read({ city: "Auckland", state: "Auckland", remote_only: true }), {
-      city: "Auckland",
-      state: null,
-      remote_only: true,
-    });
+  it("doesn't ask where they live, and reads a saved parse that says so without it", () => {
+    const schema = responseJsonSchema(ParsedResumeSchema) as { properties: Record<string, unknown> };
+    assert.equal(schema.properties.location, undefined);
+    assert.doesNotMatch(RESUME_PARSING_INSTRUCTION, /where they live/);
+    const saved = { ...OLDER_PROFILE, projects: [], location: { city: "Geelong", state: "VIC", remote_only: false } };
+    assert.equal("location" in ResumeProfileSchema.parse(saved), false);
   });
 });
 

@@ -5,12 +5,13 @@ import {
   saveJobContentEmbeddings,
   saveJobSummaryEmbeddings,
 } from "../../../../database/queries/jobs.js";
-import { loadRoleSummaries, saveRoleSummaries } from "../../../../database/queries/titles.js";
+import { loadRoleSummaries, loadTitleEmbeddings, saveRoleSummaries, saveTitleEmbeddings } from "../../../../database/queries/titles.js";
 import { contentText } from "../../jobs/ingest/jobContent.js";
 import { embedBatchSize, embedContent } from "../llm/client/embed.js";
 import { GeminiDailyQuotaError } from "../llm/client/errors.js";
 import { queryText, similarityText, toVector } from "./texts.js";
 import { errorMessage } from "../../shared/errors.js";
+import { query } from "../../shared/database.js";
 
 interface EmbedResult {
   embedded: number; // vector
@@ -70,7 +71,7 @@ export async function embedJobContents(
   const result = { embedded: 0, errors: [] as string[], quotaReached: false, missing: 0, jobs: 0 };
   const wanted = keys === null ? null : [...new Set(keys)];
   if (wanted?.length === 0) return result;
-  for (let after: string | null = null; ;) {
+  for (let after: string | null = null; ; ) {
     const rows = await deps.loadUnembeddedJobContents(wanted, after, page);
     if (rows.length === 0) break;
     after = rows.at(-1)!.content_key;
@@ -120,17 +121,72 @@ export async function embedRoleSummaries(
   summaries: string[],
   deps = roleSummaryEmbeddingDeps,
 ): Promise<EmbedResult & { stored: Set<string> }> {
-  const distinct = [...new Set(summaries)];
-  const stored = distinct.length > 0 ? await deps.loadRoleSummaries(distinct) : new Set<string>();
-  const result = await embedInBatches(
-    distinct.filter((summary) => !stored.has(summary)),
-    similarityText,
-    async (batch, vectors) => {
-      await deps.saveRoleSummaries(batch.map((summary, i) => ({ summary, embedding: summaryVector(vectors[i]!) })));
-      for (const summary of batch) stored.add(summary);
-    },
+  return embedNew(
+    summaries,
+    deps.loadRoleSummaries,
+    (summary, embedding) => ({ summary, embedding }),
+    deps.saveRoleSummaries,
     "role summaries",
     deps.embed,
+  );
+}
+
+// title_embeddings, the job titles without one, and Gemini, passed in so tests can run without them.
+export const titleEmbeddingDeps = {
+  loadTitleEmbeddings,
+  saveTitleEmbeddings,
+  loadUnembeddedJobTitles: async () =>
+    (
+      await query<{ title: string }>(
+        `select distinct j.clean_title as title from jobs j
+         where j.clean_title is not null and not exists (select 1 from title_embeddings t where t.title = j.clean_title)`,
+        [],
+      )
+    ).rows.map((row) => row.title),
+  embed: embedContent as (texts: string[]) => Promise<number[][]>,
+};
+
+// Embeds the titles titleMatch compares (signals.ts: roleTitleText, jobTitleText) that title_embeddings doesn't have
+// yet, each once for every user and job with it, as summaries are, and says which of them it has now (stored). Null:
+// every job title without one, each request a batch of size (embedByBatch's, nightly).
+export async function embedTitles(
+  titles: string[] | null,
+  deps = titleEmbeddingDeps,
+  size?: number,
+): Promise<EmbedResult & { stored: Set<string> }> {
+  return embedNew(
+    titles ?? (await deps.loadUnembeddedJobTitles()),
+    deps.loadTitleEmbeddings,
+    (title, embedding) => ({ title, embedding }),
+    deps.saveTitleEmbeddings,
+    "titles",
+    deps.embed,
+    size,
+  );
+}
+
+// Embeds the texts a table keyed by text doesn't have yet, once each, keeping their first SUMMARY_DIMENSIONS.
+async function embedNew<Row>(
+  texts: string[],
+  load: (texts: string[]) => Promise<Set<string>>,
+  row: (text: string, embedding: string) => Row,
+  save: (rows: Row[]) => Promise<void>,
+  label: string,
+  embed: (texts: string[]) => Promise<number[][]>,
+  size?: number,
+): Promise<EmbedResult & { stored: Set<string> }> {
+  const distinct = [...new Set(texts)];
+  const stored = distinct.length > 0 ? await load(distinct) : new Set<string>();
+  const result = await embedInBatches(
+    distinct.filter((text) => !stored.has(text)),
+    similarityText,
+    async (batch, vectors) => {
+      await save(batch.map((text, i) => row(text, summaryVector(vectors[i]!))));
+      for (const text of batch) stored.add(text);
+    },
+    label,
+    embed,
+    size,
   );
   return { ...result, stored };
 }
@@ -153,7 +209,7 @@ export async function embedJobSummaries(
   const result = { embedded: 0, errors: [] as string[], quotaReached: false, missing: 0, jobs: 0 };
   const wanted = summaries === null ? null : [...new Set(summaries)];
   if (wanted?.length === 0) return result;
-  for (let after: string | null = null; ;) {
+  for (let after: string | null = null; ; ) {
     const rows = await deps.loadUnembeddedJobSummaries(wanted, after, page);
     if (rows.length === 0) break;
     after = rows.at(-1)!;

@@ -52,12 +52,22 @@ describe("roleSummaries", () => {
 describe("prepareScoring", () => {
   // Embedding and database stand-ins: known summaries are in role_summaries already.
   function fakes(known: string[] = [], over: Partial<typeof preparingDeps> = {}) {
-    const calls = { summaries: [] as string[][], profiles: [] as string[], hashes: [] as string[], saved: [] as UserRole[][] };
+    const calls = {
+      summaries: [] as string[][],
+      titles: [] as string[][],
+      profiles: [] as string[],
+      hashes: [] as string[],
+      saved: [] as UserRole[][],
+    };
     const deps: typeof preparingDeps = {
       loadLatestResumeProfile: async () => RESUME,
       embedRoleSummaries: async (summaries) => {
         calls.summaries.push(summaries);
         return { embedded: summaries.length, errors: [], quotaReached: false, stored: new Set([...known, ...summaries]) };
+      },
+      embedTitles: async (titles) => {
+        calls.titles.push(titles);
+        return { embedded: titles.length, errors: [], quotaReached: false, stored: new Set(titles) };
       },
       embedProfile: async (text) => {
         calls.profiles.push(text);
@@ -75,6 +85,7 @@ describe("prepareScoring", () => {
     const result = await prepareScoring("u1", PROFILE, null, deps, NOW);
     assert.deepEqual(result, { changed: true, errors: [] });
     assert.deepEqual(calls.summaries, [[NURSE, MIDWIFE, NURSE]]);
+    assert.deepEqual(calls.titles, [["registered nurse", "midwife", "registered nurse"]]);
     assert.deepEqual(calls.saved, [
       [
         { title: "Registered Nurse", summary: NURSE },
@@ -105,6 +116,18 @@ describe("prepareScoring", () => {
     );
   });
 
+  it("saves a role whose title couldn't be embedded without a summary, and says so", async () => {
+    const { deps, calls } = fakes([], {
+      embedTitles: async () => ({ embedded: 0, errors: ["quota"], quotaReached: true, stored: new Set(["midwife"]) }),
+    });
+    const result = await prepareScoring("u1", PROFILE, null, deps, NOW);
+    assert.deepEqual(result.errors, ["embedding their role titles failed: quota"]);
+    assert.deepEqual(
+      calls.saved[0]!.map((role) => role.summary),
+      [null, MIDWIFE, null],
+    );
+  });
+
   it("keeps the saved profile embedding when a new one can't be made, and says so", async () => {
     const { deps, calls } = fakes([], {
       embedProfile: async () => {
@@ -125,6 +148,7 @@ describe("fillMissingSummaries", () => {
       ...preparingDeps,
       loadLatestResumeProfile: async () => RESUME,
       embedRoleSummaries: async (summaries: string[]) => ({ embedded: 0, errors: [], quotaReached: false, stored: new Set(summaries) }),
+      embedTitles: async (titles: string[]) => ({ embedded: 0, errors: [], quotaReached: false, stored: new Set(titles) }),
       embedProfile: async () => "[0.1]",
       saveProfileEmbedding: async () => {},
       saveUserRoles: async (userId: string) => void saved.push(userId),

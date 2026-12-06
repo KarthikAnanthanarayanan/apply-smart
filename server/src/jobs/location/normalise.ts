@@ -386,6 +386,19 @@ function withoutCompass(key: string): string {
   return key.replace(/^(north|south|east|west)\s+|\s+(north|south|east|west)$/, ""); // "dandenong south" -> "dandenong"
 }
 
+// Whether text (any case) is the name of an Australian city or town, so a title's place part ("cook | bannockburn") can
+// be told from its role (signals.ts: cleanTitle).
+export function isTownName(text: string): boolean {
+  return townNames.has(townKey(text));
+}
+
+function townKey(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[^a-z]+/g, " ")
+    .trim();
+}
+
 function toKey(value: string): string {
   return value
     .normalize("NFD")
@@ -484,6 +497,7 @@ for (const country of ["US", "CA"]) {
 }
 
 const australianCities = new Map<string, City[]>(); // "perth" -> [Perth WA, Perth TAS], biggest first
+const townNames = new Set<string>(); // every Australian city and town's name in lower case words: "st kilda"
 const biggestElsewhere = new Map<string, number>(); // "richmond" -> population of the biggest overseas Richmond
 for (const row of require("all-the-cities") as {
   name: string;
@@ -492,6 +506,7 @@ for (const row of require("all-the-cities") as {
   adminCode: string;
   population: number;
 }[]) {
+  if (row.country === "AU" && statesByAdminCode.has(row.adminCode)) townNames.add(townKey(row.name));
   for (const key of new Set([toKey(row.name), toKey(row.altName)])) {
     if (!key) continue;
     if (row.country === "AU") {

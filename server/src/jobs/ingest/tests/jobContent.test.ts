@@ -68,9 +68,14 @@ describe("withReadFacts", () => {
     assert.equal(read.summary, "Role: delivery driver. Field: trades. Level: entry.");
   });
 
-  it("reads the summary again rather than keeping a saved job's", () => {
-    const read = withReadFacts("Courier", { descriptionPlain: DRIVER_AD, summary: "old" });
+  it("reads the summary and title again rather than keeping a saved job's", () => {
+    const read = withReadFacts("Courier", { descriptionPlain: DRIVER_AD, summary: "old", clean_title: "old" });
     assert.match(read.summary as string, /^Role: courier\./);
+    assert.equal(read.clean_title, "courier");
+  });
+
+  it("adds the role its title names, which titleMatch reads", () => {
+    assert.equal(withReadFacts("Graduate Delivery Driver - Sydney", { descriptionPlain: DRIVER_AD }).clean_title, "delivery driver");
   });
 });
 
@@ -83,6 +88,7 @@ describe("storedRaw", () => {
       ad: "Drive",
       content_key: "k",
       summary: "Role: drive.",
+      clean_title: "drive",
       source: "prosple",
       location: "Sydney",
       id: 7,
@@ -94,6 +100,7 @@ describe("storedRaw", () => {
       ad: "Drive",
       content_key: "k",
       summary: "Role: drive.",
+      clean_title: "drive",
     });
   });
 

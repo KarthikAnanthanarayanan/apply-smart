@@ -42,7 +42,7 @@ flowchart TB
     P1("<b>Confirm details</b><br/><small>20 an hour · validated</small>"):::user
     P2("<b>Normalise roles</b><br/><small>trim · no blanks or repeats</small>"):::step
     P3("<b>Save profile</b><br/><small>profiles · level · details</small>"):::step
-    P4("<b>Embed new only</b><br/><small>role summaries · profile</small>"):::step
+    P4("<b>Embed new only</b><br/><small>role summaries · titles · profile</small>"):::step
     P5("<b>Save roles</b><br/><small>user_role_summaries</small>"):::step
     P6("<b>Check changes</b><br/><small>roles · details · failed run</small>"):::step
     P7("<b>Queue scoring</b><br/><small>on demand · right away</small>"):::queue
@@ -111,7 +111,7 @@ flowchart TB
   end
   subgraph AFTER["AFTER THE SYNCS"]
     direction LR
-    F1("<b>Embed new</b><br/><small>ads · summaries · Batch API</small>"):::step
+    F1("<b>Embed new</b><br/><small>ads · summaries · titles · Batch API</small>"):::step
     F2("<b>Cleanse</b><br/><small>prune · resume files</small>"):::step
     F3("<b>Pick active users</b><br/><small>used in 6 days</small>"):::step
     F4("<b>Queue scoring</b><br/><small>score-matches · nightly</small>"):::queue
@@ -122,12 +122,12 @@ flowchart TB
   subgraph SCORING["SCORING"]
     direction LR
     M1("<b>Read profile</b><br/><small>nightly, same inputs: changed jobs only</small>"):::step
-    M2("<b>Role match</b><br/><small>summaries · copies alike</small>"):::step
+    M2("<b>Role match</b><br/><small>titles · summaries · copies alike</small>"):::step
     M3("<b>Ad fit</b><br/><small>vs their average fit</small>"):::step
-    M4("<b>Level · stage · place</b><br/><small>2+ up · student · near · state</small>"):::step
+    M4("<b>Level · stage</b><br/><small>2+ up · student · never place or pay</small>"):::step
     M5("<b>Logistic model</b><br/><small>chance · newest saved weights</small>"):::step
     M6("<b>Yours</b><br/><small>score ≥ 30 · at least 250</small>"):::step
-    M7("<b>Score · caps</b><br/><small>stretched evidence · grad window</small>"):::step
+    M7("<b>Score · caps</b><br/><small>0-100 curve · grad window</small>"):::step
     M8("<b>Save changes</b><br/><small>best 30 first · no AI</small>"):::step
     M1 --> M2
     M2 --> M3

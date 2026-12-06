@@ -6,8 +6,8 @@ import {
   MAX_SCORE,
   MIN_SCORE,
   MODEL,
-  SCORE_SHIFT,
-  SCORE_STRETCH,
+  SCORE_CURVE,
+  curveScore,
   matchScore,
   chanceOfGoodMatch,
   type Feature,
@@ -21,6 +21,10 @@ describe("the trained model", () => {
     assert.equal(MATCH_FORMULA.startingPoint, MODEL.startingPoint);
     assert.deepEqual(Object.keys(MATCH_FORMULA.weights).sort(), [...FEATURES].sort());
     assert.ok(Number.isInteger(MODEL.version) && /^\d{4}-\d{2}-\d{2}$/.test(MODEL.trained));
+  });
+
+  it("scores fit only: no signal about where the job is, its work mode, type, pay, date or company", () => {
+    for (const feature of FEATURES) assert.doesNotMatch(feature, /near|state|remote|place|location|type|pay|salary|posted|company/i);
   });
 });
 
@@ -42,20 +46,24 @@ describe("chanceOfGoodMatch", () => {
 });
 
 describe("matchScore", () => {
-  it("is 100 × logistic(SCORE_STRETCH × evidence + SCORE_SHIFT), rounded, never 0 or 100", () => {
-    assert.equal(matchScore(0), Math.round(100 / (1 + Math.exp(-SCORE_SHIFT))));
-    assert.equal(matchScore(-SCORE_SHIFT / SCORE_STRETCH), 50);
+  it("goes through each point of SCORE_CURVE, 0 below it and 100 above it", () => {
+    for (const [evidence, score] of SCORE_CURVE) assert.equal(matchScore(evidence), score);
     assert.equal(matchScore(-20), MIN_SCORE);
     assert.equal(matchScore(20), MAX_SCORE);
-    for (const evidence of EVIDENCE) {
-      const score = matchScore(evidence);
-      assert.ok(score >= MIN_SCORE && score <= MAX_SCORE, `${evidence}: ${score}`);
+  });
+
+  it("climbs smoothly: no step of a hundredth of evidence moves it more than half a point", () => {
+    const fine = Array.from({ length: 1201 }, (_, i) => -9 + i / 100);
+    const exact = fine.map(curveScore);
+    for (let i = 1; i < exact.length; i++) {
+      const step = exact[i]! - exact[i - 1]!;
+      assert.ok(step >= 0 && step <= 0.5, `${fine[i]}: ${step}`);
     }
   });
 
-  it("scales a capped job into the range below its cap, after the stretch: graduation window 35", () => {
+  it("scales a capped job into the range below its cap: graduation window 35", () => {
     assert.equal(matchScore(20, MATCH_FORMULA.windowCap), 35);
-    assert.equal(matchScore(-SCORE_SHIFT / SCORE_STRETCH, MATCH_FORMULA.windowCap), 18); // 50 * 35 / 99
+    assert.equal(matchScore(SCORE_CURVE[2]![0], MATCH_FORMULA.windowCap), 11); // 30 * 35 / 100, rounded
   });
 
   it("keeps jobs, capped or not, in the order of their evidence", () => {

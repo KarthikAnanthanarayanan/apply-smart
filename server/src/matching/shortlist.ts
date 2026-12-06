@@ -1,13 +1,13 @@
 import { createHash } from "node:crypto";
-import { FEATURES, MAX_SCORE, MIN_SCORE, SCORE_SHIFT, SCORE_STRETCH, type Feature, type MatchFormula } from "./matchFormula.js";
-import type { Home } from "../jobs/location/nearby.js";
+import { FEATURES, MAX_SCORE, SCORE_CURVE, SCORE_PIECES, type Feature, type MatchFormula } from "./matchFormula.js";
 import type { PersonStage } from "./factChecks.js";
+import { roleTitleText } from "./signals.js";
 
 // Every open job scored for one user in one statement against the database, and their matches saved: no vector leaves
-// it. Each open job is read once, its summary compared with each of the user's roles and its ad with their profile
-// (there's no vector index, and the mean and spread of the user's ads need every job anyway), its evidence total and
-// chance of being a good match worked out with the model's weights (matchFormula.ts), then its score: the stretched and
-// shifted curve, scaled under windowCap when the user doesn't meet the job's graduation window. Copies of one posting
+// it. Each open job is read once, its summary and title compared with each of the user's roles' and its ad with their
+// profile (there's no vector index, and the mean and spread of the user's ads need every job anyway), its evidence total and
+// chance of being a good match worked out with the model's weights (matchFormula.ts), then its score: SCORE_CURVE's for
+// that total, scaled under windowCap when the user doesn't meet the job's graduation window. Copies of one posting
 // score alike. Yours is every job not applied to that scores the cutoff or more, topped up with the next best to
 // minYours. Those and the jobs the user applied to are saved to job_matches (a row only when its score changes, so
 // Realtime sends only changes) and every other match not applied to is deleted. Sent as SQL from here, built for the
@@ -26,7 +26,6 @@ export interface ScoringArgs {
   stage: PersonStage;
   graduationYear: number | null;
   thisYear: number;
-  home: Home | null; // where they live; null when their resume doesn't say, and then every job counts as near them
   formula: Pick<MatchFormula, "startingPoint" | "weights" | "minYours" | "cutoff" | "windowCap">;
 }
 
@@ -49,12 +48,11 @@ export interface ScoredJob {
   chance: number; // of a good match: chanceOfGoodMatch of that evidence
   cap: number; // MAX_SCORE unless the user doesn't meet the job's graduation window (any copy's)
   role_match: number;
+  title_match: number;
   resume_fit_vs_your_average: number;
   level_gap: number | null; // grades above the user's (below 0 by how far below it), null when the job states no level
   student_plain_role: boolean;
   internship_after_study: boolean;
-  near_you: boolean;
-  in_your_state: boolean;
 }
 
 // The model's features for a job, as the SQL works them out.
@@ -62,13 +60,12 @@ export function featuresOf(job: ScoredJob): Record<Feature, number> {
   const gap = job.level_gap;
   return {
     roleMatch: job.role_match,
+    titleMatch: job.title_match,
     resumeFitVsYourAverage: job.resume_fit_vs_your_average,
     levelUnknown: gap === null ? 1 : 0,
     levelTwoAbove: gap !== null && gap >= 2 ? 1 : 0,
     studentPlainRole: job.student_plain_role ? 1 : 0,
     internshipAfterStudy: job.internship_after_study ? 1 : 0,
-    nearYou: job.near_you ? 1 : 0,
-    inYourState: job.in_your_state ? 1 : 0,
   };
 }
 
@@ -87,10 +84,6 @@ const FIXED = [
   "window_cap",
   "cutoff",
   "starting_point",
-  "has_home",
-  "home_state",
-  "home_places",
-  "remote_only",
 ] as const;
 const FIXED_TYPES: Record<(typeof FIXED)[number], string> = {
   user_id: "uuid",
@@ -103,18 +96,15 @@ const FIXED_TYPES: Record<(typeof FIXED)[number], string> = {
   window_cap: "float8",
   cutoff: "float8",
   starting_point: "float8",
-  has_home: "boolean",
-  home_state: "text",
-  home_places: "text[]",
-  remote_only: "boolean",
 };
 // A fixed parameter, typed: read straight from the statement's parameters (not the params row), a subquery using it is
 // worked out once for the statement rather than once per job.
 const fixedParam = (name: (typeof FIXED)[number]) => `$${FIXED.indexOf(name) + 1}::${FIXED_TYPES[name]}`;
 const FIRST_ROLE = FIXED.length + FEATURES.length + 1;
 const roleSummaryParam = (i: number) => `$${FIRST_ROLE + i}::text`;
-// An incremental run's parameters after the roles': since, resume_mean, resume_sd.
-const sinceParam = (roleCount: number, k: number) => `$${FIRST_ROLE + roleCount + k}`;
+const roleTitleParam = (roleCount: number, i: number) => `$${FIRST_ROLE + roleCount + i}::text`;
+// An incremental run's parameters after the roles' summaries and titles: since, resume_mean, resume_sd.
+const sinceParam = (roleCount: number, k: number) => `$${FIRST_ROLE + 2 * roleCount + k}`;
 const EVIDENCE_LIMIT = 50; // past this the chance is 0 or 1 to float precision, and e^x can't overflow
 
 const weight = (feature: Feature) => `params.w_${feature}`;
@@ -153,6 +143,7 @@ function scoredCtes(roleCount: number, since = false): string {
   const each = (make: (i: number) => string, join = ",\n") => roles.map(make).join(join);
   const comma = roleCount > 0 ? "," : "";
   const roleMatch = roleCount === 0 ? "0.0::float8" : `coalesce(greatest(${each((i) => `s.s${i}`, ", ")}), 0.0)`;
+  const titleMatch = roleCount === 0 ? "0.0::float8" : `coalesce(greatest(${each((i) => `s.t${i}`, ", ")}), 0.0)`;
   return `
 with params as (
   select ${FIXED.map((name, i) => `$${i + 1}::${FIXED_TYPES[name]} as ${name}`).join(", ")},
@@ -163,11 +154,12 @@ applied as (
 ),
 sims as materialized (
   select j.id, ${POSTING} as posting, j.stage, j.graduation,
-         coalesce(j.work_mode = 'remote', false) as remote, j.city || '|' || j.state as place, j.state,
          ${levelGapSql("grades.g", fixedParam("grade"))} as level_gap,
          ${each((i) => `1 - (j.summary_embedding <=> (select r.embedding from role_summaries r where r.summary = ${roleSummaryParam(i)})) as s${i}`)}${comma}
+         ${each((i) => `1 - (te.embedding <=> (select t.embedding from title_embeddings t where t.title = ${roleTitleParam(roleCount, i)})) as t${i}`)}${comma}
          1 - (j.content_embedding <=> (select p.profile_embedding from profiles p where p.id = ${fixedParam("user_id")} and ${fixedParam("use_profile")})) as resume
   from jobs j cross join lateral (select ${GRADES} as g) grades
+  left join title_embeddings te on te.title = j.clean_title
   where j.summary_embedding is not null${since ? ` and j.changed_at > ${sinceParam(roleCount, 0)}::timestamptz` : ""}
 ),
 own as (
@@ -180,27 +172,20 @@ own as (
   }
 ),
 featured as (
-  select s.id, s.posting, s.level_gap, s.graduation, ${roleMatch} as role_match,
+  select s.id, s.posting, s.level_gap, s.graduation, ${roleMatch} as role_match, ${titleMatch} as title_match,
          case when s.resume is null or not (o.resume_sd > 0) then 0.0 else (s.resume - o.resume_mean) / o.resume_sd end as resume_fit_vs_your_average,
          (s.stage is null and params.person_stage in ('early', 'final')) as student_plain_role,
-         coalesce(s.stage = 'internship' and params.person_stage = 'graduated', false) as internship_after_study,
-         -- Where the job is against where the user lives. Without a home every job counts as near; wanting remote work
-         -- only, only a remote job does; otherwise a remote job or one within commuting distance (nearby.ts).
-         case when not params.has_home then true when params.remote_only then s.remote
-              else s.remote or coalesce(s.place = any (params.home_places), false) end as near_you,
-         case when not params.has_home then true when params.remote_only then s.remote
-              else s.remote or coalesce(s.state = params.home_state, false) end as in_your_state
+         coalesce(s.stage = 'internship' and params.person_stage = 'graduated', false) as internship_after_study
   from sims s cross join own o cross join params
 ),
 scored as (
   select f.*, least(${EVIDENCE_LIMIT}, greatest(-${EVIDENCE_LIMIT},
-           params.starting_point + ${weight("roleMatch")} * f.role_match
+           params.starting_point + ${weight("roleMatch")} * f.role_match + ${weight("titleMatch")} * f.title_match
            + ${weight("resumeFitVsYourAverage")} * f.resume_fit_vs_your_average
            + ${weight("levelUnknown")} * (f.level_gap is null)::int
            + ${weight("levelTwoAbove")} * coalesce((f.level_gap >= 2)::int, 0)
            + ${weight("studentPlainRole")} * f.student_plain_role::int
-           + ${weight("internshipAfterStudy")} * f.internship_after_study::int
-           + ${weight("nearYou")} * f.near_you::int + ${weight("inYourState")} * f.in_your_state::int)) as own_evidence,
+           + ${weight("internshipAfterStudy")} * f.internship_after_study::int)) as own_evidence,
          case when f.graduation is null or params.graduation_year is null or ${MEETS_WINDOW.replaceAll("g.graduation", "f.graduation")}
               then ${MAX_SCORE} else params.window_cap end as own_cap
   from featured f cross join params
@@ -213,10 +198,18 @@ shared as (
 ),
 graded as materialized (
   select c.*, 1 / (1 + exp(-c.evidence)) as chance,
-         round(least(${MAX_SCORE}, greatest(${MIN_SCORE},
-           least(${MAX_SCORE}, greatest(${MIN_SCORE}, 100 / (1 + exp(-(${SCORE_STRETCH} * c.evidence + ${SCORE_SHIFT}))))) * c.cap / ${MAX_SCORE}))::numeric)::smallint as score
+         round((${curveSql("c.evidence")} * c.cap / ${MAX_SCORE})::numeric)::smallint as score
   from shared c
 )`;
+}
+
+// SCORE_CURVE's score for an evidence total, as matchScore works it out.
+function curveSql(evidence: string): string {
+  const pieces = SCORE_PIECES.toReversed().map(
+    ({ from, a, b, c, d }) =>
+      `when ${evidence} >= ${from} then ${a} + (${evidence} - ${from}) * (${b} + (${evidence} - ${from}) * (${c} + (${evidence} - ${from}) * ${d}))`,
+  );
+  return `(case when ${evidence} >= ${SCORE_CURVE.at(-1)![0]} then ${SCORE_CURVE.at(-1)![1]} ${pieces.join(" ")} else ${SCORE_CURVE[0]![1]} end)`;
 }
 
 // The statement for this many roles: scores every open job, saving nothing, and gives the matches to
@@ -274,15 +267,12 @@ function values(args: ScoringArgs): unknown[] {
     window_cap: args.formula.windowCap,
     cutoff: args.formula.cutoff,
     starting_point: args.formula.startingPoint,
-    has_home: args.home !== null,
-    home_state: args.home?.state ?? null,
-    home_places: args.home?.places ?? [],
-    remote_only: args.home?.remoteOnly ?? false,
   };
   return [
     ...FIXED.map((name) => fixed[name]),
     ...FEATURES.map((feature) => args.formula.weights[feature]),
     ...args.roles.map((role) => role.summary),
+    ...args.roles.map((role) => roleTitleText(role.title)),
   ];
 }
 
@@ -468,8 +458,8 @@ export async function scoreChanged(
 export async function loadFeatures(db: Queryable, args: ScoringArgs): Promise<ScoredJob[]> {
   const { rows } = await db.query<ScoredJob>(
     `${scoredCtes(args.roles.length)}
-     select g.id as job_id, g.evidence, g.chance, g.cap, g.role_match, g.resume_fit_vs_your_average, g.level_gap,
-            g.student_plain_role, g.internship_after_study, g.near_you, g.in_your_state
+     select g.id as job_id, g.evidence, g.chance, g.cap, g.role_match, g.title_match, g.resume_fit_vs_your_average,
+            g.level_gap, g.student_plain_role, g.internship_after_study
      from graded g`,
     values(args),
   );

@@ -12,7 +12,6 @@ export function responseJsonSchema(schema: z.ZodType): Record<string, unknown> {
 const GENERATION_SEED = 7;
 
 interface StructuredOptions {
-  responseSchema?: z.ZodType; // the shape asked for, when it differs from what's validated
   requester?: Requester; // whose request it is, for its place in the line (fairLine.ts)
 }
 
@@ -22,7 +21,7 @@ export async function generateStructured<T extends z.ZodType>(
   schema: T,
   systemInstruction: string,
   contents: string,
-  { responseSchema = schema, requester }: StructuredOptions = {},
+  { requester }: StructuredOptions = {},
 ): Promise<z.infer<T>> {
   const response = await generateContent(
     {
@@ -33,7 +32,7 @@ export async function generateStructured<T extends z.ZodType>(
         seed: GENERATION_SEED,
         thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
         responseMimeType: "application/json",
-        responseJsonSchema: responseJsonSchema(responseSchema),
+        responseJsonSchema: responseJsonSchema(schema),
       },
     },
     requester,

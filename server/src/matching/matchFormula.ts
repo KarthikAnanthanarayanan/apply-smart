@@ -1,10 +1,18 @@
+// RULE: a score is about how well the job fits the user, and nothing else. Its signals compare the job's title, summary
+// and ad with the user's wanted roles and resume, and its level and stage with theirs. Never the job's location, state,
+// work mode, job type, pay, posting date, company or logo: the user filters on those. Every signal is listed in FEATURES,
+// and the nightly recalibration only reweights these (modelInUse.ts takes a saved model only when it has a weight for
+// exactly them), so it can't add one.
+//
 // How a user's matches are picked and graded, with no AI call. For every open job, the scoring SQL (shortlist.ts) works
-// out eight signals for the user, multiplies each by its weight (the MODEL below, learned from labelled jobs:
+// out seven signals for the user, multiplies each by its weight (the MODEL below, learned from labelled jobs:
 // learnWeights.ts) and adds them up: the job's evidence total. That gives its chance of being a good match, and its
 // score. Every user's jobs are scored with the same weights; only their signals differ. The signals, for one user:
 //   roleMatch     how alike its summary (its cleaned title, field and level: jobSummaryText) and the nearest of the
 //                 user's role summaries (the role, its field and their level: roleSummaryText) are: the cosine
 //                 similarity of their embeddings
+//   titleMatch    the same for the role its title names (jobTitleText) and the nearest of the user's roles
+//                 (roleTitleText), without field or level
 //   resumeFitVsYourAverage  how much more its ad resembles the user's resume than the average open job's ad does: 0
 //                 for an average ad, 1 for one a typical spread above it (standard deviations); 0 when it has no ad
 //   levelUnknown  1 when the job states no level
@@ -13,18 +21,15 @@
 //   studentPlainRole  1 when the user is a student (factChecks' personStage) and the job is neither an internship nor a
 //                 graduate program
 //   internshipAfterStudy  1 when it's an internship and the user isn't studying
-//   nearYou       1 when the job is within about an hour of where the user lives (nearby.ts), or remote; for someone
-//                 who wants remote work only, 1 only when it's remote; 1 for every job when their resume doesn't say
-//   inYourState   the same for their state: 1 when the job is in it, or remote
 // The job's evidence total is the starting point plus each signal times its weight; its chance of being a good match is
 // 1 / (1 + e^-evidenceTotal), which turns any total into a number between 0 and 1 (0 gives a chance of a half).
-// The score shown is that curve stretched and shifted (SCORE_STRETCH, SCORE_SHIFT), between MIN_SCORE and MAX_SCORE:
-// the same order as the chance, spread so the numbers read well. A graduation window the user shows they don't meet
-// then scales it into the range below windowCap (score * windowCap / MAX_SCORE), so capped jobs keep their order. Yours
-// is every job not applied to scoring cutoff or more, topped up with the next best to minYours (or every open job, when
-// fewer); the jobs the user applied to are graded too, and More roles has the rest, unscored.
-export const MIN_SCORE = 1;
-export const MAX_SCORE = 99;
+// The score shown is the evidence total read off SCORE_CURVE, the same for every user: a higher total always scores
+// higher. A graduation window the user shows they don't meet then scales it into the range below windowCap
+// (score * windowCap / MAX_SCORE), so capped jobs keep their order. Yours is every job not applied to scoring cutoff or
+// more, topped up with the next best to minYours (or every open job, when fewer); the jobs the user applied to are
+// graded too, and More roles has the rest, unscored.
+export const MIN_SCORE = 0;
+export const MAX_SCORE = 100;
 export const FEATURES = [
   "roleMatch",
   "resumeFitVsYourAverage",
@@ -32,45 +37,61 @@ export const FEATURES = [
   "levelTwoAbove",
   "studentPlainRole",
   "internshipAfterStudy",
-  "nearYou",
-  "inYourState",
+  "titleMatch",
 ] as const;
 export type Feature = (typeof FEATURES)[number];
 export type Weights = Record<Feature, number>;
 
 // The model as trained from the labelled jobs: its version, when it was trained, and its starting point and weights. The
 // nightly recalibration saves newer versions in match_models, and scoring uses the newest (modelInUse.ts).
-// Version 7, trained 2026-12-06: the signals cut from 21 to these 8, each kept only when taking it out made the
-// ranking clearly worse for test people it wasn't learned from (and title embeddings, word overlap, field and stage
-// matches, the other level steps and the gap to the user's best added nothing). Learned from the jobs labelled GOOD,
-// OKAY or BAD for 40 test people across every level and 27 occupations, the weight restraint picked by 4 practice
-// rounds over them. Checked on 18 other people (mistake score 0.18 against version 6's 0.25 on the same jobs) and,
-// once, on 15 more held back to the end (0.25 against 0.34).
+// Version 8, trained 2026-12-06: version 7's signals without the two about where the job is, plus titleMatch (a title
+// word overlap made the ranking worse for test people it wasn't learned from). A one-grade-up signal ranked those people
+// better but put a senior dentist's job below unrelated ones for a dentist, so it isn't one: a job in the user's own
+// role outranks other work whatever its level. Learned from the jobs labelled GOOD, OKAY or BAD, never for where they
+// are, for 40 test people across every level and 27 occupations, the weight restraint picked by 5 practice rounds over
+// them. Checked on 17 other people (mistake score 0.34, against 0.36 for version 7's weights without its location
+// signals) and, once, on 15 more held back to the end (0.36 against 0.40).
 export const MODEL = {
-  version: 7,
+  version: 8,
   trained: "2026-12-06",
-  startingPoint: -32.2114,
+  startingPoint: -39.1882,
   weights: {
-    roleMatch: 28.018,
-    resumeFitVsYourAverage: 0.4207,
-    levelUnknown: 0.8197,
-    levelTwoAbove: -2.3907,
-    studentPlainRole: -2.3482,
-    internshipAfterStudy: -4.5668,
-    nearYou: 1.2653,
-    inYourState: 2.2682,
+    roleMatch: 31.6814,
+    resumeFitVsYourAverage: 0.5725,
+    levelUnknown: 1.1232,
+    levelTwoAbove: -0.52,
+    studentPlainRole: -3.9115,
+    internshipAfterStudy: -4.0201,
+    titleMatch: 6.9556,
   } satisfies Weights,
-  learnedWith: { weightRestraint: 0.01, sharpness: 0.25 },
+  learnedWith: { weightRestraint: 0.001, sharpness: 0.25 },
 };
 
-// How the score shown is made from the evidence total: 100 / (1 + e^-(SCORE_STRETCH * evidenceTotal + SCORE_SHIFT)).
-// The chance itself is the same curve with 1 and 0, and it's often low even for a good job (a GOOD job's median chance
-// was 0.4), so shown as it is a strong match read as 40. Stretching and shifting the curve changes no job's order, and
-// was fitted so that, over the labelled jobs, GOOD jobs mostly score 70 to 95, OKAY 40 to 70 and BAD under 30, with a
-// typical top 20 spanning 40 points or more. The same for every user and every model version: the nightly
-// recalibration learns weights whose evidence totals are sized as chances, as these were, so it keeps this step.
-export const SCORE_STRETCH = 1.28;
-export const SCORE_SHIFT = 1.52;
+// How the score shown is made from the evidence total: a smooth curve through these points ([evidence total, score,
+// slope there]), each piece between two a cubic with the slopes given (a monotone cubic spline, so it only climbs and
+// bends gently: at most about 35 points per unit of evidence), 0 below the first and 100 above the last. Fitted on the
+// labelled jobs so BAD jobs mostly score under 30, OKAY 30 to 70 and GOOD 70 or more, spread through each band: 30 and
+// 70 are the totals that best split BAD from OKAY and OKAY from GOOD, 15 the median of the BAD jobs under 30, 85 of the
+// GOOD over 70, 95 of their top 5%. The same for every user and every model version: the nightly recalibration learns
+// weights whose evidence totals are sized as chances, as these were, so it keeps this curve.
+export const SCORE_CURVE: readonly (readonly [number, number, number])[] = [
+  [-7.1, 0, 4.3],
+  [-3.64, 15, 5.9],
+  [-1.82, 30, 13.1],
+  [-0.41, 70, 18.5],
+  [0.66, 85, 9],
+  [2.21, 95, 4.8],
+  [3.5, 100, 3.9],
+];
+
+// Each piece of SCORE_CURVE as score = a + b·t + c·t² + d·t³, t the evidence total past its start: the curve as matchScore
+// and the scoring SQL (shortlist.ts) both work it out.
+export const SCORE_PIECES = SCORE_CURVE.slice(1).map(([x1, y1, m1], i) => {
+  const [x0, y0, m0] = SCORE_CURVE[i]!;
+  const h = x1 - x0;
+  const slope = (y1 - y0) / h;
+  return { from: x0, a: y0, b: m0, c: (3 * slope - 2 * m0 - m1) / h, d: (m0 + m1 - 2 * slope) / (h * h) };
+});
 
 // The model's weights are the trained ones above; the rest of how Yours is picked and capped is fixed here.
 export const MATCH_FORMULA = {
@@ -94,13 +115,18 @@ export function chanceOfGoodMatch(formula: Pick<MatchFormula, "startingPoint" | 
   return 1 / (1 + Math.exp(-evidenceTotal(formula, features)));
 }
 
-// A job's score from its evidence total and the cap its unmet requirements set (MAX_SCORE with none): the stretched and
-// shifted curve, then the cap. The scoring SQL works out the same (shortlist.ts); the tests check it against this.
+// A job's score from its evidence total and the cap its unmet requirements set (MAX_SCORE with none): SCORE_CURVE, then
+// the cap. The scoring SQL works out the same (shortlist.ts); the tests check it against this.
 export function matchScore(evidence: number, cap: number = MAX_SCORE): number {
-  const shown = 100 / (1 + Math.exp(-(SCORE_STRETCH * evidence + SCORE_SHIFT)));
-  return Math.round(clamp((clamp(shown) * cap) / MAX_SCORE));
+  return Math.round((curveScore(evidence) * cap) / MAX_SCORE);
 }
 
-function clamp(score: number): number {
-  return Math.min(MAX_SCORE, Math.max(MIN_SCORE, score));
+// SCORE_CURVE at an evidence total, unrounded.
+export function curveScore(evidence: number): number {
+  const [first, last] = [SCORE_CURVE[0]!, SCORE_CURVE.at(-1)!];
+  if (evidence <= first[0]) return first[1];
+  if (evidence >= last[0]) return last[1];
+  const { from, a, b, c, d } = SCORE_PIECES.findLast((piece) => evidence >= piece.from)!;
+  const t = evidence - from;
+  return a + t * (b + t * (c + t * d));
 }

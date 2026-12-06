@@ -32,7 +32,7 @@ describe("modelFrom", () => {
   it("falls back to matchFormula.ts's model when a saved one lacks a signal, has one too many, or isn't a number", () => {
     const { [FEATURES[0]!]: _dropped, ...lacking } = saved().weights;
     assert.equal(modelFrom(saved({ weights: lacking })), CODE_MODEL);
-    assert.equal(modelFrom(saved({ weights: { ...saved().weights, removedSignal: 1 } })), CODE_MODEL);
+    assert.equal(modelFrom(saved({ weights: { ...saved().weights, nearYou: 1 } })), CODE_MODEL);
     assert.equal(modelFrom(saved({ weights: { ...saved().weights, [FEATURES[2]!]: Number.NaN } })), CODE_MODEL);
     assert.equal(modelFrom(saved({ starting_point: Number.NaN })), CODE_MODEL);
   });

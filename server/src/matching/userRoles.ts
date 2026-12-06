@@ -1,7 +1,7 @@
 import { loadProfileForScoring, saveProfileEmbedding } from "../../../database/queries/profiles.js";
 import { supabase } from "../../../database/client.js";
 import { normaliseTitle } from "../../../database/queries/titles.js";
-import { embedProfile, embedRoleSummaries } from "../ai/embeddings/embeddings.js";
+import { embedProfile, embedRoleSummaries, embedTitles } from "../ai/embeddings/embeddings.js";
 import type { ResumeProfile } from "../resumes/profile.js";
 import { loadLatestResumeProfile } from "../resumes/resumes.js";
 import { query } from "../shared/database.js";
@@ -9,12 +9,12 @@ import { errorMessage } from "../shared/errors.js";
 import { candidateFacts, personGrade, type CandidateFacts } from "./factChecks.js";
 import { profileDetails, profileHash, profileText, ScoringProfileSchema, type ScoringProfile } from "./profileText.js";
 import type { Queryable } from "./shortlist.js";
-import { roleSummaryText } from "./signals.js";
+import { roleSummaryText, roleTitleText } from "./signals.js";
 
 // What a scoring run compares, made when the user confirms their profile so the run itself is SQL and calls no AI:
-// each role's summary (signals.ts: the role, its field and the user's grade) in role_summaries with
-// its embedding, made once for every user with that summary; the user's roles with their summaries in
-// user_role_summaries, in their order; and the embedding of their profile's text.
+// each role's summary (signals.ts: the role, its field and the user's grade) in role_summaries and its title
+// (roleTitleText) in title_embeddings, each with its embedding, made once for every user with it; the user's roles with
+// their summaries in user_role_summaries, in their order; and the embedding of their profile's text.
 
 // Each of the user's roles' summary, in their order: a role written two ways that normalise alike has one summary.
 export function roleSummaries(wanted: string[], candidate: CandidateFacts): string[] {
@@ -49,6 +49,7 @@ export async function saveUserRoles(db: Queryable, userId: string, roles: UserRo
 export const preparingDeps = {
   loadLatestResumeProfile,
   embedRoleSummaries: (summaries: string[]) => embedRoleSummaries(summaries),
+  embedTitles: (titles: string[]) => embedTitles(titles),
   embedProfile: (text: string) => embedProfile(text),
   saveProfileEmbedding,
   saveUserRoles: (userId: string, roles: UserRole[]) => saveUserRoles({ query }, userId, roles),
@@ -68,8 +69,8 @@ interface Prepared {
 }
 
 // Makes what scoring compares for the user's confirmed profile, embedding only what's new: a summary role_summaries
-// doesn't have, and the profile's text when its embedding is of other text. A role whose summary couldn't be embedded
-// is saved without one, and the next confirm tries again.
+// doesn't have, a title title_embeddings doesn't, and the profile's text when its embedding is of other text. A role
+// whose summary or title couldn't be embedded is saved without a summary, and the next confirm tries again.
 export async function prepareScoring(
   userId: string,
   profile: ConfirmedFields,
@@ -95,7 +96,8 @@ export async function prepareScoring(
   const text = profileText(details);
   const hash = profileHash(text);
 
-  const [stored, embeddedProfile] = await Promise.all([
+  const titles = profile.wanted_roles.map((role) => roleTitleText(normaliseTitle(role)));
+  const [stored, storedTitles, embeddedProfile] = await Promise.all([
     deps.embedRoleSummaries(summaries).then(
       (result) => {
         errors.push(...result.errors.map((error) => `embedding their role summaries failed: ${error}`));
@@ -103,6 +105,16 @@ export async function prepareScoring(
       },
       (err) => {
         errors.push(`embedding their role summaries failed: ${errorMessage(err)}`);
+        return new Set<string>();
+      },
+    ),
+    deps.embedTitles(titles).then(
+      (result) => {
+        errors.push(...result.errors.map((error) => `embedding their role titles failed: ${error}`));
+        return result.stored;
+      },
+      (err) => {
+        errors.push(`embedding their role titles failed: ${errorMessage(err)}`);
         return new Set<string>();
       },
     ),
@@ -120,7 +132,10 @@ export async function prepareScoring(
           ),
   ]);
 
-  const roles = profile.wanted_roles.map((title, i) => ({ title, summary: stored.has(summaries[i]!) ? summaries[i]! : null }));
+  const roles = profile.wanted_roles.map((title, i) => ({
+    title,
+    summary: stored.has(summaries[i]!) && storedTitles.has(titles[i]!) ? summaries[i]! : null,
+  }));
   await deps.saveUserRoles(userId, roles);
   const before = new Map((saved?.wanted_roles ?? []).map((title, i) => [title, saved?.role_summaries?.[i] ?? null]));
   const summaryChanged = roles.some((role) => before.get(role.title) !== role.summary);

@@ -6,10 +6,12 @@ import {
   embedJobSummaries,
   embedProfile,
   embedRoleSummaries,
+  embedTitles,
   jobContentEmbeddingDeps,
   jobSummaryEmbeddingDeps,
   roleSummaryEmbeddingDeps,
   SUMMARY_DIMENSIONS,
+  titleEmbeddingDeps,
 } from "../embeddings.js";
 import { GeminiDailyQuotaError } from "../../llm/client/errors.js";
 
@@ -218,6 +220,29 @@ describe("embedRoleSummaries", () => {
     await embedRoleSummaries(["Role: chef."], deps);
     await embedRoleSummaries([], deps);
     assert.deepEqual(asked, []);
+  });
+});
+
+describe("embedTitles", () => {
+  it("embeds the titles given that title_embeddings doesn't have, or with none given every job title without one", async () => {
+    const store = new Map([["chef", "[1]"]]);
+    const asked: string[][] = [];
+    const deps: typeof titleEmbeddingDeps = {
+      loadTitleEmbeddings: async (titles) => new Set(titles.filter((title) => store.has(title))),
+      saveTitleEmbeddings: async (rows) => {
+        for (const row of rows) store.set(row.title, row.embedding);
+      },
+      loadUnembeddedJobTitles: async () => ["midwife"],
+      embed: async (texts) => {
+        asked.push(texts);
+        return texts.map(fullEmbedding);
+      },
+    };
+    const given = await embedTitles(["nurse", "chef", "nurse"], deps);
+    assert.deepEqual([...given.stored].sort(), ["chef", "nurse"]);
+    await embedTitles(null, deps);
+    assert.deepEqual(asked, [["task: sentence similarity | query: nurse"], ["task: sentence similarity | query: midwife"]]);
+    assert.equal(store.get("midwife"), kept);
   });
 });
 

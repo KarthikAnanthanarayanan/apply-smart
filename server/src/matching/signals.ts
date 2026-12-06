@@ -1,5 +1,5 @@
 import { baseTitle } from "../jobs/ingest/baseTitle.js";
-import { isTownName } from "../jobs/location/nearby.js";
+import { isTownName } from "../jobs/location/normalise.js";
 import type { JobFacts } from "../jobs/ingest/jobFacts.js";
 
 // The one-line summaries whose embeddings roleMatch compares (matchFormula.ts), read from a job's title and facts and
@@ -130,8 +130,15 @@ export const GRADE_WORDS = ["entry", "junior", "mid", "senior", "lead", "executi
 // (stageRoleTitle), so it reads as near the role a student wants as that role's plain job does.
 export function jobSummaryText(normalisedTitle: string, facts: JobFacts): string {
   const level = facts.leads === "exec" ? "executive" : (facts.leads ?? facts.level ?? "any");
-  return summary(facts.stage ? stageRoleTitle(normalisedTitle) : normalisedTitle, level);
+  return summary(roleNamed(normalisedTitle, facts), level);
 }
+
+// The title titleMatch compares (matchFormula.ts): the role a job's title names, as its summary reads it (cleanTitle).
+export function jobTitleText(normalisedTitle: string, facts: JobFacts): string {
+  return cleanTitle(roleNamed(normalisedTitle, facts));
+}
+
+const roleNamed = (normalisedTitle: string, facts: JobFacts) => (facts.stage ? stageRoleTitle(normalisedTitle) : normalisedTitle);
 
 // Words that, alone, name no role in a student program's title: when it is, what season and year, and the program.
 const PROGRAM_FILLER = new Set(
@@ -167,4 +174,9 @@ export function stageRoleTitle(normalised: string): string {
 // The same for one of a user's roles: the role, its field and the user's grade.
 export function roleSummaryText(normalisedRole: string, grade: number): string {
   return summary(normalisedRole, GRADE_WORDS[grade] ?? "any");
+}
+
+// The same title for one of a user's roles.
+export function roleTitleText(normalisedRole: string): string {
+  return cleanTitle(normalisedRole);
 }

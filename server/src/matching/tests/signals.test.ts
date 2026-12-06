@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { cleanTitle, jobSummaryText, roleSummaryText, stageRoleTitle, titleField, titleWords } from "../signals.js";
+import {
+  cleanTitle,
+  jobSummaryText,
+  jobTitleText,
+  roleSummaryText,
+  roleTitleText,
+  stageRoleTitle,
+  titleField,
+  titleWords,
+} from "../signals.js";
 
 describe("titleWords", () => {
   it("keeps a title's meaningful words without its stage and seniority words, places and work terms, singular", () => {
@@ -126,5 +135,13 @@ describe("stageRoleTitle", () => {
       jobSummaryText("internship for a software engineer (algorithms) - newcastle based", { ...facts, stage: "internship" }),
       jobSummaryText("software engineer", facts),
     );
+  });
+});
+
+describe("titles", () => {
+  it("names the role a job's title and a user's role give, as their summaries do, without field or level", () => {
+    assert.equal(jobTitleText("graduate registered nurse - sydney", { level: "entry", stage: "graduate" }), "registered nurse");
+    assert.equal(jobTitleText("chef | bannockburn", {}), "chef");
+    assert.equal(roleTitleText("registered nurse"), jobTitleText("registered nurse", { level: "entry" }));
   });
 });

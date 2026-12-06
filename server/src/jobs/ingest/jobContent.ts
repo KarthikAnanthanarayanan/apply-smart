@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { normaliseTitle } from "../../../../database/queries/titles.js";
 import { documentText } from "../../ai/embeddings/texts.js";
-import { jobSummaryText } from "../../matching/signals.js";
+import { jobSummaryText, jobTitleText } from "../../matching/signals.js";
 import { isRecord } from "../boards/shared/http.js";
 import { cleanAd } from "./adSections.js";
 import { jobFacts } from "./jobFacts.js";
@@ -10,7 +10,7 @@ import { AD_TEXT_KEYS } from "./jobDescription.js";
 // The version of the rules that read a job as it's saved (withReadFacts and what it calls: facts, pay, the cleaned ad,
 // summary). Ingest saves a job again only when what's fetched changes, so a change to these rules bumps this, and the
 // next run saves every job again, read by the new rules.
-export const READ_VERSION = 5;
+export const READ_VERSION = 6;
 
 // The text a job's content embedding is made from: its title with its cleaned ad (raw_data.ad, cleanAd), as a
 // document. Null for a job with no ad.
@@ -24,11 +24,12 @@ export function contentKey(text: string): string {
 }
 
 // What the rules read from a job's title and ad text (board: its board data, or a saved job's raw_data, which keeps the
-// ad text): its facts and its summary. Saving a job reads these; so does reading the saved jobs again after the rules
-// change (maintenance/rereadJobs.ts).
+// ad text): its facts, its summary and the title titleMatch compares (clean_title). Saving a job reads these; so does
+// reading the saved jobs again after the rules change (maintenance/rereadJobs.ts).
 export function readFromTitleAndAd(title: string, board: Record<string, unknown>, employmentType: string | null) {
   const facts = jobFacts(title, board, employmentType);
-  return { facts, summary: jobSummaryText(normaliseTitle(title), facts) };
+  const normalised = normaliseTitle(title);
+  return { facts, summary: jobSummaryText(normalised, facts), clean_title: jobTitleText(normalised, facts) };
 }
 
 export interface SavedJob {
@@ -38,7 +39,7 @@ export interface SavedJob {
   raw_data: Record<string, unknown>;
 }
 
-const READ_KEYS = ["facts", "summary"] as const;
+const READ_KEYS = ["facts", "summary", "clean_title"] as const;
 
 // What reading a saved job again with the current rules changes in its raw_data, or null when nothing does.
 export function changesOnRereading(job: SavedJob): Record<string, unknown> | null {
@@ -57,15 +58,15 @@ export function withReadFacts(
   raw: Record<string, unknown>,
   { employmentType = null, repeated }: { employmentType?: string | null; repeated?: ReadonlySet<string> } = {},
 ): Record<string, unknown> {
-  const { facts: _facts, content_key: _key, ad: _ad, summary: _summary, ...board } = raw;
+  const { facts: _facts, content_key: _key, ad: _ad, summary: _summary, clean_title: _title, ...board } = raw;
   const read = { ...board, ...readFromTitleAndAd(title, board, employmentType), ad: cleanAd(board, repeated) };
   const text = contentText(title, read);
   return text ? { ...read, content_key: contentKey(text) } : read;
 }
 
-// What a saved job keeps of its board data: its ad's text and what was read from it (facts, ad, content_key, summary).
-// Everything else (metadata, places, closing dates) is read before it's saved.
-const STORED_KEYS = new Set<string>([...AD_TEXT_KEYS, "facts", "ad", "content_key", "summary"]);
+// What a saved job keeps of its board data: its ad's text and what was read from it (facts, ad, content_key, summary,
+// clean_title). Everything else (metadata, places, closing dates) is read before it's saved.
+const STORED_KEYS = new Set<string>([...AD_TEXT_KEYS, "facts", "ad", "content_key", "summary", "clean_title"]);
 
 export function storedRaw(raw: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(raw).filter(([key]) => STORED_KEYS.has(key)));
