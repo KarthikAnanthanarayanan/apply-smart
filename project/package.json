@@ -3,13 +3,13 @@
   "private": true,
   "scripts": {
     "postinstall": "npm ci --prefix ../database && npm ci --prefix ../server && npm ci --prefix ../frontend",
-    "format": "prettier --config .prettierrc.json --ignore-path .prettierignore --write ../frontend ../server ../database",
-    "format:check": "prettier --config .prettierrc.json --ignore-path .prettierignore --check ../frontend ../server ../database",
+    "format": "prettier --config config/prettier.json --ignore-path config/prettierignore --write ../frontend ../server ../database",
+    "format:check": "prettier --config config/prettier.json --ignore-path config/prettierignore --check ../frontend ../server ../database",
     "typecheck": "npm run typecheck --prefix ../server && npm run typecheck --prefix ../frontend",
     "test": "npm test --prefix ../server && npm test --prefix ../frontend",
-    "supabase:start": "DOCKER_CONTEXT=colima-applysmart supabase start --workdir . -x imgproxy,vector,supavisor,logflare,edge-runtime",
-    "supabase:stop": "DOCKER_CONTEXT=colima-applysmart supabase stop --workdir .",
-    "supabase:status": "DOCKER_CONTEXT=colima-applysmart supabase status --workdir ."
+    "supabase:start": "DOCKER_CONTEXT=colima-applysmart supabase start --workdir config -x imgproxy,vector,supavisor,logflare,edge-runtime",
+    "supabase:stop": "DOCKER_CONTEXT=colima-applysmart supabase stop --workdir config",
+    "supabase:status": "DOCKER_CONTEXT=colima-applysmart supabase status --workdir config"
   },
   "devDependencies": {
     "prettier": "^3.6.2"

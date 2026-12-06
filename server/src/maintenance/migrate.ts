@@ -4,8 +4,8 @@ import pg from "pg";
 
 // Applies the migrations in database/migrations that migrations.schema_migrations hasn't recorded, in filename order,
 // each in its own transaction with its record, stopping at the first that fails. Local by default:
-//   npm run migrate                        the local Supabase (project/env/server/.env.local)
-//   npm run migrate -- --env production    production (project/env/server/.env.production)
+//   npm run migrate                        the local Supabase (project/config/env/server/.env.local)
+//   npm run migrate -- --env production    production (project/config/env/server/.env.production)
 //   add --dry-run to list what would be applied without applying it.
 // The record lives outside public, which PostgREST serves.
 

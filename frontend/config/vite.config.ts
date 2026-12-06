@@ -5,9 +5,9 @@ import { absoluteTags, robotsTxt, siteUrlFrom, sitemapXml } from "../src/site/si
 import { assertLocalUrls } from "../src/site/localOnly.ts";
 
 // The frontend folder: the app's root, where index.html and public/ are, whichever folder Vite runs from. Its .env files
-// are in project/env/frontend.
+// are in project/config/env/frontend.
 const root = fileURLToPath(new URL("..", import.meta.url));
-const envDir = fileURLToPath(new URL("../../project/env/frontend", import.meta.url));
+const envDir = fileURLToPath(new URL("../../project/config/env/frontend", import.meta.url));
 
 function siteFiles(siteUrl: string | null): Plugin {
   return {

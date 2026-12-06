@@ -320,7 +320,7 @@
       // },
     },
 
-    // The only ways to sign in. The client ids and secrets come from project/supabase/.env.local (not in git):
+    // The only ways to sign in. The client ids and secrets come from project/config/supabase/.env.local (not in git):
     // SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID, SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET,
     // SUPABASE_AUTH_EXTERNAL_AZURE_CLIENT_ID and SUPABASE_AUTH_EXTERNAL_AZURE_SECRET. Both apps list
     // http://localhost:54321/auth/v1/callback as a redirect URI (Microsoft's portal won't take http://127.0.0.1).

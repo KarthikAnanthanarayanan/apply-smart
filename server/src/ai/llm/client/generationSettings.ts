@@ -1,7 +1,7 @@
 import { geminiSettings, readPositiveInt } from "../../../shared/env.js";
 import type { LineLimits } from "./fairLine.js";
 
-// Defaults for a paid Tier 1 project (project/env/server/.env.example has the sums). Tier 1's binding limit is its spend limit of
+// Defaults for a paid Tier 1 project (project/config/env/server/.env.example has the sums). Tier 1's binding limit is its spend limit of
 // $10 per rolling 10 minutes across the project: 150 parse requests a minute at Flash-Lite's worst case (a 30,000
 // character resume, about $0.004 a request) is $6 per 10 minutes, leaving the rest for embeddings, which share the
 // spend limit but not the per-model request limits.

@@ -9,7 +9,7 @@ const missing = [!SUPABASE_URL && "SUPABASE_URL", !SUPABASE_SERVICE_ROLE_KEY && 
 if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
   throw new Error(
     `Missing required environment variable${missing.length > 1 ? "s" : ""}: ${missing.join(", ")}. ` +
-      `Set it in ${envFile} (see project/env/server/.env.example).`,
+      `Set it in ${envFile} (see project/config/env/server/.env.example).`,
   );
 }
 
