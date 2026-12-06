@@ -122,7 +122,7 @@ flowchart TB
   subgraph SCORING["SCORING"]
     direction LR
     M1("<b>Read profile</b><br/><small>nightly, same inputs: changed jobs only</small>"):::step
-    M2("<b>Role match</b><br/><small>titles · summaries · copies alike</small>"):::step
+    M2("<b>Role match</b><br/><small>titles · summaries</small>"):::step
     M3("<b>Ad fit</b><br/><small>vs their average fit</small>"):::step
     M4("<b>Level · stage</b><br/><small>2+ up · student · intern before grad · never place or pay</small>"):::step
     M5("<b>Logistic model</b><br/><small>chance · newest saved weights</small>"):::step

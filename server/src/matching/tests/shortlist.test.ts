@@ -354,29 +354,6 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
     assert.deepEqual(await caps(null), { window: 100, "final year": 100, recent: 100, penultimate: 100, free: 100 });
   });
 
-  it("scores every copy of a posting (same company, title and place) as its best copy, caps included", async () => {
-    const company = randomUUID();
-    const posting = { company, title: "Ward Nurse", city: "Sydney", state: "New South Wales" };
-    await job("best copy", title({ nurse: 0.95 }), { [USER_PROFILE]: 0.7 }, posting);
-    await job(
-      "weak copy",
-      title({ nurse: 0.6 }),
-      { [USER_PROFILE]: 0.2 },
-      { ...posting, title: " ward  NURSE ", graduation: { from: 2020, to: 2021 } },
-    );
-    await job("elsewhere", title({ nurse: 0.6 }), { [USER_PROFILE]: 0.2 }, { ...posting, city: "Parramatta" });
-    await job("no company", title({ nurse: 0.6 }), { [USER_PROFILE]: 0.2 }, { ...posting, company: undefined });
-    const jobs = await features(["nurse"], { graduationYear: 2025 });
-    const best = jobs.get("best copy")!;
-    close(jobs.get("weak copy")!.evidence, best.evidence, "a copy takes its best copy's evidence", 1e-12);
-    assert.equal(jobs.get("weak copy")!.cap, 100, "and its cap");
-    assert.ok(jobs.get("elsewhere")!.evidence < best.evidence, "another place is another posting");
-    assert.ok(jobs.get("no company")!.evidence < best.evidence, "a job with no company is a posting of its own");
-    await score(["nurse"], { graduationYear: 2025 });
-    const saved = await matches();
-    assert.equal(saved.get("weak copy")!.match_score, saved.get("best copy")!.match_score);
-  });
-
   it("keeps the evidence total's order in the scores: the score curve changes no job's place", async () => {
     await steppedJobs(60);
     const jobs = [...(await features(["nurse"], { formula: BY_TITLE() })).values()].sort((a, b) => b.evidence - a.evidence);

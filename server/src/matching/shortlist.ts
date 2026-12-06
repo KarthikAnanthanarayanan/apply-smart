@@ -7,8 +7,7 @@ import { roleTitleText } from "./signals.js";
 // it. Each open job is read once, its summary and title compared with each of the user's roles' and its ad with their
 // profile (there's no vector index, and the mean and spread of the user's ads need every job anyway), its evidence total and
 // chance of being a good match worked out with the model's weights (matchFormula.ts), then its score: SCORE_CURVE's for
-// that total, scaled under windowCap when the user doesn't meet the job's graduation window. Copies of one posting
-// score alike. Yours is every job not applied to that scores the cutoff or more, topped up with the next best to
+// that total, scaled under windowCap when the user doesn't meet the job's graduation window. Yours is every job not applied to that scores the cutoff or more, topped up with the next best to
 // minYours. Those and the jobs the user applied to are saved to job_matches (a row only when its score changes) and
 // every other match not applied to leaves Yours: its row is deleted, or loses its score when it holds what the user did
 // with the job (feedback). Sent as SQL from here, built for the number of roles, rather than kept as a database function.
@@ -44,9 +43,9 @@ export interface ScoringStats {
 
 export interface ScoredJob {
   job_id: string;
-  evidence: number; // its evidence total (evidenceTotal), the best of its posting's copies (POSTING)
+  evidence: number; // its evidence total (evidenceTotal)
   chance: number; // of a good match: chanceOfGoodMatch of that evidence
-  cap: number; // MAX_SCORE unless the user doesn't meet the job's graduation window (any copy's)
+  cap: number; // MAX_SCORE unless the user doesn't meet the job's graduation window
   role_match: number;
   title_match: number;
   resume_fit_vs_your_average: number;
@@ -117,11 +116,6 @@ const GRADES = `case when j.stage is not null then int4range(0, 0, '[]') when j.
     when j.level = 'mid' then int4range(2, 2, '[]') when j.leads = 'exec' then int4range(5, 5, '[]')
     when j.leads = 'lead' then int4range(4, 4, '[]') when j.level = 'senior' then int4range(3, 3, '[]') end`;
 
-// Which posting a job is a copy of: the same company, title (as normaliseTitle keys it) and place make one posting,
-// however its copies' ads differ. A job missing any of them is a posting of its own.
-const POSTING = `coalesce(j.company_id::text || '|' || lower(regexp_replace(trim(j.title), '\\s+', ' ', 'g')) || '|'
-    || coalesce(j.city, '') || '|' || coalesce(j.state, ''), j.id::text)`;
-
 // A job's grades above the user's (below 0 by how far its highest grade is below theirs, null when it states no level),
 // from its grades g.
 function levelGapSql(g: string, grade: string): string {
@@ -155,7 +149,7 @@ applied as (
   select m.job_id as id from job_matches m, params where m.user_id = params.user_id and m.applied_at is not null
 ),
 sims as materialized (
-  select j.id, ${POSTING} as posting, j.stage, j.graduation,
+  select j.id, j.stage, j.graduation,
          ${levelGapSql("grades.g", fixedParam("grade"))} as level_gap,
          ${each((i) => `1 - (j.summary_embedding <=> (select r.embedding from role_summaries r where r.summary = ${roleSummaryParam(i)})) as s${i}`)}${comma}
          ${each((i) => `1 - (te.embedding <=> (select t.embedding from title_embeddings t where t.title = ${roleTitleParam(roleCount, i)})) as t${i}`)}${comma}
@@ -174,7 +168,7 @@ own as (
   }
 ),
 featured as (
-  select s.id, s.posting, s.level_gap, s.graduation, ${roleMatch} as role_match, ${titleMatch} as title_match,
+  select s.id, s.level_gap, s.graduation, ${roleMatch} as role_match, ${titleMatch} as title_match,
          case when s.resume is null or not (o.resume_sd > 0) then 0.0 else (s.resume - o.resume_mean) / o.resume_sd end as resume_fit_vs_your_average,
          (s.stage is null and params.person_stage in ('early', 'final')) as student_plain_role,
          coalesce(s.stage = 'internship' and params.person_stage = 'graduated', false) as internship_after_study,
@@ -189,21 +183,15 @@ scored as (
            + ${weight("levelTwoAbove")} * coalesce((f.level_gap >= 2)::int, 0)
            + ${weight("studentPlainRole")} * f.student_plain_role::int
            + ${weight("internshipAfterStudy")} * f.internship_after_study::int
-           + ${weight("graduateBeforeFinalYear")} * f.graduate_before_final_year::int)) as own_evidence,
+           + ${weight("graduateBeforeFinalYear")} * f.graduate_before_final_year::int)) as evidence,
          case when f.graduation is null or params.graduation_year is null or ${MEETS_WINDOW.replaceAll("g.graduation", "f.graduation")}
-              then ${MAX_SCORE} else params.window_cap end as own_cap
+              then ${MAX_SCORE} else params.window_cap end as cap
   from featured f cross join params
-),
--- Copies of one posting (POSTING) all take its best copy's evidence and cap, so they score alike.
-shared as (
-  select c.*, max(c.own_evidence) over copies as evidence, max(c.own_cap) over copies as cap
-  from scored c
-  window copies as (partition by c.posting)
 ),
 graded as materialized (
   select c.*, 1 / (1 + exp(-c.evidence)) as chance,
          round((${curveSql("c.evidence")} * c.cap / ${MAX_SCORE})::numeric)::smallint as score
-  from shared c
+  from scored c
 )`;
 }
 
