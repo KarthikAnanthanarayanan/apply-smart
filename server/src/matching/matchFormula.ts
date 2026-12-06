@@ -1,5 +1,5 @@
 // How a user's matches are picked and graded, with no AI call. For every open job, the scoring SQL (shortlist.ts) works
-// out a handful of signals for the user, multiplies each by its weight (the MODEL block below, learned from labelled
+// out a handful of signals for the user, multiplies each by its weight (the MODEL below, learned from labelled
 // jobs: learnWeights.ts) and adds them up: the job's evidence total. That gives its chance of being a good match, and
 // its score. Every user's jobs are scored with the same weights; only their signals differ. The signals, for one user:
 //   roleMatch     the cosine similarity of its summary (its title without stage and seniority words, field, level and
@@ -68,9 +68,8 @@ export const FEATURES = [
 export type Feature = (typeof FEATURES)[number];
 export type Weights = Record<Feature, number>;
 
-// The model as trained: its version, when it was trained, and its starting point and weights. Retraining rewrites this block
-// (between the markers) and nothing else in the file.
-// MODEL START
+// The model as trained from the labelled jobs: its version, when it was trained, and its starting point and weights. The
+// nightly recalibration saves newer versions in match_models, and scoring uses the newest (modelInUse.ts).
 // Version 6, trained 2026-12-06: learned from 4,252 jobs labelled GOOD, OKAY or BAD for 40 test people across every
 // level (school leavers to executives, students in their first and final years) and 27 occupations, with the weight
 // restraint picked by 4 practice rounds over those people (0.277 mistakes on people it didn't learn from). Checked on
@@ -106,7 +105,6 @@ export const MODEL = {
   } satisfies Weights,
   learnedWith: { weightRestraint: 0.01, sharpness: 0.25 },
 };
-// MODEL END
 
 // The model's weights are the trained ones above; the rest of how Yours is picked and capped is fixed here.
 export const MATCH_FORMULA = {

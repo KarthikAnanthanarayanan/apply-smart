@@ -49,8 +49,12 @@ const STATS: ScoringStats = {
 
 // Database stand-ins.
 function fakes(over: Partial<typeof scoringDeps> = {}) {
-  const calls = { scored: [] as ScoringArgs[] };
+  const calls = { scored: [] as ScoringArgs[], formulaReads: 0 };
   const deps: typeof scoringDeps = {
+    loadFormula: async () => {
+      calls.formulaReads++;
+      return MATCH_FORMULA;
+    },
     loadProfile: async () => SAVED,
     loadLatestResumeProfile: async () => RESUME,
     countScorable: async () => 900,
@@ -97,6 +101,13 @@ describe("scoreMatches", () => {
     const other = { ...MATCH_FORMULA, startingPoint: -20 };
     await scoreMatches("u1", deps, { now: NOW, formula: other });
     assert.equal(calls.scored[0]!.formula, other);
+    assert.equal(calls.formulaReads, 0, "the model in use isn't read");
+  });
+
+  it("reads the model in use once a run, so every job in it is graded by one version", async () => {
+    const { deps, calls } = fakes();
+    await scoreMatches("u1", deps, { now: NOW });
+    assert.equal(calls.formulaReads, 1);
   });
 
   it("gives a role whose summary isn't worked out no summary, and still scores", async () => {

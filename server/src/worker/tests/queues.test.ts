@@ -7,6 +7,7 @@ import { SCORING_CONNECTIONS } from "../../shared/database.js";
 import {
   API_BOSS_OPTIONS,
   MONTHLY_LOGOS_CRON,
+  NIGHTLY_RECALIBRATION_CRON,
   NIGHTLY_CRON,
   PARSE_RESUME,
   SCORE_MATCHES,
@@ -84,7 +85,7 @@ describe("connections", () => {
 
 describe("schedules", () => {
   it("start at a local time that happens exactly once every day, daylight saving changes included", () => {
-    for (const cron of [NIGHTLY_CRON, WEEKLY_DISCOVERY_CRON, MONTHLY_LOGOS_CRON]) {
+    for (const cron of [NIGHTLY_CRON, NIGHTLY_RECALIBRATION_CRON, WEEKLY_DISCOVERY_CRON, MONTHLY_LOGOS_CRON]) {
       const [minute, hour] = cron.split(" ").map(Number);
       const shown = timesShownPerDay(hour!, minute!, SCHEDULE_TIME_ZONE, Date.UTC(2026, 0, 1));
       // The first and last days are only partly covered.

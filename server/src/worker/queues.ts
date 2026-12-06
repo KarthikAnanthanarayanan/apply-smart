@@ -22,6 +22,7 @@ export const SCHEDULE_TIME_ZONE = "Australia/Sydney";
 // sends nothing for a time that never comes, so the whole night's sync, tagging and scoring didn't run.
 export const NIGHTLY_CRON = "0 3 * * *";
 export const WEEKLY_DISCOVERY_CRON = "0 10 * * 6"; // Saturday 10am
+export const NIGHTLY_RECALIBRATION_CRON = "0 1 * * *"; // 1am: before the job sync, so the night's scoring uses it
 export const MONTHLY_LOGOS_CRON = "0 5 1 * *"; // the 1st of the month, 5am
 
 export const DISPATCH_JOB_SYNCS = "dispatch-job-syncs";
@@ -48,6 +49,11 @@ export const ON_DEMAND_PRIORITY = 10;
 // Weekly: finds new company boards in Common Crawl's newest snapshot and saves those with an Australian job.
 export const DISCOVER_COMPANIES = "discover-companies";
 export const DISCOVER_SINGLETON_KEY = "discover-companies";
+
+// Nightly: retrains the match model from what users did (matching/retrainFromUsers.ts) and saves a new version when
+// it makes no more mistakes than the one in use.
+export const RECALIBRATE_MATCHING = "recalibrate-matching";
+export const RECALIBRATE_SINGLETON_KEY = "recalibrate-matching";
 
 // Monthly: each listed company's logo from its own site's icon (jobs/logos/refreshLogos.ts).
 export const REFRESH_LOGOS = "refresh-logos";
@@ -155,6 +161,12 @@ export const QUEUE_SETTINGS: Record<string, QueueSettings> = {
     retryLimit: 1,
     retryDelay: HOUR,
     expireInSeconds: 12 * HOUR,
+  },
+  [RECALIBRATE_MATCHING]: {
+    policy: "exclusive",
+    retryLimit: 1,
+    retryDelay: 15 * 60,
+    expireInSeconds: HOUR,
   },
 };
 

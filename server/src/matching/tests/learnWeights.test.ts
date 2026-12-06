@@ -1,7 +1,4 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import path from "node:path";
 import { describe, it } from "node:test";
 import {
   fitChanceOfGood,
@@ -16,8 +13,7 @@ import {
   SMALLEST_LIMITED_WEIGHT,
   type Person,
 } from "../learnWeights.js";
-import { FEATURES, MATCH_FORMULA, MODEL, type Feature } from "../matchFormula.js";
-import { modelBlock, saveModel } from "../retrainFromUsers.js";
+import { FEATURES, type Feature } from "../matchFormula.js";
 
 const zero = Object.fromEntries(FEATURES.map((feature) => [feature, 0])) as Record<Feature, number>;
 
@@ -123,30 +119,5 @@ describe("learning", () => {
     assert.ok(learned.weights.roleMatch > 0);
     assert.ok(learned.weights.stagePreferred >= SMALLEST_LIMITED_WEIGHT);
     assert.ok(learned.weights.studentPlainRole <= -SMALLEST_LIMITED_WEIGHT);
-  });
-});
-
-describe("saving the weights", () => {
-  it("rewrites only the MODEL block of matchFormula.ts", () => {
-    const file = path.join(mkdtempSync(path.join(tmpdir(), "model-")), "matchFormula.ts");
-    writeFileSync(file, "before\n// MODEL START\nold\n// MODEL END\nafter\n");
-    const model = {
-      version: 7,
-      trained: "2026-12-31",
-      startingPoint: -1.23456,
-      weights: { ...MATCH_FORMULA.weights },
-      learnedWith: MODEL.learnedWith,
-    };
-    saveModel(model, "a test.", file);
-    const saved = readFileSync(file, "utf8");
-    assert.ok(saved.startsWith("before\n// MODEL START\n// Version 7, trained 2026-12-31: a test.\n"));
-    assert.ok(saved.endsWith("// MODEL END\nafter\n"));
-    assert.ok(saved.includes("startingPoint: -1.2346,"));
-    assert.equal(saved, `before\n${modelBlock(model, "a test.")}\nafter\n`);
-  });
-
-  it("matches the block matchFormula.ts holds now, so a retrain rewrites it in the same shape", () => {
-    const source = readFileSync(path.resolve(import.meta.dirname, "../matchFormula.ts"), "utf8");
-    assert.ok(source.includes("// MODEL START") && source.includes("// MODEL END"));
   });
 });

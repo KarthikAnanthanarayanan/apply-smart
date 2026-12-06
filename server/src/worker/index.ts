@@ -9,6 +9,7 @@ import { refreshLogos } from "../jobs/logos/refreshLogos.js";
 import { logoStorageBytes } from "../../../database/queries/logos.js";
 import { scoreAndTell } from "../matching/scoringEvents.js";
 import { fillMissingSummaries } from "../matching/userRoles.js";
+import { retrainFromUsers } from "../matching/retrainFromUsers.js";
 import { parseResume } from "../resumes/parseResume.js";
 import { warmReaders } from "../resumes/extractText.js";
 import { PARSE_CONCURRENCY } from "../resumes/parseConcurrency.js";
@@ -30,6 +31,9 @@ import {
   DISPATCH_SINGLETON_KEY,
   DISCOVER_COMPANIES,
   DISCOVER_SINGLETON_KEY,
+  NIGHTLY_RECALIBRATION_CRON,
+  RECALIBRATE_MATCHING,
+  RECALIBRATE_SINGLETON_KEY,
   LOGOS_SINGLETON_KEY,
   MONTHLY_LOGOS_CRON,
   NIGHTLY_CRON,
@@ -63,6 +67,12 @@ if (!schedulesOn) console.log("WORKER_SCHEDULES=off: the nightly and weekly runs
 // The nightly chain starts at 3am; every later step is queued by the one before it.
 await boss.schedule(DISPATCH_JOB_SYNCS, NIGHTLY_CRON, {}, { tz: SCHEDULE_TIME_ZONE, singletonKey: DISPATCH_SINGLETON_KEY });
 await boss.schedule(DISCOVER_COMPANIES, WEEKLY_DISCOVERY_CRON, {}, { tz: SCHEDULE_TIME_ZONE, singletonKey: DISCOVER_SINGLETON_KEY });
+await boss.schedule(
+  RECALIBRATE_MATCHING,
+  NIGHTLY_RECALIBRATION_CRON,
+  {},
+  { tz: SCHEDULE_TIME_ZONE, singletonKey: RECALIBRATE_SINGLETON_KEY },
+);
 await boss.schedule(REFRESH_LOGOS, MONTHLY_LOGOS_CRON, {}, { tz: SCHEDULE_TIME_ZONE, singletonKey: LOGOS_SINGLETON_KEY });
 
 // Reads the triggered message above and gets companies and puts them in job-specific queues.
@@ -208,6 +218,14 @@ await boss.work(DISCOVER_COMPANIES, () =>
   }),
 );
 
+await boss.work(RECALIBRATE_MATCHING, () =>
+  logFailure(RECALIBRATE_MATCHING, async () => {
+    const result = await retrainFromUsers();
+    console.log(`Recalibration: ${result.outcome}`);
+    for (const line of result.details) console.log(`  ${line}`);
+  }),
+);
+
 await boss.work(REFRESH_LOGOS, () =>
   logFailure(REFRESH_LOGOS, async () => {
     const run = await refreshLogos();
@@ -222,7 +240,7 @@ await boss.work(REFRESH_LOGOS, () =>
 );
 
 console.log(
-  `Worker started: "${DISPATCH_JOB_SYNCS}" at 3am nightly, then syncs -> "${EMBED_JOBS}" -> "${CLEANSE_DATA}" -> "${DISPATCH_MATCH_SCORING}"; "${PARSE_RESUME}" on upload; "${DISCOVER_COMPANIES}" Saturdays at 10am; "${REFRESH_LOGOS}" on the 1st at 5am (${SCHEDULE_TIME_ZONE})`,
+  `Worker started: "${DISPATCH_JOB_SYNCS}" at 3am nightly, then syncs -> "${EMBED_JOBS}" -> "${CLEANSE_DATA}" -> "${DISPATCH_MATCH_SCORING}"; "${PARSE_RESUME}" on upload; "${RECALIBRATE_MATCHING}" at 1am nightly; "${DISCOVER_COMPANIES}" Saturdays at 10am; "${REFRESH_LOGOS}" on the 1st at 5am (${SCHEDULE_TIME_ZONE})`,
 );
 
 let stopping = false;

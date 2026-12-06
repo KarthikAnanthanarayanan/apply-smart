@@ -1,10 +1,10 @@
-import { readFileSync, writeFileSync } from "node:fs";
-import path from "node:path";
+import { saveMatchModel } from "../../../database/queries/matchModels.js";
 import { loadProfileForScoring } from "../../../database/queries/profiles.js";
 import { loadLatestResumeProfile } from "../resumes/resumes.js";
 import { query, queryInParallel } from "../shared/database.js";
 import { keepOnlyIfBetter, learnWeights, limitEachMove, mistakeScore, placesInList, yoursList, type Person } from "./learnWeights.js";
-import { FEATURES, MATCH_FORMULA, MAX_SCORE, MODEL, type MatchFormula, type Weights } from "./matchFormula.js";
+import { FEATURES, MAX_SCORE, MODEL, type MatchFormula } from "./matchFormula.js";
+import { modelInUse } from "./modelInUse.js";
 import { scoringArgs, scoringInputs } from "./scoreMatches.js";
 import { featuresOf, loadFeatures, type ScoredJob } from "./shortlist.js";
 import {
@@ -18,13 +18,13 @@ import {
   type Lesson,
 } from "./userFeedback.js";
 
-// Retrains the match model from what real users did, and saves the new weights into matchFormula.ts.
+// Retrains the match model from what real users did, and saves the new weights as a new version in match_models.
 //
 // In: user_job_feedback (what users applied to, took back, or kept scrolling past), and each of those users' open jobs
 // with their signals, read exactly as a scoring run reads them. Nothing else: no hand-made labels.
-// Out: either the weights in matchFormula.ts unchanged, or a new version of them written into its MODEL block (between
-// "MODEL START" and "MODEL END"), with its version, date and results. A weekly GitHub Action (.github/workflows/
-// retrain.yml) runs this and commits the file when it changed; every user's next scoring run then uses the new weights.
+// Out: either the model in use unchanged (modelInUse.ts: the newest saved version, or matchFormula.ts's MODEL), or a
+// new version of it saved in match_models with what it was learned from. The worker runs this nightly before the job
+// sync (worker/index.ts, recalibrate-matching); every user's next scoring run then uses the new weights.
 // Where it fits: signals -> score -> Yours -> learning from users. This is the last step, closing the loop.
 //
 // The steps, each a function below:
@@ -34,9 +34,7 @@ import {
 //   4. learn                       new weights from the oldest 80% (learnWeights.ts)
 //   5. limit each move             no weight moves more than 20%; sign-limited weights keep their sign
 //   6. check and keep only if better  on the newest 20%, the new weights must make no more mistakes than the current
-//   7. save                        write the new MODEL block into matchFormula.ts
-
-const MATCH_FORMULA_FILE = path.resolve(import.meta.dirname, "matchFormula.ts");
+//   7. save                        the new version in match_models
 
 export interface RetrainResult {
   outcome: "not enough feedback" | "no usable lessons" | "kept the current weights" | "saved new weights";
@@ -54,11 +52,11 @@ async function loadFeedback(): Promise<FeedbackRow[]> {
 }
 
 // One user's open jobs with their signals, as their scoring run reads them; null without a confirmed profile.
-async function loadUsersJobs(userId: string, now: Date): Promise<ScoredJob[] | null> {
+async function loadUsersJobs(userId: string, formula: MatchFormula, now: Date): Promise<ScoredJob[] | null> {
   const [loaded, parsed] = await Promise.all([loadProfileForScoring(userId), loadLatestResumeProfile(userId)]);
   const inputs = scoringInputs(loaded, parsed, now);
   if (!inputs) return null;
-  return loadFeatures({ query: queryInParallel }, scoringArgs(userId, inputs, MATCH_FORMULA, now));
+  return loadFeatures({ query: queryInParallel }, scoringArgs(userId, inputs, formula, now));
 }
 
 interface UserForLearning {
@@ -70,10 +68,10 @@ interface UserForLearning {
 
 // 2. Every user with lessons on jobs scoring can still use: open, and not held down by a requirement they lack (a
 // capped job's score says nothing about the weights).
-async function usersWithLessons(rows: FeedbackRow[], now: Date): Promise<UserForLearning[]> {
+async function usersWithLessons(rows: FeedbackRow[], formula: MatchFormula, now: Date): Promise<UserForLearning[]> {
   const users: UserForLearning[] = [];
   for (const [userId, lessons] of lessonsByUser(rows, now)) {
-    const jobs = await loadUsersJobs(userId, now).catch(() => null);
+    const jobs = await loadUsersJobs(userId, formula, now).catch(() => null);
     if (!jobs) continue;
     const placeOfJob = new Map(jobs.map((job, i) => [job.job_id, i]));
     const canUse = (jobId: string) => {
@@ -121,15 +119,17 @@ export function averageMistakes(users: UserForLearning[], formula: MatchFormula,
   return scores.length === 0 ? NaN : scores.reduce((sum, score) => sum + score, 0) / scores.length;
 }
 
-// Runs steps 1 to 7 against the database DATABASE_URL names.
+// Runs steps 1 to 7 against the database DATABASE_URL names, measured against the model in use.
 export async function retrainFromUsers(now = new Date()): Promise<RetrainResult> {
+  const current = await modelInUse();
+  const inUse = current.formula;
   const rows = await loadFeedback();
-  const since = new Date(`${MODEL.trained}T00:00:00Z`);
-  const recent = enoughNewFeedback(rows, since);
-  const seen = `${recent.actions} applies and take-backs from ${recent.users} users since version ${MODEL.version} (${MODEL.trained})`;
+  const recent = enoughNewFeedback(rows, current.trainedAt);
+  const trained = current.trainedAt.toISOString().slice(0, 10);
+  const seen = `${recent.actions} applies and take-backs from ${recent.users} users since version ${current.version} (${trained})`;
   if (!recent.enough) return { outcome: "not enough feedback", details: [seen, `retraining needs ${MIN_ACTIONS} from ${MIN_USERS} users`] };
 
-  const users = await usersWithLessons(rows, now);
+  const users = await usersWithLessons(rows, inUse, now);
   const { learnFrom, checkOn } = splitOldestAndNewest(users.flatMap((user) => user.lessons));
   if (learnFrom.length === 0 || checkOn.length === 0) return { outcome: "no usable lessons", details: [seen] };
   const key = (lesson: Lesson) => `${lesson.userId}|${lesson.jobId}`;
@@ -139,87 +139,28 @@ export async function retrainFromUsers(now = new Date()): Promise<RetrainResult>
 
   const learned = learnWeights(
     users.map((user) => asPerson(user, isForLearning)),
-    { ...MODEL.learnedWith, yoursSize: MATCH_FORMULA.minYours },
+    { ...MODEL.learnedWith, yoursSize: inUse.minYours },
   );
-  const limited = limitEachMove({ ...MATCH_FORMULA, ...learned }, MATCH_FORMULA);
+  const limited = limitEachMove({ ...inUse, ...learned }, inUse);
 
   const check = {
     name: "newest 20% of feedback",
     next: averageMistakes(users, limited, isForChecking),
-    now: averageMistakes(users, MATCH_FORMULA, isForChecking),
+    now: averageMistakes(users, inUse, isForChecking),
   };
   const decision = keepOnlyIfBetter([check]);
   const details = [
     seen,
     `${learnFrom.length} lessons from ${users.length} users to learn from, the newest ${checkOn.length} kept back`,
-    `mistakes on the newest 20%: ${check.next.toFixed(4)} with the new weights, ${check.now.toFixed(4)} with version ${MODEL.version}'s`,
+    `mistakes on the newest 20%: ${check.next.toFixed(4)} with the new weights, ${check.now.toFixed(4)} with version ${current.version}'s`,
   ];
   if (!decision.keep) return { outcome: "kept the current weights", details: [...details, ...decision.reasons] };
 
-  const about =
-    `retrained from ${learnFrom.length} lessons from ${users.length} real users (${recent.actions} applies and take-backs since ` +
-    `version ${MODEL.version}), each number within 20% of version ${MODEL.version}'s; mistakes on the newest 20% of ` +
-    `feedback ${check.next.toFixed(4)} against ${check.now.toFixed(4)}.`;
-  saveModel(
-    {
-      version: MODEL.version + 1,
-      trained: now.toISOString().slice(0, 10),
-      startingPoint: limited.startingPoint,
-      weights: limited.weights,
-      learnedWith: MODEL.learnedWith,
-    },
-    about,
-  );
-  return { outcome: "saved new weights", details };
-}
-
-export interface SavedModel {
-  version: number;
-  trained: string; // YYYY-MM-DD
-  startingPoint: number;
-  weights: Weights;
-  learnedWith: { weightRestraint: number; sharpness: number };
-}
-
-// The MODEL block as matchFormula.ts holds it: a comment saying where the weights came from, then the numbers.
-export function modelBlock(model: SavedModel, about: string): string {
-  const comment = wrapComment(`Version ${model.version}, trained ${model.trained}: ${about}`);
-  const round = (value: number) => Number(value.toFixed(4));
-  const weights = FEATURES.map((feature) => `    ${feature}: ${round(model.weights[feature])},`).join("\n");
-  return `// MODEL START
-${comment}
-export const MODEL = {
-  version: ${model.version},
-  trained: "${model.trained}",
-  startingPoint: ${round(model.startingPoint)},
-  weights: {
-${weights}
-  } satisfies Weights,
-  learnedWith: { weightRestraint: ${model.learnedWith.weightRestraint}, sharpness: ${model.learnedWith.sharpness} },
-};
-// MODEL END`;
-}
-
-// Text as // comment lines of at most 120 characters.
-function wrapComment(text: string): string {
-  const lines: string[] = [];
-  let line = "//";
-  for (const word of text.split(/\s+/)) {
-    if (line.length + 1 + word.length > 120) {
-      lines.push(line);
-      line = "//";
-    }
-    line += ` ${word}`;
-  }
-  lines.push(line);
-  return lines.join("\n");
-}
-
-// 7. Replaces the MODEL block in matchFormula.ts (file: for tests) and leaves the rest of the file as it is.
-export function saveModel(model: SavedModel, about: string, file = MATCH_FORMULA_FILE): void {
-  const source = readFileSync(file, "utf8");
-  const start = source.indexOf("// MODEL START");
-  const end = source.indexOf("// MODEL END");
-  if (start === -1 || end === -1) throw new Error(`${file} has no MODEL START / MODEL END block`);
-  writeFileSync(file, source.slice(0, start) + modelBlock(model, about) + source.slice(end + "// MODEL END".length));
+  await saveMatchModel({
+    version: current.version + 1,
+    trained_at: now.toISOString(),
+    starting_point: limited.startingPoint,
+    weights: limited.weights,
+  });
+  return { outcome: "saved new weights", details: [...details, `saved as version ${current.version + 1}`] };
 }

@@ -6,7 +6,8 @@ import { loadLatestResumeProfile } from "../resumes/resumes.js";
 import { query, queryInParallel, SCORING_CONNECTIONS } from "../shared/database.js";
 import { errorMessage } from "../shared/errors.js";
 import { candidateFacts, missingCredentials, personGrade, type CandidateFacts } from "./factChecks.js";
-import { MATCH_FORMULA, type MatchFormula } from "./matchFormula.js";
+import { type MatchFormula } from "./matchFormula.js";
+import { modelInUse } from "./modelInUse.js";
 import { profileDetails, profileHash, profileText, ScoringProfileSchema, type ScoringProfile } from "./profileText.js";
 import { scoreAndSave, type Role, type SavingProgress, type ScoringArgs, type ScoringStats } from "./shortlist.js";
 import { titleField, titleWords } from "./signals.js";
@@ -14,6 +15,8 @@ import { titleField, titleWords } from "./signals.js";
 // Database calls, passed in so tests can run without them. A scoring run is SQL with the trained weights (weights.ts)
 // and calls no AI: confirming the profile embedded what it compares (userRoles.ts).
 export const scoringDeps = {
+  // The model in use, read once a run (modelInUse.ts).
+  loadFormula: async (): Promise<MatchFormula> => (await modelInUse()).formula,
   loadProfile: loadProfileForScoring,
   loadLatestResumeProfile,
   countScorable: async () =>
@@ -67,13 +70,13 @@ export function scoringInputs(loaded: unknown, parsed: ResumeProfile | null, now
 // Scores every open job for the user and saves their matches (shortlist.ts: Yours and the jobs they applied to; each
 // change reaches their feed through Realtime). Every profile change runs it again over the whole list. A run with
 // errors fails its queue job (worker/index.ts), so pg-boss tries it again.
-// formula: the trained model unless a test gives another.
+// formula: the model in use (modelInUse.ts) unless a test gives another.
 export async function scoreMatches(
   userId: string,
   deps = scoringDeps,
   {
     now = new Date(),
-    formula = MATCH_FORMULA,
+    formula,
     onEvent = async () => {},
   }: { now?: Date; formula?: MatchFormula; onEvent?: (event: RunEvent) => unknown } = {},
 ): Promise<ScoringResult> {
@@ -96,7 +99,7 @@ export async function scoreMatches(
   try {
     await onEvent({ kind: "progress", scored: 0, total, found: 0 });
     let found = 0; // Yours matches saved so far
-    const stats = await deps.scoreAndSave(scoringArgs(userId, inputs, formula, now), async (progress) => {
+    const stats = await deps.scoreAndSave(scoringArgs(userId, inputs, formula ?? (await deps.loadFormula()), now), async (progress) => {
       const yours = progress.saved.filter((match) => match.inYours).map((match) => match.id);
       found += yours.length;
       if (yours.length > 0) await onEvent({ kind: "saved", jobIds: yours });
