@@ -187,15 +187,13 @@ function SearchBox({ id, search, prompt, box }: { id: string; search: Search; pr
         filters={box.filters}
         onFilters={box.onFilters}
         kinds={box.kinds}
+        status={box.status}
         state={panel}
         onClear={() => {
           box.onFilters(NO_FILTERS);
           box.button.current?.focus({ preventScroll: true });
         }}
       />
-      <span className="sr" role="status">
-        {box.status}
-      </span>
     </div>
   );
 }

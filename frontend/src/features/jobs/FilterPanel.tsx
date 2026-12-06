@@ -47,12 +47,14 @@ export function FilterPanel({
   filters,
   onFilters,
   kinds,
+  status,
   state,
   onClear,
 }: {
   filters: Filters;
   onFilters: (filters: Filters) => void;
   kinds: JobKinds;
+  status: string; // said by a polite live region
   state: PanelState;
   onClear: () => void;
 }) {
@@ -93,6 +95,9 @@ export function FilterPanel({
           </button>
         </div>
       )}
+      <span className="sr" role="status">
+        {status}
+      </span>
     </div>
   );
 }
