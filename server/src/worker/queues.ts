@@ -15,49 +15,33 @@ import { numberSettings, requireEnv } from "../shared/env.js";
 // The nightly chain, each step queued when the one before it finishes:
 //   dispatch-job-syncs (3am) -> sync-{board}-jobs -> embed-jobs -> cleanse-data -> dispatch-match-scoring
 //   -> score-matches
-// And weekly: discover-companies (Saturday 10am); monthly: refresh-logos (the 1st, 5am).
-
-export const SCHEDULE_TIME_ZONE = "Australia/Sydney";
-// 3am happens exactly once every day in Sydney. 2am doesn't: the clocks skip it on the first Sunday of October, and pg-boss
-// sends nothing for a time that never comes, so the whole night's sync, tagging and scoring didn't run.
-export const NIGHTLY_CRON = "0 3 * * *";
-export const WEEKLY_DISCOVERY_CRON = "0 10 * * 6"; // Saturday 10am
-export const NIGHTLY_RECALIBRATION_CRON = "0 1 * * *"; // 1am: before the job sync, so the night's scoring uses it
-export const MONTHLY_LOGOS_CRON = "0 5 1 * *"; // the 1st of the month, 5am
+// Besides it: parse-resume on upload, recalibrate-matching nightly and discover-companies weekly.
 
 export const DISPATCH_JOB_SYNCS = "dispatch-job-syncs";
-export const DISPATCH_SINGLETON_KEY = "dispatch-job-syncs";
 // Embeds the contents and summaries of jobs ingest left without an embedding, when embedding them as they were saved
 // failed.
 export const EMBED_JOBS = "embed-jobs";
-export const EMBED_SINGLETON_KEY = "embed-jobs";
-// Queues no longer used, deleted at start (with any job still in them): embed-job-titles became embed-jobs when job
-// titles stopped being embedded.
-const RETIRED_QUEUES = ["embed-job-titles"];
 export const CLEANSE_DATA = "cleanse-data";
-export const CLEANSE_SINGLETON_KEY = "cleanse-data";
-export const SCORE_MATCHES = "score-matches";
 export const DISPATCH_MATCH_SCORING = "dispatch-match-scoring";
-export const DISPATCH_SCORING_SINGLETON_KEY = "dispatch-match-scoring";
-
-// One message per upload and this is a base message used to queue.
+export const SCORE_MATCHES = "score-matches";
 export const PARSE_RESUME = "parse-resume";
+// Retrains the match model from what users did (matching/retrainFromUsers.ts) and saves a new version when it makes no
+// more mistakes than the one in use.
+export const RECALIBRATE_MATCHING = "recalibrate-matching";
+// Finds new company boards in Common Crawl's newest snapshot and saves those with an Australian job.
+export const DISCOVER_COMPANIES = "discover-companies";
 
-// On-demand priorty flag
+// A user's on-demand scoring run goes ahead of the nightly ones.
 export const ON_DEMAND_PRIORITY = 10;
 
-// Weekly: finds new company boards in Common Crawl's newest snapshot and saves those with an Australian job.
-export const DISCOVER_COMPANIES = "discover-companies";
-export const DISCOVER_SINGLETON_KEY = "discover-companies";
-
-// Nightly: retrains the match model from what users did (matching/retrainFromUsers.ts) and saves a new version when
-// it makes no more mistakes than the one in use.
-export const RECALIBRATE_MATCHING = "recalibrate-matching";
-export const RECALIBRATE_SINGLETON_KEY = "recalibrate-matching";
-
-// Monthly: each listed company's logo from its own site's icon (jobs/logos/refreshLogos.ts).
-export const REFRESH_LOGOS = "refresh-logos";
-export const LOGOS_SINGLETON_KEY = "refresh-logos";
+export const SCHEDULE_TIME_ZONE = "Australia/Sydney";
+// Each a local time that happens exactly once every day. 2am doesn't: the clocks skip it on the first Sunday of October,
+// and pg-boss sends nothing for a time that never comes.
+export const SCHEDULES: Record<string, string> = {
+  [RECALIBRATE_MATCHING]: "0 1 * * *", // 1am: before the job sync, so the night's scoring uses it
+  [DISPATCH_JOB_SYNCS]: "0 3 * * *",
+  [DISCOVER_COMPANIES]: "0 10 * * 6", // Saturday 10am
+};
 
 // Board-specific Queues: one per job board, each fetches and saves its companies' jobs.
 export const SYNC_JOBS_QUEUES: Record<JobBoard, string> = {
@@ -89,85 +73,30 @@ export function syncConcurrency(board: JobBoard, max: number | null = numberSett
 }
 
 const HOUR = 60 * 60;
-
-const DAY = 24 * HOUR;
-
 type QueueSettings = Pick<Queue, "policy" | "retryLimit" | "retryDelay" | "expireInSeconds" | "deleteAfterSeconds" | "notify">;
+// A scheduled or chained step: one at a time, tried once more after retryDelay.
+const step = (expireInSeconds: number, retryDelay = 15 * 60): QueueSettings => ({
+  policy: "exclusive",
+  retryLimit: 1,
+  retryDelay,
+  expireInSeconds,
+});
 
 export const QUEUE_SETTINGS: Record<string, QueueSettings> = {
-  [DISPATCH_JOB_SYNCS]: {
-    policy: "exclusive",
-    retryLimit: 1,
-    retryDelay: 15 * 60,
-    expireInSeconds: 15 * 60,
-  },
+  [DISPATCH_JOB_SYNCS]: step(15 * 60),
+  // One job per company a night, read by nothing once it's done: two nights' are kept, not pg-boss's seven.
   ...Object.fromEntries(
-    Object.values(SYNC_JOBS_QUEUES).map((queue) => [
-      queue,
-      {
-        policy: "singleton",
-        retryLimit: 1,
-        retryDelay: 15 * 60,
-        expireInSeconds: 2 * HOUR,
-        // One job per company a night, read by nothing once it's done: two nights' are kept, not pg-boss's seven.
-        deleteAfterSeconds: 2 * DAY,
-      },
-    ]),
+    Object.values(SYNC_JOBS_QUEUES).map((queue) => [queue, { ...step(2 * HOUR), policy: "singleton", deleteAfterSeconds: 2 * 24 * HOUR }]),
   ),
-  [EMBED_JOBS]: {
-    policy: "exclusive",
-    retryLimit: 1,
-    retryDelay: 15 * 60,
-    expireInSeconds: 2 * HOUR,
-  },
-  [CLEANSE_DATA]: {
-    policy: "exclusive",
-    retryLimit: 1,
-    retryDelay: 15 * 60,
-    expireInSeconds: 30 * 60,
-  },
-  [DISPATCH_MATCH_SCORING]: {
-    policy: "exclusive",
-    retryLimit: 1,
-    retryDelay: 15 * 60,
-    expireInSeconds: 15 * 60,
-  },
-  // A user may be watching a run (GET /matches/stream): a new one wakes an idle worker at once, and a failed one is
-  // tried again soon.
-  [SCORE_MATCHES]: {
-    policy: "stately",
-    retryLimit: 1,
-    retryDelay: 5,
-    expireInSeconds: 15 * 60,
-    notify: true,
-  },
-  // A user waits on every parse: a new one wakes an idle worker straight away (LISTEN/NOTIFY, see WORKER_BOSS_OPTIONS)
-  // instead of on its next poll, so the 50 parse workers can poll rarely.
-  [PARSE_RESUME]: {
-    policy: "stately",
-    retryLimit: 2,
-    retryDelay: 20,
-    expireInSeconds: 15 * 60,
-    notify: true,
-  },
-  [REFRESH_LOGOS]: {
-    policy: "exclusive",
-    retryLimit: 1,
-    retryDelay: HOUR,
-    expireInSeconds: 2 * HOUR,
-  },
-  [DISCOVER_COMPANIES]: {
-    policy: "exclusive",
-    retryLimit: 1,
-    retryDelay: HOUR,
-    expireInSeconds: 12 * HOUR,
-  },
-  [RECALIBRATE_MATCHING]: {
-    policy: "exclusive",
-    retryLimit: 1,
-    retryDelay: 15 * 60,
-    expireInSeconds: HOUR,
-  },
+  [EMBED_JOBS]: step(2 * HOUR),
+  [CLEANSE_DATA]: step(30 * 60),
+  [DISPATCH_MATCH_SCORING]: step(15 * 60),
+  [RECALIBRATE_MATCHING]: step(HOUR),
+  [DISCOVER_COMPANIES]: step(12 * HOUR, HOUR),
+  // A user may be watching a run (GET /matches/stream) or waiting on a parse: a new one wakes an idle worker at once
+  // (LISTEN/NOTIFY, see WORKER_BOSS_OPTIONS), and a failed one is tried again soon.
+  [SCORE_MATCHES]: { policy: "stately", retryLimit: 1, retryDelay: 5, expireInSeconds: 15 * 60, notify: true },
+  [PARSE_RESUME]: { policy: "stately", retryLimit: 2, retryDelay: 20, expireInSeconds: 15 * 60, notify: true },
 };
 
 // Production's DATABASE_URL is Supabase's session pooler, which keeps LISTEN (the transaction pooler wouldn't) and lets
@@ -193,7 +122,6 @@ export async function startBoss(options: Omit<ConstructorOptions, "connectionStr
   boss.on("error", (err) => console.error("pg-boss error:", err));
   await boss.start();
 
-  await deleteRetiredQueues(boss);
   for (const [name, { policy, ...options }] of Object.entries(QUEUE_SETTINGS)) {
     const existing = await boss.getQueue(name);
     if (!existing) {
@@ -216,28 +144,21 @@ export async function startBoss(options: Omit<ConstructorOptions, "connectionStr
   return boss;
 }
 
-// Deletes the queues no longer used that are still there, and their jobs.
-export async function deleteRetiredQueues(boss: Pick<PgBoss, "getQueue" | "deleteQueue">, names = RETIRED_QUEUES): Promise<void> {
-  for (const name of names) if (await boss.getQueue(name)) await boss.deleteQueue(name);
-}
-
 // A user's resume is parsed one at a time, with at most one more waiting (stately, keyed by user), and the waiting one
 // is always their newest upload: an upload made while one waits takes its place.
 export async function queueResumeParse(boss: PgBoss, data: ParseResumeData, queue = PARSE_RESUME): Promise<void> {
-  const id = await boss.send(queue, data, { singletonKey: `user:${data.userId}` });
-  if (id === null) await replaceQueuedData(boss.getDb(), queue, `user:${data.userId}`, data);
+  const id = await boss.send(queue, data, { singletonKey: userKey(data.userId) });
+  if (id === null) await replaceQueuedData(boss.getDb(), queue, userKey(data.userId), data);
 }
 
 // One scoring job a user, ahead of the nightly runs (ON_DEMAND_PRIORITY); a nightly job already waiting is moved ahead.
 export async function queueMatchScoring(boss: PgBoss, userId: string, queue = SCORE_MATCHES): Promise<void> {
-  const id = await boss.send(queue, { userId }, { singletonKey: scoringKey(userId), priority: ON_DEMAND_PRIORITY });
-  if (id !== null) return;
-  await raiseQueuedPriority(boss.getDb(), queue, scoringKey(userId), ON_DEMAND_PRIORITY);
+  const id = await boss.send(queue, { userId }, { singletonKey: userKey(userId), priority: ON_DEMAND_PRIORITY });
+  if (id === null) await raiseQueuedPriority(boss.getDb(), queue, userKey(userId), ON_DEMAND_PRIORITY);
 }
 
-export function scoringKey(userId: string): string {
-  return `user:${userId}`;
-}
+// Scoring and parsing run one job a user at a time (stately): this keys them.
+export const userKey = (userId: string) => `user:${userId}`;
 
 export async function isScoring(boss: Pick<PgBoss, "getDb">, userId: string, queue = SCORE_MATCHES): Promise<boolean> {
   return (await countUnfinishedUserJobs(boss.getDb(), [queue], userId)) > 0;
@@ -263,12 +184,12 @@ export async function queueEmbeddingIfSyncsDone(
   if (error === null) await boss.complete(job.name, attempt);
   else await boss.fail(job.name, attempt, { message: errorMessage(error) });
   if ((await countUnfinishedJobs(boss.getDb(), syncQueues)) > 0) return false;
-  return queueNext(boss, embedQueue, EMBED_SINGLETON_KEY);
+  return queueNext(boss, embedQueue);
 }
 
 // Queues a step of the nightly chain unless it is already queued or running. Returns whether it was queued.
-export async function queueNext(boss: PgBoss, queue: string, singletonKey: string): Promise<boolean> {
-  const id = await boss.send(queue, {}, { singletonKey });
+export async function queueNext(boss: PgBoss, queue: string): Promise<boolean> {
+  const id = await boss.send(queue, {}, { singletonKey: queue });
   console.log(id ? `Queued ${queue}` : `${queue} is already queued or running`);
   return id !== null;
 }
@@ -302,7 +223,7 @@ export async function runStep(
 }
 
 // Logs a failed job under its queue's name, then rethrows it so pg-boss retries it.
-export async function logFailure(name: string, run: () => Promise<void>): Promise<void> {
+export async function logFailure(name: string, run: () => Promise<unknown>): Promise<void> {
   try {
     await run();
   } catch (err) {

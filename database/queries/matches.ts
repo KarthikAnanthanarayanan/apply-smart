@@ -1,7 +1,5 @@
 import { supabase } from "../client.js";
 import type { JobFilterArgs } from "./feed.js";
-import { inList, inListBatches } from "./inList.js";
-import { allPages } from "./pages.js";
 
 const FOREIGN_KEY_VIOLATION = "23503";
 

@@ -1,4 +1,4 @@
-const number = (n: number) => n.toLocaleString("en-AU");
+import { number } from "../../lib/format";
 
 interface Headline {
   ready: boolean; // a confirmed profile

@@ -6,16 +6,12 @@ import { numberSettings } from "../../shared/env.js";
 import { SCORING_CONNECTIONS } from "../../shared/database.js";
 import {
   API_BOSS_OPTIONS,
-  MONTHLY_LOGOS_CRON,
-  NIGHTLY_RECALIBRATION_CRON,
-  NIGHTLY_CRON,
   PARSE_RESUME,
   SCORE_MATCHES,
   QUEUE_SETTINGS,
-  deleteRetiredQueues,
+  SCHEDULES,
   SCHEDULE_TIME_ZONE,
   SYNC_JOBS_QUEUES,
-  WEEKLY_DISCOVERY_CRON,
   NOTIFY_POLLING_SECONDS,
   SCRIPT_CLIENTS,
   SESSION_POOLER_CLIENTS,
@@ -85,7 +81,7 @@ describe("connections", () => {
 
 describe("schedules", () => {
   it("start at a local time that happens exactly once every day, daylight saving changes included", () => {
-    for (const cron of [NIGHTLY_CRON, NIGHTLY_RECALIBRATION_CRON, WEEKLY_DISCOVERY_CRON, MONTHLY_LOGOS_CRON]) {
+    for (const cron of Object.values(SCHEDULES)) {
       const [minute, hour] = cron.split(" ").map(Number);
       const shown = timesShownPerDay(hour!, minute!, SCHEDULE_TIME_ZONE, Date.UTC(2026, 0, 1));
       // The first and last days are only partly covered.
@@ -140,23 +136,6 @@ describe("queueEmbeddingIfSyncsDone", { skip: !process.env.DATABASE_URL && "DATA
     const [[first]] = [await bosses[0]!.fetch(sync)];
     assert.equal(await queueEmbeddingIfSyncsDone(bosses[0]!, { ...first!, name: sync }, null, [sync], tag), false);
     assert.equal(await tagJobs(), 0);
-  });
-});
-
-describe("deleteRetiredQueues", { skip: !process.env.DATABASE_URL && "DATABASE_URL isn't set" }, () => {
-  it("deletes a retired queue with its jobs, and passes over one that's already gone", async () => {
-    const boss = new PgBoss({ connectionString: process.env.DATABASE_URL!, max: 2, supervise: false, schedule: false });
-    boss.on("error", () => {});
-    await boss.start();
-    const retired = `test-retired-${randomUUID().slice(0, 8)}`;
-    try {
-      await boss.createQueue(retired);
-      await boss.send(retired, {});
-      await deleteRetiredQueues(boss, [retired, `${retired}-never-made`]);
-      assert.equal(await boss.getQueue(retired), null);
-    } finally {
-      await boss.stop({ graceful: false });
-    }
   });
 });
 

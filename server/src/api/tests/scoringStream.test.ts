@@ -188,7 +188,7 @@ describe("GET /api/v1/matches/stream", () => {
     s.send({ kind: "saved", jobIds: ids(30, 40) });
     s.send({ kind: "progress", scored: 900, total: 900, found: 40 });
     const res = await s.open();
-    const events = await readAll(res, async (event, all) => {
+    const events = await readAll(res, async (_event, all) => {
       if (all.length !== 2) return;
       s.send({ kind: "saved", jobIds: [...ids(35, 40), ...ids(40, 45)] }); // a retry saving some again
       s.send({ kind: "done" });

@@ -1,5 +1,5 @@
 import { DAY_MS } from "../shared/time.js";
-import type { JobBoard } from "./boards/shared/http.js";
+import { isRecord, records, type JobBoard } from "./boards/shared/http.js";
 import { jobDescription } from "./ingest/jobDescription.js";
 
 // A job's work mode, job type and posting date, from its board's own fields (raw_data), else what its ad says outright.
@@ -294,12 +294,4 @@ function text(value: unknown): string | null {
 
 function strings(value: unknown): string[] {
   return Array.isArray(value) ? value.flatMap((item) => (typeof item === "string" && item.trim() ? [item.trim()] : [])) : [];
-}
-
-function records(value: unknown): Record<string, unknown>[] {
-  return Array.isArray(value) ? value.filter(isRecord) : [];
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

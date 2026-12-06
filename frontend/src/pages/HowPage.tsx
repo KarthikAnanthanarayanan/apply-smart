@@ -2,10 +2,10 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { Stats } from "../api/jobs";
 import { StarIcon } from "../components/Icons";
 import { CINE_TOTAL_MS, cineEnd, userTookOver } from "../lib/cine";
+import { number } from "../lib/format";
 import { stillMotion } from "../lib/motion";
 import { STEP_ICONS } from "./howIcons";
 
-const number = (n: number) => n.toLocaleString("en-AU");
 const COUNT_MS = 900;
 const TOUR_MS = [1900, 1500, 1900, 1400]; // Read, Understood, Shortlisted, Scored
 const TOUR_GAP_MS = 160;

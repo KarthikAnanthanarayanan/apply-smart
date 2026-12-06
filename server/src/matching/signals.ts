@@ -1,6 +1,5 @@
 import { baseTitle } from "../jobs/ingest/baseTitle.js";
 import type { Credential, JobFacts } from "../jobs/ingest/jobFacts.js";
-import type { Level } from "../resumes/profile.js";
 
 // Rule-based signals the match model weighs beside its embedding similarities (matchFormula.ts), read from a job's
 // title and facts and from the user's roles: the words of a title, its field, and the one-line summary whose embedding

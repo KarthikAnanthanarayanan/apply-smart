@@ -5,8 +5,6 @@ import { ingestCompany, loadCompanies, type Company } from "../jobs/ingest/inges
 import { embedJobContents, embedJobSummaries } from "../ai/embeddings/embeddings.js";
 import { cleanseData } from "../maintenance/cleanseData.js";
 import { discoverCompanies } from "../jobs/discovery/discoverCompanies.js";
-import { refreshLogos } from "../jobs/logos/refreshLogos.js";
-import { logoStorageBytes } from "../../../database/queries/logos.js";
 import { scoreAndTell } from "../matching/scoringEvents.js";
 import { fillMissingSummaries } from "../matching/userRoles.js";
 import { retrainFromUsers } from "../matching/retrainFromUsers.js";
@@ -16,40 +14,29 @@ import { PARSE_CONCURRENCY } from "../resumes/parseConcurrency.js";
 import type { ParseResumeData } from "../resumes/resumes.js";
 import { runOnDemand } from "../ai/llm/client/gate.js";
 import {
-  SYNC_JOBS_QUEUES,
-  syncConcurrency,
-  EMBED_JOBS,
-  EMBED_SINGLETON_KEY,
   CLEANSE_DATA,
-  CLEANSE_SINGLETON_KEY,
-  SCORE_MATCHES,
+  DISCOVER_COMPANIES,
+  DISPATCH_JOB_SYNCS,
+  DISPATCH_MATCH_SCORING,
+  EMBED_JOBS,
+  NOTIFY_POLLING_SECONDS,
   ON_DEMAND_PRIORITY,
   PARSE_RESUME,
-  DISPATCH_MATCH_SCORING,
-  DISPATCH_SCORING_SINGLETON_KEY,
-  DISPATCH_JOB_SYNCS,
-  DISPATCH_SINGLETON_KEY,
-  DISCOVER_COMPANIES,
-  DISCOVER_SINGLETON_KEY,
-  NIGHTLY_RECALIBRATION_CRON,
   RECALIBRATE_MATCHING,
-  RECALIBRATE_SINGLETON_KEY,
-  LOGOS_SINGLETON_KEY,
-  MONTHLY_LOGOS_CRON,
-  NIGHTLY_CRON,
-  REFRESH_LOGOS,
+  SCHEDULES,
   SCHEDULE_TIME_ZONE,
-  WEEKLY_DISCOVERY_CRON,
+  SCORE_MATCHES,
+  SYNC_JOBS_QUEUES,
+  WORKER_BOSS_OPTIONS,
   isLastAttempt,
   logFailure,
+  queueEmbeddingIfSyncsDone,
   queueNext,
   queueResumeParse,
   runStep,
-  queueEmbeddingIfSyncsDone,
-  scoringKey,
   startBoss,
-  NOTIFY_POLLING_SECONDS,
-  WORKER_BOSS_OPTIONS,
+  syncConcurrency,
+  userKey,
 } from "./queues.js";
 import type { JobBoard } from "../jobs/boards/shared/http.js";
 import { checkSettings, numberSettings } from "../shared/env.js";
@@ -65,15 +52,8 @@ const boss = await startBoss({ schedule: schedulesOn, ...WORKER_BOSS_OPTIONS });
 if (!schedulesOn) console.log("WORKER_SCHEDULES=off: the nightly and weekly runs won't start on their own");
 
 // The nightly chain starts at 3am; every later step is queued by the one before it.
-await boss.schedule(DISPATCH_JOB_SYNCS, NIGHTLY_CRON, {}, { tz: SCHEDULE_TIME_ZONE, singletonKey: DISPATCH_SINGLETON_KEY });
-await boss.schedule(DISCOVER_COMPANIES, WEEKLY_DISCOVERY_CRON, {}, { tz: SCHEDULE_TIME_ZONE, singletonKey: DISCOVER_SINGLETON_KEY });
-await boss.schedule(
-  RECALIBRATE_MATCHING,
-  NIGHTLY_RECALIBRATION_CRON,
-  {},
-  { tz: SCHEDULE_TIME_ZONE, singletonKey: RECALIBRATE_SINGLETON_KEY },
-);
-await boss.schedule(REFRESH_LOGOS, MONTHLY_LOGOS_CRON, {}, { tz: SCHEDULE_TIME_ZONE, singletonKey: LOGOS_SINGLETON_KEY });
+for (const [queue, cron] of Object.entries(SCHEDULES))
+  await boss.schedule(queue, cron, {}, { tz: SCHEDULE_TIME_ZONE, singletonKey: queue });
 
 // Reads the triggered message above and gets companies and puts them in job-specific queues.
 await boss.work(DISPATCH_JOB_SYNCS, () =>
@@ -103,29 +83,23 @@ await boss.work(DISPATCH_JOB_SYNCS, () =>
       }
     }
     console.log(`Queued ${queued}/${companies.length} companies to sync`);
-    if (queued === 0) await queueNext(boss, EMBED_JOBS, EMBED_SINGLETON_KEY);
+    if (queued === 0) await queueNext(boss, EMBED_JOBS);
   }),
 );
 
 // Workers per board queue as SYNC_CONCURRENCY says, at most SYNC_CONCURRENCY_MAX (per company per board)
 for (const [board, queue] of Object.entries(SYNC_JOBS_QUEUES) as [JobBoard, string][]) {
-  const options = {
-    includeMetadata: true,
-    localConcurrency: syncConcurrency(board),
-  } as const;
-  await boss.work<Company, void, { includeMetadata: true }>(queue, options, async ([job]) => {
-    const lastAttempt = isLastAttempt(job!);
-    await runStep(
+  const options = { includeMetadata: true, localConcurrency: syncConcurrency(board) } as const;
+  await boss.work<Company, void, { includeMetadata: true }>(queue, options, ([job]) =>
+    runStep(
       job!,
       async () => {
-        const errors = await ingestCompany(job!.data, lastAttempt);
+        const errors = await ingestCompany(job!.data, isLastAttempt(job!));
         if (errors.length > 0) throw new Error(errors.join("\n"));
       },
-      async (error) => {
-        await queueEmbeddingIfSyncsDone(boss, job!, error);
-      },
-    );
-  });
+      (error) => queueEmbeddingIfSyncsDone(boss, job!, error),
+    ),
+  );
 }
 
 await boss.work(EMBED_JOBS, { includeMetadata: true }, async ([job]) => {
@@ -140,20 +114,14 @@ await boss.work(EMBED_JOBS, { includeMetadata: true }, async ([job]) => {
       const errors = [...contents.errors, ...summaries.errors];
       if (errors.length > 0) throw new Error(errors.join("\n"));
     },
-    () => queueNext(boss, CLEANSE_DATA, CLEANSE_SINGLETON_KEY),
+    () => queueNext(boss, CLEANSE_DATA),
   );
 });
 
-await boss.work(CLEANSE_DATA, { includeMetadata: true }, async ([job]) => {
-  // Scoring follows even when cleansing failed: every job tagged tonight can still be matched.
-  await runStep(
-    job!,
-    async () => {
-      await cleanseData();
-    },
-    () => queueNext(boss, DISPATCH_MATCH_SCORING, DISPATCH_SCORING_SINGLETON_KEY),
-  );
-});
+// Scoring follows even when cleansing failed: every job tagged tonight can still be matched.
+await boss.work(CLEANSE_DATA, { includeMetadata: true }, ([job]) =>
+  runStep(job!, cleanseData, () => queueNext(boss, DISPATCH_MATCH_SCORING)),
+);
 
 // Queues one scoring run per active user by fanning out after dispatch message
 await boss.work(DISPATCH_MATCH_SCORING, () =>
@@ -167,7 +135,7 @@ await boss.work(DISPATCH_MATCH_SCORING, () =>
         SCORE_MATCHES,
         userIds.slice(start, start + INSERT_BATCH_SIZE).map((userId) => ({
           data: { userId },
-          singletonKey: scoringKey(userId),
+          singletonKey: userKey(userId),
         })),
         { returnId: true },
       );
@@ -212,11 +180,7 @@ await boss.work<ParseResumeData, void, { includeMetadata: true }>(PARSE_RESUME, 
   await logFailure(job!.name, () => runOnDemand(() => parseResume((data) => queueResumeParse(boss, data), job!.data, isLastAttempt(job!))));
 });
 
-await boss.work(DISCOVER_COMPANIES, () =>
-  logFailure(DISCOVER_COMPANIES, async () => {
-    await discoverCompanies();
-  }),
-);
+await boss.work(DISCOVER_COMPANIES, () => logFailure(DISCOVER_COMPANIES, discoverCompanies));
 
 await boss.work(RECALIBRATE_MATCHING, () =>
   logFailure(RECALIBRATE_MATCHING, async () => {
@@ -226,21 +190,8 @@ await boss.work(RECALIBRATE_MATCHING, () =>
   }),
 );
 
-await boss.work(REFRESH_LOGOS, () =>
-  logFailure(REFRESH_LOGOS, async () => {
-    const run = await refreshLogos();
-    const stored = await logoStorageBytes();
-    console.log(
-      `Logos: ${run.companies} companies checked, ${run.saved} new, ${run.unchanged} unchanged, ` +
-        `${run.none} without a usable icon (${run.removed} taken away), ${run.errors.length} errors; ` +
-        `${stored.files} files, ${stored.bytes} bytes stored`,
-    );
-    if (run.errors.length > 0) throw new Error(run.errors.join("\n"));
-  }),
-);
-
 console.log(
-  `Worker started: "${DISPATCH_JOB_SYNCS}" at 3am nightly, then syncs -> "${EMBED_JOBS}" -> "${CLEANSE_DATA}" -> "${DISPATCH_MATCH_SCORING}"; "${PARSE_RESUME}" on upload; "${RECALIBRATE_MATCHING}" at 1am nightly; "${DISCOVER_COMPANIES}" Saturdays at 10am; "${REFRESH_LOGOS}" on the 1st at 5am (${SCHEDULE_TIME_ZONE})`,
+  `Worker started: "${DISPATCH_JOB_SYNCS}" at 3am nightly, then syncs -> "${EMBED_JOBS}" -> "${CLEANSE_DATA}" -> "${DISPATCH_MATCH_SCORING}"; "${PARSE_RESUME}" on upload; "${RECALIBRATE_MATCHING}" at 1am nightly; "${DISCOVER_COMPANIES}" Saturdays at 10am (${SCHEDULE_TIME_ZONE})`,
 );
 
 let stopping = false;

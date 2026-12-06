@@ -1,9 +1,8 @@
 import { useState, type CSSProperties } from "react";
 import { TickIcon } from "../../components/Icons";
+import { number } from "../../lib/format";
 
 const SAY_EVERY_PCT = 10; // screen readers hear the count each time another 10% is scored
-
-const number = (n: number) => n.toLocaleString("en-AU");
 
 export interface ScoringRun {
   running: boolean;

@@ -61,7 +61,6 @@ export const LocationSchema = z.object({
   remote_only: z.boolean(),
 });
 export type Location = z.infer<typeof LocationSchema>;
-export const NO_LOCATION: Location = { city: null, state: null, remote_only: false };
 
 // Gemini's reading of a resume, as it's asked for it and saved to resumes.gemini_profile. The user confirms its roles,
 // level, education, experience and projects. candidate_name is only used to check the summary leaves it out, and isn't
