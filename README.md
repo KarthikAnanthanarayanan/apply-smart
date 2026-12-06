@@ -8,7 +8,7 @@ flowchart TB
     A3("<b>Supabase Auth</b><br/><small>PKCE · linked by email</small>"):::step
     A4("<b>Session</b><br/><small>JWT · back where they were</small>"):::step
     A5("<b>Call the API</b><br/><small>Bearer token · /api/v1</small>"):::step
-    A6("<b>Check the token</b><br/><small>600/min per IP · getUser</small>"):::step
+    A6("<b>Check the token</b><br/><small>600/min per IP · verified locally (JWKS)</small>"):::step
     A7("<b>Mark active</b><br/><small>last_active_at · daily</small>"):::step
     A8("<b>Signed-in app</b><br/><small>Yours · More · Applied</small>"):::see
     A1 --> A2
@@ -103,19 +103,17 @@ flowchart TB
     E2("<b>Clean the ad</b><br/><small>facts · key · summary</small>"):::step
     E3("<b>Save jobs</b><br/><small>upsert · storedRaw</small>"):::step
     E4("<b>Copy embeddings</b><br/><small>same ad or summary</small>"):::step
-    E5("<b>Embed new</b><br/><small>ads · summaries</small>"):::step
     E6("<b>Close old jobs</b><br/><small>gone from the board</small>"):::step
     E1 --> E2
     E2 --> E3
     E3 --> E4
-    E4 --> E5
-    E5 --> E6
+    E4 --> E6
   end
   subgraph AFTER["AFTER THE SYNCS"]
     direction LR
-    F1("<b>Retry embeddings</b><br/><small>what the syncs missed</small>"):::step
+    F1("<b>Embed new</b><br/><small>ads · summaries · Batch API</small>"):::step
     F2("<b>Cleanse</b><br/><small>prune · resume files</small>"):::step
-    F3("<b>Pick active users</b><br/><small>used in 14 days</small>"):::step
+    F3("<b>Pick active users</b><br/><small>used in 6 days</small>"):::step
     F4("<b>Queue scoring</b><br/><small>score-matches · nightly</small>"):::queue
     F1 --> F2
     F2 --> F3
@@ -123,7 +121,7 @@ flowchart TB
   end
   subgraph SCORING["SCORING"]
     direction LR
-    M1("<b>Read profile</b><br/><small>embedded at confirm</small>"):::step
+    M1("<b>Read profile</b><br/><small>nightly, same inputs: changed jobs only</small>"):::step
     M2("<b>Role match</b><br/><small>summaries · copies alike</small>"):::step
     M3("<b>Ad fit</b><br/><small>vs their average fit</small>"):::step
     M4("<b>Level · stage · place</b><br/><small>2+ up · student · near · state</small>"):::step

@@ -9,7 +9,17 @@ import { candidateFacts, personGrade, type CandidateFacts } from "./factChecks.j
 import { type MatchFormula } from "./matchFormula.js";
 import { modelInUse } from "./modelInUse.js";
 import { profileDetails, profileHash, profileText, ScoringProfileSchema, type ScoringProfile } from "./profileText.js";
-import { scoreAndSave, type Role, type SavingProgress, type ScoringArgs, type ScoringStats } from "./shortlist.js";
+import {
+  scoreAndSave,
+  scoreChanged,
+  scoringKey,
+  stateOf,
+  type Role,
+  type ScoredState,
+  type SavingProgress,
+  type ScoringArgs,
+  type ScoringStats,
+} from "./shortlist.js";
 
 // Database calls, passed in so tests can run without them. A scoring run is SQL with the trained weights (weights.ts)
 // and calls no AI: confirming the profile embedded what it compares (userRoles.ts).
@@ -23,7 +33,19 @@ export const scoringDeps = {
   // The scoring statement may use parallel workers; the saves after it share the pool, one less than its connections
   // at once so another run can still score.
   scoreAndSave: (args: ScoringArgs, onSaved: (progress: SavingProgress) => unknown) =>
-    scoreAndSave({ queryAll: queryInParallel, query }, args, { onSaved, concurrency: Math.max(1, SCORING_CONNECTIONS - 1) }),
+    scoreAndSave({ queryAll: queryInParallel, query }, args, {
+      onSaved,
+      concurrency: Math.max(1, SCORING_CONNECTIONS - 1),
+    }),
+  scoreChanged: (args: ScoringArgs, state: ScoredState, onSaved: (progress: SavingProgress) => unknown) =>
+    scoreChanged({ queryAll: queryInParallel, query }, args, state, {
+      onSaved,
+    }),
+  loadScoredState: async (userId: string): Promise<ScoredState | null> =>
+    (await query<{ s: ScoredState | null }>("select scored_state as s from profiles where id = $1", [userId])).rows[0]?.s ?? null,
+  saveScoredState: async (userId: string, state: ScoredState | null) => {
+    await query("update profiles set scored_state = $2 where id = $1", [userId, state]);
+  },
 };
 
 // What a run tells as it goes (scoringEvents.ts sends it on to the API): progress (jobs scored of the open jobs, and
@@ -77,7 +99,13 @@ export async function scoreMatches(
     now = new Date(),
     formula,
     onEvent = async () => {},
-  }: { now?: Date; formula?: MatchFormula; onEvent?: (event: RunEvent) => unknown } = {},
+    nightly = false,
+  }: {
+    now?: Date;
+    formula?: MatchFormula;
+    onEvent?: (event: RunEvent) => unknown;
+    nightly?: boolean;
+  } = {},
 ): Promise<ScoringResult> {
   const errors: string[] = [];
   const [loaded, parsed, total] = await Promise.all([
@@ -98,12 +126,30 @@ export async function scoreMatches(
   try {
     await onEvent({ kind: "progress", scored: 0, total, found: 0 });
     let found = 0; // Yours matches saved so far
-    const stats = await deps.scoreAndSave(scoringArgs(userId, inputs, formula ?? (await deps.loadFormula()), now), async (progress) => {
+    const onSaved = async (progress: SavingProgress) => {
       const yours = progress.saved.filter((match) => match.inYours).map((match) => match.id);
       found += yours.length;
       if (yours.length > 0) await onEvent({ kind: "saved", jobIds: yours });
-      await onEvent({ kind: "progress", scored: progress.scored, total: progress.scored, found });
-    });
+      await onEvent({
+        kind: "progress",
+        scored: progress.scored,
+        total: progress.scored,
+        found,
+      });
+    };
+    const args = scoringArgs(userId, inputs, formula ?? (await deps.loadFormula()), now);
+    // A nightly run whose inputs and model are those of the last full run grades only the jobs changed since; any
+    // other run scores every job and leaves its state for the next nightly run.
+    const state = nightly ? await deps.loadScoredState(userId) : null;
+    if (state && state.key === scoringKey(args)) {
+      const stats = await deps.scoreChanged(args, state, onSaved);
+      await deps.saveScoredState(userId, { ...state, at: stats.at! });
+      console.log(`user ${userId}: changed jobs only, ${stats.saved} matches saved`);
+      return { outcome: "scored", stats, errors };
+    }
+    await deps.saveScoredState(userId, null); // a run that fails part way leaves no state to build on
+    const stats = await deps.scoreAndSave(args, onSaved);
+    if (stats.at) await deps.saveScoredState(userId, stateOf(args, stats, stats.at));
     console.log(`user ${userId}: ${describe(stats, inputs.roles)}`);
     return { outcome: "scored", stats, errors };
   } catch (err) {

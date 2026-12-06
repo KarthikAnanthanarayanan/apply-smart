@@ -93,6 +93,14 @@ describe("buildResumeParsingInstruction", () => {
     assert.match(instruction, /level is the seniority .* the years_experience you calculated second/);
   });
 
+  it("is the same on every day up to the date at its end, so Gemini can cache it", () => {
+    const one = buildResumeParsingInstruction(new Date("2026-12-01T00:00:00Z"));
+    const other = buildResumeParsingInstruction(new Date("2027-03-15T00:00:00Z"));
+    const prefix = one.slice(0, one.lastIndexOf("Today is"));
+    assert.ok(prefix.length > 1000);
+    assert.ok(other.startsWith(prefix));
+  });
+
   it("keeps suggested roles at or above their current role, distinct, and at least 3", () => {
     assert.match(RESUME_PARSING_INSTRUCTION, /never a title more junior than their current one/);
     assert.match(RESUME_PARSING_INSTRUCTION, /Never return synonyms, spelling variants, abbreviations/);

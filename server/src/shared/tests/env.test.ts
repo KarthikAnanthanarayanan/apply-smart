@@ -111,9 +111,9 @@ describe("numberSettings", () => {
     assert.ok(!("geminiEmbedBackgroundTextsPerDay" in numberSettings));
   });
 
-  it("scores users nightly who used the API in the last 14 days, unless ACTIVE_USER_DAYS says otherwise", () => {
+  it("scores users nightly who used the API in the last 6 days, unless ACTIVE_USER_DAYS says otherwise", () => {
     delete process.env.ACTIVE_USER_DAYS;
-    assert.equal(numberSettings.activeUserDays(), 14);
+    assert.equal(numberSettings.activeUserDays(), 6);
     process.env.ACTIVE_USER_DAYS = "30";
     assert.equal(numberSettings.activeUserDays(), 30);
   });

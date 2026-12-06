@@ -2,7 +2,8 @@ import type { JobWithMetadata } from "pg-boss";
 import { loadScorableUsers } from "../../../database/queries/profiles.js";
 import { pickActiveUsers } from "../matching/activeUsers.js";
 import { ingestCompany, loadCompanies, type Company } from "../jobs/ingest/ingestJobs.js";
-import { embedJobContents, embedJobSummaries } from "../ai/embeddings/embeddings.js";
+import { embedJobContents, embedJobSummaries, jobContentEmbeddingDeps, jobSummaryEmbeddingDeps } from "../ai/embeddings/embeddings.js";
+import { embedByBatch } from "../ai/llm/client/embed.js";
 import { cleanseData } from "../maintenance/cleanseData.js";
 import { discoverCompanies } from "../jobs/discovery/discoverCompanies.js";
 import { scoreAndTell } from "../matching/scoringEvents.js";
@@ -107,9 +108,10 @@ await boss.work(EMBED_JOBS, { includeMetadata: true }, async ([job]) => {
   await runStep(
     job!,
     async () => {
-      const contents = await embedJobContents();
+      // Nightly, everything ingest saved is embedded through the Batch API at half the price (embedByBatch).
+      const contents = await embedJobContents(null, { ...jobContentEmbeddingDeps, embed: embedByBatch }, { page: 2000, batch: true });
       console.log(`Embedded ${contents.embedded}/${contents.missing} job contents ingest left without one, for ${contents.jobs} jobs`);
-      const summaries = await embedJobSummaries();
+      const summaries = await embedJobSummaries(null, { ...jobSummaryEmbeddingDeps, embed: embedByBatch }, { page: 5000, batch: true });
       console.log(`Embedded ${summaries.embedded}/${summaries.missing} job summaries ingest left without one, for ${summaries.jobs} jobs`);
       const errors = [...contents.errors, ...summaries.errors];
       if (errors.length > 0) throw new Error(errors.join("\n"));
@@ -134,7 +136,7 @@ await boss.work(DISPATCH_MATCH_SCORING, () =>
       const ids = await boss.insert(
         SCORE_MATCHES,
         userIds.slice(start, start + INSERT_BATCH_SIZE).map((userId) => ({
-          data: { userId },
+          data: { userId, nightly: true },
           singletonKey: userKey(userId),
         })),
         { returnId: true },
@@ -158,8 +160,10 @@ try {
 // Each run tells the API how it's going (matching/scoringEvents.ts), for users watching it.
 const scoreMatchesJob = async ([job]: JobWithMetadata<{
   userId: string;
+  nightly?: boolean;
 }>[]) => {
-  await logFailure(job!.name, () => scoreAndTell({ userId: job!.data.userId, runId: job!.id, lastAttempt: isLastAttempt(job!) }));
+  const { userId, nightly } = job!.data;
+  await logFailure(job!.name, () => scoreAndTell({ userId, nightly, runId: job!.id, lastAttempt: isLastAttempt(job!) }));
 };
 
 // Two users scored at once from the whole queue, nightly runs included, and two more slots only for on-demand runs

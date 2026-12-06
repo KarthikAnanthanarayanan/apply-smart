@@ -12,7 +12,6 @@ import {
   SUMMARY_DIMENSIONS,
 } from "../embeddings.js";
 import { GeminiDailyQuotaError } from "../../llm/client/errors.js";
-import { embedNewContents, embedNewSummaries } from "../../../jobs/ingest/ingestJobs.js";
 
 describe("normaliseTitle", () => {
   it("trims spaces, collapses each run of whitespace to one space and lower-cases", () => {
@@ -105,26 +104,6 @@ describe("embedJobContents", () => {
     assert.equal(result.quotaReached, true);
     assert.equal(result.missing, 1);
     assert.ok(jobs.every((job) => !job.embedding));
-  });
-});
-
-describe("embedNewContents", () => {
-  it("embeds the saved jobs' content keys, and a failure doesn't fail the company's sync", async () => {
-    const seen: string[][] = [];
-    await embedNewContents("lever/acme", [{ raw_data: { content_key: "a" } }, { raw_data: {} }], async (keys) => {
-      seen.push(keys);
-      throw new Error("Gemini is down");
-    });
-    assert.deepEqual(seen, [["a"]]);
-  });
-
-  it("makes no call when no saved job has content", async () => {
-    let called = false;
-    await embedNewContents("lever/acme", [{ raw_data: {} }], async () => {
-      called = true;
-      return { errors: [] };
-    });
-    assert.equal(called, false);
   });
 });
 
@@ -239,26 +218,6 @@ describe("embedRoleSummaries", () => {
     await embedRoleSummaries(["Role: chef."], deps);
     await embedRoleSummaries([], deps);
     assert.deepEqual(asked, []);
-  });
-});
-
-describe("embedNewSummaries", () => {
-  it("embeds the saved jobs' summaries, and a failure doesn't fail the company's sync", async () => {
-    const seen: string[][] = [];
-    await embedNewSummaries("lever/acme", [{ raw_data: { summary: "Role: chef." } }, { raw_data: {} }], async (summaries) => {
-      seen.push(summaries);
-      throw new Error("Gemini is down");
-    });
-    assert.deepEqual(seen, [["Role: chef."]]);
-  });
-
-  it("makes no call when no saved job has a summary", async () => {
-    let called = false;
-    await embedNewSummaries("lever/acme", [{ raw_data: {} }], async () => {
-      called = true;
-      return { errors: [] };
-    });
-    assert.equal(called, false);
   });
 });
 

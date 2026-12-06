@@ -25,9 +25,9 @@ async function embedInBatches<T>(
   save: (items: T[], vectors: number[][]) => Promise<void>,
   label: string,
   embed: (texts: string[]) => Promise<number[][]> = embedContent,
+  size = embedBatchSize(),
 ): Promise<EmbedResult> {
   const result: EmbedResult = { embedded: 0, errors: [], quotaReached: false };
-  const size = embedBatchSize();
   for (let start = 0; start < items.length; start += size) {
     const batch = items.slice(start, start + size);
     try {
@@ -52,10 +52,12 @@ export const jobContentEmbeddingDeps = {
   embed: embedContent as (texts: string[]) => Promise<number[][]>,
 };
 
-// page: content keys loaded at once (each with its job's board data); pauseMs: the wait after each page.
+// page: content keys loaded at once (each with its job's board data); pauseMs: the wait after each page; batch: embed
+// each page in one request (embedByBatch) rather than in embedContent's.
 interface ContentOptions {
   page?: number;
   pauseMs?: number;
+  batch?: boolean;
 }
 
 // Embeds the content of jobs still without a content embedding, of these content keys or of every job, once per key,
@@ -63,12 +65,12 @@ interface ContentOptions {
 export async function embedJobContents(
   keys: string[] | null = null,
   deps = jobContentEmbeddingDeps,
-  { page = 200, pauseMs = 0 }: ContentOptions = {},
+  { page = 200, pauseMs = 0, batch = false }: ContentOptions = {},
 ): Promise<EmbedResult & { missing: number; jobs: number }> {
   const result = { embedded: 0, errors: [] as string[], quotaReached: false, missing: 0, jobs: 0 };
   const wanted = keys === null ? null : [...new Set(keys)];
   if (wanted?.length === 0) return result;
-  for (let after: string | null = null; ; ) {
+  for (let after: string | null = null; ;) {
     const rows = await deps.loadUnembeddedJobContents(wanted, after, page);
     if (rows.length === 0) break;
     after = rows.at(-1)!.content_key;
@@ -87,6 +89,7 @@ export async function embedJobContents(
       },
       "job contents",
       deps.embed,
+      batch ? page : undefined,
     );
     result.embedded += done.embedded;
     result.errors.push(...done.errors);
@@ -145,12 +148,12 @@ export const jobSummaryEmbeddingDeps = {
 export async function embedJobSummaries(
   summaries: string[] | null = null,
   deps = jobSummaryEmbeddingDeps,
-  { page = 500, pauseMs = 0 }: ContentOptions = {},
+  { page = 500, pauseMs = 0, batch = false }: ContentOptions = {},
 ): Promise<EmbedResult & { missing: number; jobs: number }> {
   const result = { embedded: 0, errors: [] as string[], quotaReached: false, missing: 0, jobs: 0 };
   const wanted = summaries === null ? null : [...new Set(summaries)];
   if (wanted?.length === 0) return result;
-  for (let after: string | null = null; ; ) {
+  for (let after: string | null = null; ;) {
     const rows = await deps.loadUnembeddedJobSummaries(wanted, after, page);
     if (rows.length === 0) break;
     after = rows.at(-1)!;
@@ -163,6 +166,7 @@ export async function embedJobSummaries(
       },
       "job summaries",
       deps.embed,
+      batch ? page : undefined,
     );
     result.embedded += done.embedded;
     result.errors.push(...done.errors);

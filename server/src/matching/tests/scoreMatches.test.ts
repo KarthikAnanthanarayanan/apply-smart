@@ -8,7 +8,7 @@ import { MATCH_FORMULA, MODEL } from "../matchFormula.js";
 import { roleSummaries } from "../userRoles.js";
 import { profileDetails, profileHash, profileText } from "../profileText.js";
 import { describe as describeRun, scoreMatches, scoringDeps, scoringRoles, type RunEvent } from "../scoreMatches.js";
-import type { ScoringArgs, ScoringStats } from "../shortlist.js";
+import { scoringKey, type ScoredState, type ScoringArgs, type ScoringStats } from "../shortlist.js";
 
 process.env.GEMINI_API_KEY ||= "test-key";
 
@@ -49,7 +49,7 @@ const STATS: ScoringStats = {
 
 // Database stand-ins.
 function fakes(over: Partial<typeof scoringDeps> = {}) {
-  const calls = { scored: [] as ScoringArgs[], formulaReads: 0 };
+  const calls = { scored: [] as ScoringArgs[], changed: [] as ScoredState[], states: [] as (ScoredState | null)[], formulaReads: 0 };
   const deps: typeof scoringDeps = {
     loadFormula: async () => {
       calls.formulaReads++;
@@ -61,6 +61,14 @@ function fakes(over: Partial<typeof scoringDeps> = {}) {
     scoreAndSave: async (args) => {
       calls.scored.push(args);
       return STATS;
+    },
+    scoreChanged: async (_args, state) => {
+      calls.changed.push(state);
+      return { ...STATS, at: "2026-12-05T00:00:00.000Z" };
+    },
+    loadScoredState: async () => null,
+    saveScoredState: async (_userId, state) => {
+      calls.states.push(state);
     },
     ...over,
   };
@@ -153,6 +161,40 @@ describe("scoreMatches", () => {
     });
     const result = await scoreMatches("u1", deps, { now: NOW });
     assert.deepEqual(result, { outcome: "scored", stats: null, errors: ["scoring failed: statement timeout"] });
+  });
+
+  it("leaves a full run's key, read time and averages for the nightly runs after it", async () => {
+    const { deps, calls } = fakes();
+    deps.scoreAndSave = async (args) => (calls.scored.push(args), { ...STATS, at: NOW.toISOString() });
+    await scoreMatches("user-1", deps, { now: NOW });
+    const state = calls.states.at(-1)!;
+    assert.equal(state.key, scoringKey(calls.scored[0]!));
+    assert.equal(state.at, NOW.toISOString());
+    assert.deepEqual([state.resumeMean, state.resumeSd], [STATS.resumeMean, STATS.resumeSd]);
+  });
+
+  it("grades only the changed jobs on a nightly run with the last full run's key, and every job when anything changed", async () => {
+    const full = fakes();
+    full.deps.scoreAndSave = async (args) => (full.calls.scored.push(args), { ...STATS, at: NOW.toISOString() });
+    await scoreMatches("user-1", full.deps, { now: NOW });
+    const state = full.calls.states.at(-1)!;
+
+    const same = fakes({ loadScoredState: async () => state });
+    await scoreMatches("user-1", same.deps, { now: NOW, nightly: true });
+    assert.deepEqual([same.calls.scored.length, same.calls.changed.length], [0, 1]);
+    assert.equal(same.calls.states.at(-1)!.at, "2026-12-05T00:00:00.000Z");
+
+    const onDemand = fakes({ loadScoredState: async () => state });
+    await scoreMatches("user-1", onDemand.deps, { now: NOW });
+    assert.deepEqual([onDemand.calls.scored.length, onDemand.calls.changed.length], [1, 0]);
+
+    const newModel = fakes({ loadScoredState: async () => state });
+    await scoreMatches("user-1", newModel.deps, {
+      now: NOW,
+      nightly: true,
+      formula: { ...MATCH_FORMULA, cutoff: MATCH_FORMULA.cutoff + 1 },
+    });
+    assert.deepEqual([newModel.calls.scored.length, newModel.calls.changed.length], [1, 0]);
   });
 
   it("scores nothing without a confirmed profile", async () => {

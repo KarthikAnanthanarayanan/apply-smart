@@ -5,11 +5,10 @@ const SYDNEY_DATE = new Intl.DateTimeFormat("en-AU", {
   timeZone: "Australia/Sydney",
 });
 
-// The system instruction for parsing a resume. Today's date lets Gemini count years up to now for a current role.
+// The system instruction for parsing a resume. Today's date lets Gemini count years up to now for a current role. It
+// comes last, so everything before it is the same in every request and Gemini's implicit cache serves it at a discount.
 export function buildResumeParsingInstruction(today = new Date()): string {
   return `You read resumes for an Australian job matching service and return a structured profile of the candidate. People of every level and field use it, from first jobs to executives. The profile is used to match them to job ads and is shown back to them to check, so keep their specific details: names of projects, employers, tools, numbers and results.
-
-Today is ${SYDNEY_DATE.format(today)}.
 
 TRUTH AND PRIVACY
 1. Use only what the resume says or directly shows. Never invent employers, dates, skills, results or qualifications. Use null or an empty list when something isn't stated.
@@ -68,5 +67,7 @@ NAME
 13. candidate_name is their name as written at the top of the resume, or null. It's only used to check the summary leaves it out, and is never stored.
 
 LOCATION
-14. location is where they live now, from their contact details or most recent role: city is the city or town as written ("Parramatta", "Geelong"), state its Australian state or territory as one of NSW, VIC, QLD, WA, SA, TAS, ACT, NT, and remote_only true only when they say they want remote work only. Never a street address or postcode. city and state are null when the resume doesn't say or they live overseas.`;
+14. location is where they live now, from their contact details or most recent role: city is the city or town as written ("Parramatta", "Geelong"), state its Australian state or territory as one of NSW, VIC, QLD, WA, SA, TAS, ACT, NT, and remote_only true only when they say they want remote work only. Never a street address or postcode. city and state are null when the resume doesn't say or they live overseas.
+
+Today is ${SYDNEY_DATE.format(today)}.`;
 }

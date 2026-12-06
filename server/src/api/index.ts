@@ -14,7 +14,7 @@ import {
   startBoss,
 } from "../worker/queues.js";
 import { API_PREFIX, createApp, readApiPort, readCorsOrigins, readProxyHops } from "./app.js";
-import { userIdFromToken } from "./middleware/auth.js";
+import { readJwks, userIdFromToken } from "./middleware/auth.js";
 import { activityRecorder } from "./middleware/activity.js";
 import { touchLastActive } from "../../../database/queries/profiles.js";
 import { checkSettings } from "../shared/env.js";
@@ -45,9 +45,11 @@ firstPage().catch((err: unknown) => console.warn("Building the feed's first page
 
 // This creates the whole app for the user by registering the functions API calls (app.userIdFromToken(...))
 
+// Read at startup, so a missing or unusable SUPABASE_JWT_KEYS stops the API straight away.
+const jwtKeys = readJwks();
 const app = createApp(
   {
-    userIdFromToken,
+    userIdFromToken: (token) => userIdFromToken(token, jwtKeys),
     recordActivity: activityRecorder(touchLastActive),
     loadResumeStatus,
     uploadResume: (userId, bytes, fileName) => uploadResume((data) => queueResumeParse(boss, data), userId, bytes, fileName),

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { FEATURES, MAX_SCORE, MIN_SCORE, SCORE_SHIFT, SCORE_STRETCH, type Feature, type MatchFormula } from "./matchFormula.js";
 import type { Home } from "../jobs/location/nearby.js";
 import type { PersonStage } from "./factChecks.js";
@@ -39,6 +40,7 @@ export interface ScoringStats {
   applied: number;
   saved: number; // matches new or graded differently
   removed: number; // matches off Yours, deleted
+  at?: string; // when the run read the jobs (the database's clock)
 }
 
 export interface ScoredJob {
@@ -111,6 +113,8 @@ const FIXED_TYPES: Record<(typeof FIXED)[number], string> = {
 const fixedParam = (name: (typeof FIXED)[number]) => `$${FIXED.indexOf(name) + 1}::${FIXED_TYPES[name]}`;
 const FIRST_ROLE = FIXED.length + FEATURES.length + 1;
 const roleSummaryParam = (i: number) => `$${FIRST_ROLE + i}::text`;
+// An incremental run's parameters after the roles': since, resume_mean, resume_sd.
+const sinceParam = (roleCount: number, k: number) => `$${FIRST_ROLE + roleCount + k}`;
 const EVIDENCE_LIMIT = 50; // past this the chance is 0 or 1 to float precision, and e^x can't overflow
 
 const weight = (feature: Feature) => `params.w_${feature}`;
@@ -143,7 +147,8 @@ const MEETS_WINDOW = `(
 
 // The statement's common part: params, applied, then graded: every open job with its features, evidence, chance, cap
 // and score.
-function scoredCtes(roleCount: number): string {
+// Since: only the jobs changed after the last full run, graded against its averages (an incremental run).
+function scoredCtes(roleCount: number, since = false): string {
   const roles = Array.from({ length: roleCount }, (_, i) => i);
   const each = (make: (i: number) => string, join = ",\n") => roles.map(make).join(join);
   const comma = roleCount > 0 ? "," : "";
@@ -163,12 +168,16 @@ sims as materialized (
          ${each((i) => `1 - (j.summary_embedding <=> (select r.embedding from role_summaries r where r.summary = ${roleSummaryParam(i)})) as s${i}`)}${comma}
          1 - (j.content_embedding <=> (select p.profile_embedding from profiles p where p.id = ${fixedParam("user_id")} and ${fixedParam("use_profile")})) as resume
   from jobs j cross join lateral (select ${GRADES} as g) grades
-  where j.summary_embedding is not null
+  where j.summary_embedding is not null${since ? ` and j.changed_at > ${sinceParam(roleCount, 0)}::timestamptz` : ""}
 ),
 own as (
-  select count(s.resume)::int as ads, avg(s.resume order by s.id) as resume_mean, stddev_pop(s.resume order by s.id) as resume_sd${comma}
+  ${
+    since
+      ? `select ${sinceParam(roleCount, 1)}::float8 as resume_mean, ${sinceParam(roleCount, 2)}::float8 as resume_sd`
+      : `select count(s.resume)::int as ads, avg(s.resume order by s.id) as resume_mean, stddev_pop(s.resume order by s.id) as resume_sd${comma}
          ${each((i) => `max(s.s${i}) as best${i}`)}
-  from sims s
+  from sims s`
+  }
 ),
 featured as (
   select s.id, s.posting, s.level_gap, s.graduation, ${roleMatch} as role_match,
@@ -232,6 +241,7 @@ select json_build_object(
          'ads', o.ads,
          'resumeMean', o.resume_mean,
          'resumeSd', o.resume_sd,
+         'at', now(),
          'scored', (select count(*) from graded)::int,
          'overCutoff', (select count(*) from ranked, params where ranked.score >= params.cutoff)::int
        ) as stats,
@@ -360,6 +370,7 @@ export async function scoreAndSave(
     applied: kept.length - yours,
     saved,
     removed,
+    at: stats.at,
   };
 }
 
@@ -381,6 +392,76 @@ export async function inParallel(tasks: (() => Promise<void>)[], limit: number):
   const results = await Promise.allSettled(lanes);
   const rejected = results.find((result) => result.status === "rejected");
   if (rejected) throw rejected.reason;
+}
+
+// What a full run leaves for the nightly runs after it (profiles.scored_state): the key of everything it scored with,
+// when it read the jobs, and its averages, so a run with the same key grades only the jobs changed since alike.
+export interface ScoredState {
+  key: string;
+  at: string;
+  resumeMean: number | null;
+  resumeSd: number | null;
+}
+
+// The key of a run's inputs and model: a run with another key scores every job again.
+export const scoringKey = (args: ScoringArgs) =>
+  createHash("sha256")
+    .update(JSON.stringify(values(args)))
+    .digest("hex");
+
+export const stateOf = (args: ScoringArgs, stats: ScoringStats, at: string): ScoredState => ({
+  key: scoringKey(args),
+  at,
+  resumeMean: stats.resumeMean,
+  resumeSd: stats.resumeSd,
+});
+
+// Grades only the jobs changed since the state's run against its averages: a changed job is saved when it scores the
+// cutoff or more, was applied to, or is already a match (graded again in place). Nothing is removed: a full run does
+// that. Every other match stays as the full run left it.
+function changedSql(roleCount: number): string {
+  return `${scoredCtes(roleCount, true)}
+select now() as at, (select count(*) from graded)::int as scored,
+       (select coalesce(json_agg(json_build_array(g.id, g.score, g.id not in (select id from applied))
+                                 order by g.score desc, g.id desc), '[]')
+        from graded g, params
+        where g.score >= params.cutoff
+           or exists (select 1 from job_matches m where m.user_id = params.user_id and m.job_id = g.id)) as kept`;
+}
+
+export async function scoreChanged(
+  db: ScoringDb,
+  args: ScoringArgs,
+  state: ScoredState,
+  { onSaved = async () => {}, at = new Date() }: { onSaved?: (progress: SavingProgress) => unknown; at?: Date } = {},
+): Promise<ScoringStats> {
+  const { rows } = await (db.queryAll ?? db.query)<{ at: string | Date; scored: number; kept: [string, number, boolean][] }>(
+    changedSql(args.roles.length),
+    [...values(args), state.at, state.resumeMean, state.resumeSd],
+  );
+  const row = rows[0]!;
+  const kept: Kept[] = row.kept.map(([id, score, inYours]) => ({ id, score, inYours }));
+  let saved = 0;
+  if (kept.length > 0) {
+    const result = (await db.query(SAVE_SQL, [args.userId, kept.map((k) => k.id), kept.map((k) => k.score), at.toISOString()])) as {
+      rowCount?: number | null;
+    };
+    saved = result.rowCount ?? 0;
+    await onSaved({ scored: row.scored, saved: kept, found: kept.length });
+  }
+  const yours = kept.filter((k) => k.inYours).length;
+  return {
+    at: new Date(row.at).toISOString(),
+    best: args.roles.map(() => null),
+    ads: 0,
+    resumeMean: state.resumeMean,
+    resumeSd: state.resumeSd,
+    overCutoff: yours,
+    yours,
+    applied: kept.length - yours,
+    saved,
+    removed: 0,
+  };
 }
 
 // Every open job with its features, evidence, chance and cap for the user, saving nothing: for checking the scoring.
