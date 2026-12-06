@@ -6,10 +6,10 @@ import { requireEnv } from "./env.js";
 // SQL. Opened on first use; idle connections don't keep a script running.
 let pool: pg.Pool | undefined;
 
-// Connections each process's pool opens at most: a scoring run's statement, then its saves two at once
-// (scoreMatches.ts). Kept small: production's DATABASE_URL is Supabase's session pooler, whose fixed pool every
-// process's connections (these, pg-boss's, the API's LISTEN) share.
-export const SCORING_CONNECTIONS = 3;
+// Connections the worker's scoring runs share at most: up to four runs at once (worker/index.ts), each its statement
+// and then its saves. Production's DATABASE_URL is Supabase's session pooler, whose fixed pool every process's
+// connections (these, pg-boss's, the API's LISTEN) share; worker/tests/queues.test.ts keeps them all under it.
+export const SCORING_CONNECTIONS = 6;
 
 export function databasePool(): pg.Pool {
   pool ??= new pg.Pool({ connectionString: requireEnv("DATABASE_URL")[0], max: SCORING_CONNECTIONS, allowExitOnIdle: true });

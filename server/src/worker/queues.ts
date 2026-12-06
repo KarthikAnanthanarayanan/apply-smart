@@ -7,6 +7,7 @@ import {
   countUnfinishedUserJobs,
   newestUserJobFailed,
   raiseQueuedPriority,
+  replaceQueuedData,
 } from "../../../database/queries/pgboss.js";
 import { errorMessage } from "../shared/errors.js";
 import { numberSettings, requireEnv } from "../shared/env.js";
@@ -164,8 +165,9 @@ export const SESSION_POOLER_CLIENTS = 15;
 export const SCRIPT_CLIENTS = 2;
 
 // The worker's pg-boss: it holds one LISTEN connection besides its pool, so a queue with notify wakes its idle workers
-// at once; they still poll, every NOTIFY_POLLING_SECONDS, in case a notification is lost.
-export const WORKER_BOSS_OPTIONS = { useListenNotify: true, max: 6 } as const;
+// at once; they still poll, every NOTIFY_POLLING_SECONDS, in case a notification is lost. Its pool only fetches and
+// completes jobs, so it stays small and leaves the session pooler's room to scoring (SCORING_CONNECTIONS).
+export const WORKER_BOSS_OPTIONS = { useListenNotify: true, max: 3 } as const;
 // The API's pg-boss only sends jobs and reads their state: a small pool, no maintenance or scheduling.
 export const API_BOSS_OPTIONS = { max: 2, supervise: false, schedule: false } as const;
 export const NOTIFY_POLLING_SECONDS = 30;
@@ -207,12 +209,14 @@ export async function deleteRetiredQueues(boss: Pick<PgBoss, "getQueue" | "delet
   for (const name of names) if (await boss.getQueue(name)) await boss.deleteQueue(name);
 }
 
-// One message per user for parsing their resume but can be multiple waiting
-export async function queueResumeParse(boss: PgBoss, data: ParseResumeData): Promise<void> {
-  await boss.send(PARSE_RESUME, data, { singletonKey: `user:${data.userId}` });
+// A user's resume is parsed one at a time, with at most one more waiting (stately, keyed by user), and the waiting one
+// is always their newest upload: an upload made while one waits takes its place.
+export async function queueResumeParse(boss: PgBoss, data: ParseResumeData, queue = PARSE_RESUME): Promise<void> {
+  const id = await boss.send(queue, data, { singletonKey: `user:${data.userId}` });
+  if (id === null) await replaceQueuedData(boss.getDb(), queue, `user:${data.userId}`, data);
 }
 
-// Puts 1 message per user in the queue and has greater priorty over scheduled runs!
+// One scoring job a user, ahead of the nightly runs (ON_DEMAND_PRIORITY); a nightly job already waiting is moved ahead.
 export async function queueMatchScoring(boss: PgBoss, userId: string, queue = SCORE_MATCHES): Promise<void> {
   const id = await boss.send(queue, { userId }, { singletonKey: scoringKey(userId), priority: ON_DEMAND_PRIORITY });
   if (id !== null) return;

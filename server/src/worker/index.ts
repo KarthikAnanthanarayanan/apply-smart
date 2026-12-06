@@ -177,7 +177,6 @@ try {
   console.error("Working out role summaries failed:", err);
 }
 
-// On demand queue connection (user facing, whole differnet pipeline)
 // Each run tells the API how it's going (matching/scoringEvents.ts), for users watching it.
 const scoreMatchesJob = async ([job]: JobWithMetadata<{
   userId: string;
@@ -185,10 +184,11 @@ const scoreMatchesJob = async ([job]: JobWithMetadata<{
   await logFailure(job!.name, () => scoreAndTell({ userId: job!.data.userId, runId: job!.id, lastAttempt: isLastAttempt(job!) }));
 };
 
-// HELPERS
-
-await boss.work(SCORE_MATCHES, { includeMetadata: true }, scoreMatchesJob);
-await boss.work(SCORE_MATCHES, { includeMetadata: true, minPriority: ON_DEMAND_PRIORITY }, scoreMatchesJob);
+// Two users scored at once from the whole queue, nightly runs included, and two more slots only for on-demand runs
+// (a user confirming or editing their profile, ON_DEMAND_PRIORITY), so a nightly batch never makes them wait: at most
+// four runs at once, sharing scoring's SCORING_CONNECTIONS. The queue runs one job a user at a time (stately).
+await boss.work(SCORE_MATCHES, { includeMetadata: true, localConcurrency: 2 }, scoreMatchesJob);
+await boss.work(SCORE_MATCHES, { includeMetadata: true, minPriority: ON_DEMAND_PRIORITY, localConcurrency: 2 }, scoreMatchesJob);
 
 // A user is waiting on every parse, so its Gemini request goes ahead of nightly work; the resume readers start now, so
 // the first uploads don't wait for one.

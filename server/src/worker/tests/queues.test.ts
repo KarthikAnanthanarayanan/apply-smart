@@ -22,6 +22,7 @@ import {
   isScoring,
   lastScoringFailed,
   queueMatchScoring,
+  queueResumeParse,
   queueEmbeddingIfSyncsDone,
   runStep,
   syncConcurrency,
@@ -318,5 +319,63 @@ describe("runStep", () => {
         },
       ),
     );
+  });
+});
+
+// However many workers poll and however many jobs each takes at once, a user is scored, or has a resume parsed, once at
+// a time: their next job waits until the running one is done, retries included, while other users' run.
+describe("one job a user at a time", { skip: !process.env.DATABASE_URL && "DATABASE_URL isn't set" }, () => {
+  for (const real of [SCORE_MATCHES, PARSE_RESUME]) {
+    it(`in ${real}`, async () => {
+      const queue = `test-once-${randomUUID().slice(0, 8)}`;
+      const options = { connectionString: process.env.DATABASE_URL!, max: 2, supervise: false, schedule: false } as const;
+      const workers = [new PgBoss(options), new PgBoss(options)];
+      for (const boss of workers) {
+        boss.on("error", () => {});
+        await boss.start();
+      }
+      const [first, second] = workers as [PgBoss, PgBoss];
+      const { policy, retryLimit } = QUEUE_SETTINGS[real]!;
+      await first.createQueue(queue, { policy, retryLimit, retryDelay: 0 });
+      const n = (jobs: { data: object }[]) => jobs.map((job) => (job.data as { n: number }).n).sort();
+      try {
+        const running = await first.send(queue, { n: 1 }, { singletonKey: "user:a" });
+        assert.deepEqual(n(await first.fetch(queue, { batchSize: 5 })), [1]);
+        await first.send(queue, { n: 2 }, { singletonKey: "user:a" });
+        await first.send(queue, { n: 3 }, { singletonKey: "user:b" });
+        assert.deepEqual(n(await second.fetch(queue, { batchSize: 5 })), [3], "user a's second job waits");
+
+        await first.fail(queue, running!, new Error("try again"));
+        const next = await second.fetch(queue, { batchSize: 5 });
+        assert.equal(next.length, 1, "the retry and the waiting job don't run together");
+        assert.deepEqual(await first.fetch(queue, { batchSize: 5 }), []);
+      } finally {
+        await first.deleteQueue(queue);
+        for (const boss of workers) await boss.stop({ graceful: false });
+      }
+    });
+  }
+});
+
+describe("queueResumeParse", { skip: !process.env.DATABASE_URL && "DATABASE_URL isn't set" }, () => {
+  it("runs only the user's newest upload next: one sent while another waits takes its place", async () => {
+    const queue = `test-parse-newest-${randomUUID().slice(0, 8)}`;
+    const boss = new PgBoss({ connectionString: process.env.DATABASE_URL!, max: 2, supervise: false, schedule: false });
+    boss.on("error", () => {});
+    await boss.start();
+    const { policy } = QUEUE_SETTINGS[PARSE_RESUME]!;
+    await boss.createQueue(queue, { policy });
+    try {
+      await queueResumeParse(boss, { userId: "u1", resumeId: "first" }, queue);
+      await boss.fetch(queue);
+      for (const resumeId of ["second", "third", "fourth"]) await queueResumeParse(boss, { userId: "u1", resumeId }, queue);
+      const { rows } = await boss
+        .getDb()
+        .executeSql("select data->>'resumeId' as resume from pgboss.job where name = $1 and state = 'created'", [queue]);
+      assert.deepEqual(rows, [{ resume: "fourth" }]);
+    } finally {
+      await boss.deleteQueue(queue);
+      await boss.stop({ graceful: false });
+    }
   });
 });
