@@ -35,7 +35,7 @@ const TYPE_STAGE: Record<string, Stage> = { internship: "internship", cadetship:
 
 // When candidates must have studied: graduated from..to (inclusive), in their penultimate or final year, or graduated
 // within the last recentYears years. Any one of them is enough.
-export interface GraduationWindow {
+interface GraduationWindow {
   from?: number;
   to?: number;
   penultimate?: true;

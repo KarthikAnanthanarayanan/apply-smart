@@ -59,10 +59,12 @@ describe("job search SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn'
     }
     await client.query("insert into auth.users (id, email) values ($1, $2)", [user, `${user}@example.test`]);
     await client.query("insert into profiles (id) values ($1)", [user]);
-    await client.query(
-      "insert into job_matches (user_id, job_id, match_score) values ($1, $2, 90), ($1, $3, 80), ($1, $4, 70)",
-      [user, jobs.welder, jobs.remote, jobs.part],
-    );
+    await client.query("insert into job_matches (user_id, job_id, match_score) values ($1, $2, 90), ($1, $3, 80), ($1, $4, 70)", [
+      user,
+      jobs.welder,
+      jobs.remote,
+      jobs.part,
+    ]);
   });
 
   after(async () => {
@@ -115,10 +117,7 @@ describe("job search SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn'
     await client.query("savepoint agency");
     try {
       // Yours, then Applied, once it's matched.
-      await client.query("insert into job_matches (user_id, job_id, match_score) values ($1, $2, 85)", [
-        user,
-        jobs.agencyGrad,
-      ]);
+      await client.query("insert into job_matches (user_id, job_id, match_score) values ($1, $2, 85)", [user, jobs.agencyGrad]);
       assert.equal((await card("select * from list_matches($1, 10, 'yours')", [user]))?.company, agency);
       assert.equal((await card("select * from match_cards($1, $2)", [user, [jobs.agencyGrad]]))?.company, agency);
       await client.query("update job_matches set applied_at = now() where user_id = $1 and job_id = $2", [user, jobs.agencyGrad]);

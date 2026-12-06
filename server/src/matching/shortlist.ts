@@ -56,7 +56,6 @@ export function featuresOf(job: ScoredJob): Record<Feature, number> {
     roleMatch: job.role_match,
     titleMatch: job.title_match,
     resumeFitVsYourAverage: job.resume_fit_vs_your_average,
-    levelUnknown: job.level_gap === null ? 1 : 0,
     notYourLevel: job.not_your_level ? 1 : 0,
   };
 }
@@ -65,15 +64,7 @@ export interface Queryable {
   query: <R extends object>(text: string, values: unknown[]) => Promise<{ rows: R[] }>;
 }
 
-const FIXED = [
-  "user_id",
-  "use_profile",
-  "min_yours",
-  "grade",
-  "person_stage",
-  "cutoff",
-  "starting_point",
-] as const;
+const FIXED = ["user_id", "use_profile", "min_yours", "grade", "person_stage", "cutoff", "starting_point"] as const;
 const FIXED_TYPES: Record<(typeof FIXED)[number], string> = {
   user_id: "uuid",
   use_profile: "boolean",
@@ -156,7 +147,6 @@ scored as (
   select f.*, least(${EVIDENCE_LIMIT}, greatest(-${EVIDENCE_LIMIT},
            params.starting_point + ${weight("roleMatch")} * f.role_match + ${weight("titleMatch")} * f.title_match
            + ${weight("resumeFitVsYourAverage")} * f.resume_fit_vs_your_average
-           + ${weight("levelUnknown")} * (f.level_gap is null)::int
            + ${weight("notYourLevel")} * f.not_your_level::int)) as evidence
   from featured f cross join params
 ),
@@ -275,10 +265,7 @@ interface ScoringDb extends Queryable {
 export async function scoreAndSave(
   db: ScoringDb,
   args: ScoringArgs,
-  {
-    onSaved = async () => {},
-    concurrency = 1,
-  }: { onSaved?: (progress: SavingProgress) => unknown; concurrency?: number } = {},
+  { onSaved = async () => {}, concurrency = 1 }: { onSaved?: (progress: SavingProgress) => unknown; concurrency?: number } = {},
 ): Promise<ScoringStats> {
   const { rows } = await (db.queryAll ?? db.query)<{
     stats: Omit<ScoringStats, "yours" | "applied" | "saved" | "removed"> & { scored: number };

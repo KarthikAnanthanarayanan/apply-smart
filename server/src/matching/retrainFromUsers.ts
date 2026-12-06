@@ -36,7 +36,7 @@ import {
 //   6. check and keep only if better  on the newest 20%, the new weights must make no more mistakes than the current
 //   7. save                        the new version in match_models
 
-export interface RetrainResult {
+interface RetrainResult {
   outcome: "not enough feedback" | "no usable lessons" | "kept the current weights" | "saved new weights";
   details: string[];
 }
@@ -100,7 +100,7 @@ function asPerson(user: UserForLearning, include: (lesson: Lesson) => boolean): 
 
 // The average mistake score of these weights over the users with something to compare in the lessons the filter lets
 // through (lower is better).
-export function averageMistakes(users: UserForLearning[], formula: MatchFormula, include: (lesson: Lesson) => boolean): number {
+function averageMistakes(users: UserForLearning[], formula: MatchFormula, include: (lesson: Lesson) => boolean): number {
   const scores: number[] = [];
   for (const user of users) {
     const labelled = user.lessons.filter(include).map((lesson) => ({ id: lesson.jobId, label: lesson.label }));

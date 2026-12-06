@@ -55,7 +55,6 @@ const MODEL: Formula = {
     roleMatch: 12,
     resumeFitVsYourAverage: 0.5,
     titleMatch: 3,
-    levelUnknown: -0.2,
     notYourLevel: -1.5,
   },
   minYours: 10,
@@ -234,33 +233,28 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
     // below them by how far: an executive is two above a senior job, five above an internship
     assert.deepEqual(await gaps(2), { internship: -2, graduate: -2, entry: -1, mid: 0, senior: 1, lead: 2, exec: 3, none });
     assert.deepEqual(await gaps(5), { internship: -5, graduate: -5, entry: -4, mid: -3, senior: -2, lead: -1, exec: 0, none });
-    // notYourLevel: two or more grades above or below the user (an internship after study too); levelUnknown: no level stated
+    // notYourLevel: two or more grades above or below the user (an internship after study too)
     const flags = async (grade: number) =>
-      Object.fromEntries(
-        [...(await features(["nurse"], { grade }))].map(([n, j]) => {
-          const f = featuresOf(j);
-          return [n, `${f.notYourLevel}${f.levelUnknown}`];
-        }),
-      );
+      Object.fromEntries([...(await features(["nurse"], { grade }))].map(([n, j]) => [n, featuresOf(j).notYourLevel]));
     assert.deepEqual(await flags(1), {
-      internship: "10",
-      graduate: "00",
-      entry: "00",
-      mid: "00",
-      senior: "10",
-      lead: "10",
-      exec: "10",
-      none: "01",
+      internship: 1,
+      graduate: 0,
+      entry: 0,
+      mid: 0,
+      senior: 1,
+      lead: 1,
+      exec: 1,
+      none: 0,
     });
     assert.deepEqual(await flags(3), {
-      internship: "10",
-      graduate: "10",
-      entry: "10",
-      mid: "00",
-      senior: "00",
-      lead: "00",
-      exec: "10",
-      none: "01",
+      internship: 1,
+      graduate: 1,
+      entry: 1,
+      mid: 0,
+      senior: 0,
+      lead: 0,
+      exec: 1,
+      none: 0,
     });
   });
 
@@ -330,14 +324,6 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
     assert.deepEqual(await matches(["nurse", "midwife"]), { registered: 0.9, midwife: 1, unembedded: 0, untitled: 0 });
     assert.deepEqual(await matches(["chef"]), { registered: 0, midwife: 0, unembedded: 0, untitled: 0 });
     assert.deepEqual(await matches(["barista"]), { registered: 0, midwife: 0, unembedded: 0, untitled: 0 });
-  });
-
-  it("marks a job that states no level as levelUnknown", async () => {
-    await job("none", title({ nurse: 0.9 }), null, {});
-    await job("entry", title({ nurse: 0.9 }), null, { level: "entry" });
-    const jobs = await features(["nurse"]);
-    assert.equal(featuresOf(jobs.get("none")!).levelUnknown, 1);
-    assert.equal(featuresOf(jobs.get("entry")!).levelUnknown, 0);
   });
 
   it("keeps the evidence total's order in the scores: the score curve changes no job's place", async () => {

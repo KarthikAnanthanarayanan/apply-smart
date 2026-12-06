@@ -61,7 +61,7 @@ export interface ScoringResult {
 }
 
 // What a run scores the user with: their roles, what their profile shows, and whether their profile has an embedding.
-export interface ScoringInputs {
+interface ScoringInputs {
   roles: Role[];
   candidate: CandidateFacts;
   useProfile: boolean;

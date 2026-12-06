@@ -5,7 +5,7 @@ import { FEATURES, MATCH_FORMULA, MODEL, type MatchFormula, type Weights } from 
 // The match model scoring uses: the newest version the nightly recalibration saved (match_models), when it's newer
 // than matchFormula.ts's MODEL and has a weight for exactly its signals; MODEL otherwise. A scoring run reads it once,
 // so every job in a run is graded by one version.
-export interface ModelInUse {
+interface ModelInUse {
   version: number;
   trainedAt: Date;
   formula: MatchFormula;

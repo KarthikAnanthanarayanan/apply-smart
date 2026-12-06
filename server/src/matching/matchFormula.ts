@@ -5,7 +5,7 @@
 // exactly them), so it can't add one.
 //
 // How a user's matches are picked and graded, with no AI call. For every open job, the scoring SQL (shortlist.ts) works
-// out five signals for the user, multiplies each by its weight (the MODEL below, learned from labelled jobs:
+// out four signals for the user, multiplies each by its weight (the MODEL below, learned from labelled jobs:
 // learnWeights.ts) and adds them up: the job's evidence total. That gives its chance of being a good match, and its
 // score. Every user's jobs are scored with the same weights; only their signals differ. The signals, for one user:
 //   roleMatch     how alike its summary (its cleaned title, field and level: jobSummaryText) and the nearest of the
@@ -15,7 +15,6 @@
 //                 (roleTitleText), without field or level
 //   resumeFitVsYourAverage  how much more its ad resembles the user's resume than the average open job's ad does: 0
 //                 for an average ad, 1 for one a typical spread above it (standard deviations); 0 when it has no ad
-//   levelUnknown  1 when the job states no level
 //   notYourLevel  1 when the job isn't at the user's level or stage, any of: two or more grades above or below theirs
 //                 (shortlist.ts: GRADES, from its level, stage and leads: jobFacts; the user's from their level, years
 //                 and roles: personGrade); the user is a student (factChecks' personStage) and it's neither an
@@ -29,13 +28,7 @@
 // graded too, and More roles has the rest, unscored.
 export const MIN_SCORE = 0;
 export const MAX_SCORE = 100;
-export const FEATURES = [
-  "roleMatch",
-  "resumeFitVsYourAverage",
-  "levelUnknown",
-  "titleMatch",
-  "notYourLevel",
-] as const;
+export const FEATURES = ["roleMatch", "resumeFitVsYourAverage", "titleMatch", "notYourLevel"] as const;
 export type Feature = (typeof FEATURES)[number];
 export type Weights = Record<Feature, number>;
 
@@ -59,14 +52,17 @@ export type Weights = Record<Feature, number>;
 // for the test people (0.376 against version 9's 0.331), so version 8's weights for the other four signals stay and
 // notYourLevel's weight is the one of -1.5 to -3.5 that made fewest on them: -3 (0.343). One penalty for every
 // mismatch, hard wall or stretch. Checked once on the 15 people held back to the end: 0.368 against version 9's 0.354.
+// Version 11 (2026-12-07) drops levelUnknown (+1.1232 for a job stating no level), at the user's request: its weight
+// moves into the starting point, so a job stating no level scores as before and one stating a level 1.1232 higher.
+// The ranking that costs: 0.375 mistakes for the test people against version 10's 0.343 (0.375 against 0.368 on the
+// 15 held back); keeping the starting point instead made 0.423.
 export const MODEL = {
-  version: 10,
+  version: 11,
   trained: "2026-12-07",
-  startingPoint: -39.1882,
+  startingPoint: -38.065,
   weights: {
     roleMatch: 31.6814,
     resumeFitVsYourAverage: 0.5725,
-    levelUnknown: 1.1232,
     titleMatch: 6.9556,
     notYourLevel: -3,
   } satisfies Weights,

@@ -26,14 +26,14 @@ import { FEATURES, evidenceTotal, matchScore, type Feature, type MatchFormula } 
 // one, as the mistake is smoothed: how far B is ahead matters), and steps repeat until other signals that tell A and B
 // apart carry them into the right order, or the weight-restraint (below) stops the weight moving further.
 
-export type Label = "GOOD" | "OKAY" | "BAD";
+type Label = "GOOD" | "OKAY" | "BAD";
 
 export interface Person {
   signals: number[][]; // every open job's signals, in FEATURES order
   labelled: { job: number; label: Label; weight: number }[]; // their labelled jobs: a place in signals, a label, how much it counts
 }
 
-export interface LearningSettings {
+interface LearningSettings {
   // How strongly each weight is held near the first guess (step 0 below). Bigger keeps the weights closer to it; 0
   // lets them go anywhere. Picked by trying a few and keeping the one that does best on jobs it didn't learn from.
   weightRestraint: number;
@@ -46,7 +46,7 @@ export interface LearningSettings {
 
 // Signals whose weight must keep its sign however learning goes, because common sense says which way they point: a
 // closer summary or title never counts against a job, and a job not at the user's level never counts for one.
-export const SIGN_LIMITS: Partial<Record<Feature, "positive" | "negative">> = {
+const SIGN_LIMITS: Partial<Record<Feature, "positive" | "negative">> = {
   roleMatch: "positive",
   titleMatch: "positive",
   notYourLevel: "negative",
@@ -63,7 +63,7 @@ const CHANCE_FIT_RESTRAINT = 1e-6; // all but none: two numbers fitted on every 
 // The chance a value is a "yes", from its evidence: squashes any total into a number between 0 and 1 (0 evidence is
 // 0.5, strong positive evidence is near 1, strong negative evidence near 0). Kept between -50 and 50, past which the
 // answer is 0 or 1 anyway.
-export function squashToChance(evidence: number): number {
+function squashToChance(evidence: number): number {
   const kept = Math.max(-50, Math.min(50, evidence));
   return 1 / (1 + Math.exp(-kept));
 }
@@ -246,7 +246,7 @@ function evidenceJustBelowYours(evidence: Float64Array, yoursSize: number): { va
 // the other job's evidence lead over the GOOD one, divided by the sharpness), doubled as the GOOD job slips out of
 // Yours. Each person counts equally. On top: the restraint, weightRestraint times each weight's squared distance from
 // the first guess, and a large push back on a sign-limited weight on the wrong side.
-export function smoothedMistakes(
+function smoothedMistakes(
   weights: number[],
   people: PreparedPerson[],
   firstGuess: number[],

@@ -118,7 +118,7 @@ export function usableLessons(lessons: Lesson[], canUse: (jobId: string) => bool
 }
 
 // The share of lessons, the newest, kept back to check the new weights on (they never see these while learning).
-export const CHECK_SHARE = 0.2;
+const CHECK_SHARE = 0.2;
 
 // Every lesson split by time: the oldest 80% to learn from, the newest 20% to check the result on.
 export function splitOldestAndNewest(lessons: Lesson[]): { learnFrom: Lesson[]; checkOn: Lesson[] } {

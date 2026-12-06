@@ -47,8 +47,7 @@ export function matchesRoutes(deps: ApiDeps): Hono<ApiEnv> {
     await deps.topUpYours(userId).catch((err: unknown) => console.error("Queueing a top-up of Yours failed:", err));
     // An apply is recorded for retraining (an Undo or Move back only clears applied_at); a failure is logged and never
     // fails the move.
-    if (applied)
-      await deps.feedback.applied(userId, jobId.data).catch((err: unknown) => console.error("Recording an apply failed:", err));
+    if (applied) await deps.feedback.applied(userId, jobId.data).catch((err: unknown) => console.error("Recording an apply failed:", err));
     return c.json({ jobId: jobId.data, appliedAt });
   };
   routes.post("/matches/:jobId/applied", appliedRate, setApplied(true));
