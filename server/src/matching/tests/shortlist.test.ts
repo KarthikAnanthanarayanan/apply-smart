@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { after, before, beforeEach, describe, it } from "node:test";
 import "../../../../database/env.js";
 import pg from "pg";
-import { MATCH_FORMULA, FEATURES, matchScore, chanceOfGoodMatch, type Feature } from "../matchFormula.js";
+import { MATCH_FORMULA, FEATURES, matchScore, chanceOfGoodMatch, evidenceTotal, type Feature } from "../matchFormula.js";
 import {
   featuresOf,
   inParallel,
@@ -15,7 +15,6 @@ import {
   type ScoringArgs,
 } from "../shortlist.js";
 import { homeOf } from "../../jobs/location/nearby.js";
-import { titleField, titleWords, type Field } from "../signals.js";
 
 const { DATABASE_URL } = process.env;
 
@@ -55,30 +54,17 @@ const MODEL: Formula = {
   startingPoint: -10,
   weights: {
     roleMatch: 12,
-    roleMatchGap: 2,
     resumeFitVsYourAverage: 0.5,
-    hasAd: -0.5,
-    levelBelow: -0.3,
-    levelFits: 0.2,
-    levelOneAbove: -0.4,
-    levelTwoAbove: -1.5,
-    levelThreeAbove: -1,
-    titleWordOverlap: 0.8,
-    fieldMatch: 0.3,
-    stagePreferred: 0.7,
-    stageOther: -2,
-    internshipAfterStudy: -1.2,
-    studentPlainRole: -0.9,
     levelUnknown: -0.2,
+    levelTwoAbove: -1.5,
+    studentPlainRole: -0.9,
+    internshipAfterStudy: -1.2,
     nearYou: 0.6,
     inYourState: 0.4,
-    placeUnknown: -0.3,
-    levelTwoBelow: -0.5,
-    levelUnknownForBeginner: -0.4,
   },
   minYours: 10,
 };
-// The chance rises with the title alone: a title 0.95 near the role has an evidence total of 95 - 91.5 = 3.5, about 97.
+// The score rises with the title alone: a title 0.95 near the role has an evidence total of 95 - 91.5 = 3.5, a score of 99.
 const BY_TITLE = (over: Partial<Formula> = {}): Formula => ({
   ...MATCH_FORMULA,
   startingPoint: -91.5,
@@ -86,13 +72,8 @@ const BY_TITLE = (over: Partial<Formula> = {}): Formula => ({
   ...over,
 });
 
-// Each role as scoringRoles would give it for these tests: its own words, the field the table below gives it, and a
-// summary of its own (embedded in role_summaries by each test).
-const FIELD: Record<string, Field> = { nurse: "health", midwife: "health", astronaut: "engineering", chef: "hospitality" };
-const roleOf = (role: string): Role => ({
-  title: role,
-  signals: { words: role.split(" ").filter(Boolean), field: FIELD[role] ?? "other", summary: `Role: ${role}.` },
-});
+// Each role as scoringRoles would give it for these tests: a summary of its own (embedded in role_summaries by each test).
+const roleOf = (role: string): Role => ({ title: role, summary: `Role: ${role}.` });
 
 // Runs the scoring SQL against temporary tables of the same names, which the session reads before the real ones, so the
 // database's own jobs and matches don't count. Each test fills them; nothing is kept.
@@ -109,42 +90,35 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
     level?: string;
     stage?: string;
     leads?: string;
-    credentials?: string[];
     graduation?: object;
     city?: string;
     state?: string;
     workMode?: string;
+    company?: string;
+    title?: string;
   }
-  // A job with this summary and ad (similarities as vec makes them), facts, and title signals: its title's words and
-  // field (by default neither).
-  async function job(
-    name: string,
-    summary: Record<number, number> | null,
-    ad: Record<number, number> | null,
-    facts: Facts = {},
-    { words = null, field = null }: { words?: string[] | null; field?: string | null } = {},
-  ) {
+  // A job with this summary and ad (similarities as vec makes them) and facts.
+  async function job(name: string, summary: Record<number, number> | null, ad: Record<number, number> | null, facts: Facts = {}) {
     const id = randomUUID();
     ids.set(name, id);
     names.set(id, name);
     await q(
-      `insert into jobs (id, summary_embedding, content_embedding, title_words, title_field, level, stage, leads, credentials,
-                         graduation, city, state, work_mode)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+      `insert into jobs (id, summary_embedding, content_embedding, level, stage, leads, graduation, city, state, work_mode,
+                         company_id, title)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
       [
         id,
         summary && vec(summary, 128),
         ad && vec(ad),
-        words,
-        field,
         facts.level ?? null,
         facts.stage ?? null,
         facts.leads ?? null,
-        facts.credentials ?? null,
         facts.graduation ?? null,
         facts.city ?? null,
         facts.state ?? null,
         facts.workMode ?? null,
+        facts.company ?? null,
+        facts.title ?? null,
       ],
     );
   }
@@ -154,7 +128,6 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
     useProfile: true,
     grade: 0,
     stage: "graduated",
-    missingCredentials: [],
     graduationYear: null,
     thisYear: 2026,
     home: null,
@@ -176,8 +149,8 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
     await client.connect();
     await q("begin");
     await q(`create temporary table jobs (id uuid primary key, summary_embedding halfvec(128), content_embedding vector(768),
-             title_words text[], title_field text, level text, stage text, leads text, credentials text[], graduation jsonb,
-             city text, state text, work_mode text)
+             level text, stage text, leads text, graduation jsonb, city text, state text, work_mode text, company_id uuid,
+             title text)
              on commit drop`);
     await q("create temporary table role_summaries (summary text primary key, embedding halfvec(128)) on commit drop");
     await q("create temporary table profiles (id uuid primary key, profile_embedding vector(768)) on commit drop");
@@ -210,7 +183,7 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
     await job("d", title({ nurse: 0.8 }), null);
   }
 
-  it("gives each job its nearest role's similarity, the gap to the user's best, its ad's z-score and whether it has an ad", async () => {
+  it("gives each job its nearest role's similarity and its ad's z-score", async () => {
     await fourJobs();
     const stats = await score(["nurse", "midwife"]);
     const sd = Math.sqrt((0 ** 2 + 0.2 ** 2 + 0.2 ** 2) / 3); // the population sd of 0.5, 0.7 and 0.3
@@ -221,28 +194,30 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
     close(stats.best[0], 0.95, "nurse's best", 1e-3);
     close(stats.best[1], 0.85, "midwife's best", 1e-3);
     const jobs = await features(["nurse", "midwife"]);
-    const expect = { a: [0.95, 0, 0, true], b: [0.9, -0.05, 0.2 / sd, true], c: [0.4, -0.55, -0.2 / sd, true], d: [0.8, -0.15, 0, false] };
-    for (const [name, [match, gap, z, ad]] of Object.entries(expect)) {
+    const expect = { a: [0.95, 0], b: [0.9, 0.2 / sd], c: [0.4, -0.2 / sd], d: [0.8, 0] };
+    for (const [name, [match, z]] of Object.entries(expect)) {
       const j = jobs.get(name)!;
-      close(j.role_match, match as number, `${name} role_match`, 1e-3);
-      close(j.role_match_gap, gap as number, `${name} role_match_gap`, 1e-3);
-      close(j.resume_fit_vs_your_average, z as number, `${name} resume_fit_vs_your_average`);
-      assert.equal(j.has_ad, ad, `${name} has_ad`);
+      close(j.role_match, match!, `${name} role_match`, 1e-3);
+      close(j.resume_fit_vs_your_average, z!, `${name} resume_fit_vs_your_average`);
     }
   });
 
-  it("works out the chance as the model does from the features, and the score as matchScore does from the chance and the cap", async () => {
+  it("works out the evidence and chance as the model does from the features, and the score as matchScore does from the evidence and the cap", async () => {
     await fourJobs();
-    await job("senior", title({ nurse: 0.93 }), { [USER_PROFILE]: 0.6 }, { level: "senior", credentials: ["ahpra"] });
+    await job("senior", title({ nurse: 0.93 }), { [USER_PROFILE]: 0.6 }, { level: "senior", graduation: { penultimate: true } });
     await job("graduate", title({ nurse: 0.85 }), { [USER_PROFILE]: 0.4 }, { level: "entry", stage: "graduate" });
     for (const grade of [0, 2]) {
-      const over = { grade, missingCredentials: ["ahpra"] };
+      const over = { grade, graduationYear: 2025 };
       const jobs = await features(["nurse", "midwife"], over);
       assert.equal(jobs.size, 6);
-      for (const [name, j] of jobs) close(j.chance, chanceOfGoodMatch(MODEL, featuresOf(j)), `${name} at ${grade}`, 1e-12);
+      for (const [name, j] of jobs) {
+        close(j.evidence, evidenceTotal(MODEL, featuresOf(j)), `${name} evidence at ${grade}`, 1e-9);
+        close(j.chance, chanceOfGoodMatch(MODEL, featuresOf(j)), `${name} at ${grade}`, 1e-12);
+      }
+      assert.equal(jobs.get("senior")!.cap, 35, "outside its graduation window");
       await score(["nurse", "midwife"], { ...over, formula: { ...MODEL, minYours: 6 } });
       for (const [name, saved] of await matches())
-        assert.equal(saved.match_score, matchScore(jobs.get(name)!.chance, jobs.get(name)!.cap), `${name} score at ${grade}`);
+        assert.equal(saved.match_score, matchScore(jobs.get(name)!.evidence, jobs.get(name)!.cap), `${name} score at ${grade}`);
     }
   });
 
@@ -266,87 +241,40 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
     // below them by how far: an executive is two above a senior job, five above an internship
     assert.deepEqual(await gaps(2), { internship: -2, graduate: -2, entry: -1, mid: 0, senior: 1, lead: 2, exec: 3, none });
     assert.deepEqual(await gaps(5), { internship: -5, graduate: -5, entry: -4, mid: -3, senior: -2, lead: -1, exec: 0, none });
+    // levelTwoAbove: two or more grades above the user; levelUnknown: no level stated
     const flags = async (grade: number) =>
       Object.fromEntries(
-        [...(await features(["nurse"], { grade }))].map(([n, j]) => [
-          n,
-          `${featuresOf(j).levelTwoBelow}${featuresOf(j).levelUnknownForBeginner}`,
-        ]),
+        [...(await features(["nurse"], { grade }))].map(([n, j]) => [n, `${featuresOf(j).levelTwoAbove}${featuresOf(j).levelUnknown}`]),
       );
-    // levelUnknownForBeginner: a job stating no level, for a student, graduate or junior only
     assert.deepEqual(await flags(1), {
       internship: "00",
       graduate: "00",
       entry: "00",
       mid: "00",
-      senior: "00",
-      lead: "00",
-      exec: "00",
-      none: "01",
-    });
-    assert.deepEqual(await flags(5), {
-      internship: "10",
-      graduate: "10",
-      entry: "10",
-      mid: "10",
       senior: "10",
-      lead: "00",
-      exec: "00",
-      none: "00",
+      lead: "10",
+      exec: "10",
+      none: "01",
     });
   });
 
-  it("prefers internships for an early student, graduate programs for a final-year one, and neither after study", async () => {
-    const nursing = { words: ["nurse"], field: "health" };
-    await job("internship", title({ nurse: 0.9 }), null, { level: "entry", stage: "internship" }, nursing);
-    await job("graduate", title({ nurse: 0.9 }), null, { level: "entry", stage: "graduate" }, nursing);
-    await job("plain", title({ nurse: 0.9 }), null, { level: "entry" }, nursing);
+  it("flags an internship after study, and a plain job (neither an internship nor a graduate program) for a student", async () => {
+    await job("internship", title({ nurse: 0.9 }), null, { level: "entry", stage: "internship" });
+    await job("graduate", title({ nurse: 0.9 }), null, { level: "entry", stage: "graduate" });
+    await job("plain", title({ nurse: 0.9 }), null, { level: "entry" });
     const flags = async (stage: ScoringArgs["stage"]) =>
       Object.fromEntries(
         [...(await features(["nurse"], { stage }))].map(([n, j]) => [
           n,
-          [j.stage_preferred, j.stage_other, j.internship_after_study, j.student_plain_role].map(Number).join(""),
+          [j.internship_after_study, j.student_plain_role].map(Number).join(""),
         ]),
       );
-    // The fourth flag, studentPlainRole: a student shown a job that's neither an internship nor a graduate program.
-    assert.deepEqual(await flags("early"), { internship: "1000", graduate: "0100", plain: "0001" });
-    assert.deepEqual(await flags("final"), { internship: "0100", graduate: "1000", plain: "0001" });
-    assert.deepEqual(await flags("graduated"), { internship: "0010", graduate: "0000", plain: "0000" });
+    assert.deepEqual(await flags("early"), { internship: "00", graduate: "00", plain: "01" });
+    assert.deepEqual(await flags("final"), { internship: "00", graduate: "00", plain: "01" });
+    assert.deepEqual(await flags("graduated"), { internship: "10", graduate: "00", plain: "00" });
   });
 
-  it("prefers only a student's in-field programs: their roles' field and a core word of one of their roles", async () => {
-    // A software student. Every job's summary is nearest their first role, so its field is the one compared.
-    const role = (name: string, summary: string): Role => ({
-      title: name,
-      signals: { words: titleWords(name), field: titleField(name), summary },
-    });
-    const roles = [role("software engineer intern", "Role: nurse."), role("backend developer", "Role: midwife.")];
-    const titles = [
-      "research engineer intern",
-      "business analyst intern",
-      "technology consulting intern",
-      "software engineering intern",
-      "backend engineering intern",
-    ];
-    for (const name of titles)
-      await job(
-        name,
-        title({ nurse: 0.9 }),
-        null,
-        { level: "entry", stage: "internship" },
-        { words: titleWords(name), field: titleField(name) },
-      );
-    const preferred = Object.fromEntries([...(await features(roles, { stage: "early" }))].map(([n, j]) => [n, j.stage_preferred]));
-    assert.deepEqual(preferred, {
-      "research engineer intern": false,
-      "business analyst intern": false,
-      "technology consulting intern": false,
-      "software engineering intern": true,
-      "backend engineering intern": true,
-    });
-  });
-
-  it("tells a job near the user, in their state or of no stated place from one elsewhere, remote jobs counting as near", async () => {
+  it("tells a job near the user or in their state from one elsewhere, remote jobs counting as near", async () => {
     await job("parramatta", title({ nurse: 0.9 }), null, { city: "Parramatta", state: "New South Wales" });
     await job("newcastle", title({ nurse: 0.9 }), null, { city: "Newcastle", state: "New South Wales" });
     await job("melbourne", title({ nurse: 0.9 }), null, { city: "Melbourne", state: "Victoria" });
@@ -354,27 +282,24 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
     await job("nowhere", title({ nurse: 0.9 }), null);
     const flags = async (home: ScoringArgs["home"]) =>
       Object.fromEntries(
-        [...(await features(["nurse"], { home }))].map(([n, j]) => [
-          n,
-          [j.near_you, j.in_your_state, j.place_unknown].map(Number).join(""),
-        ]),
+        [...(await features(["nurse"], { home }))].map(([n, j]) => [n, [j.near_you, j.in_your_state].map(Number).join("")]),
       );
     assert.deepEqual(await flags(homeOf({ city: "Sydney", state: "NSW", remote_only: false })), {
-      parramatta: "110",
-      newcastle: "010",
-      melbourne: "000",
-      remote: "110",
-      nowhere: "001",
+      parramatta: "11",
+      newcastle: "01",
+      melbourne: "00",
+      remote: "11",
+      nowhere: "00",
     });
     // Wanting remote work only, only a remote job is near; without a home, every job is.
     assert.deepEqual(await flags(homeOf({ city: "Sydney", state: "NSW", remote_only: true })), {
-      parramatta: "000",
-      newcastle: "000",
-      melbourne: "000",
-      remote: "110",
-      nowhere: "000",
+      parramatta: "00",
+      newcastle: "00",
+      melbourne: "00",
+      remote: "11",
+      nowhere: "00",
     });
-    assert.deepEqual(await flags(null), { parramatta: "110", newcastle: "110", melbourne: "110", remote: "110", nowhere: "110" });
+    assert.deepEqual(await flags(null), { parramatta: "11", newcastle: "11", melbourne: "11", remote: "11", nowhere: "11" });
   });
 
   it("marks a job that states no level as levelUnknown", async () => {
@@ -385,36 +310,51 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
     assert.equal(featuresOf(jobs.get("entry")!).levelUnknown, 0);
   });
 
-  it("caps a job needing a credential the user lacks at 40, and a graduation window they're outside at 35", async () => {
-    await job("licence", title({ nurse: 0.9 }), null, { credentials: ["ahpra", "police_check"] });
+  it("caps a job whose graduation window the user is outside at 35", async () => {
     await job("window", title({ nurse: 0.9 }), null, { graduation: { from: 2024, to: 2025 } });
     await job("final year", title({ nurse: 0.9 }), null, { graduation: { finalYear: true } });
     await job("recent", title({ nurse: 0.9 }), null, { graduation: { recentYears: 2 } });
-    await job("both", title({ nurse: 0.9 }), null, { credentials: ["ahpra"], graduation: { penultimate: true } });
+    await job("penultimate", title({ nurse: 0.9 }), null, { graduation: { penultimate: true } });
     await job("free", title({ nurse: 0.9 }), null);
-    const caps = async (over: Partial<ScoringArgs>) =>
-      Object.fromEntries([...(await features(["nurse"], over))].map(([n, j]) => [n, j.cap]));
-    assert.deepEqual(await caps({ missingCredentials: ["ahpra"], graduationYear: 2027 }), {
-      licence: 40,
-      window: 35,
-      "final year": 99,
-      recent: 35,
-      both: 40,
-      free: 99,
-    });
-    // Held credentials and a year in each window cap nothing; a check (police) never caps; an unknown year never caps.
-    assert.deepEqual(await caps({ missingCredentials: ["white_card"], graduationYear: 2025 }), {
-      licence: 99,
-      window: 99,
-      "final year": 35,
-      recent: 99,
-      both: 35,
-      free: 99,
-    });
-    assert.deepEqual(await caps({ graduationYear: null }), { licence: 99, window: 99, "final year": 99, recent: 99, both: 99, free: 99 });
+    const caps = async (graduationYear: number | null) =>
+      Object.fromEntries([...(await features(["nurse"], { graduationYear }))].map(([n, j]) => [n, j.cap]));
+    assert.deepEqual(await caps(2027), { window: 35, "final year": 99, recent: 35, penultimate: 99, free: 99 });
+    assert.deepEqual(await caps(2025), { window: 99, "final year": 35, recent: 99, penultimate: 35, free: 99 });
+    // An unknown year never caps.
+    assert.deepEqual(await caps(null), { window: 99, "final year": 99, recent: 99, penultimate: 99, free: 99 });
   });
 
-  // n jobs whose titles step down from 0.95 near "nurse" by 0.001: under BY_TITLE the first 31 score 30 or more.
+  it("scores every copy of a posting (same company, title and place) as its best copy, caps included", async () => {
+    const company = randomUUID();
+    const posting = { company, title: "Ward Nurse", city: "Sydney", state: "New South Wales" };
+    await job("best copy", title({ nurse: 0.95 }), { [USER_PROFILE]: 0.7 }, posting);
+    await job(
+      "weak copy",
+      title({ nurse: 0.6 }),
+      { [USER_PROFILE]: 0.2 },
+      { ...posting, title: " ward  NURSE ", graduation: { from: 2020, to: 2021 } },
+    );
+    await job("elsewhere", title({ nurse: 0.6 }), { [USER_PROFILE]: 0.2 }, { ...posting, city: "Parramatta" });
+    await job("no company", title({ nurse: 0.6 }), { [USER_PROFILE]: 0.2 }, { ...posting, company: undefined });
+    const jobs = await features(["nurse"], { graduationYear: 2025 });
+    const best = jobs.get("best copy")!;
+    close(jobs.get("weak copy")!.evidence, best.evidence, "a copy takes its best copy's evidence", 1e-12);
+    assert.equal(jobs.get("weak copy")!.cap, 99, "and its cap");
+    assert.ok(jobs.get("elsewhere")!.evidence < best.evidence, "another place is another posting");
+    assert.ok(jobs.get("no company")!.evidence < best.evidence, "a job with no company is a posting of its own");
+    await score(["nurse"], { graduationYear: 2025 });
+    const saved = await matches();
+    assert.equal(saved.get("weak copy")!.match_score, saved.get("best copy")!.match_score);
+  });
+
+  it("keeps the evidence total's order in the scores: the stretch and shift change no job's place", async () => {
+    await steppedJobs(60);
+    const jobs = [...(await features(["nurse"], { formula: BY_TITLE() })).values()].sort((a, b) => b.evidence - a.evidence);
+    const scores = jobs.map((j) => matchScore(j.evidence));
+    assert.ok(scores.every((score, i) => i === 0 || score <= scores[i - 1]!));
+  });
+
+  // n jobs whose titles step down from 0.95 near "nurse" by 0.001: under BY_TITLE the first 54 score 30 or more.
   async function steppedJobs(n: number) {
     for (let i = 0; i < n; i++) await job(`t${String(i).padStart(3, "0")}`, title({ nurse: 0.95 - i / 1000 }), null);
   }
@@ -502,20 +442,6 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
     assert.equal(stats.applied, 1);
   });
 
-  it("gives each job the share of a role's words its title has, the most over the roles, 0 with no words", async () => {
-    await job("both", title({ nurse: 0.9 }), null, {}, { words: ["registered", "nurse"] });
-    await job("one", title({ nurse: 0.9 }), null, {}, { words: ["nurse", "unit", "manager"] });
-    await job("none", title({ nurse: 0.9 }), null, {}, { words: ["chef"] });
-    await job("empty", title({ nurse: 0.9 }), null, {}, { words: [] });
-    await job("unread", title({ nurse: 0.9 }), null);
-    const overlap = async (roles: string[]) => Object.fromEntries([...(await features(roles))].map(([n, j]) => [n, j.title_word_overlap]));
-    assert.deepEqual(await overlap(["registered nurse"]), { both: 1, one: 0.5, none: 0, empty: 0, unread: 0 });
-    // The best role counts: "nurse" alone is all there in "one".
-    assert.deepEqual(await overlap(["registered nurse", "nurse"]), { both: 1, one: 1, none: 0, empty: 0, unread: 0 });
-    // A role of no words matches nothing.
-    assert.deepEqual(await overlap([""]), { both: 0, one: 0, none: 0, empty: 0, unread: 0 });
-  });
-
   it("gives each job its summary's similarity to the nearest role summary, 0 for a role whose summary isn't embedded", async () => {
     await job("near", { [NURSE]: 0.9 }, null);
     await job("between", { [NURSE]: 0.6, [MIDWIFE_AXIS]: 0.8 }, null);
@@ -523,28 +449,6 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
     close(jobs.get("near")!.role_match, 0.9, "near nurse", 1e-3);
     close(jobs.get("between")!.role_match, 1, "exactly midwife", 1e-3);
     assert.equal((await features(["chef"])).get("near")!.role_match, 0);
-  });
-
-  it("matches a job's field when it is the field of the role its summary is nearest", async () => {
-    await job("nurse health", title({ nurse: 0.95 }), null, {}, { field: "health" });
-    await job("nurse other", title({ nurse: 0.95 }), null, {}, { field: "engineering" });
-    await job("astronaut engineering", title({ astronaut: 0.9, nurse: 0.1 }), null, {}, { field: "engineering" });
-    await job("astronaut health", title({ astronaut: 0.9, nurse: 0.1 }), null, {}, { field: "health" });
-    await job("no field", title({ nurse: 0.95 }), null);
-    const fields = async (roles: string[]) => Object.fromEntries([...(await features(roles))].map(([n, j]) => [n, j.field_match]));
-    assert.deepEqual(await fields(["nurse", "astronaut"]), {
-      "nurse health": true,
-      "nurse other": false,
-      "astronaut engineering": true,
-      "astronaut health": false,
-      "no field": false,
-    });
-    // On a tie the first role's field counts: a title as near both roles takes the first's.
-    await q("truncate jobs");
-    await job("tie", title({ nurse: 0.5, astronaut: 0.5 }), null, {}, { field: "engineering" });
-    assert.equal((await features(["nurse", "astronaut"])).get("tie")!.field_match, false);
-    assert.equal((await features(["astronaut", "nurse"])).get("tie")!.field_match, true);
-    assert.equal((await features([])).get("tie")!.field_match, false);
   });
 
   it("without the profile's embedding, counts no ads and gives every job a resume_fit_vs_your_average of 0", async () => {
@@ -555,7 +459,6 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
     assert.equal(stats.resumeSd, null);
     const jobs = await features(["nurse"], { useProfile: false });
     assert.ok([...jobs.values()].every((j) => j.resume_fit_vs_your_average === 0));
-    assert.equal(jobs.get("a")!.has_ad, true, "the job still has its ad");
   });
 
   it("gives every ad a resume_fit_vs_your_average of 0 when the user's similarities don't vary", async () => {
@@ -565,11 +468,11 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
     assert.ok([...(await features(["nurse"])).values()].every((j) => j.resume_fit_vs_your_average === 0));
   });
 
-  it("with no roles, gives every job a role_match and gap of 0", async () => {
+  it("with no roles, gives every job a role_match of 0", async () => {
     await fourJobs();
     const jobs: ScoredJob[] = [...(await features([])).values()];
     assert.equal(jobs.length, 4);
-    assert.ok(jobs.every((j) => j.role_match === 0 && j.role_match_gap === 0));
+    assert.ok(jobs.every((j) => j.role_match === 0));
     assert.deepEqual((await score([])).best, []);
   });
 

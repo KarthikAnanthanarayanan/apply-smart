@@ -1,11 +1,11 @@
 import { baseTitle } from "../jobs/ingest/baseTitle.js";
-import type { Credential, JobFacts } from "../jobs/ingest/jobFacts.js";
+import { isTownName } from "../jobs/location/nearby.js";
+import type { JobFacts } from "../jobs/ingest/jobFacts.js";
 
-// Rule-based signals the match model weighs beside its embedding similarities (matchFormula.ts), read from a job's
-// title and facts and from the user's roles: the words of a title, its field, and the one-line summary whose embedding
-// role_match compares. Nothing here calls an AI model. The model was fitted on these as they are: a change to any of
-// them means retraining and, for a job's, saving every job again (bump READ_VERSION in
-// jobContent.ts).
+// The one-line summaries whose embeddings roleMatch compares (matchFormula.ts), read from a job's title and facts and
+// from each of the user's roles: its cleaned title, its field and its level. Nothing here calls an AI model. The model
+// was fitted on these as they are: a change to them means retraining and, for a job's, saving every job again (bump
+// READ_VERSION in jobContent.ts).
 
 // ---- Title words ----
 
@@ -16,7 +16,9 @@ const NOISE = new Set(
     "sydney melbourne brisbane perth adelaide hobart darwin canberra newcastle wollongong geelong gold coast sunshine " +
     "parramatta cbd nsw vic qld wa sa tas nt act australia australian metro regional remote hybrid onsite site based " +
     "contract permanent temporary temp casual full part time fixed term ongoing month months week weeks immediate start " +
-    "position role opportunity opportunities job vacancy multiple various new team"
+    "position role opportunity opportunities job vacancy multiple various new team " +
+    "north south east west northern southern eastern western central inner outer greater wide nationwide statewide " +
+    "apac anz emea apj zealand nz ft pt ftc fte mon fri"
   ).split(" "),
 );
 
@@ -35,27 +37,6 @@ function singular(word: string): string {
   if (word.length > 4 && word.endsWith("ies")) return `${word.slice(0, -3)}y`;
   if (word.length > 3 && word.endsWith("s") && !/(ss|us|is|ics)$/.test(word)) return word.slice(0, -1);
   return word;
-}
-
-// Words that name a kind of work found in many fields, or a student stage, rather than the field itself: "engineer" is in
-// "software engineer" and "research engineer" alike. A title's core words are the rest.
-const GENERIC_TITLE_WORDS = new Set(
-  (
-    "engineer engineering developer development analyst intern internship graduate grad trainee cadet student " +
-    "program programme officer assistant associate specialist consultant coordinator technician"
-  ).split(" "),
-);
-
-// The words of a title (titleWords) that say which field it is in: "software engineer" is ["software"].
-export function coreWords(words: readonly string[]): string[] {
-  return words.filter((word) => !GENERIC_TITLE_WORDS.has(word));
-}
-
-// The share of the role's words the job's title has: 1 when it names every one of them, 0 when it shares none.
-export function wordOverlap(roleWords: readonly string[], jobWords: readonly string[]): number {
-  if (roleWords.length === 0) return 0;
-  const job = new Set(jobWords);
-  return roleWords.filter((word) => job.has(word)).length / roleWords.length;
 }
 
 // ---- Field ----
@@ -113,46 +94,43 @@ export function titleField(normalised: string): Field {
 
 // ---- Summaries ----
 
-const CREDENTIAL_NAMES: Record<Credential, string> = {
-  ahpra: "AHPRA registration",
-  cpa_ca: "CPA or CA",
-  electrical_licence: "electrical licence",
-  white_card: "white card",
-  driver_licence: "driver licence",
-  forklift_licence: "forklift licence",
-  rsa: "RSA",
-  teacher_registration: "teacher registration",
-  practising_certificate: "practising certificate",
-  security_clearance: "security clearance",
-  police_check: "police check",
-  wwcc: "working with children check",
-  ndis_screening: "NDIS screening",
-};
+// A title as summaries read it: lower case, without seniority words (baseTitle), and without the
+// parts after its first that only say where or how the work is done: "cook | bannockburn | part time" is "cook", and
+// "registered nurse (casual) - sydney cbd" is "registered nurse". A part saying anything else stays: "accountant -
+// business advisory".
+export function cleanTitle(title: string): string {
+  const base = baseTitle(title.toLowerCase()).replace(/\s*\(([^()]*)\)/g, (aside, inside: string) => (onlyWhereOrHow(inside) ? "" : aside));
+  const [first, ...rest] = base.split(/(\s+[-–—]\s*|\s*[-–—]\s+|\s*\|\s*|\s*[,:]\s+)/);
+  let kept = first!;
+  for (let i = 0; i < rest.length; i += 2) if (!onlyWhereOrHow(rest[i + 1]!)) kept += rest[i]! + rest[i + 1]!;
+  return kept.trim() || base;
+}
 
-function summary(title: string, level: string, credentials: readonly Credential[]): string {
-  const base = baseTitle(title.toLowerCase());
-  const musts =
-    credentials.length > 0
-      ? [...credentials]
-          .sort()
-          .map((key) => CREDENTIAL_NAMES[key])
-          .join(", ")
-      : "none";
-  return `Role: ${base}. Field: ${titleField(title)}. Level: ${level}. Must-haves: ${musts}.`;
+// Whether a part of a title names only places, states and how the work is done (NOISE), or towns ("pacific paradise",
+// "epping & boronia") that aren't also kinds of work ("cook").
+function onlyWhereOrHow(part: string): boolean {
+  const meaningful = (text: string) => text.split(/[^a-z0-9]+/).filter((word) => word && !NOISE.has(word) && !/^\d+$/.test(word));
+  return part
+    .split(/\s*[/&]\s*|\s+and\s+/)
+    .map((piece) => meaningful(piece).join(" "))
+    .every((rest) => rest === "" || (isTownName(rest) && titleField(rest) === "other"));
+}
+
+function summary(title: string, level: string): string {
+  return `Role: ${cleanTitle(title)}. Field: ${titleField(title)}. Level: ${level}.`;
 }
 
 // The words a summary gives seniority in, by grade (factChecks.ts: personGrade): finer than a level, so a junior and a
 // lead read apart from a new starter and a senior.
 export const GRADE_WORDS = ["entry", "junior", "mid", "senior", "lead", "executive"] as const;
 
-// What a job's summary embedding is made from: its title without stage and seniority words, its field, its level (a
-// senior job leading a team or an organisation as lead or executive) and the credentials it requires. Jobs alike in all
-// four share one text, so one embedding. An internship's or graduate program's title is cut to the role it names first
+// What a job's summary embedding is made from: its title without stage and seniority words, its field and its level (a
+// senior job leading a team or an organisation as lead or executive). Jobs alike in all three share one text, so one
+// embedding. An internship's or graduate program's title is cut to the role it names first
 // (stageRoleTitle), so it reads as near the role a student wants as that role's plain job does.
 export function jobSummaryText(normalisedTitle: string, facts: JobFacts): string {
   const level = facts.leads === "exec" ? "executive" : (facts.leads ?? facts.level ?? "any");
-  const title = facts.stage ? stageRoleTitle(normalisedTitle) : normalisedTitle;
-  return summary(title, level, facts.credentials ?? []);
+  return summary(facts.stage ? stageRoleTitle(normalisedTitle) : normalisedTitle, level);
 }
 
 // Words that, alone, name no role in a student program's title: when it is, what season and year, and the program.
@@ -186,21 +164,7 @@ export function stageRoleTitle(normalised: string): string {
   return baseTitle(normalised);
 }
 
-// The same for one of a user's roles: the role, its field, the user's grade and the credentials they hold.
-export function roleSummaryText(normalisedRole: string, grade: number, credentials: Iterable<Credential>): string {
-  return summary(normalisedRole, GRADE_WORDS[grade] ?? "any", [...credentials]);
-}
-
-// ---- A user's roles ----
-
-export interface RoleSignals {
-  words: string[];
-  field: Field;
-  summary: string;
-}
-
-// What the shortlist compares each of a user's roles (normalised) with: its words, its field and its summary.
-export function roleSignals(roles: readonly string[], grade: number, credentials: Iterable<Credential>): RoleSignals[] {
-  const held = [...credentials];
-  return roles.map((role) => ({ words: titleWords(role), field: titleField(role), summary: roleSummaryText(role, grade, held) }));
+// The same for one of a user's roles: the role, its field and the user's grade.
+export function roleSummaryText(normalisedRole: string, grade: number): string {
+  return summary(normalisedRole, GRADE_WORDS[grade] ?? "any");
 }

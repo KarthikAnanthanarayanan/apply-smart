@@ -1,10 +1,10 @@
-import { CREDENTIALS, titleSeniority, type Credential } from "../jobs/ingest/jobFacts.js";
+import { titleSeniority } from "../jobs/ingest/jobFacts.js";
 import type { Education, Level } from "../resumes/profile.js";
 import type { ProfileDetails } from "./profileText.js";
 
-// What a profile shows that jobs' facts (jobFacts) are compared with: its level, the credentials it names, its latest
-// graduation year and where it is in its studies. Scoring (shortlist.ts) turns the comparison into the level and stage
-// features and caps, and nothing shows them. Experience is never a requirement: a job asking for more years is only
+// What a profile shows that jobs' facts (jobFacts) are compared with: its level, its latest graduation year and where it
+// is in its studies. Scoring (shortlist.ts) turns the comparison into the level and stage features and the graduation
+// window cap, and nothing shows them. Experience is never a requirement: a job asking for more years is only
 // graded lower, by its level.
 
 // Where the person is in their studies: early (a qualification in progress that they finish more than a year from
@@ -17,45 +17,9 @@ export type PersonStage = (typeof PERSON_STAGES)[number];
 export interface CandidateFacts {
   level: Level;
   yearsExperience: number | null;
-  credentials: Set<Credential>;
   graduationYear: number | null; // the latest year of a degree or diploma, finished or expected
   stage: PersonStage;
 }
-
-// Credentials a profile shows by naming them, or a role that needs them.
-const PROFILE_CREDENTIALS: Partial<Record<Credential, RegExp>> = {
-  ahpra:
-    /\b(AHPRA|NMBA)\b|\bregistered (nurse|midwife|psychologist|pharmacist|physiotherapist|occupational therapist|dentist|paramedic|podiatrist|optometrist)\b|\benrolled nurse\b|\b(general|medical|specialist) registration\b/i,
-  cpa_ca: /\b(CPA|CA ?ANZ|ACCA)\b|\bchartered accountant|\bcertified practising accountant/i,
-  electrical_licence:
-    /\belectrical (worker'?s?\s+|contractor'?s?\s+)?licen[cs]e\b|\b[AB][- ]grade\b|\blicensed electrician\b|\belectrician'?s? licen[cs]e\b/i,
-  white_card: /\bwhite card\b|\bconstruction (safety )?induction\b|\bCPCC?WHS1001\b/i,
-  driver_licence:
-    /\bdriv(er|ers|ing)['’]?s?['’]?\s*licen[cs]e\b|\b(car|manual|[chml]r?)[- ]class licen[cs]e\b|\bclass [a-z]{1,2} licen[cs]e\b|\blicen[cs]e class\b/i,
-  forklift_licence: /\bforklift\b|\bLF (class )?licen[cs]e\b/i,
-  rsa: /\bRSA\b|\bresponsible service of alcohol\b/i,
-  teacher_registration:
-    /\b(VIT|NESA|QCT|TRBWA?|TQI)\b|\bteacher(s|'s)? registration\b|\b(registered|accredited|provisional(ly)? registered) teacher\b/i,
-  // A health practitioner's AHPRA registration is their practising certificate.
-  practising_certificate:
-    /\bpractising certificate\b|\badmitted\b|\b(solicitor|lawyer|barrister|legal practitioner)\b|\b(AHPRA|NMBA)\b|\bregistered (nurse|midwife)\b/i,
-  security_clearance: /\b(NV-?[12]|negative vetting|positive vetting|TSPV|AGSVA)\b|\b(baseline|security|defence) clearance\b/i,
-};
-
-// The credentials whose absence caps a job's score (matchFormula's credentialCap): a licence or registration a profile
-// names when its holder has one. A driver licence profiles rarely mention however many hold it, and checks (police,
-// Working with Children, NDIS) an employer arranges or a candidate gets in days, cap nothing.
-export const CAPPING_CREDENTIALS: readonly Credential[] = [
-  "ahpra",
-  "cpa_ca",
-  "electrical_licence",
-  "white_card",
-  "forklift_licence",
-  "rsa",
-  "teacher_registration",
-  "practising_certificate",
-  "security_clearance",
-];
 
 const SCHOOL =
   /\b(HSC|VCE|ATAR|QCE|WACE|SACE|TCE|NTCET|high school|higher school certificate|certificate of education|secondary|year 12)\b/i;
@@ -89,29 +53,15 @@ export function personStage(education: Education[], now = new Date(), level?: Le
 }
 
 export function candidateFacts(details: ProfileDetails, now = new Date()): CandidateFacts {
-  const text = [
-    details.summary,
-    ...details.skills,
-    ...details.education.map(educationLine),
-    ...details.experience.flatMap((role) => [role.title, role.company ?? "", ...role.highlights]),
-    ...details.projects.flatMap((project) => [project.name, project.description, ...project.tools]),
-  ].join("\n");
-  const credentials = new Set(CREDENTIALS.filter((key) => PROFILE_CREDENTIALS[key]?.test(text)));
   const years = details.education
     .filter((entry) => !SCHOOL.test(entry.qualification) && !NOT_STUDENT_STUDY.test(entry.qualification) && entry.graduation_year !== null)
     .map((entry) => entry.graduation_year!);
   return {
     level: details.level,
     yearsExperience: details.years_experience,
-    credentials,
     graduationYear: years.length > 0 ? Math.max(...years) : null,
     stage: personStage(details.education, now, details.level),
   };
-}
-
-// The capping credentials the profile doesn't show, which cap a job that requires one.
-export function missingCredentials(candidate: CandidateFacts): string[] {
-  return CAPPING_CREDENTIALS.filter((key) => !candidate.credentials.has(key));
 }
 
 // How senior the person is on the finer scale scoring compares jobs on (shortlist.ts: GRADES): entry under a year of

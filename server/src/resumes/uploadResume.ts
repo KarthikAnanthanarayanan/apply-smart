@@ -18,7 +18,8 @@ export const MAX_FILE_BYTES = 10 * 1024 * 1024; // the bucket's file_size_limit
 
 export const UNSUPPORTED_FILE = "Please upload a PDF or Word (.docx) file.";
 export const FILE_TOO_LARGE = "The file is larger than 10 MB.";
-export const DAILY_PARSES = 5; // Gemini reads at most this many of a user's resumes a day
+// Gemini reads at most this many of a user's resumes a day; locally (npm run dev) there's no cap, to test many resumes.
+export const DAILY_PARSES = process.env.APP_ENV === "local" && process.env.NO_RESUME_CAP === "1" ? 1_000_000 : 5;
 export const DAILY_LIMIT = "You've uploaded 5 resumes in the last 24 hours. Upload this one again tomorrow.";
 
 export type UploadResult = { ok: true; resumeId: string; status: "parsing" | "ready" } | { ok: false; reason: string };

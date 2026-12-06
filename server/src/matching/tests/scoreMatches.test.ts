@@ -68,20 +68,17 @@ function fakes(over: Partial<typeof scoringDeps> = {}) {
 }
 
 describe("scoreMatches", () => {
-  it("scores every job in one run with the user's normalised roles and saved summaries, grade, stage, credentials and the trained model", async () => {
+  it("scores every job in one run with the user's normalised roles and saved summaries, grade, stage and the trained model", async () => {
     const { deps, calls } = fakes();
     const result = await scoreMatches("u1", deps, { now: NOW });
     assert.deepEqual(result, { outcome: "scored", stats: STATS, errors: [] });
     assert.equal(calls.scored.length, 1);
     const { roles, formula, ...args } = calls.scored[0]!;
     assert.deepEqual(
-      roles.map((role) => [role.title, role.signals.summary]),
+      roles.map((role) => [role.title, role.summary]),
       [
-        [
-          "registered nurse",
-          "Role: registered nurse. Field: health. Level: junior. Must-haves: AHPRA registration, practising certificate.",
-        ],
-        ["midwife", "Role: midwife. Field: health. Level: junior. Must-haves: AHPRA registration, practising certificate."],
+        ["registered nurse", "Role: registered nurse. Field: health. Level: junior."],
+        ["midwife", "Role: midwife. Field: health. Level: junior."],
       ],
     );
     assert.equal(args.userId, "u1");
@@ -90,8 +87,6 @@ describe("scoreMatches", () => {
     assert.equal(args.stage, "graduated");
     assert.equal(args.graduationYear, 2025);
     assert.equal(args.thisYear, 2026);
-    assert.ok(!args.missingCredentials.includes("ahpra"), "their resume shows AHPRA registration");
-    assert.ok(args.missingCredentials.includes("white_card"));
     assert.equal(formula, MATCH_FORMULA);
     assert.equal(formula.startingPoint, MODEL.startingPoint);
   });
@@ -114,7 +109,7 @@ describe("scoreMatches", () => {
     const { deps, calls } = fakes({ loadProfile: async () => ({ ...SAVED, role_summaries: [SUMMARIES[0], null, null] }) });
     await scoreMatches("u1", deps, { now: NOW });
     assert.deepEqual(
-      calls.scored[0]!.roles.map((role) => role.signals.summary),
+      calls.scored[0]!.roles.map((role) => role.summary),
       [SUMMARIES[0], null],
     );
   });
@@ -173,7 +168,7 @@ describe("scoringRoles", () => {
   it("keeps each role in the user's order, an intern title beside its plain one", () => {
     const roles = scoringRoles(["Software Engineer Intern", "Software Engineer", "Data Analyst"], ["a", "b", "c"]);
     assert.deepEqual(
-      roles.map((role) => [role.title, role.signals.summary]),
+      roles.map((role) => [role.title, role.summary]),
       [
         ["software engineer intern", "a"],
         ["software engineer", "b"],
@@ -185,14 +180,9 @@ describe("scoringRoles", () => {
   it("drops blanks and repeats, keeping the user's first wording's summary", () => {
     const roles = scoringRoles([" Data  Analyst", "", "data analyst"], ["first", null, "second"]);
     assert.deepEqual(
-      roles.map((role) => [role.title, role.signals.summary]),
+      roles.map((role) => [role.title, role.summary]),
       [["data analyst", "first"]],
     );
-  });
-
-  it("gives each role its title's words and field", () => {
-    const [role] = scoringRoles(["Graduate Software Engineers"], [null]);
-    assert.deepEqual(role!.signals, { words: ["software", "engineer"], field: "tech", summary: null });
   });
 });
 

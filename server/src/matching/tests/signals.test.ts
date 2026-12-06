@@ -1,15 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import {
-  coreWords,
-  jobSummaryText,
-  roleSignals,
-  roleSummaryText,
-  stageRoleTitle,
-  titleField,
-  titleWords,
-  wordOverlap,
-} from "../signals.js";
+import { cleanTitle, jobSummaryText, roleSummaryText, stageRoleTitle, titleField, titleWords } from "../signals.js";
 
 describe("titleWords", () => {
   it("keeps a title's meaningful words without its stage and seniority words, places and work terms, singular", () => {
@@ -30,28 +21,6 @@ describe("titleWords", () => {
     assert.deepEqual(titleWords("full time position"), []);
     // A title that is only a stage word keeps it, as baseTitle keeps a title it would leave empty.
     assert.deepEqual(titleWords("graduate"), ["graduate"]);
-  });
-});
-
-describe("coreWords", () => {
-  it("keeps the words that name a field, not the kind of work or the student stage", () => {
-    assert.deepEqual(coreWords(titleWords("software engineering intern")), ["software"]);
-    assert.deepEqual(coreWords(titleWords("research engineer intern")), ["research"]);
-    assert.deepEqual(coreWords(titleWords("business analyst intern")), ["business"]);
-    assert.deepEqual(coreWords(titleWords("backend developer")), ["backend"]);
-    assert.deepEqual(coreWords(["graduate", "engineer"]), []);
-  });
-});
-
-describe("wordOverlap", () => {
-  it("is the share of the role's words the job's title has", () => {
-    assert.equal(wordOverlap(["registered", "nurse"], ["registered", "nurse", "icu"]), 1);
-    assert.equal(wordOverlap(["registered", "nurse"], ["nurse", "unit", "manager"]), 0.5);
-    assert.equal(wordOverlap(["registered", "nurse"], ["chef"]), 0);
-  });
-
-  it("is 0 for a role of no words", () => {
-    assert.equal(wordOverlap([], ["nurse"]), 0);
   });
 });
 
@@ -78,16 +47,31 @@ describe("titleField", () => {
   });
 });
 
+describe("cleanTitle", () => {
+  for (const [title, clean] of [
+    ["Senior Registered Nurse - Casual", "registered nurse"],
+    ["Cook | Bannockburn | Part Time", "cook"],
+    ["Customer Success Manager, APAC", "customer success manager"],
+    ["Field Service Technician, VIC (12 months casual)", "field service technician"],
+    ["Branch Manager - Mount Gambier and Millicent, SA", "branch manager"],
+    ["Bus Driver | 2:1 | FIFO | Brisbane, QLD", "bus driver | fifo"],
+    ["Accountant - Business Advisory", "accountant - business advisory"],
+    ["Kitchen Hand - Cook", "kitchen hand - cook"],
+  ] as const) {
+    it(`reads "${title}" as "${clean}"`, () => assert.equal(cleanTitle(title), clean));
+  }
+});
+
 describe("summaries", () => {
-  it("give a job's role, field, level and required credentials, credentials in a fixed order", () => {
+  it("give a job's role, field and level", () => {
     assert.equal(
-      jobSummaryText("graduate registered nurse", { level: "entry", stage: "graduate", credentials: ["wwcc", "ahpra"] }),
-      "Role: registered nurse. Field: health. Level: entry. Must-haves: AHPRA registration, working with children check.",
+      jobSummaryText("graduate registered nurse", { level: "entry", stage: "graduate" }),
+      "Role: registered nurse. Field: health. Level: entry.",
     );
   });
 
-  it("say any level and no must-haves for a job that states neither", () => {
-    assert.equal(jobSummaryText("chef", {}), "Role: chef. Field: hospitality. Level: any. Must-haves: none.");
+  it("say any level for a job that states none", () => {
+    assert.equal(jobSummaryText("chef", {}), "Role: chef. Field: hospitality. Level: any.");
   });
 
   it("give a senior job leading a team or an organisation as lead or executive", () => {
@@ -103,10 +87,9 @@ describe("summaries", () => {
     );
   });
 
-  it("give a role at the user's level with the credentials they hold, as a job like it would read", () => {
-    const role = roleSummaryText("registered nurse", 0, new Set(["ahpra"] as const));
-    assert.equal(role, jobSummaryText("registered nurse", { level: "entry", credentials: ["ahpra"] }));
-    assert.match(roleSummaryText("registered nurse", 1, []), /Level: junior\./);
+  it("give a role at the user's level, as a job like it would read", () => {
+    assert.equal(roleSummaryText("registered nurse", 0), jobSummaryText("registered nurse", { level: "entry" }));
+    assert.match(roleSummaryText("registered nurse", 1), /Level: junior\./);
   });
 });
 
@@ -130,13 +113,10 @@ describe("stageRoleTitle", () => {
 
   it("cuts only an internship's or graduate program's title in its summary", () => {
     const title = "software developer internship | application development";
-    assert.equal(
-      jobSummaryText(title, { level: "entry", stage: "internship" }),
-      "Role: software developer. Field: tech. Level: entry. Must-haves: none.",
-    );
+    assert.equal(jobSummaryText(title, { level: "entry", stage: "internship" }), "Role: software developer. Field: tech. Level: entry.");
     assert.equal(
       jobSummaryText("software developer | application development", { level: "entry" }),
-      "Role: software developer | application development. Field: tech. Level: entry. Must-haves: none.",
+      "Role: software developer | application development. Field: tech. Level: entry.",
     );
   });
 
@@ -146,14 +126,5 @@ describe("stageRoleTitle", () => {
       jobSummaryText("internship for a software engineer (algorithms) - newcastle based", { ...facts, stage: "internship" }),
       jobSummaryText("software engineer", facts),
     );
-  });
-});
-
-describe("roleSignals", () => {
-  it("gives each role its words, field and summary, in order", () => {
-    assert.deepEqual(roleSignals(["data analyst", "chef"], 1, []), [
-      { words: ["data", "analyst"], field: "tech", summary: "Role: data analyst. Field: tech. Level: junior. Must-haves: none." },
-      { words: ["chef"], field: "hospitality", summary: "Role: chef. Field: hospitality. Level: junior. Must-haves: none." },
-    ]);
   });
 });

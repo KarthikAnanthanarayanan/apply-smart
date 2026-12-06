@@ -9,18 +9,18 @@ import { errorMessage } from "../shared/errors.js";
 import { candidateFacts, personGrade, type CandidateFacts } from "./factChecks.js";
 import { profileDetails, profileHash, profileText, ScoringProfileSchema, type ScoringProfile } from "./profileText.js";
 import type { Queryable } from "./shortlist.js";
-import { roleSignals } from "./signals.js";
+import { roleSummaryText } from "./signals.js";
 
 // What a scoring run compares, made when the user confirms their profile so the run itself is SQL and calls no AI:
-// each role's summary (signals.ts: the role at the user's grade, with the credentials they show) in role_summaries with
+// each role's summary (signals.ts: the role, its field and the user's grade) in role_summaries with
 // its embedding, made once for every user with that summary; the user's roles with their summaries in
 // user_role_summaries, in their order; and the embedding of their profile's text.
 
 // Each of the user's roles' summary, in their order: a role written two ways that normalise alike has one summary.
 export function roleSummaries(wanted: string[], candidate: CandidateFacts): string[] {
   const titles = [...new Set(wanted.map(normaliseTitle).filter(Boolean))];
-  const signals = roleSignals(titles, personGrade(candidate, titles), candidate.credentials);
-  const summaryOf = new Map(titles.map((title, i) => [title, signals[i]!.summary]));
+  const grade = personGrade(candidate, titles);
+  const summaryOf = new Map(titles.map((title) => [title, roleSummaryText(title, grade)]));
   return wanted.map((role) => summaryOf.get(normaliseTitle(role))!);
 }
 

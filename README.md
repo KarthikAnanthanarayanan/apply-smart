@@ -100,7 +100,7 @@ flowchart TB
   subgraph SAVE["SAVE AND EMBED"]
     direction RL
     E1("<b>Skip unchanged</b><br/><small>content_hash</small>"):::step
-    E2("<b>Clean the ad</b><br/><small>facts · key · title signals</small>"):::step
+    E2("<b>Clean the ad</b><br/><small>facts · key · summary</small>"):::step
     E3("<b>Save jobs</b><br/><small>upsert · storedRaw</small>"):::step
     E4("<b>Copy embeddings</b><br/><small>same ad or summary</small>"):::step
     E5("<b>Embed new</b><br/><small>ads · summaries</small>"):::step
@@ -124,12 +124,12 @@ flowchart TB
   subgraph SCORING["SCORING"]
     direction LR
     M1("<b>Read profile</b><br/><small>embedded at confirm</small>"):::step
-    M2("<b>Role match</b><br/><small>summaries · title words</small>"):::step
+    M2("<b>Role match</b><br/><small>summaries · copies alike</small>"):::step
     M3("<b>Ad fit</b><br/><small>vs their average fit</small>"):::step
-    M4("<b>Level</b><br/><small>below · fits · 1, 2 or 3+ up</small>"):::step
+    M4("<b>Level · stage · place</b><br/><small>2+ up · student · near · state</small>"):::step
     M5("<b>Logistic model</b><br/><small>chance · newest saved weights</small>"):::step
     M6("<b>Yours</b><br/><small>score ≥ 30 · at least 250</small>"):::step
-    M7("<b>Score · caps</b><br/><small>100 × chance · hard needs</small>"):::step
+    M7("<b>Score · caps</b><br/><small>stretched evidence · grad window</small>"):::step
     M8("<b>Save changes</b><br/><small>best 30 first · no AI</small>"):::step
     M1 --> M2
     M2 --> M3

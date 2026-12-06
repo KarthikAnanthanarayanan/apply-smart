@@ -3,8 +3,8 @@ import { embedJobSummaries } from "../ai/embeddings/embeddings.js";
 import { changesOnRereading, type SavedJob } from "../jobs/ingest/jobContent.js";
 import { closeDatabasePool, query } from "../shared/database.js";
 
-// Reads every saved job again with the current rules (jobContent.ts: readFromTitleAndAd: its facts, title words and
-// field, and summary) and saves what changed, then embeds the summaries that changed. For a change to those rules that
+// Reads every saved job again with the current rules (jobContent.ts: readFromTitleAndAd: its facts and summary) and
+// saves what changed, then embeds the summaries that changed. For a change to those rules that
 // shouldn't wait for each job's board to change: the nightly sync only saves a job again when what's fetched changes
 // (or READ_VERSION does). A job's cleaned ad isn't read again: it needs every ad its employer has open now, which only a
 // sync has. By hand: APP_ENV=production npm run reread.

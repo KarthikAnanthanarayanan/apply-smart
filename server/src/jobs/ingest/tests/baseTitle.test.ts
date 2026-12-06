@@ -48,6 +48,13 @@ describe("baseTitle", () => {
     assert.equal(baseTitle("nurse - graduate"), "nurse");
   });
 
+  it("drops a joining word the seniority words started, and an alternative they made the same as the one before", () => {
+    assert.equal(baseTitle("intermediate and senior guidewire developers"), "guidewire developers");
+    assert.equal(baseTitle("finance manager/senior finance manager"), "finance manager");
+    assert.equal(baseTitle("associate / senior associate, corporate"), "associate, corporate");
+    assert.equal(baseTitle("assistant manager/manager - business advisory"), "assistant manager - business advisory");
+  });
+
   it("is its own base", () => {
     for (const title of ["graduate software engineer", "senior - marketing manager", "2027 graduate program - engineering"])
       assert.equal(baseTitle(baseTitle(title)), baseTitle(title));

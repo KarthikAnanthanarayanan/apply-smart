@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { Education } from "../../resumes/profile.js";
-import { candidateFacts, educationLine, experienceGrade, missingCredentials, personGrade, personStage } from "../factChecks.js";
+import { candidateFacts, educationLine, experienceGrade, personGrade, personStage } from "../factChecks.js";
 import type { ProfileDetails } from "../profileText.js";
 
 const DEC_2026 = new Date("2026-12-04T00:00:00Z");
@@ -31,7 +31,6 @@ const study = (
 const NURSE = candidateFacts(
   details({
     summary: "Graduate nurse and Australian permanent resident.",
-    skills: ["AHPRA registered", "Medication administration"],
     education: [study("Bachelor of Nursing", 2025, true, "Deakin University"), study("VCE", 2021, true, "Geelong High School")],
   }),
   DEC_2026,
@@ -47,36 +46,19 @@ const ELECTRICIAN = candidateFacts(
   details({
     level: "senior",
     years_experience: 12,
-    skills: ["A-Grade Electrical Licence (QLD)", "White Card", "Driver licence C class"],
     experience: [{ title: "Electrician", company: "Sparks Co", start: "2014-02", end: null, highlights: [] }],
   }),
   DEC_2026,
 );
 
 describe("candidateFacts", () => {
-  it("reads credentials, the latest tertiary graduation year, years and stage", () => {
-    assert.deepEqual([...NURSE.credentials], ["ahpra", "practising_certificate"]);
+  it("reads the latest tertiary graduation year, years and stage", () => {
     assert.equal(NURSE.graduationYear, 2025);
     assert.equal(NURSE.stage, "graduated");
     assert.equal(STUDENT.graduationYear, 2027);
     assert.equal(STUDENT.stage, "final");
-    assert.deepEqual([...ELECTRICIAN.credentials], ["electrical_licence", "white_card", "driver_licence"]);
     assert.equal(ELECTRICIAN.graduationYear, null);
     assert.equal(ELECTRICIAN.yearsExperience, 12);
-  });
-
-  it("counts a health practitioner's AHPRA registration as their practising certificate", () => {
-    assert.ok(!missingCredentials(NURSE).includes("practising_certificate"));
-    assert.ok(missingCredentials(STUDENT).includes("practising_certificate"));
-  });
-});
-
-describe("missingCredentials", () => {
-  it("lists only the capping credentials the profile doesn't show: no driver licence or checks", () => {
-    const missing = missingCredentials(ELECTRICIAN);
-    assert.ok(missing.includes("ahpra"));
-    assert.ok(!missing.includes("electrical_licence"));
-    for (const never of ["driver_licence", "police_check", "wwcc", "ndis_screening"]) assert.ok(!missing.includes(never));
   });
 });
 

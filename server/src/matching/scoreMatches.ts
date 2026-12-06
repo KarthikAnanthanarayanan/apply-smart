@@ -5,12 +5,11 @@ import type { ResumeProfile } from "../resumes/profile.js";
 import { loadLatestResumeProfile } from "../resumes/resumes.js";
 import { query, queryInParallel, SCORING_CONNECTIONS } from "../shared/database.js";
 import { errorMessage } from "../shared/errors.js";
-import { candidateFacts, missingCredentials, personGrade, type CandidateFacts } from "./factChecks.js";
+import { candidateFacts, personGrade, type CandidateFacts } from "./factChecks.js";
 import { type MatchFormula } from "./matchFormula.js";
 import { modelInUse } from "./modelInUse.js";
 import { profileDetails, profileHash, profileText, ScoringProfileSchema, type ScoringProfile } from "./profileText.js";
 import { scoreAndSave, type Role, type SavingProgress, type ScoringArgs, type ScoringStats } from "./shortlist.js";
-import { titleField, titleWords } from "./signals.js";
 
 // Database calls, passed in so tests can run without them. A scoring run is SQL with the trained weights (weights.ts)
 // and calls no AI: confirming the profile embedded what it compares (userRoles.ts).
@@ -125,7 +124,6 @@ export function scoringArgs(userId: string, inputs: ScoringInputs, formula: Matc
       roles.map((role) => role.title),
     ),
     stage: candidate.stage,
-    missingCredentials: missingCredentials(candidate),
     graduationYear: candidate.graduationYear,
     thisYear: now.getFullYear(),
     formula,
@@ -133,14 +131,14 @@ export function scoringArgs(userId: string, inputs: ScoringInputs, formula: Matc
 }
 
 // The user's roles as scoring compares them: normalised, without blanks or repeats (the first wording of a role kept),
-// each with its words, field and saved summary (summaries[i] is wanted[i]'s, null while it isn't worked out).
+// each with its saved summary (summaries[i] is wanted[i]'s, null while it isn't worked out).
 export function scoringRoles(wanted: ScoringProfile["wanted_roles"], summaries: (string | null)[]): Role[] {
   const summaryOf = new Map<string, string | null>(); // normalised title -> its first wording's summary
   wanted.forEach((role, i) => {
     const title = normaliseTitle(role);
     if (title && !summaryOf.has(title)) summaryOf.set(title, summaries[i] ?? null);
   });
-  return [...summaryOf].map(([title, summary]) => ({ title, signals: { words: titleWords(title), field: titleField(title), summary } }));
+  return [...summaryOf].map(([title, summary]) => ({ title, summary }));
 }
 
 // One line for a run's log.

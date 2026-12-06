@@ -145,8 +145,8 @@ await boss.work(DISPATCH_MATCH_SCORING, () =>
   }),
 );
 
-// A role whose summary isn't worked out (moved from profiles.wanted_roles by migration 0090, or not embedded when its
-// user confirmed) gets it before any scoring run starts here, so runs stay SQL alone.
+// A role whose summary isn't worked out (moved from profiles.wanted_roles by migration 0090, cleared by 0101 when
+// summaries changed, or not embedded when its user confirmed) gets it before any scoring run starts here, so runs stay SQL alone.
 try {
   const filled = await fillMissingSummaries();
   if (filled.users > 0) console.log(`Worked out the role summaries of ${filled.users} users`);

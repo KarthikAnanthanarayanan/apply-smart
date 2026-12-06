@@ -64,7 +64,6 @@ describe("browser privileges", { skip: !DATABASE_URL && "DATABASE_URL isn't set"
   it("reads nothing else straight from the database: the API reads it", async () => {
     for (const table of ["profiles", "user_role_summaries", "resumes", "companies", "jobs", "role_summaries"])
       assert.match((await attempt(`select 1 from ${table} limit 1`)) ?? "", /permission denied/, table);
-    assert.match((await attempt("select text_array('[]'::jsonb)")) ?? "", /permission denied/);
   });
 
   it("can't write its profile or roles, which only the API does", async () => {

@@ -4,10 +4,9 @@ import { headingSide } from "./adSections.js";
 import { jobDescription } from "./jobDescription.js";
 import { PAY_UNITS, readPay, type Pay } from "./pay.js";
 
-// What a job's ad says about who can do it, read by regular expressions as the job is saved and kept in
-// raw_data.facts. Each fact is read only from a statement that makes it a requirement: a credential in a desirable
-// list or one they can still be "working towards" or "eligible for" is no fact. A fact the ad doesn't state is left
-// out, so {} is an ad that states none.
+// What a job's title and ad say about who can do it, read by regular expressions as the job is saved and kept in
+// raw_data.facts: its level and stage, a graduation window it restricts to and its pay. A fact the ad doesn't state is
+// left out, so {} is an ad that states none.
 
 // How senior a title or ad reads, finest first: stored as a level (entry, mid or senior, as profiles have) and, for
 // interns and graduates, a stage.
@@ -34,28 +33,6 @@ const SENIORITY_STAGE: Partial<Record<Seniority, Stage>> = { intern: "internship
 // The job types (metadata.ts) that make a stage when the title names none.
 const TYPE_STAGE: Record<string, Stage> = { internship: "internship", cadetship: "internship", graduate: "graduate" };
 
-// Licences and registrations a job requires its people to hold, and the checks it runs before they start.
-export const CREDENTIALS = [
-  "ahpra",
-  "cpa_ca",
-  "electrical_licence",
-  "white_card",
-  "driver_licence",
-  "forklift_licence",
-  "rsa",
-  "teacher_registration",
-  "practising_certificate",
-  "security_clearance",
-  "police_check",
-  "wwcc",
-  "ndis_screening",
-] as const;
-export type Credential = (typeof CREDENTIALS)[number];
-
-// Checks an employer runs or a candidate gets in days: a statement that they'll be done before starting still makes
-// them a requirement.
-const CHECKS = new Set<Credential>(["police_check", "wwcc", "ndis_screening"]);
-
 // When candidates must have studied: graduated from..to (inclusive), in their penultimate or final year, or graduated
 // within the last recentYears years. Any one of them is enough.
 export interface GraduationWindow {
@@ -71,23 +48,17 @@ export interface JobFacts {
   stage?: Stage;
   leads?: Leads; // a senior title over people: lead (a team) or exec (head of, director, C-level)
 
-  credentials?: Credential[];
   graduation?: GraduationWindow;
   pay?: Pay; // what the ad says it pays (pay.ts)
 }
 
-// Facts as stored: anything unreadable, or a credential this code no longer knows, is dropped rather than failing. A
+// Facts as stored: anything unreadable is dropped rather than failing. A
 // job saved before levels and stages has a seniority instead, read as the level and stage it maps to.
 const StoredFactsSchema = z.object({
   level: z.enum(LEVELS).optional().catch(undefined),
   stage: z.enum(STAGES).optional().catch(undefined),
   leads: z.enum(LEADS).optional().catch(undefined),
   seniority: z.enum(SENIORITIES).optional().catch(undefined),
-  credentials: z
-    .array(z.string())
-    .optional()
-    .catch(undefined)
-    .transform((keys) => keys?.filter((key): key is Credential => (CREDENTIALS as readonly string[]).includes(key))),
   graduation: z
     .object({
       from: z.number().int().optional(),
@@ -108,12 +79,11 @@ const StoredFactsSchema = z.object({
 export function readJobFacts(stored: unknown): JobFacts {
   const parsed = StoredFactsSchema.safeParse(stored ?? {});
   if (!parsed.success) return {};
-  const { seniority, credentials, graduation, pay } = parsed.data;
+  const { seniority, graduation, pay } = parsed.data;
   return compact({
     level: parsed.data.level ?? (seniority && SENIORITY_LEVEL[seniority]),
     stage: parsed.data.stage ?? (seniority && SENIORITY_STAGE[seniority]),
     leads: parsed.data.leads ?? (seniority === "lead" || seniority === "exec" ? seniority : undefined),
-    credentials: credentials?.length ? credentials : undefined,
     graduation,
     pay,
   });
@@ -124,14 +94,12 @@ export function readJobFacts(stored: unknown): JobFacts {
 export function jobFacts(title: string, raw: unknown, employmentType: string | null = null): JobFacts {
   const statements = adStatements(raw);
   const graduation = graduationWindow(statements);
-  const credentials = CREDENTIALS.filter((key) => statements.some((statement) => requiresCredential(statement, key)));
   const graded = seniority(title, textSeniority(statements, graduation));
   const stage = (graded && SENIORITY_STAGE[graded]) ?? (employmentType ? TYPE_STAGE[employmentType] : undefined);
   return compact({
     level: graded ? SENIORITY_LEVEL[graded] : stage ? "entry" : undefined,
     stage,
     leads: graded === "lead" || graded === "exec" ? graded : undefined,
-    credentials: credentials.length > 0 ? credentials : undefined,
     graduation,
     pay: readPay(jobDescription(raw, Infinity)) ?? undefined,
   });
@@ -179,25 +147,14 @@ function adStatements(raw: unknown): Statement[] {
   return statements;
 }
 
-// ---- Whether a statement makes something a requirement ----
+// ---- Words that make a statement only a wish ----
 
 // Only wanted, or only an example.
 const SOFT =
   /\b(desirabl\w*|preferr\w*|advantag\w*|highly (regarded|valued|desirable|looked upon)|well regarded|nice[- ]to[- ]have|bonus|ideally|beneficial|a plus|an asset|not (essential|required|mandatory|necessary|needed)|welcome[ds]?|favourabl\w*|favorabl\w*|encourag\w*|may (include|require|be (required|needed|asked))|(will|may|can) (also )?be considered|e\.g\.?|for example|such as|optional|(as|where|if) applicable)(?![\w-])/i;
-// Not needed yet: one they can get once hired, or are working towards.
+// Not had yet: something they can get once hired, or are working towards.
 const OBTAINABLE =
   /\b(working towards?|studying towards?|progress(ing)? towards?|willing(ness)? to (obtain|get|complete|undertake|undergo|apply)|abilit(y|ies) to (obtain|get|gain|hold|achieve|undergo)|(able|capable) (to|of) (obtain|get|gain|hold|achieve)\w*|(obtain|obtaining|gain|gaining|get)( and| &) (maintain|retain|hold|keep)|eligib\w* (for|to)|or eligib\w*|prior to (commencement|commencing|starting|your start)|before (commencement|commencing|starting|you start)|(we|we'll|we will|will) (support|assist|help|sponsor|pay|cover|provide|arrange|organise|organize)\b|support (you )?(to|with|in) (obtain|get|gain|complet)|(obtain|obtained|gain|gained) (upon|after|once|within|on)|in the process of|pre-?employment|or (the )?(abilit(y|ies)|eligibility|willingness)|gain and be able|underway|under way|in progress|near(ing)? completion|(partly|partially) (completed|qualified)|(currently )?(undertaking|pursuing|completing)|commenced|(intention|intend\w*|plan\w*) to (undertake|commence|complete|start|study))\b/i;
-// Said outright: enough on its own anywhere.
-const STRICT = /\b(must|required?|requires|requirement|essential|mandatory|current|valid|hold|holds|holding|unrestricted)\b/i;
-// Also enough before any heading, where the requirements of short ads sit.
-const STRONG = new RegExp(
-  `${STRICT.source}|\\b(you('ll| will)? need|need(s)? to (have|hold|be)|to be considered|necessary|minimum|at least|you have|possess)\\b`,
-  "i",
-);
-// Said so plainly that it outweighs a soft word elsewhere in the sentence, or a desirable heading (that ended a while
-// back, or an ad that mixes the two).
-const MUST =
-  /\b(must|mandatory|essential|required|requirement|condition of (employment|engagement)|(you('ll| will) )?need to (be|have|hold))\b/i;
 
 // The clause of text (between commas, semicolons and brackets) that holds index.
 function clauseAt(text: string, index: number): string {
@@ -205,94 +162,6 @@ function clauseAt(text: string, index: number): string {
   const start = Math.max(...[",", ";", "(", ")"].map((mark) => before.lastIndexOf(mark))) + 1;
   const ends = [",", ";", "(", ")"].map((mark) => text.indexOf(mark, index)).filter((at) => at !== -1);
   return text.slice(start, ends.length > 0 ? Math.min(...ends) : text.length);
-}
-
-// An aside that opens with a soft word ("(highly regarded)", "(or willingness to obtain)") is about all the statement;
-// any other ("(NV1 or higher preferred)") only about what it's in.
-const OPENS_SOFT = new RegExp(`^\\(\\s*(?:(?:a|an|the|or|and|but|is|are|this is)\\s+)*(?:${SOFT.source}|${OBTAINABLE.source}|not\\b)`, "i");
-
-function withoutAsides(text: string, index: number): string {
-  return text.replace(/\([^()]*\)/g, (aside, at: number) =>
-    (index >= at && index < at + aside.length) || OPENS_SOFT.test(aside) ? aside : " ",
-  );
-}
-
-// Whether the statement requires what pattern matches at index, rather than only wanting it or naming an example.
-function requires(statement: Statement, index: number, obtainableCounts: boolean): boolean {
-  const clause = clauseAt(statement.text, index);
-  const notYet = (text: string) => SOFT.test(text) || (!obtainableCounts && OBTAINABLE.test(text));
-  if (notYet(clause)) return false;
-  if (statement.desirable) return MUST.test(clause);
-  if (notYet(withoutAsides(statement.text, index)) && !MUST.test(clause)) return false;
-  if (statement.side === "requires") return true;
-  return statement.side === "opening" ? STRONG.test(statement.text) : STRICT.test(clause);
-}
-
-// ---- Credentials ----
-
-const CREDENTIAL_PATTERNS: Record<Credential, RegExp> = {
-  ahpra:
-    /\bAHPRA\b|\bNMBA\b|\baustralian health practitioner regulation agency\b|\bregist(?:ered|ration) with (?:the )?(?:nursing and midwifery|medical|psychology|pharmacy|physiotherapy|dental|occupational therapy|paramedicine|podiatry|optometry) board\b|\bregistration as an? (?:registered nurse|enrolled nurse|RN|EN|midwife|medical practitioner|psychologist|pharmacist|physiotherapist|occupational therapist|dentist|paramedic|podiatrist|optometrist|radiographer)\b/i,
-  cpa_ca:
-    /\bCPA\b(?=\s*(?:\/|,|\bor\b|\band\b|\)|\.|$|qualif|designat|certif|member|program|australia|status|accredit))|\b(?:qualified|certified|member of(?: the)?)\s+CPA\b|\bCA ?ANZ\b|\bchartered accountants?\b(?! australia and new zealand)(?!,? (?:engineers|cpa) australia)|\bCA\s*(?:\/|\bor\b|,)\s*CPA\b|\bACCA\b/i,
-  electrical_licence:
-    /\b[AB][- ]?grade (?:electrical )?(?:licen[cs]e|electrician)\b|\belectrical (?:worker'?s?\s+|contractor'?s?\s+|trade\s+)?licen[cs]e\b|\blicensed electrician\b|\belectrician'?s? licen[cs]e\b|\bEWL\b/i,
-  white_card: /\bwhite card\b|\bconstruction (?:safety )?induction(?: card)?\b|\bgeneral construction induction\b|\bCIC card\b/i,
-  driver_licence: /\bdriv(?:er|ers|ing)['’]?s?['’]?\s*licen[cs]e\b|\b(?:car|manual|c[- ]?class|class[- ]c)\s+licen[cs]e\b/i,
-  forklift_licence:
-    /\bforklift (?:truck )?(?:licen[cs]e|ticket|certificate|high risk)\b|\bL[FO] (?:class )?licen[cs]e\b|\bhigh[- ]risk (?:work )?licen[cs]e \(?LF\b/i,
-  rsa: /\bresponsible service of alcohol\b|\b(?:current|valid|hold(?:ing)?|have|with)(?: an?)? (?:nsw |vic |qld |wa |sa |tas )?RSA\b|\bRSA (?:certificate|cert|accreditation|qualification|card|competency)\b|\bRSA\s*(?:\/|and|&)\s*RC?G\b/i,
-  teacher_registration:
-    /\b(?:VIT|NESA|QCT|TRB|TRBWA|TQI)\b (?:registration|accreditation|registered|accredited)|\bteacher(?:s|'s)? registration\b|\bregist(?:ered|ration) (?:as an? |with the )?teacher\b|\b(?:registration|accreditation) with (?:the )?(?:victorian institute of teaching|NSW education standards authority|queensland college of teachers|teacher(?:s)? registration board)\b/i,
-  practising_certificate:
-    /\bpractising certificate\b|\badmitt(?:ed|ance) (?:to practi[cs]e |as an? )(?:lawyer|solicitor|legal practitioner|barrister)\b|\badmitted to (?:the )?(?:roll|supreme court)\b/i,
-  security_clearance:
-    /\b(?:NV-?[12]|negative vetting(?: level [12])?|baseline|positive vetting|PV|TSPV)\b(?:[- ]level)?\s+(?:security\s+)?clearance\b|\b(?:security|defence) clearance\b/i,
-  police_check: /\bpolice (?:check|clearance|history check|certificate)\b|\bcriminal (?:history|record) check\b/i,
-  wwcc: /\bworking with (?:children|vulnerable people) (?:check|clearance|card|registration)\b|\bWWCC\b|\bWWVP\b|\bblue card\b|\bochre card\b/i,
-  ndis_screening: /\bNDIS (?:worker )?(?:screening|check|clearance)\b/i,
-};
-
-// "or an equivalent", "or similar": no alternative to what came before.
-const EQUIVALENT =
-  /\s*(?:\bor\b|\band\/or\b|\/)\s*(?:an?\s+)?(?:equivalent|similar|higher|above|comparable|interstate equivalent|related)\b[\w ]*/gi;
-const ALTERNATIVE = /\band\/or\b|\bor\b|(?<=[A-Za-z)]\s?)\/(?=\s?[A-Za-z(])/gi;
-const ALTERNATIVE_BOUNDARY = /[,;:()]|\band\b(?!\/)|\bwith\b/i;
-
-// Whether the statement offers the credential as one of several ways in ("trade qualifications or an electrical
-// licence", "CA, CPA or a qualified lawyer"), so no one of them is required. Two ways of naming the same credential
-// ("CPA or CA", "an electrical licence/restricted electrical licence") are still one requirement.
-function isAlternative(text: string, pattern: RegExp): boolean {
-  const cleaned = text.replace(EQUIVALENT, "");
-  for (const or of cleaned.matchAll(ALTERNATIVE)) {
-    const left = cleaned.slice(0, or.index).split(ALTERNATIVE_BOUNDARY).at(-1)!;
-    const right = cleaned.slice(or.index + or[0].length).split(ALTERNATIVE_BOUNDARY)[0]!;
-    if (pattern.test(left) !== pattern.test(right) && /\w/.test(left) && /\w/.test(right)) return true;
-  }
-  return false;
-}
-
-// Names of the credential that only count as one next to another of its names ("CA or CPA").
-const SAME_CREDENTIAL: Partial<Record<Credential, RegExp>> = {
-  cpa_ca: /\b(CA|CPA|ACCA|CA ?ANZ|chartered accountants?|certified practising accountants?)\b/i,
-};
-
-// "CPA" is also cost per acquisition.
-const ACCOUNTING =
-  /\b(accountan\w*|accounting|qualifi\w*|qualified|chartered|CA|CAANZ|ACCA|studies|program(me)?|member\w*|designation|certified)\b/i;
-
-// What a statement can say one can get instead: "a clearance is required; applicants must be eligible to obtain one".
-const OBTAINED_LATER = new RegExp(
-  `(?:${OBTAINABLE.source})[^.;]{0,60}?\\b(one|it|clearances?|licen[cs]es?|registration|card|certificat\\w+|qualifications?)\\b`,
-  "i",
-);
-
-function requiresCredential(statement: Statement, key: Credential): boolean {
-  const pattern = CREDENTIAL_PATTERNS[key];
-  const match = pattern.exec(statement.text);
-  if (!match || (key === "cpa_ca" && !ACCOUNTING.test(statement.text))) return false;
-  if (!CHECKS.has(key) && OBTAINED_LATER.test(statement.text)) return false;
-  return requires(statement, match.index, CHECKS.has(key)) && !isAlternative(statement.text, SAME_CREDENTIAL[key] ?? pattern);
 }
 
 // ---- Seniority ----
@@ -378,7 +247,7 @@ const NO_EXPERIENCE = /\bno (?:prior |previous )?experience (?:is )?(?:necessary
 
 // The level a title that names none implies: a graduation window's, or the years of experience the ad asks for. Years
 // only wished for ("ideally 3+ years", "would suit someone with 3-7 years") still say what level the job is pitched at,
-// so unlike a credential they count without a word that makes them a must.
+// so they count without a word that makes them a must.
 function textSeniority(statements: Statement[], graduation: GraduationWindow | undefined): Seniority | undefined {
   if (graduation) return graduation.penultimate && !graduation.finalYear && !graduation.recentYears ? "intern" : "graduate";
   let years: number | null = null;

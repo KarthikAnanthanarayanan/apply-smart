@@ -9,7 +9,7 @@ const DRIVER_AD = [
   "What you'll do",
   "Deliver parcels across the inner west on a set run, loading the van each morning and keeping the delivery log up to date.",
   "What you'll need",
-  "You must hold a current driver licence and be comfortable lifting parcels of up to 20 kg throughout the day.",
+  "You must have 2+ years of experience driving a van and be comfortable lifting parcels of up to 20 kg throughout the day.",
   "Experience with a handheld scanner, or a willingness to learn one in your first week, is a plus.",
   "About us",
   "We are a family business that has delivered for local shops for thirty years.",
@@ -31,7 +31,7 @@ describe("withReadFacts", () => {
   it("adds the ad's facts, its cleaned ad and the key of its content, which jobs with the same content share", () => {
     const raw = { descriptionPlain: DRIVER_AD };
     const read = withReadFacts("Delivery Driver", raw);
-    assert.deepEqual((read.facts as { credentials?: string[] }).credentials, ["driver_licence"]);
+    assert.deepEqual(read.facts, { level: "mid" });
     assert.equal(typeof read.ad, "string");
     assert.doesNotMatch(read.ad as string, /family business/);
     assert.equal(read.content_key, contentKey(contentText("Delivery Driver", read)!));
@@ -47,10 +47,10 @@ describe("withReadFacts", () => {
   });
 
   it("saves a job with too little ad as having none: a null ad and no key, its facts still read", () => {
-    const read = withReadFacts("Delivery Driver", { descriptionPlain: "You must hold a current driver licence." });
+    const read = withReadFacts("Delivery Driver", { descriptionPlain: "You must have 2+ years of experience driving." });
     assert.equal(read.ad, null);
     assert.equal(read.content_key, undefined);
-    assert.deepEqual((read.facts as { credentials?: string[] }).credentials, ["driver_licence"]);
+    assert.deepEqual(read.facts, { level: "mid" });
   });
 
   it("reads again what a job saved before had, and leaves no key on a job with no content", () => {
@@ -62,19 +62,14 @@ describe("withReadFacts", () => {
     assert.equal(edited.descriptionPlain, "");
   });
 
-  it("adds its title's words and field and its summary, which the match model reads", () => {
+  it("adds its summary, which the match model reads", () => {
     const read = withReadFacts("Graduate Delivery Driver - Sydney", { descriptionPlain: DRIVER_AD });
-    assert.deepEqual(read.title_words, ["delivery", "driver"]);
-    assert.equal(read.title_field, "trades");
     // A graduate job: its summary names the role without the program around it (stageRoleTitle).
-    assert.equal(read.summary, "Role: delivery driver. Field: trades. Level: entry. Must-haves: driver licence.");
+    assert.equal(read.summary, "Role: delivery driver. Field: trades. Level: entry.");
   });
 
-  it("reads the title signals again rather than keeping a saved job's", () => {
-    const saved = { descriptionPlain: DRIVER_AD, title_words: ["old"], title_field: "health", summary: "old" };
-    const read = withReadFacts("Courier", saved);
-    assert.deepEqual(read.title_words, ["courier"]);
-    assert.equal(read.title_field, "other");
+  it("reads the summary again rather than keeping a saved job's", () => {
+    const read = withReadFacts("Courier", { descriptionPlain: DRIVER_AD, summary: "old" });
     assert.match(read.summary as string, /^Role: courier\./);
   });
 });
@@ -87,8 +82,6 @@ describe("storedRaw", () => {
       facts: {},
       ad: "Drive",
       content_key: "k",
-      title_words: ["drive"],
-      title_field: "trades",
       summary: "Role: drive.",
       source: "prosple",
       location: "Sydney",
@@ -100,8 +93,6 @@ describe("storedRaw", () => {
       facts: {},
       ad: "Drive",
       content_key: "k",
-      title_words: ["drive"],
-      title_field: "trades",
       summary: "Role: drive.",
     });
   });

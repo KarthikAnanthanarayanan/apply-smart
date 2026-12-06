@@ -51,6 +51,13 @@ const key = (text: string) =>
     .replace(/[^a-z]+/g, " ")
     .trim();
 
+const TOWN_NAMES = new Set(towns.map((town) => key(town.name)));
+
+// Whether text (any case) is the name of an Australian city or town.
+export function isTownName(text: string): boolean {
+  return TOWN_NAMES.has(key(text));
+}
+
 // Kilometres between two points on the earth's surface.
 function kilometresBetween(a: Town, b: Town): number {
   const radians = (degrees: number) => (degrees * Math.PI) / 180;

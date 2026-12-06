@@ -32,11 +32,11 @@ const PROFILE = {
 };
 const DETAILS = profileDetails(PROFILE, RESUME);
 const HASH = profileHash(profileText(DETAILS));
-const NURSE = "Role: registered nurse. Field: health. Level: junior. Must-haves: AHPRA registration, practising certificate.";
-const MIDWIFE = "Role: midwife. Field: health. Level: junior. Must-haves: AHPRA registration, practising certificate.";
+const NURSE = "Role: registered nurse. Field: health. Level: junior.";
+const MIDWIFE = "Role: midwife. Field: health. Level: junior.";
 
 describe("roleSummaries", () => {
-  it("is each role's summary in the user's order, at their grade with the credentials they show; a role written twice has one", () => {
+  it("is each role's summary in the user's order, at their grade; a role written twice has one", () => {
     assert.deepEqual(roleSummaries(PROFILE.wanted_roles, candidateFacts(DETAILS, NOW)), [NURSE, MIDWIFE, NURSE]);
   });
 

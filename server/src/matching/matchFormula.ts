@@ -1,110 +1,76 @@
 // How a user's matches are picked and graded, with no AI call. For every open job, the scoring SQL (shortlist.ts) works
-// out a handful of signals for the user, multiplies each by its weight (the MODEL below, learned from labelled
-// jobs: learnWeights.ts) and adds them up: the job's evidence total. That gives its chance of being a good match, and
-// its score. Every user's jobs are scored with the same weights; only their signals differ. The signals, for one user:
-//   roleMatch     the cosine similarity of its summary (its title without stage and seniority words, field, level and
-//                 required credentials: jobSummaryText) to the nearest of the user's role summaries (the role, its field,
-//                 their level and credentials: roleSummaryText)
-//   roleMatchGap  roleMatch less the user's best roleMatch over every open job (0 for their best job, below 0 else)
+// out eight signals for the user, multiplies each by its weight (the MODEL below, learned from labelled jobs:
+// learnWeights.ts) and adds them up: the job's evidence total. That gives its chance of being a good match, and its
+// score. Every user's jobs are scored with the same weights; only their signals differ. The signals, for one user:
+//   roleMatch     how alike its summary (its cleaned title, field and level: jobSummaryText) and the nearest of the
+//                 user's role summaries (the role, its field and their level: roleSummaryText) are: the cosine
+//                 similarity of their embeddings
 //   resumeFitVsYourAverage  how much more its ad resembles the user's resume than the average open job's ad does: 0
 //                 for an average ad, 1 for one a typical spread above it (standard deviations); 0 when it has no ad
-//   hasAd         1 when it has an ad
-//   levelBelow, levelFits, levelOneAbove, levelTwoAbove, levelThreeAbove
-//                 1 when its grades (shortlist.ts: GRADES, from its level, stage and leads: jobFacts) are below the user's
-//                 grade (personGrade: their level, years and roles), take it in, or start one, two or three or more
-//                 above it; all 0 when it states no level
-//   titleWordOverlap  the share of the words of the user's role its title has, the most over their roles (signals.ts:
-//                 titleWords, wordOverlap)
-//   fieldMatch    1 when its title's field (titleField) is the field of the role its summary is nearest
-//   stagePreferred    1 when it's the stage a student wants first in their own field: an internship for an early
-//                 student, a graduate program for a final-year one (factChecks' personStage, jobFacts' stage), whose
-//                 title is in the field of the role its summary is nearest and shares a core word (signals.ts:
-//                 coreWords) with one of their roles. An internship in another field gets 0.
-//   stageOther    1 when it's the other student stage: a graduate program for an early student, an internship for a
-//                 final-year one
-//   internshipAfterStudy  1 when it's an internship and the user isn't studying
-//   studentPlainRole  1 when the user is an early or final-year student and the job is neither an internship nor a
-//                 graduate program
 //   levelUnknown  1 when the job states no level
+//   levelTwoAbove 1 when the job is two or more grades above the user's (shortlist.ts: GRADES, from its level, stage and
+//                 leads: jobFacts; the user's from their level, years and roles: personGrade)
+//   studentPlainRole  1 when the user is a student (factChecks' personStage) and the job is neither an internship nor a
+//                 graduate program
+//   internshipAfterStudy  1 when it's an internship and the user isn't studying
 //   nearYou       1 when the job is within about an hour of where the user lives (nearby.ts), or remote; for someone
 //                 who wants remote work only, 1 only when it's remote; 1 for every job when their resume doesn't say
 //   inYourState   the same for their state: 1 when the job is in it, or remote
-//   placeUnknown  1 when the job states no place at all and isn't remote (0 when the user's home isn't known)
-//   levelTwoBelow 1 when the job's grades end two or more below the user's (an executive shown a manager's job)
-//   levelUnknownForBeginner  1 when the job states no level and the user is a student, graduate or junior (grade 0
-//                 or 1): for them a plain "Civil Engineer" is usually a job for someone with experience
 // The job's evidence total is the starting point plus each signal times its weight; its chance of being a good match is
 // 1 / (1 + e^-evidenceTotal), which turns any total into a number between 0 and 1 (0 gives a chance of a half).
-// Its score is 100p, between MIN_SCORE and MAX_SCORE: no job is a sure thing or hopeless. A hard requirement then
-// scales it into the range below its cap, so capped jobs keep their order: a credential they don't show to
-// credentialCap, and a graduation window they show they don't meet to windowCap (score * cap / MAX_SCORE). Yours is
-// every job not applied to scoring cutoff or more, topped up with the next best to minYours (or every open job, when
+// The score shown is that curve stretched and shifted (SCORE_STRETCH, SCORE_SHIFT), between MIN_SCORE and MAX_SCORE:
+// the same order as the chance, spread so the numbers read well. A graduation window the user shows they don't meet
+// then scales it into the range below windowCap (score * windowCap / MAX_SCORE), so capped jobs keep their order. Yours
+// is every job not applied to scoring cutoff or more, topped up with the next best to minYours (or every open job, when
 // fewer); the jobs the user applied to are graded too, and More roles has the rest, unscored.
 export const MIN_SCORE = 1;
 export const MAX_SCORE = 99;
 export const FEATURES = [
   "roleMatch",
-  "roleMatchGap",
   "resumeFitVsYourAverage",
-  "hasAd",
-  "levelBelow",
-  "levelFits",
-  "levelOneAbove",
-  "levelTwoAbove",
-  "levelThreeAbove",
-  "titleWordOverlap",
-  "fieldMatch",
-  "stagePreferred",
-  "stageOther",
-  "internshipAfterStudy",
-  "studentPlainRole",
   "levelUnknown",
+  "levelTwoAbove",
+  "studentPlainRole",
+  "internshipAfterStudy",
   "nearYou",
   "inYourState",
-  "placeUnknown",
-  "levelTwoBelow",
-  "levelUnknownForBeginner",
 ] as const;
 export type Feature = (typeof FEATURES)[number];
 export type Weights = Record<Feature, number>;
 
 // The model as trained from the labelled jobs: its version, when it was trained, and its starting point and weights. The
 // nightly recalibration saves newer versions in match_models, and scoring uses the newest (modelInUse.ts).
-// Version 6, trained 2026-12-06: learned from 4,252 jobs labelled GOOD, OKAY or BAD for 40 test people across every
-// level (school leavers to executives, students in their first and final years) and 27 occupations, with the weight
-// restraint picked by 4 practice rounds over those people (0.277 mistakes on people it didn't learn from). Checked on
-// 18 other people (mistake score 0.21 against version 5's 0.62) and, once, on 15 more held back to the end (0.33
-// against 0.55). New in this version: where the job is against where the user lives (nearYou, inYourState,
-// placeUnknown), a job two or more levels below them, and a job with no stated level for a beginner.
+// Version 7, trained 2026-12-06: the signals cut from 21 to these 8, each kept only when taking it out made the
+// ranking clearly worse for test people it wasn't learned from (and title embeddings, word overlap, field and stage
+// matches, the other level steps and the gap to the user's best added nothing). Learned from the jobs labelled GOOD,
+// OKAY or BAD for 40 test people across every level and 27 occupations, the weight restraint picked by 4 practice
+// rounds over them. Checked on 18 other people (mistake score 0.18 against version 6's 0.25 on the same jobs) and,
+// once, on 15 more held back to the end (0.25 against 0.34).
 export const MODEL = {
-  version: 6,
+  version: 7,
   trained: "2026-12-06",
-  startingPoint: -24.6477,
+  startingPoint: -32.2114,
   weights: {
-    roleMatch: 18.7291,
-    roleMatchGap: -11.0592,
-    resumeFitVsYourAverage: 0.414,
-    hasAd: -0.6345,
-    levelBelow: 0.4665,
-    levelFits: 0.5072,
-    levelOneAbove: -0.5644,
-    levelTwoAbove: -1.9536,
-    levelThreeAbove: -2.3434,
-    titleWordOverlap: 0.7021,
-    fieldMatch: 0.01,
-    stagePreferred: 1.8259,
-    stageOther: -1.5698,
-    internshipAfterStudy: -3.9647,
-    studentPlainRole: -1.6911,
-    levelUnknown: 0.1707,
-    nearYou: 1.0057,
-    inYourState: 3.3363,
-    placeUnknown: 1.3997,
-    levelTwoBelow: -0.7361,
-    levelUnknownForBeginner: 0.8844,
+    roleMatch: 28.018,
+    resumeFitVsYourAverage: 0.4207,
+    levelUnknown: 0.8197,
+    levelTwoAbove: -2.3907,
+    studentPlainRole: -2.3482,
+    internshipAfterStudy: -4.5668,
+    nearYou: 1.2653,
+    inYourState: 2.2682,
   } satisfies Weights,
   learnedWith: { weightRestraint: 0.01, sharpness: 0.25 },
 };
+
+// How the score shown is made from the evidence total: 100 / (1 + e^-(SCORE_STRETCH * evidenceTotal + SCORE_SHIFT)).
+// The chance itself is the same curve with 1 and 0, and it's often low even for a good job (a GOOD job's median chance
+// was 0.4), so shown as it is a strong match read as 40. Stretching and shifting the curve changes no job's order, and
+// was fitted so that, over the labelled jobs, GOOD jobs mostly score 70 to 95, OKAY 40 to 70 and BAD under 30, with a
+// typical top 20 spanning 40 points or more. The same for every user and every model version: the nightly
+// recalibration learns weights whose evidence totals are sized as chances, as these were, so it keeps this step.
+export const SCORE_STRETCH = 1.28;
+export const SCORE_SHIFT = 1.52;
 
 // The model's weights are the trained ones above; the rest of how Yours is picked and capped is fixed here.
 export const MATCH_FORMULA = {
@@ -112,22 +78,27 @@ export const MATCH_FORMULA = {
   weights: MODEL.weights as Weights,
   minYours: 250,
   cutoff: 30,
-  credentialCap: 40,
   windowCap: 35,
 };
 export type MatchFormula = typeof MATCH_FORMULA;
 
-// The chance a job with these features is a good match.
-export function chanceOfGoodMatch(formula: Pick<MatchFormula, "startingPoint" | "weights">, features: Record<Feature, number>): number {
-  let evidenceTotal = formula.startingPoint;
-  for (const feature of FEATURES) evidenceTotal += formula.weights[feature] * features[feature];
-  return 1 / (1 + Math.exp(-evidenceTotal));
+// A job's evidence total: the starting point plus each feature times its weight.
+export function evidenceTotal(formula: Pick<MatchFormula, "startingPoint" | "weights">, features: Record<Feature, number>): number {
+  let total = formula.startingPoint;
+  for (const feature of FEATURES) total += formula.weights[feature] * features[feature];
+  return total;
 }
 
-// A job's score from its chance of being a good match and the cap its unmet requirements set (MAX_SCORE with none).
-// The scoring SQL works out the same (shortlist.ts); the tests check it against this.
-export function matchScore(chance: number, cap: number = MAX_SCORE): number {
-  return Math.round(clamp((clamp(100 * chance) * cap) / MAX_SCORE));
+// The chance a job with these features is a good match.
+export function chanceOfGoodMatch(formula: Pick<MatchFormula, "startingPoint" | "weights">, features: Record<Feature, number>): number {
+  return 1 / (1 + Math.exp(-evidenceTotal(formula, features)));
+}
+
+// A job's score from its evidence total and the cap its unmet requirements set (MAX_SCORE with none): the stretched and
+// shifted curve, then the cap. The scoring SQL works out the same (shortlist.ts); the tests check it against this.
+export function matchScore(evidence: number, cap: number = MAX_SCORE): number {
+  const shown = 100 / (1 + Math.exp(-(SCORE_STRETCH * evidence + SCORE_SHIFT)));
+  return Math.round(clamp((clamp(shown) * cap) / MAX_SCORE));
 }
 
 function clamp(score: number): number {
