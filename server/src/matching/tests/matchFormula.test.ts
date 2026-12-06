@@ -61,18 +61,11 @@ describe("matchScore", () => {
     }
   });
 
-  it("scales a capped job into the range below its cap: graduation window 35", () => {
-    assert.equal(matchScore(20, MATCH_FORMULA.windowCap), 35);
-    assert.equal(matchScore(SCORE_CURVE[2]![0], MATCH_FORMULA.windowCap), 11); // 30 * 35 / 100, rounded
-  });
-
-  it("keeps jobs, capped or not, in the order of their evidence", () => {
-    for (const cap of [MAX_SCORE, 35]) {
-      const scores = EVIDENCE.map((evidence) => matchScore(evidence, cap));
-      assert.ok(
-        scores.every((s, i) => i === 0 || s >= scores[i - 1]!),
-        scores.join(" "),
-      );
-    }
+  it("keeps jobs in the order of their evidence", () => {
+    const scores = EVIDENCE.map((evidence) => matchScore(evidence));
+    assert.ok(
+      scores.every((s, i) => i === 0 || s >= scores[i - 1]!),
+      scores.join(" "),
+    );
   });
 });

@@ -111,7 +111,7 @@ function hasGoodAndBad(lessons: Lesson[]): boolean {
   return lessons.some((lesson) => lesson.label === "GOOD") && lessons.some((lesson) => lesson.label === "BAD");
 }
 
-// A user's lessons on jobs scoring can still use (open, and not held down by a requirement they lack), at most their
+// A user's lessons on jobs scoring can still use (open), at most their
 // MAX_LESSONS_PER_USER most recent; none when what's left has no GOOD and BAD to compare.
 export function usableLessons(lessons: Lesson[], canUse: (jobId: string) => boolean): Lesson[] {
   const newestFirst = lessons.filter((lesson) => canUse(lesson.jobId)).sort((a, b) => b.at.getTime() - a.at.getTime());

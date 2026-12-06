@@ -52,12 +52,9 @@ const ELECTRICIAN = candidateFacts(
 );
 
 describe("candidateFacts", () => {
-  it("reads the latest tertiary graduation year, years and stage", () => {
-    assert.equal(NURSE.graduationYear, 2025);
+  it("reads the years and stage", () => {
     assert.equal(NURSE.stage, "graduated");
-    assert.equal(STUDENT.graduationYear, 2027);
     assert.equal(STUDENT.stage, "final");
-    assert.equal(ELECTRICIAN.graduationYear, null);
     assert.equal(ELECTRICIAN.yearsExperience, 12);
   });
 });

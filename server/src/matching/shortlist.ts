@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { FEATURES, MAX_SCORE, SCORE_CURVE, SCORE_PIECES, type Feature, type MatchFormula } from "./matchFormula.js";
+import { FEATURES, SCORE_CURVE, SCORE_PIECES, type Feature, type MatchFormula } from "./matchFormula.js";
 import type { PersonStage } from "./factChecks.js";
 import { roleTitleText } from "./signals.js";
 
@@ -7,7 +7,7 @@ import { roleTitleText } from "./signals.js";
 // it. Each open job is read once, its summary and title compared with each of the user's roles' and its ad with their
 // profile (there's no vector index, and the mean and spread of the user's ads need every job anyway), its evidence total and
 // chance of being a good match worked out with the model's weights (matchFormula.ts), then its score: SCORE_CURVE's for
-// that total, scaled under windowCap when the user doesn't meet the job's graduation window. Yours is every job not applied to that scores the cutoff or more, topped up with the next best to
+// that total. Yours is every job not applied to that scores the cutoff or more, topped up with the next best to
 // minYours. Those and the jobs the user applied to are saved to job_matches (a row only when its score changes) and
 // every other match not applied to leaves Yours: its row is deleted, or loses its score when it holds what the user did
 // with the job (feedback). Sent as SQL from here, built for the number of roles, rather than kept as a database function.
@@ -23,9 +23,7 @@ export interface ScoringArgs {
   useProfile: boolean; // false while the profile's embedding is for text it no longer has: every resumeFitVsYourAverage is 0
   grade: number; // how senior the user is (personGrade), 0 to 5
   stage: PersonStage;
-  graduationYear: number | null;
-  thisYear: number;
-  formula: Pick<MatchFormula, "startingPoint" | "weights" | "minYours" | "cutoff" | "windowCap">;
+  formula: Pick<MatchFormula, "startingPoint" | "weights" | "minYours" | "cutoff">;
 }
 
 export interface ScoringStats {
@@ -45,7 +43,6 @@ export interface ScoredJob {
   job_id: string;
   evidence: number; // its evidence total (evidenceTotal)
   chance: number; // of a good match: chanceOfGoodMatch of that evidence
-  cap: number; // MAX_SCORE unless the user doesn't meet the job's graduation window
   role_match: number;
   title_match: number;
   resume_fit_vs_your_average: number;
@@ -80,9 +77,6 @@ const FIXED = [
   "min_yours",
   "grade",
   "person_stage",
-  "graduation_year",
-  "this_year",
-  "window_cap",
   "cutoff",
   "starting_point",
 ] as const;
@@ -92,9 +86,6 @@ const FIXED_TYPES: Record<(typeof FIXED)[number], string> = {
   min_yours: "int",
   grade: "int",
   person_stage: "text",
-  graduation_year: "int",
-  this_year: "int",
-  window_cap: "float8",
   cutoff: "float8",
   starting_point: "float8",
 };
@@ -122,16 +113,7 @@ function levelGapSql(g: string, grade: string): string {
   return `case when ${g} is null then null when lower(${g}) > ${grade} then lower(${g}) - ${grade} when upper(${g}) - 1 < ${grade} then upper(${g}) - 1 - ${grade} else 0 end`;
 }
 
-// Whether the job's graduation window (jobFacts' GraduationWindow) takes the user's graduation year: factChecks' rules.
-const MEETS_WINDOW = `(
-  (g.graduation ? 'from' and g.graduation ? 'to'
-     and params.graduation_year between (g.graduation->>'from')::int and (g.graduation->>'to')::int)
-  or (g.graduation @> '{"penultimate": true}' and params.graduation_year - params.this_year between 1 and 2)
-  or (g.graduation @> '{"finalYear": true}' and params.graduation_year - params.this_year between 0 and 1)
-  or (g.graduation ? 'recentYears' and params.graduation_year <= params.this_year
-      and params.graduation_year >= params.this_year - (g.graduation->>'recentYears')::int))`;
-
-// The statement's common part: params, applied, then graded: every open job with its features, evidence, chance, cap
+// The statement's common part: params, applied, then graded: every open job with its features, evidence, chance
 // and score.
 // Since: only the jobs changed after the last full run, graded against its averages (an incremental run).
 function scoredCtes(roleCount: number, since = false): string {
@@ -149,7 +131,7 @@ applied as (
   select m.job_id as id from job_matches m, params where m.user_id = params.user_id and m.applied_at is not null
 ),
 sims as materialized (
-  select j.id, j.stage, j.graduation,
+  select j.id, j.stage,
          ${levelGapSql("grades.g", fixedParam("grade"))} as level_gap,
          ${each((i) => `1 - (j.summary_embedding <=> (select r.embedding from role_summaries r where r.summary = ${roleSummaryParam(i)})) as s${i}`)}${comma}
          ${each((i) => `1 - (te.embedding <=> (select t.embedding from title_embeddings t where t.title = ${roleTitleParam(roleCount, i)})) as t${i}`)}${comma}
@@ -168,7 +150,7 @@ own as (
   }
 ),
 featured as (
-  select s.id, s.level_gap, s.graduation, ${roleMatch} as role_match, ${titleMatch} as title_match,
+  select s.id, s.level_gap, ${roleMatch} as role_match, ${titleMatch} as title_match,
          case when s.resume is null or not (o.resume_sd > 0) then 0.0 else (s.resume - o.resume_mean) / o.resume_sd end as resume_fit_vs_your_average,
          (s.stage is null and params.person_stage in ('early', 'final')) as student_plain_role,
          coalesce(s.stage = 'internship' and params.person_stage = 'graduated', false) as internship_after_study,
@@ -183,14 +165,12 @@ scored as (
            + ${weight("levelTwoAbove")} * coalesce((f.level_gap >= 2)::int, 0)
            + ${weight("studentPlainRole")} * f.student_plain_role::int
            + ${weight("internshipAfterStudy")} * f.internship_after_study::int
-           + ${weight("graduateBeforeFinalYear")} * f.graduate_before_final_year::int)) as evidence,
-         case when f.graduation is null or params.graduation_year is null or ${MEETS_WINDOW.replaceAll("g.graduation", "f.graduation")}
-              then ${MAX_SCORE} else params.window_cap end as cap
+           + ${weight("graduateBeforeFinalYear")} * f.graduate_before_final_year::int)) as evidence
   from featured f cross join params
 ),
 graded as materialized (
   select c.*, 1 / (1 + exp(-c.evidence)) as chance,
-         round((${curveSql("c.evidence")} * c.cap / ${MAX_SCORE})::numeric)::smallint as score
+         round(${curveSql("c.evidence")}::numeric)::smallint as score
   from scored c
 )`;
 }
@@ -264,9 +244,6 @@ function values(args: ScoringArgs): unknown[] {
     min_yours: args.formula.minYours,
     grade: args.grade,
     person_stage: args.stage,
-    graduation_year: args.graduationYear,
-    this_year: args.thisYear,
-    window_cap: args.formula.windowCap,
     cutoff: args.formula.cutoff,
     starting_point: args.formula.startingPoint,
   };
@@ -457,11 +434,11 @@ export async function scoreChanged(
   };
 }
 
-// Every open job with its features, evidence, chance and cap for the user, saving nothing: for checking the scoring.
+// Every open job with its features, evidence, chance and score for the user, saving nothing: for checking the scoring.
 export async function loadFeatures(db: Queryable, args: ScoringArgs): Promise<ScoredJob[]> {
   const { rows } = await db.query<ScoredJob>(
     `${scoredCtes(args.roles.length)}
-     select g.id as job_id, g.evidence, g.chance, g.cap, g.role_match, g.title_match, g.resume_fit_vs_your_average,
+     select g.id as job_id, g.evidence, g.chance, g.role_match, g.title_match, g.resume_fit_vs_your_average,
             g.level_gap, g.student_plain_role, g.internship_after_study, g.graduate_before_final_year
      from graded g`,
     values(args),

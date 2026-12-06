@@ -27,8 +27,7 @@
 // The job's evidence total is the starting point plus each signal times its weight; its chance of being a good match is
 // 1 / (1 + e^-evidenceTotal), which turns any total into a number between 0 and 1 (0 gives a chance of a half).
 // The score shown is the evidence total read off SCORE_CURVE, the same for every user: a higher total always scores
-// higher. A graduation window the user shows they don't meet then scales it into the range below windowCap
-// (score * windowCap / MAX_SCORE), so capped jobs keep their order. Yours is every job not applied to scoring cutoff or
+// higher. Yours is every job not applied to scoring cutoff or
 // more, topped up with the next best to minYours (or every open job, when fewer); the jobs the user applied to are
 // graded too, and More roles has the rest, unscored.
 export const MIN_SCORE = 0;
@@ -103,13 +102,12 @@ export const SCORE_PIECES = SCORE_CURVE.slice(1).map(([x1, y1, m1], i) => {
   return { from: x0, a: y0, b: m0, c: (3 * slope - 2 * m0 - m1) / h, d: (m0 + m1 - 2 * slope) / (h * h) };
 });
 
-// The model's weights are the trained ones above; the rest of how Yours is picked and capped is fixed here.
+// The model's weights are the trained ones above; the rest of how Yours is picked is fixed here.
 export const MATCH_FORMULA = {
   startingPoint: MODEL.startingPoint,
   weights: MODEL.weights as Weights,
   minYours: 250,
   cutoff: 30,
-  windowCap: 35,
 };
 export type MatchFormula = typeof MATCH_FORMULA;
 
@@ -125,10 +123,9 @@ export function chanceOfGoodMatch(formula: Pick<MatchFormula, "startingPoint" | 
   return 1 / (1 + Math.exp(-evidenceTotal(formula, features)));
 }
 
-// A job's score from its evidence total and the cap its unmet requirements set (MAX_SCORE with none): SCORE_CURVE, then
-// the cap. The scoring SQL works out the same (shortlist.ts); the tests check it against this.
-export function matchScore(evidence: number, cap: number = MAX_SCORE): number {
-  return Math.round((curveScore(evidence) * cap) / MAX_SCORE);
+// A job's score from its evidence total: SCORE_CURVE, rounded. The scoring SQL works out the same (shortlist.ts); the tests check it against this.
+export function matchScore(evidence: number): number {
+  return Math.round(curveScore(evidence));
 }
 
 // SCORE_CURVE at an evidence total, unrounded.

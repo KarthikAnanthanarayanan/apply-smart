@@ -3,7 +3,7 @@ import { loadProfileForScoring } from "../../../database/queries/profiles.js";
 import { loadLatestResumeProfile } from "../resumes/resumes.js";
 import { query, queryInParallel } from "../shared/database.js";
 import { keepOnlyIfBetter, learnWeights, limitEachMove, mistakeScore, placesInList, yoursList, type Person } from "./learnWeights.js";
-import { FEATURES, MAX_SCORE, MODEL, type MatchFormula } from "./matchFormula.js";
+import { FEATURES, MODEL, type MatchFormula } from "./matchFormula.js";
 import { modelInUse } from "./modelInUse.js";
 import { scoringArgs, scoringInputs } from "./scoreMatches.js";
 import { featuresOf, loadFeatures, type ScoredJob } from "./shortlist.js";
@@ -70,19 +70,14 @@ interface UserForLearning {
   lessons: Lesson[];
 }
 
-// 2. Every user with lessons on jobs scoring can still use: open, and not held down by a requirement they lack (a
-// capped job's score says nothing about the weights).
+// 2. Every user with lessons on jobs scoring can still use: open.
 async function usersWithLessons(rows: FeedbackRow[], formula: MatchFormula, now: Date): Promise<UserForLearning[]> {
   const users: UserForLearning[] = [];
   for (const [userId, lessons] of lessonsByUser(rows, now)) {
     const jobs = await loadUsersJobs(userId, formula, now).catch(() => null);
     if (!jobs) continue;
     const placeOfJob = new Map(jobs.map((job, i) => [job.job_id, i]));
-    const canUse = (jobId: string) => {
-      const place = placeOfJob.get(jobId);
-      return place !== undefined && jobs[place]!.cap >= MAX_SCORE;
-    };
-    const usable = usableLessons(lessons, canUse);
+    const usable = usableLessons(lessons, (jobId) => placeOfJob.has(jobId));
     if (usable.length > 0) users.push({ userId, jobs, placeOfJob, lessons: usable });
   }
   return users;
@@ -115,7 +110,6 @@ export function averageMistakes(users: UserForLearning[], formula: MatchFormula,
     const list = yoursList(
       user.jobs.map(signalsOf),
       user.jobs.map((job) => job.job_id),
-      user.jobs.map((job) => job.cap),
       formula,
     );
     scores.push(mistakeScore(labelled, placesInList(list)));

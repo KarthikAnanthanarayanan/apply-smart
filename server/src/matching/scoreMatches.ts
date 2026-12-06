@@ -166,8 +166,6 @@ export function scoringArgs(userId: string, inputs: ScoringInputs, formula: Matc
       roles.map((role) => role.title),
     ),
     stage: candidate.stage,
-    graduationYear: candidate.graduationYear,
-    thisYear: now.getFullYear(),
     formula,
   };
 }

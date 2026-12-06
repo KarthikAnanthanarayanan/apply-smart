@@ -129,8 +129,6 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
     useProfile: true,
     grade: 0,
     stage: "graduated",
-    graduationYear: null,
-    thisYear: 2026,
     formula: MODEL,
     ...over,
   });
@@ -204,22 +202,21 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
     }
   });
 
-  it("works out the evidence and chance as the model does from the features, and the score as matchScore does from the evidence and the cap", async () => {
+  it("works out the evidence and chance as the model does from the features, and the score as matchScore does from the evidence", async () => {
     await fourJobs();
-    await job("senior", title({ nurse: 0.93 }), { [USER_PROFILE]: 0.6 }, { level: "senior", graduation: { penultimate: true } });
+    await job("senior", title({ nurse: 0.93 }), { [USER_PROFILE]: 0.6 }, { level: "senior" });
     await job("graduate", title({ nurse: 0.85 }), { [USER_PROFILE]: 0.4 }, { level: "entry", stage: "graduate" });
     for (const grade of [0, 2]) {
-      const over = { grade, graduationYear: 2025 };
+      const over = { grade };
       const jobs = await features(["nurse", "midwife"], over);
       assert.equal(jobs.size, 6);
       for (const [name, j] of jobs) {
         close(j.evidence, evidenceTotal(MODEL, featuresOf(j)), `${name} evidence at ${grade}`, 1e-9);
         close(j.chance, chanceOfGoodMatch(MODEL, featuresOf(j)), `${name} at ${grade}`, 1e-12);
       }
-      assert.equal(jobs.get("senior")!.cap, 35, "outside its graduation window");
       await score(["nurse", "midwife"], { ...over, formula: { ...MODEL, minYours: 6 } });
       for (const [name, saved] of await matches())
-        assert.equal(saved.match_score, matchScore(jobs.get(name)!.evidence, jobs.get(name)!.cap), `${name} score at ${grade}`);
+        assert.equal(saved.match_score, matchScore(jobs.get(name)!.evidence), `${name} score at ${grade}`);
     }
   });
 
@@ -338,20 +335,6 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
     const jobs = await features(["nurse"]);
     assert.equal(featuresOf(jobs.get("none")!).levelUnknown, 1);
     assert.equal(featuresOf(jobs.get("entry")!).levelUnknown, 0);
-  });
-
-  it("caps a job whose graduation window the user is outside at 35", async () => {
-    await job("window", title({ nurse: 0.9 }), null, { graduation: { from: 2024, to: 2025 } });
-    await job("final year", title({ nurse: 0.9 }), null, { graduation: { finalYear: true } });
-    await job("recent", title({ nurse: 0.9 }), null, { graduation: { recentYears: 2 } });
-    await job("penultimate", title({ nurse: 0.9 }), null, { graduation: { penultimate: true } });
-    await job("free", title({ nurse: 0.9 }), null);
-    const caps = async (graduationYear: number | null) =>
-      Object.fromEntries([...(await features(["nurse"], { graduationYear }))].map(([n, j]) => [n, j.cap]));
-    assert.deepEqual(await caps(2027), { window: 35, "final year": 100, recent: 35, penultimate: 100, free: 100 });
-    assert.deepEqual(await caps(2025), { window: 100, "final year": 35, recent: 100, penultimate: 35, free: 100 });
-    // An unknown year never caps.
-    assert.deepEqual(await caps(null), { window: 100, "final year": 100, recent: 100, penultimate: 100, free: 100 });
   });
 
   it("keeps the evidence total's order in the scores: the score curve changes no job's place", async () => {

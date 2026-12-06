@@ -93,8 +93,6 @@ describe("scoreMatches", () => {
     assert.equal(args.useProfile, true);
     assert.equal(args.grade, 1, "entry with a year of experience: junior");
     assert.equal(args.stage, "graduated");
-    assert.equal(args.graduationYear, 2025);
-    assert.equal(args.thisYear, 2026);
     assert.equal(formula, MATCH_FORMULA);
     assert.equal(formula.startingPoint, MODEL.startingPoint);
   });

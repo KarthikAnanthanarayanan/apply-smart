@@ -76,11 +76,11 @@ export function squashToChance(evidence: number): number {
 
 // The person's Yours list as these weights would make it: every job's score, best first, cut to the size rule (every
 // job scoring the cutoff or more, and at least yoursSize).
-export function yoursList(signals: number[][], ids: string[], caps: number[], formula: MatchFormula): { id: string; score: number }[] {
+export function yoursList(signals: number[][], ids: string[], formula: MatchFormula): { id: string; score: number }[] {
   const scored = signals.map((row, i) => {
     const features = Object.fromEntries(FEATURES.map((feature, j) => [feature, row[j]!])) as Record<Feature, number>;
     const evidence = evidenceTotal(formula, features);
-    return { id: ids[i]!, evidence, score: matchScore(evidence, caps[i]) };
+    return { id: ids[i]!, evidence, score: matchScore(evidence) };
   });
   scored.sort((a, b) => b.score - a.score || b.evidence - a.evidence || (a.id < b.id ? 1 : -1));
   const overCutoff = scored.filter((job) => job.score >= formula.cutoff).length;

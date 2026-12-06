@@ -127,7 +127,7 @@ flowchart TB
     M4("<b>Level · stage</b><br/><small>2+ up · student · intern before grad · never place or pay</small>"):::step
     M5("<b>Logistic model</b><br/><small>chance · newest saved weights</small>"):::step
     M6("<b>Yours</b><br/><small>score ≥ 30 · at least 250</small>"):::step
-    M7("<b>Score · caps</b><br/><small>0-100 curve · grad window</small>"):::step
+    M7("<b>Score</b><br/><small>0-100 curve</small>"):::step
     M8("<b>Save changes</b><br/><small>best 30 first · no AI</small>"):::step
     M1 --> M2
     M2 --> M3

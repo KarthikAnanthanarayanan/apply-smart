@@ -2,9 +2,8 @@ import { titleSeniority } from "../jobs/ingest/jobFacts.js";
 import type { Education, Level } from "../resumes/profile.js";
 import type { ProfileDetails } from "./profileText.js";
 
-// What a profile shows that jobs' facts (jobFacts) are compared with: its level, its latest graduation year and where it
-// is in its studies. Scoring (shortlist.ts) turns the comparison into the level and stage features and the graduation
-// window cap, and nothing shows them. Experience is never a requirement: a job asking for more years is only
+// What a profile shows that jobs' facts (jobFacts) are compared with: its level and where it is in its studies.
+// Scoring (shortlist.ts) turns the comparison into the level and stage features, and nothing shows them. Experience is never a requirement: a job asking for more years is only
 // graded lower, by its level.
 
 // Where the person is in their studies: early (a qualification in progress that they finish more than a year from
@@ -17,7 +16,6 @@ export type PersonStage = (typeof PERSON_STAGES)[number];
 export interface CandidateFacts {
   level: Level;
   yearsExperience: number | null;
-  graduationYear: number | null; // the latest year of a degree or diploma, finished or expected
   stage: PersonStage;
 }
 
@@ -53,13 +51,9 @@ export function personStage(education: Education[], now = new Date(), level?: Le
 }
 
 export function candidateFacts(details: ProfileDetails, now = new Date()): CandidateFacts {
-  const years = details.education
-    .filter((entry) => !SCHOOL.test(entry.qualification) && !NOT_STUDENT_STUDY.test(entry.qualification) && entry.graduation_year !== null)
-    .map((entry) => entry.graduation_year!);
   return {
     level: details.level,
     yearsExperience: details.years_experience,
-    graduationYear: years.length > 0 ? Math.max(...years) : null,
     stage: personStage(details.education, now, details.level),
   };
 }
