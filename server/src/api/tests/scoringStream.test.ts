@@ -51,7 +51,7 @@ function setup(over: Partial<ScoringStreamDeps> = {}) {
     loadProfile: async () => ({ profile: null, matches: 0, scoring: false, shortlist: 0 }),
     scoring: scoringDeps,
     listFeed: async () => ({ ok: true, jobs: [], nextCursor: null, total: 0 }),
-    loadStats: async () => ({ jobs: 3, employers: 2 }),
+    loadStats: async () => ({ jobs: 3, employers: 2, workModes: [], employmentTypes: [] }),
     clientAddress: addressReader(0),
   });
   const send = (event: Sent) => relay.handle({ userId: "alice", runId: "run-1", ...event } as ScoringEvent);

@@ -15,6 +15,7 @@ import { callbackProblem, startSignIn, tidyAddress, type Provider } from "./feat
 import { SignInDialog, type SignInState } from "./features/auth/SignInDialog";
 import { forgetSignInReturn, saveSignInReturn, takeSignInReturn, takeStashedResume } from "./features/auth/signInReturn";
 import { useSession } from "./features/auth/useSession";
+import { NO_FILTERS, passesFilters, type Filters } from "./features/jobs/filters";
 import { forgetShownCards } from "./features/jobs/useCardMotion";
 import { useClicked } from "./features/jobs/useClicked";
 import { nudgeUpload } from "./features/upload/nudge";
@@ -105,6 +106,7 @@ export default function App() {
   const [tab, setTab] = useState<Tab>("more");
   const [query, setQueryText] = useState("");
   const [q, setQ] = useState(""); // the keywords the lists are filtered by
+  const [filters, setFilters] = useState<Filters>(NO_FILTERS); // not saved: a reload starts with none on
   const [stats, setStats] = useState<Stats | null>(null);
   const [gone, setGone] = useState<Set<string>>(() => new Set()); // clicked while live scoring
   const [finished, setFinished] = useState<number | null>(null); // a scoring run just finished: the jobs in Yours
@@ -152,7 +154,8 @@ export default function App() {
     [query],
   );
 
-  const jobs = useJobList({ enabled: loaded, ready, token, userId, tab, query, q });
+  const jobs = useJobList({ enabled: loaded, ready, token, userId, tab, query, q, filters });
+  const kinds = useMemo(() => stats && { workModes: stats.workModes, employmentTypes: stats.employmentTypes }, [stats]);
   const { reload, refresh } = jobs;
   const [settling, setSettling] = useState(false); // a run has ended: its rows stay up until Yours has loaded again
   // A run has ended: every tab loads again, its rows staying up meanwhile.
@@ -517,7 +520,7 @@ export default function App() {
   const canLoadMore = !!list.nextCursor && !list.loading && !list.error && !scoringHere;
   const sentinel = useInfiniteScroll(canLoadMore, loadMore, `${view}|${tab}`);
 
-  const inTab = (m: Match) => !gone.has(m.jobId) && wordsMatch(m, query.trim());
+  const inTab = (m: Match) => !gone.has(m.jobId) && wordsMatch(m, query.trim()) && passesFilters(m, filters);
   const arrived = scoring.released.filter(inTab);
   let items = list.items;
   if (scoringHere && scoring.mode === "fresh") items = arrived;
@@ -567,6 +570,9 @@ export default function App() {
                 ready={ready}
                 name={name}
                 search={search}
+                filters={filters}
+                onFilters={setFilters}
+                kinds={kinds}
                 tab={tab}
                 onTab={setTab}
                 counts={jobs.counts}

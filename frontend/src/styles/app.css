@@ -212,6 +212,26 @@ main::after{background:radial-gradient(30% 46% at 22% 24%, color-mix(in srgb, va
 .search svg{flex:none}
 .search input{flex:1;min-width:0;min-height:44px;padding:0;border:0;outline:none;background:transparent;font:400 17px var(--body);color:var(--ink);-webkit-appearance:none;appearance:none}
 .jobs-card .search{align-self:stretch;text-align:left}
+/* filters: a quiet button inside the search box, and a panel that opens under it. Chips match the Level control. */
+.sf{align-self:stretch;display:flex;flex-direction:column;gap:14px;min-width:0;text-align:left}
+.fbtn{flex:0 0 40px;width:40px;height:40px;min-width:0;padding:0;margin-right:-6px;border-radius:10px}
+.fbtn[data-on="true"],.fbtn[aria-expanded="true"]{color:var(--brand)}
+.fbtn[aria-expanded="true"]{background:var(--tint)}
+.fbtn-n{position:absolute;top:-3px;right:-3px;display:inline-flex;align-items:center;justify-content:center;min-width:17px;height:17px;padding:0 4px;border-radius:var(--r-full);background:var(--brand);color:var(--surface);font:600 10.5px/1 var(--body);font-variant-numeric:tabular-nums;box-shadow:0 0 0 2px var(--surface)}
+.filters{display:flex;flex-direction:column;gap:12px;padding:0 2px}
+.filters[hidden]{display:none}
+.filters.opening{animation:filtersIn 240ms var(--ease) both}
+@keyframes filtersIn{from{opacity:0;transform:translateY(-6px)}}
+.fgroup{display:grid;grid-template-columns:86px minmax(0,1fr);align-items:start;gap:10px}
+.flabel{display:flex;align-items:center;min-height:36px;color:var(--slate);font:500 13px var(--body)}
+.fchips{display:flex;flex-wrap:wrap;gap:8px}
+.fchip{min-height:36px;padding:0 14px;border:1px solid var(--line-strong);border-radius:var(--r-full);background:var(--surface);color:var(--slate);font:500 14px var(--body);white-space:nowrap;cursor:pointer;transition:transform var(--t-press) var(--ease)}
+.fchip[aria-pressed="true"]{background:var(--tint);border-color:var(--brand);color:var(--navy);font-weight:600;box-shadow:inset 0 0 0 .5px var(--brand)}
+.fchip:active{transform:scale(.96)}
+.ffoot{display:flex;justify-content:flex-end}
+@media (hover:hover){.fchip:hover{border-color:color-mix(in srgb, var(--slate) 58%, var(--surface))}.fchip[aria-pressed="true"]:hover{border-color:var(--brand)}}
+@media (pointer:coarse){.fchip{min-height:40px}.flabel{min-height:40px}}
+@media (max-width:520px){.fgroup{grid-template-columns:minmax(0,1fr);gap:6px}.flabel{min-height:0}}
 .ask{flex:0 0 40px;height:40px;border:0;border-radius:10px;background:var(--tint);color:var(--brand);display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
 /* the headline types on a single line; its size is fitted to the longest message, so nothing under it ever moves */
 .tw-h{align-self:stretch;min-height:1.1em;white-space:nowrap}

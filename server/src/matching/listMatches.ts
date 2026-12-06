@@ -76,7 +76,7 @@ export async function listMatches(
   query: unknown,
   load: LoadMatchRows = loadMatchRows,
   filterQuery: Record<string, string[] | undefined> = {},
-  countViews: (userId: string) => Promise<MatchCounts> = countMatchViews,
+  countViews: (userId: string, filters: Omit<JobFilterArgs, "p_words">) => Promise<MatchCounts> = countMatchViews,
   loadListed: (jobIds: string[]) => Promise<Set<string>> = loadListedJobIds,
 ): Promise<MatchPage> {
   const parsed = MatchQuerySchema.safeParse(query);
@@ -91,8 +91,13 @@ export async function listMatches(
     if (!after) return { ok: false, reason: "cursor isn't valid." };
   }
 
-  // One more than the page, to know whether another page follows.
-  const [rows, counts] = await Promise.all([load({ userId, view, limit: limit + 1, after, filters: filters.args }), countViews(userId)]);
+  // One more than the page, to know whether another page follows. The counts take the filters but not the words, so the
+  // tabs' counts hold still while the user types.
+  const { p_words: _words, ...counted } = filters.args;
+  const [rows, counts] = await Promise.all([
+    load({ userId, view, limit: limit + 1, after, filters: filters.args }),
+    countViews(userId, counted),
+  ]);
   const page = rows.slice(0, limit);
   const last = page.at(-1);
   const listed = await loadListed(page.map((row) => row.job_id));

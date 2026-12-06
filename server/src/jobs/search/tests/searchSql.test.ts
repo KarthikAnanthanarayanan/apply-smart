@@ -154,4 +154,24 @@ describe("job search SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn'
     assert.deepEqual(await list({}), [jobs.welder, jobs.remote, jobs.part]);
     assert.deepEqual(await list({ p_words: ["%react%"] }), [jobs.remote, jobs.part]);
   });
+
+  it("filters by state, work mode and employment type: any value within one, every one across them, remote in every state", async () => {
+    await client.query("update jobs set employment_type = 'internship' where id = any($1::uuid[])", [[jobs.loose, jobs.remote]]);
+    const words = [`%${tag}%`];
+    assert.deepEqual(await feed({ p_words: words, p_states: ["Victoria"] }), [jobs.welder, jobs.loose, jobs.remote, jobs.part]);
+    assert.deepEqual(await feed({ p_words: words, p_states: ["Queensland", "Tasmania"] }), [jobs.grad, jobs.remote]);
+    assert.deepEqual(await feed({ p_words: words, p_states: ["Victoria"], p_types: ["internship"] }), [jobs.loose, jobs.remote]);
+    assert.deepEqual(await feed({ p_words: words, p_modes: ["remote"], p_types: ["internship", "graduate"] }), [jobs.remote]);
+    assert.equal(await count({ p_words: words, p_states: ["Queensland"] }), 2);
+    assert.deepEqual(await list({ p_states: ["Queensland"] }), [jobs.remote]);
+    const counts = async (args: Record<string, unknown>) =>
+      (
+        await client.query(`select yours::int, applied::int from match_view_counts($1, ${named(args, 2).join(", ")})`, [
+          user,
+          ...Object.values(args),
+        ])
+      ).rows[0];
+    assert.deepEqual(await counts({ p_types: ["internship"] }), { yours: 1, applied: 0 });
+    assert.deepEqual(await counts({ p_states: ["Victoria"] }), { yours: 3, applied: 0 });
+  });
 });

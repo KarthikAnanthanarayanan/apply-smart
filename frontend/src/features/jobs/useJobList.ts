@@ -3,6 +3,7 @@ import { errorMessage } from "../../api/client";
 import { fetchJobs, listParams, type Job } from "../../api/jobs";
 import { fetchMatches, fetchOtherJobs, type Match, type MatchCounts } from "../../api/matches";
 import { visitorClicked, visitorClicks } from "../../lib/visitorClicks";
+import { addFilterParams, filterKey, NO_FILTERS, passesFilters, type Filters } from "./filters";
 
 const PAGE_SIZE = 30; // the first page of the visitor feed is prebuilt for this size
 const PREFETCH_AFTER_MS = 300;
@@ -18,6 +19,7 @@ interface List {
   loading: boolean;
   error: string;
   loaded: boolean; // a page has arrived
+  filters: Filters; // the filters its rows passed
 }
 
 interface Page {
@@ -36,9 +38,10 @@ interface Options {
   tab: Tab;
   query: string; // as typed: the rows already here are filtered by it at once
   q: string; // the keywords sent to the server, a moment after typing stops
+  filters: Filters;
 }
 
-const blank: List = { items: [], clickedAt: {}, nextCursor: null, loading: false, error: "", loaded: false };
+const blank: List = { items: [], clickedAt: {}, nextCursor: null, loading: false, error: "", loaded: false, filters: NO_FILTERS };
 
 // A scored match: it has a ring and belongs in Yours. A More roles job saved to Applied before it was scored is a match
 // with no score, and goes back to More roles like any job.
@@ -58,8 +61,9 @@ export function wordsMatch(job: Job, query: string): boolean {
 
 // A visitor's More roles is the public feed, newest first, without the jobs they've applied to; their Applied is kept on
 // their device; Yours needs a profile, so it has nothing to load. A user's tabs are their matches.
-async function fetchPage(token: string | null, tab: Tab, q: string, cursor: string | null): Promise<Page> {
+async function fetchPage(token: string | null, tab: Tab, q: string, filters: Filters, cursor: string | null): Promise<Page> {
   const params = listParams(q, PAGE_SIZE, cursor);
+  addFilterParams(params, filters);
   if (token && tab === "more") {
     const page = await fetchOtherJobs(token, params);
     return { items: page.jobs, clickedAt: {}, nextCursor: page.nextCursor };
@@ -71,7 +75,7 @@ async function fetchPage(token: string | null, tab: Tab, q: string, cursor: stri
   }
   if (tab === "yours") return { items: [], clickedAt: {}, nextCursor: null };
   if (tab === "clicked") {
-    const clicks = visitorClicks().filter(({ job }) => wordsMatch(job, q));
+    const clicks = visitorClicks().filter(({ job }) => wordsMatch(job, q) && passesFilters(job, filters));
     return { items: clicks.map((c) => c.job), clickedAt: Object.fromEntries(clicks.map((c) => [c.job.jobId, c.at])), nextCursor: null };
   }
   const page = await fetchJobs(params);
@@ -92,18 +96,19 @@ function placeFor(tab: Tab, items: (Job | Match)[], job: Job | Match): number {
   return at === -1 ? items.length : at;
 }
 
-// Every tab's list, kept in memory once loaded, so switching tabs shows its rows at once; the other tabs load in the
-// background after the first. Typing filters the rows already here straight away, while the server's answer for the
-// words loads.
-export function useJobList({ enabled, ready, token, userId, tab, query, q }: Options) {
+// Every tab's list for each set of filters, kept in memory once loaded, so switching tabs or filters back shows its rows
+// at once; the other tabs load in the background after the first. Typing, or turning a filter on, filters the rows
+// already here straight away, while the server's answer loads. The counts are kept for each set of filters.
+export function useJobList({ enabled, ready, token, userId, tab, query, q, filters }: Options) {
   const who = ready && token ? `u:${userId ?? ""}` : "v";
+  const fkey = filterKey(filters);
   const [lists, setLists] = useState<Record<string, List>>({});
-  const [matchCounts, setMatchCounts] = useState<MatchCounts | null>(null);
-  const [feedTotal, setFeedTotal] = useState<number | null>(null);
+  const [matchCounts, setMatchCounts] = useState<Record<string, { counts: MatchCounts; filters: Filters }>>({});
+  const [feedTotals, setFeedTotals] = useState<Record<string, number>>({});
   const [visitorApplied, setVisitorApplied] = useState(() => visitorClicks().length);
   const latest = useRef<Record<string, number>>({});
-  const live = useRef({ who, token: ready ? token : null });
-  live.current = { who, token: ready ? token : null };
+  const live = useRef({ who, token: ready ? token : null, filters, fkey });
+  live.current = { who, token: ready ? token : null, filters, fkey };
   const listsRef = useRef(lists);
   listsRef.current = lists;
 
@@ -112,22 +117,22 @@ export function useJobList({ enabled, ready, token, userId, tab, query, q }: Opt
   if (listsWho !== who) {
     setListsWho(who);
     setLists({});
-    setMatchCounts(null);
+    setMatchCounts({});
   }
 
-  const keyOf = useCallback((t: Tab, words = "") => `${live.current.who}|${t}|${words}`, []);
+  const keyOf = useCallback((t: Tab, words = "") => `${live.current.who}|${t}|${live.current.fkey}|${words}`, []);
 
   // keep: the rows already shown stay up until the new ones are in
   const load = useCallback(async (t: Tab, words: string, cursor: string | null, keep = false) => {
-    const { who: owner, token: auth } = live.current;
-    const key = `${owner}|${t}|${words}`;
+    const { who: owner, token: auth, filters: on, fkey: onKey } = live.current;
+    const key = `${owner}|${t}|${onKey}|${words}`;
     const run = (latest.current[key] = (latest.current[key] ?? 0) + 1);
     setLists((ls) => {
       const was = ls[key] ?? blank;
-      return { ...ls, [key]: { ...(cursor || keep ? was : blank), loading: true, error: "" } };
+      return { ...ls, [key]: { ...(cursor || keep ? was : blank), loading: true, error: "", filters: on } };
     });
     try {
-      const page = await fetchPage(auth, t, words, cursor);
+      const page = await fetchPage(auth, t, words, on, cursor);
       if (latest.current[key] !== run || live.current.who !== owner) return;
       setLists((ls) => {
         const was = ls[key] ?? blank;
@@ -140,11 +145,13 @@ export function useJobList({ enabled, ready, token, userId, tab, query, q }: Opt
           loading: false,
           error: "",
           loaded: true,
+          filters: on,
         };
         return { ...ls, [key]: next };
       });
-      if (page.counts) setMatchCounts(page.counts);
-      if (page.total !== undefined) setFeedTotal(page.total);
+      const { counts, total } = page;
+      if (counts) setMatchCounts((c) => ({ ...c, [onKey]: { counts, filters: on } }));
+      if (total !== undefined) setFeedTotals((totals) => ({ ...totals, [onKey]: total }));
     } catch (err) {
       if (latest.current[key] !== run || live.current.who !== owner) return;
       setLists((ls) => ({ ...ls, [key]: { ...(ls[key] ?? blank), loading: false, error: errorMessage(err) } }));
@@ -153,16 +160,17 @@ export function useJobList({ enabled, ready, token, userId, tab, query, q }: Opt
 
   const words = q.trim();
   const typed = query.trim();
-  const baseKey = `${who}|${tab}|`;
+  const baseKey = `${who}|${tab}|${fkey}|`;
   const base = lists[baseKey];
-  const searched = words ? lists[`${who}|${tab}|${words}`] : undefined;
+  const searched = words ? lists[`${baseKey}${words}`] : undefined;
+  const unfiltered = lists[`${who}|${tab}|${filterKey(NO_FILTERS)}|`];
 
   // The tab's own rows, then the server's rows for the words typed.
   useEffect(() => {
     if (!enabled || listsWho !== who) return;
-    if (!lists[`${who}|${tab}|`]) void load(tab, "", null);
-    if (words && !lists[`${who}|${tab}|${words}`]) void load(tab, words, null);
-  }, [enabled, listsWho, who, tab, words, lists, load]);
+    if (!lists[baseKey]) void load(tab, "", null);
+    if (words && !lists[`${baseKey}${words}`]) void load(tab, words, null);
+  }, [enabled, listsWho, who, tab, baseKey, words, lists, load]);
 
   // Once the tab shown has its rows, the other tabs load, so switching to them is instant.
   const baseLoaded = !!base?.loaded;
@@ -172,29 +180,38 @@ export function useJobList({ enabled, ready, token, userId, tab, query, q }: Opt
       for (const other of TABS) if (!listsRef.current[keyOf(other)]) void load(other, "", null);
     }, PREFETCH_AFTER_MS);
     return () => clearTimeout(timer);
-  }, [enabled, baseLoaded, who, keyOf, load]);
+  }, [enabled, baseLoaded, who, fkey, keyOf, load]);
 
   // What the tab shows: its rows; with words typed, the server's answer for them once it's in, and until then the rows
-  // already here that match.
+  // already here that match. Filters just turned on show the tab's unfiltered rows that pass them until theirs are in.
   const shown = useMemo<List & { key: string }>(() => {
-    if (!typed) return { ...(base ?? { ...blank, loading: true }), key: baseKey };
     if (searched?.loaded && words === typed) return { ...searched, key: `${baseKey}${words}` };
-    const from = base ?? blank;
-    const complete = from.loaded && !from.nextCursor;
+    const fallback = !base?.loaded && !!unfiltered?.loaded && unfiltered !== base;
+    if (!typed && !fallback) return { ...(base ?? { ...blank, loading: true }), key: baseKey };
+    const from = fallback ? unfiltered : (base ?? blank);
+    const complete = !fallback && from.loaded && !from.nextCursor;
     return {
       ...from,
-      items: from.items.filter((job) => wordsMatch(job, typed)),
+      items: from.items.filter((job) => wordsMatch(job, typed) && passesFilters(job, filters)),
       nextCursor: null,
-      loading: !complete,
-      error: "",
+      loading: !complete && !base?.error,
+      error: fallback ? (base?.error ?? "") : "",
       key: `${baseKey}${typed}`,
     };
-  }, [typed, words, base, searched, baseKey]);
+  }, [typed, words, base, searched, unfiltered, filters, baseKey]);
 
+  // Until the counts for new filters are in, the tabs keep the last ones.
+  const lastCounts = useRef<Counts | null>(null);
   const counts = useMemo<Counts | null>(() => {
-    if (who !== "v") return matchCounts && { yours: matchCounts.yours, more: matchCounts.more, clicked: matchCounts.applied };
-    return { yours: 0, more: Math.max(0, (feedTotal ?? 0) - visitorApplied), clicked: visitorApplied };
-  }, [who, matchCounts, feedTotal, visitorApplied]);
+    if (who !== "v") {
+      const mine = matchCounts[fkey]?.counts;
+      return mine ? { yours: mine.yours, more: mine.more, clicked: mine.applied } : lastCounts.current;
+    }
+    const applied = visitorApplied && visitorClicks().filter(({ job }) => passesFilters(job, filters)).length;
+    const total = feedTotals[fkey];
+    return { yours: 0, more: total === undefined ? (lastCounts.current?.more ?? 0) : Math.max(0, total - applied), clicked: applied };
+  }, [who, fkey, filters, matchCounts, feedTotals, visitorApplied]);
+  lastCounts.current = counts;
 
   const loadMore = useCallback(() => {
     if (!shown.nextCursor || shown.loading) return;
@@ -214,56 +231,60 @@ export function useJobList({ enabled, ready, token, userId, tab, query, q }: Opt
 
   // Scores changed: every tab loads again, its rows staying up meanwhile. Resolves once the tab shown is in.
   const refresh = useCallback(async () => {
-    const prefix = `${live.current.who}|`;
-    setLists((ls) => Object.fromEntries(Object.entries(ls).filter(([key]) => key.startsWith(prefix) && key.endsWith("|"))));
+    const kept = new Set(TABS.map((t) => keyOf(t)));
+    setLists((ls) => Object.fromEntries(Object.entries(ls).filter(([key]) => kept.has(key))));
+    setMatchCounts((c) => (c[live.current.fkey] ? { [live.current.fkey]: c[live.current.fkey]! } : {}));
     await Promise.all(TABS.map((t) => load(t, "", null, true)));
-  }, [load]);
+  }, [keyOf, load]);
 
   // Takes a job out of a tab's lists.
-  const remove = useCallback(
-    (t: Tab, jobId: string) => {
-      const prefix = `${keyOf(t)}`;
-      setLists((ls) =>
-        Object.fromEntries(
-          Object.entries(ls).map(([key, l]) =>
-            key.startsWith(prefix) ? [key, { ...l, items: l.items.filter((item) => item.jobId !== jobId) }] : [key, l],
-          ),
+  const remove = useCallback((t: Tab, jobId: string) => {
+    const prefix = `${live.current.who}|${t}|`;
+    setLists((ls) =>
+      Object.fromEntries(
+        Object.entries(ls).map(([key, l]) =>
+          key.startsWith(prefix) ? [key, { ...l, items: l.items.filter((item) => item.jobId !== jobId) }] : [key, l],
         ),
-      );
-    },
-    [keyOf],
-  );
+      ),
+    );
+  }, []);
 
-  // Puts a job into a tab's loaded lists, where it belongs among the rows already there.
-  const insert = useCallback(
-    (t: Tab, job: Job | Match, appliedAt?: string) => {
-      const prefix = `${keyOf(t)}`;
-      setLists((ls) =>
-        Object.fromEntries(
-          Object.entries(ls).map(([key, l]) => {
-            const words = key.slice(prefix.length);
-            if (!key.startsWith(prefix) || !l.loaded || (words && !wordsMatch(job, words))) return [key, l];
-            const rest = l.items.filter((item) => item.jobId !== job.jobId);
-            const at = placeFor(t, rest, job);
-            if (at === rest.length && l.nextCursor) return [key, { ...l, items: rest }]; // it belongs on a page not loaded yet
-            const clickedAt = appliedAt ? { ...l.clickedAt, [job.jobId]: appliedAt } : l.clickedAt;
-            return [key, { ...l, items: [...rest.slice(0, at), job, ...rest.slice(at)], clickedAt }];
-          }),
-        ),
-      );
-    },
-    [keyOf],
-  );
+  // Puts a job into a tab's loaded lists whose words and filters it passes, where it belongs among the rows already there.
+  const insert = useCallback((t: Tab, job: Job | Match, appliedAt?: string) => {
+    const prefix = `${live.current.who}|${t}|`;
+    setLists((ls) =>
+      Object.fromEntries(
+        Object.entries(ls).map(([key, l]) => {
+          const words = key.slice(key.lastIndexOf("|") + 1);
+          if (!key.startsWith(prefix) || !l.loaded || (words && !wordsMatch(job, words)) || !passesFilters(job, l.filters)) return [key, l];
+          const rest = l.items.filter((item) => item.jobId !== job.jobId);
+          const at = placeFor(t, rest, job);
+          if (at === rest.length && l.nextCursor) return [key, { ...l, items: rest }]; // it belongs on a page not loaded yet
+          const clickedAt = appliedAt ? { ...l.clickedAt, [job.jobId]: appliedAt } : l.clickedAt;
+          return [key, { ...l, items: [...rest.slice(0, at), job, ...rest.slice(at)], clickedAt }];
+        }),
+      ),
+    );
+  }, []);
 
-  // A job moved between tabs: their counts follow.
-  const moveCount = useCallback((from: Tab, to: Tab) => {
+  // A job moved between tabs: their counts follow, for every set of filters it passes.
+  const moveCount = useCallback((from: Tab, to: Tab, job: Job | Match) => {
     if (live.current.who === "v") {
       if (to === "clicked") setVisitorApplied((n) => n + 1);
       if (from === "clicked") setVisitorApplied((n) => Math.max(0, n - 1));
       return;
     }
     const field = (t: Tab): keyof MatchCounts => (t === "clicked" ? "applied" : t);
-    setMatchCounts((c) => c && { ...c, [field(from)]: Math.max(0, c[field(from)] - 1), [field(to)]: c[field(to)] + 1 });
+    setMatchCounts((all) =>
+      Object.fromEntries(
+        Object.entries(all).map(([key, { counts: c, filters: on }]) => [
+          key,
+          passesFilters(job, on)
+            ? { counts: { ...c, [field(from)]: Math.max(0, c[field(from)] - 1), [field(to)]: c[field(to)] + 1 }, filters: on }
+            : { counts: c, filters: on },
+        ]),
+      ),
+    );
   }, []);
 
   return { list: shown, counts, loadMore, retry, reload, refresh, remove, insert, moveCount };

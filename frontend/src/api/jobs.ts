@@ -24,6 +24,8 @@ export interface Job {
 export interface Stats {
   jobs: number;
   employers: number;
+  workModes: WorkMode[]; // the work modes and employment types some job has: the filters offer only those
+  employmentTypes: EmploymentType[];
 }
 
 interface JobPage {

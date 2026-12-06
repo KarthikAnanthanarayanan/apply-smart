@@ -2,18 +2,20 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchJobs, type Job } from "../../../api/jobs";
 import { fetchMatches, fetchOtherJobs, type Match } from "../../../api/matches";
+import { NO_FILTERS, type Filters } from "../filters";
 import { useJobList, type Tab } from "../useJobList";
 
 vi.mock("../../../api/matches", () => ({ fetchMatches: vi.fn(), fetchOtherJobs: vi.fn() }));
 vi.mock("../../../api/jobs", async (actual) => ({ ...(await actual<object>()), fetchJobs: vi.fn() }));
 
 const match = (jobId: string, matchScore = 80) => ({ jobId, title: jobId, company: null, matchScore }) as unknown as Match;
-const job = (jobId: string, title = jobId) => ({ jobId, title, company: "Acme", postedAt: null }) as unknown as Job;
+const job = (jobId: string, title = jobId, location: string | null = null) =>
+  ({ jobId, title, company: "Acme", postedAt: null, location }) as unknown as Job;
 const counts = { yours: 2, more: 5, applied: 0 };
 const page = (...ids: string[]) => ({ matches: ids.map((id) => match(id)), nextCursor: null, counts });
 
-function signedIn(tab: Tab, query = "", q = "") {
-  return { enabled: true, ready: true, token: "t", userId: "u", tab, query, q };
+function signedIn(tab: Tab, query = "", q = "", filters: Filters = NO_FILTERS) {
+  return { enabled: true, ready: true, token: "t", userId: "u", tab, query, q, filters };
 }
 
 describe("useJobList", () => {
@@ -49,6 +51,7 @@ describe("useJobList", () => {
       tab: "more" as Tab,
       query,
       q,
+      filters: NO_FILTERS,
     });
     const { result, rerender } = renderHook((props) => useJobList(props), { initialProps: visitor("", "") });
     await waitFor(() => expect(result.current.list.items).toHaveLength(2));
@@ -99,7 +102,7 @@ describe("useJobList", () => {
     act(() => {
       result.current.remove("yours", "a");
       result.current.insert("clicked", match("a"), "2026-12-04T01:00:00Z");
-      result.current.moveCount("yours", "clicked");
+      result.current.moveCount("yours", "clicked", match("a"));
     });
     expect(result.current.list.items.map((i) => i.jobId)).toEqual(["b"]);
     expect(result.current.counts).toEqual({ yours: 1, more: 5, clicked: 1 });
@@ -109,5 +112,30 @@ describe("useJobList", () => {
     act(() => result.current.insert("yours", match("z", 90)));
     rerender(signedIn("yours"));
     expect(result.current.list.items.map((i) => i.jobId)).toEqual(["z", "b"]);
+  });
+
+  it("asks the server for the filters on, shows the rows already here that pass them meanwhile, and keeps counts for each", async () => {
+    const vic = { ...NO_FILTERS, where: ["VIC" as const] };
+    vi.mocked(fetchOtherJobs).mockResolvedValue({
+      jobs: [job("m", "m", "Melbourne VIC"), job("s", "s", "Sydney NSW +3")],
+      nextCursor: null,
+    });
+    vi.mocked(fetchMatches).mockImplementation(
+      async (_t, params) => (params.get("state") === "VIC" ? { ...page(), counts: { yours: 0, more: 1, applied: 0 } } : page()) as never,
+    );
+    const { result, rerender } = renderHook((props) => useJobList(props), { initialProps: signedIn("more") });
+    await waitFor(() => expect(result.current.list.items.map((i) => i.jobId)).toEqual(["m", "s"]));
+    await waitFor(() => expect(result.current.counts).toEqual({ yours: 2, more: 5, clicked: 0 }));
+    let land!: (value: unknown) => void;
+    vi.mocked(fetchOtherJobs).mockReturnValueOnce(new Promise((resolve) => (land = resolve)) as never);
+    rerender(signedIn("more", "", "", vic));
+    expect(result.current.list.items.map((i) => i.jobId)).toEqual(["m"]);
+    expect(vi.mocked(fetchOtherJobs).mock.calls.at(-1)![1].getAll("state")).toEqual(["VIC"]);
+    await act(async () => land({ jobs: [job("m", "m", "Melbourne VIC"), job("r", "r", "Remote (Australia)")], nextCursor: null }));
+    expect(result.current.list.items.map((i) => i.jobId)).toEqual(["m", "r"]);
+    await waitFor(() => expect(result.current.counts).toEqual({ yours: 0, more: 1, clicked: 0 }));
+    rerender(signedIn("more"));
+    expect(result.current.list.items.map((i) => i.jobId)).toEqual(["m", "s"]);
+    expect(result.current.counts).toEqual({ yours: 2, more: 5, clicked: 0 });
   });
 });

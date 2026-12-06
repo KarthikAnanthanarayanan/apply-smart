@@ -39,6 +39,8 @@ interface SavedProfile {
 export interface JobStats {
   jobs: number;
   employers: number;
+  workModes: string[]; // the work modes and employment types some job has, for the job filters
+  employmentTypes: string[];
 }
 
 export interface PublicDeps {

@@ -76,9 +76,12 @@ export async function countMatches(userId: string): Promise<number> {
 }
 
 // How many jobs each list holds: Yours (every match not applied to), More roles (the feed's jobs not graded for the
-// user) and Clicked (applied).
-export async function countMatchViews(userId: string): Promise<{ yours: number; more: number; applied: number }> {
-  const { data, error } = await supabase.rpc("match_view_counts", { p_user_id: userId }).single();
+// user) and Clicked (applied), with the filters on, if any.
+export async function countMatchViews(
+  userId: string,
+  filters?: Omit<JobFilterArgs, "p_words">,
+): Promise<{ yours: number; more: number; applied: number }> {
+  const { data, error } = await supabase.rpc("match_view_counts", { p_user_id: userId, ...filters }).single();
   if (error) throw new Error(`Could not count matches: ${error.message}`);
   const counts = data as { yours: number | string; more: number | string; applied: number | string };
   return { yours: Number(counts.yours), more: Number(counts.more), applied: Number(counts.applied) };

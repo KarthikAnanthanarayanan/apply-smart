@@ -19,7 +19,7 @@ import { activityRecorder } from "./middleware/activity.js";
 import { touchLastActive } from "../../../database/queries/profiles.js";
 import { checkSettings } from "../shared/env.js";
 import { cachedFirstPage, isFirstPage, listFeed } from "../jobs/search/listFeed.js";
-import { countActiveBoards, countRows } from "../../../database/queries/feed.js";
+import { countActiveBoards, countRows, loadJobKinds } from "../../../database/queries/feed.js";
 import { countMatches, countMatchViews, setApplied } from "../../../database/queries/matches.js";
 import { recordJobOutcome, recordJobsSeen } from "../../../database/queries/feedback.js";
 import { loadProfile } from "../../../database/queries/profiles.js";
@@ -83,12 +83,17 @@ const app = createApp(
   { corsOrigins },
 );
 
-// How it works: the open jobs read each night and the employer boards they come from, counted once a day.
+// How it works: the open jobs read each night and the employer boards they come from, counted once a day; and the work
+// modes and employment types the job filters offer.
 function cachedStats(): () => Promise<JobStats> {
   let cached: { at: number; stats: Promise<JobStats> } | null = null;
   return () => {
     if (!cached || Date.now() - cached.at > 24 * 60 * 60_000) {
-      const stats = Promise.all([countRows("jobs"), countActiveBoards()]).then(([jobs, employers]) => ({ jobs, employers }));
+      const stats = Promise.all([countRows("jobs"), countActiveBoards(), loadJobKinds()]).then(([jobs, employers, kinds]) => ({
+        jobs,
+        employers,
+        ...kinds,
+      }));
       stats.catch(() => {
         cached = null;
       });

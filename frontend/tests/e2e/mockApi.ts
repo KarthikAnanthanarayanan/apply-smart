@@ -1,4 +1,5 @@
 import type { Page, Route } from "@playwright/test";
+import { passesFilters, type Filters } from "../../src/features/jobs/filters";
 
 // An in-memory stand-in for the API and Supabase auth, so every screen can be clicked through without the database or
 // Gemini. Its responses have the API's shapes. A scoring run is followed live on GET /matches/stream: the page's fetch
@@ -326,6 +327,16 @@ function words(url: URL): string[] {
   return (url.searchParams.get("q") ?? "").toLowerCase().split(/\s+/).filter(Boolean);
 }
 
+// The search words and the filters on, as the server reads them from the query string.
+function wanted(url: URL): (j: Job) => boolean {
+  const w = words(url);
+  const get = (name: string) => url.searchParams.getAll(name);
+  const filters = { where: get("state"), mode: get("mode"), type: get("type") } as Filters;
+  return (j) => w.every((x) => `${j.title} ${j.company ?? ""}`.toLowerCase().includes(x)) && passesFilters(j as never, filters);
+}
+
+const kinds = <T>(values: (T | null)[]) => [...new Set(values)].filter((v) => v !== null);
+
 function page<T>(items: T[], url: URL) {
   const limit = Number(url.searchParams.get("limit") ?? 20);
   const from = Number(url.searchParams.get("cursor") ?? 0);
@@ -530,13 +541,15 @@ export async function mockApi(p: Page, batch = 3, extra = 0, options: MockOption
     const path = url.pathname.replace(/^.*\/api\/v1/, "");
     const method = req.method();
 
-    if (path === "/stats") return json(route, { jobs: 14774, employers: 1132 });
+    if (path === "/stats")
+      return json(route, {
+        jobs: 14774,
+        employers: 1132,
+        workModes: kinds(jobs.map((j) => j.workMode)),
+        employmentTypes: kinds(jobs.map((j) => j.employmentType)),
+      });
     if (path === "/jobs") {
-      const w = words(url);
-      const list = jobs
-        .filter((j) => w.every((x) => `${j.title} ${j.company ?? ""}`.toLowerCase().includes(x)))
-        .map(job)
-        .sort(newestFirst);
+      const list = jobs.filter(wanted(url)).map(job).sort(newestFirst);
       const { items, nextCursor } = page(list, url);
       return json(route, { jobs: items, nextCursor, total: list.length });
     }
@@ -572,12 +585,11 @@ export async function mockApi(p: Page, batch = 3, extra = 0, options: MockOption
     }
     if (path === "/matches") {
       const view = url.searchParams.get("view") ?? "yours";
-      const w = words(url);
-      const all = matches().filter((m) => w.every((x) => `${m.title} ${m.company ?? ""}`.toLowerCase().includes(x)));
+      const all = matches().filter(wanted(url));
       const open = all.filter((m) => !m.appliedAt);
       const inView = view === "applied" ? all.filter((m) => m.appliedAt).sort((a, b) => b.appliedAt!.localeCompare(a.appliedAt!)) : open;
       const { items, nextCursor } = page(inView, url);
-      const more = ungraded().filter((j) => w.every((x) => `${j.title} ${j.company ?? ""}`.toLowerCase().includes(x)));
+      const more = ungraded().filter(wanted(url));
       return json(route, {
         matches: items,
         nextCursor,
@@ -585,11 +597,7 @@ export async function mockApi(p: Page, batch = 3, extra = 0, options: MockOption
       });
     }
     if (path === "/matches/others") {
-      const w = words(url);
-      const { items, nextCursor } = page(
-        ungraded().filter((j) => w.every((x) => `${j.title} ${j.company ?? ""}`.toLowerCase().includes(x))),
-        url,
-      );
+      const { items, nextCursor } = page(ungraded().filter(wanted(url)), url);
       return json(route, { jobs: items, nextCursor });
     }
     const applied = /^\/matches\/([^/]+)\/applied$/.exec(path);

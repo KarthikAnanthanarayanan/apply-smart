@@ -36,7 +36,7 @@ function app(overrides: Partial<ApiDeps & PublicDeps> = {}, options: Parameters<
         countMatchViews: async () => ({ yours: 0, more: 0, applied: 0 }),
       },
       listFeed: async () => ({ ok: true, jobs: [], nextCursor: null, total: 0 }),
-      loadStats: async () => ({ jobs: 3, employers: 2 }),
+      loadStats: async () => ({ jobs: 3, employers: 2, workModes: [], employmentTypes: [] }),
       clientAddress: addressReader(2),
       ...overrides,
     },
@@ -668,7 +668,7 @@ describe("client address", () => {
   const seen = async (hops: number, forwarded?: string) => {
     const api = createApp({
       ...({} as ApiDeps & PublicDeps),
-      loadStats: async () => ({ jobs: 0, employers: 0 }),
+      loadStats: async () => ({ jobs: 0, employers: 0, workModes: [], employmentTypes: [] }),
       clientAddress: addressReader(hops),
     });
     let address = "";

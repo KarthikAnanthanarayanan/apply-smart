@@ -1,8 +1,10 @@
-import { memo, useEffect, useRef, useState, type MouseEvent, type RefObject } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from "react";
 import type { Job } from "../api/jobs";
 import type { Match } from "../api/matches";
 import { ArrowIcon, SearchIcon, StarIcon } from "../components/Icons";
 import { Typewriter } from "../components/Typewriter";
+import { filterCount, NO_FILTERS, type Filters } from "../features/jobs/filters";
+import { FilterButton, FilterPanel, type JobKinds, type PanelState } from "../features/jobs/FilterPanel";
 import { headlineLines, headlineState } from "../features/jobs/headline";
 import { JobCard } from "../features/jobs/JobCard";
 import { ScoringBanner, type ScoringRun } from "../features/jobs/ScoringBanner";
@@ -20,6 +22,8 @@ const STAT_MS = 1700;
 const STAT_FIRST_WAIT_MS = 2400; // on the first visit, after the intro, so it isn't missed
 const STAT_WAIT_MS = 600;
 const STAT_POP_MS = 560;
+const FILTERS_OPEN_MS = 300; // the panel's fade in (app.css, 240ms) has finished
+const FILTERS_CLOSE_MS = 160; // the "closing" animation
 
 interface Search {
   query: string;
@@ -28,10 +32,22 @@ interface Search {
   clear: () => void;
 }
 
+// The job filters, the button that opens them and what the live region last said about them.
+interface FilterBox {
+  filters: Filters;
+  onFilters: (filters: Filters) => void;
+  kinds: JobKinds;
+  button: RefObject<HTMLButtonElement | null>;
+  status: string;
+}
+
 interface Props {
   ready: boolean; // a confirmed profile
   name: string;
   search: Search;
+  filters: Filters;
+  onFilters: (filters: Filters) => void;
+  kinds: JobKinds;
   tab: Tab;
   onTab: (tab: Tab) => void;
   counts: Counts | null;
@@ -112,38 +128,74 @@ function StatPop() {
   );
 }
 
-function SearchBox({ id, search, prompt }: { id: string; search: Search; prompt: string }) {
+// The search box, with the filter button inside it and the filter panel opening under it. Escape closes the panel and
+// puts focus back on its button.
+function SearchBox({ id, search, prompt, box }: { id: string; search: Search; prompt: string; box: FilterBox }) {
   const input = useRef<HTMLInputElement>(null);
+  const [panel, setPanel] = useState<PanelState>("closed");
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const open = panel === "opening" || panel === "open";
+  const setOpen = (next: boolean) => {
+    clearTimeout(timer.current);
+    if (stillMotion()) return setPanel(next ? "open" : "closed");
+    setPanel(next ? "opening" : "closing");
+    timer.current = setTimeout(() => setPanel(next ? "open" : "closed"), next ? FILTERS_OPEN_MS : FILTERS_CLOSE_MS);
+  };
   return (
-    <div className="search" role="search">
-      <SearchIcon />
-      <label htmlFor={id} className="sr">
-        {prompt} Search by role or company
-      </label>
-      <input
-        ref={input}
-        id={id}
-        type="search"
-        placeholder={prompt}
-        value={search.query}
-        onChange={(e) => search.setQuery(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key !== "Enter") return;
-          e.preventDefault();
-          search.runNow();
+    <div
+      className="sf"
+      onKeyDown={(e) => {
+        if (e.key !== "Escape" || !open) return;
+        e.preventDefault();
+        setOpen(false);
+        box.button.current?.focus();
+      }}
+    >
+      <div className="search" role="search">
+        <SearchIcon />
+        <label htmlFor={id} className="sr">
+          {prompt} Search by role or company
+        </label>
+        <input
+          ref={input}
+          id={id}
+          type="search"
+          placeholder={prompt}
+          value={search.query}
+          onChange={(e) => search.setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter") return;
+            e.preventDefault();
+            search.runNow();
+          }}
+        />
+        <FilterButton ref={box.button} filters={box.filters} state={panel} onToggle={() => setOpen(!open)} />
+        <button
+          type="button"
+          className="ask"
+          aria-label="Search"
+          onClick={() => {
+            search.runNow();
+            input.current?.focus();
+          }}
+        >
+          <ArrowIcon />
+        </button>
+      </div>
+      <FilterPanel
+        filters={box.filters}
+        onFilters={box.onFilters}
+        kinds={box.kinds}
+        state={panel}
+        onClear={() => {
+          box.onFilters(NO_FILTERS);
+          box.button.current?.focus({ preventScroll: true });
         }}
       />
-      <button
-        type="button"
-        className="ask"
-        aria-label="Search"
-        onClick={() => {
-          search.runNow();
-          input.current?.focus();
-        }}
-      >
-        <ArrowIcon />
-      </button>
+      <span className="sr" role="status">
+        {box.status}
+      </span>
     </div>
   );
 }
@@ -170,8 +222,8 @@ function SkeletonRows() {
   );
 }
 
-function Empty({ props }: { props: Props }) {
-  const { ready, tab, search, goProfile, error, retry } = props;
+function Empty({ props, clearFilters }: { props: Props; clearFilters: () => void }) {
+  const { ready, tab, search, goProfile, error, retry, filters } = props;
   if (error)
     return (
       <div className="notice">
@@ -192,6 +244,16 @@ function Empty({ props }: { props: Props }) {
         </p>
         <button type="button" className="choose" onClick={goProfile}>
           Add your profile
+        </button>
+      </div>
+    );
+  if (filterCount(filters) > 0)
+    return (
+      <div className="notice">
+        <h3>{search.query.trim() ? "Nothing matches that search with those filters" : "Nothing matches those filters"}</h3>
+        <p>Try removing one, or clear them to see everything again.</p>
+        <button type="button" className="ghost" onClick={clearFilters}>
+          Clear filters
         </button>
       </div>
     );
@@ -229,12 +291,13 @@ function Empty({ props }: { props: Props }) {
 const Top = memo(function Top({
   ready,
   search,
+  box,
   run,
   totalJobs,
   prompt,
   goProfile,
   goHow,
-}: Pick<Props, "ready" | "search" | "run" | "totalJobs" | "goProfile" | "goHow"> & { prompt: string }) {
+}: Pick<Props, "ready" | "search" | "run" | "totalJobs" | "goProfile" | "goHow"> & { prompt: string; box: FilterBox }) {
   const lines = headlineLines({ ready, scoring: run.running, totalJobs, found: run.found });
   const lineState = headlineState({ ready, scoring: run.running });
   if (ready)
@@ -243,7 +306,7 @@ const Top = memo(function Top({
         <div className="card jobs-card">
           <Typewriter id="jobs-h" className="title" lines={lines} state={lineState} settle={!run.running} />
           <ScoringBanner run={run} />
-          <SearchBox id="q-hero" search={search} prompt={prompt} />
+          <SearchBox id="q-hero" search={search} prompt={prompt} box={box} />
         </div>
       </section>
     );
@@ -278,6 +341,26 @@ export function JobsPage(props: Props) {
   const narrow = useNarrow();
   const prompt = narrow ? "Search roles" : ready && firstName(name) ? "What’s your next move?" : "What’s your dream role?";
 
+  // Once a filter has changed, a polite live region says how many jobs the tab now shows.
+  const filterButton = useRef<HTMLButtonElement>(null);
+  const [filtered, setFiltered] = useState(false);
+  const { onFilters: setFilters } = props;
+  const onFilters = useCallback(
+    (next: Filters) => {
+      setFiltered(true);
+      setFilters(next);
+    },
+    [setFilters],
+  );
+  const shownCount = counts?.[tab] ?? items.length;
+  const status = filtered && !loading ? `${shownCount} ${shownCount === 1 ? "job" : "jobs"} shown` : "";
+  const { filters, kinds } = props;
+  const box = useMemo<FilterBox>(() => ({ filters, onFilters, kinds, button: filterButton, status }), [filters, onFilters, kinds, status]);
+  const clearFilters = () => {
+    onFilters(NO_FILTERS);
+    filterButton.current?.focus({ preventScroll: true });
+  };
+
   const changeTab = (next: Tab) => {
     if (next === tab) return;
     const forward = TABS.indexOf(next) > TABS.indexOf(tab);
@@ -302,6 +385,7 @@ export function JobsPage(props: Props) {
       <Top
         ready={ready}
         search={search}
+        box={box}
         run={props.run}
         totalJobs={props.totalJobs}
         prompt={prompt}
@@ -309,12 +393,12 @@ export function JobsPage(props: Props) {
         goHow={props.goHow}
       />
       <section className={`feed${ready ? "" : " feed-v"}`}>
-        {!ready && <SearchBox id="q-feed" search={search} prompt={prompt} />}
+        {!ready && <SearchBox id="q-feed" search={search} prompt={prompt} box={box} />}
         <Tabs tab={tab} onTab={changeTab} counts={counts} />
         <div id="tab-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} aria-busy={showSkeleton} className="list" ref={panel}>
           <h2 className="sr">{FEED_HEADING[tab]}</h2>
           {showSkeleton && <SkeletonRows />}
-          {showEmpty && <Empty props={props} />}
+          {showEmpty && <Empty props={props} clearFilters={clearFilters} />}
           {items.map((job) => (
             <JobCard
               key={job.jobId}

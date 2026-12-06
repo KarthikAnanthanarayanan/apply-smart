@@ -6,13 +6,33 @@ describe("readJobFilters", () => {
   it("passes no filter when the query has none", () => {
     const filters = readJobFilters({});
     assert.ok(filters.ok);
-    assert.deepEqual(filters.args, { p_words: null });
+    assert.deepEqual(filters.args, { p_words: null, p_states: null, p_modes: null, p_types: null });
+  });
+
+  it("turns state codes into the full names jobs hold, and keys the same filters the same in any order", () => {
+    const a = readJobFilters({ state: ["VIC", "NSW", "VIC"], mode: ["remote"], type: ["internship", "graduate"] });
+    const b = readJobFilters({ state: ["NSW", "VIC"], mode: ["remote"], type: ["graduate", "internship"] });
+    assert.ok(a.ok && b.ok);
+    assert.deepEqual(a.args, {
+      p_words: null,
+      p_states: ["New South Wales", "Victoria"],
+      p_modes: ["remote"],
+      p_types: ["graduate", "internship"],
+    });
+    assert.equal(a.key, b.key);
+  });
+
+  it("refuses a state, mode or type it doesn't know", () => {
+    for (const query of [{ state: ["Victoria"] }, { mode: ["office"] }, { type: ["fixed_term"] }]) {
+      const filters = readJobFilters(query);
+      assert.ok(!filters.ok);
+    }
   });
 
   it("turns the keywords into one pattern per distinct word, using the last q", () => {
     const filters = readJobFilters({ q: ["ignored", "React  react 100%_off"] });
     assert.ok(filters.ok);
-    assert.deepEqual(filters.args, { p_words: ["%react%", "%100%", "%off%"] });
+    assert.deepEqual(filters.args.p_words, ["%react%", "%100%", "%off%"]);
   });
 
   it("keys the same keywords the same", () => {

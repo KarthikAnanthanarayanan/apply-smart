@@ -45,7 +45,7 @@ describe("useClicked's Apply", () => {
     expect(preventDefault).not.toHaveBeenCalled();
     await waitFor(() => expect(lists.remove).toHaveBeenCalledWith("yours", "j1"));
     expect(lists.insert).toHaveBeenCalledWith("clicked", MATCH, expect.stringMatching(/^\d{4}-\d\d-\d\dT/));
-    expect(lists.moveCount).toHaveBeenCalledWith("yours", "clicked");
+    expect(lists.moveCount).toHaveBeenCalledWith("yours", "clicked", expect.anything());
     expect(showToast).toHaveBeenCalledTimes(1);
     expect(showToast).toHaveBeenCalledWith("Opened Acme’s careers page. Saved to Applied.", expect.objectContaining({ label: "Undo" }));
     act(() => showToast.mock.calls[0]![1].run());
@@ -105,7 +105,7 @@ describe("useClicked's rollbacks", () => {
     await waitFor(() => expect(showToast).toHaveBeenLastCalledWith(NOT_OPEN));
     expect(lists.remove).toHaveBeenLastCalledWith("clicked", "j1");
     expect(lists.insert).toHaveBeenLastCalledWith("yours", MATCH, undefined);
-    expect(lists.moveCount).toHaveBeenLastCalledWith("clicked", "yours");
+    expect(lists.moveCount).toHaveBeenLastCalledWith("clicked", "yours", expect.anything());
   });
 
   it("takes Undo back when its request fails, so the job stays in Applied", async () => {
@@ -119,7 +119,7 @@ describe("useClicked's rollbacks", () => {
     fail();
     await waitFor(() => expect(showToast).toHaveBeenLastCalledWith(NOT_OPEN));
     expect(lists.insert).toHaveBeenLastCalledWith("clicked", MATCH, expect.any(String));
-    expect(lists.moveCount).toHaveBeenLastCalledWith("yours", "clicked");
+    expect(lists.moveCount).toHaveBeenLastCalledWith("yours", "clicked", expect.anything());
     expect(vi.mocked(setApplied).mock.calls.map((c) => c[2])).toEqual([true, false]); // in the order they were made
   });
 
@@ -137,7 +137,7 @@ describe("useClicked's rollbacks", () => {
     await act(() => moved);
     expect(showToast).toHaveBeenLastCalledWith(NOT_OPEN);
     expect(lists.insert).toHaveBeenLastCalledWith("clicked", applied, "2026-12-01T00:00:00Z");
-    expect(lists.moveCount).toHaveBeenLastCalledWith("yours", "clicked");
+    expect(lists.moveCount).toHaveBeenLastCalledWith("yours", "clicked", expect.anything());
   });
 
   it("leaves the job where it is when a failed request has been overtaken by a newer move", async () => {

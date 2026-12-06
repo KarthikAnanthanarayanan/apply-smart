@@ -2,7 +2,7 @@ import type { EmploymentType, WorkMode } from "../api/jobs";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-const EMPLOYMENT: Record<EmploymentType, string> = {
+export const EMPLOYMENT: Record<EmploymentType, string> = {
   internship: "Internship",
   graduate: "Graduate program",
   full_time: "Full-time",
@@ -11,7 +11,7 @@ const EMPLOYMENT: Record<EmploymentType, string> = {
   casual: "Casual",
 };
 
-const WORK_MODE: Record<WorkMode, string> = { on_site: "On-site", hybrid: "Hybrid", remote: "Remote" };
+export const WORK_MODE: Record<WorkMode, string> = { on_site: "On-site", hybrid: "Hybrid", remote: "Remote" };
 
 export function employmentLabel(value: EmploymentType | null): string | null {
   return value ? (EMPLOYMENT[value] ?? null) : null;

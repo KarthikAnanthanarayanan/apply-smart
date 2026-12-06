@@ -80,7 +80,7 @@ export function useClicked({ token, tab, lists, showToast, onGone }: Options) {
     (job: Job | Match, from: Tab, to: Tab, appliedAt?: string) => {
       remove(from, job.jobId);
       insert(to, job, appliedAt);
-      moveCount(from, to);
+      moveCount(from, to, job);
       goneRef.current(job.jobId, to === "clicked");
     },
     [remove, insert, moveCount],

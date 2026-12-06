@@ -1,8 +1,13 @@
 import { supabase } from "../client.js";
 import { inList, inListBatches } from "./inList.js";
 
+// Each null when its filter is off: the search words as ilike patterns, states as full names, work modes and employment
+// types as stored.
 export interface JobFilterArgs {
   p_words: string[] | null;
+  p_states: string[] | null;
+  p_modes: string[] | null;
+  p_types: string[] | null;
 }
 
 export interface FeedRow {
@@ -46,6 +51,14 @@ export async function countFeed(filters: JobFilterArgs): Promise<number> {
   const { data, error } = await supabase.rpc("feed_count", { ...filters });
   if (error) throw new Error(`Could not count jobs: ${error.message}`);
   return Number(data);
+}
+
+// The work modes and employment types some job has.
+export async function loadJobKinds(): Promise<{ workModes: string[]; employmentTypes: string[] }> {
+  const { data, error } = await supabase.rpc("job_kinds").single();
+  if (error) throw new Error(`Could not load job kinds: ${error.message}`);
+  const kinds = data as { work_modes: string[]; employment_types: string[] };
+  return { workModes: kinds.work_modes, employmentTypes: kinds.employment_types };
 }
 
 export async function countRows(table: "jobs"): Promise<number> {
