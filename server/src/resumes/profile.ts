@@ -23,13 +23,21 @@ const textList = (max = Infinity) =>
 const text = z.string().transform((value) => value.trim());
 const optionalText = text.nullable();
 
-const roleSchema = z.object({
-  title: text,
-  company: optionalText,
-  start: optionalText, // "YYYY-MM", or "YYYY" when the resume gives only the year
-  end: optionalText, // null when it's the current role
-  highlights: textList(4),
-});
+// A role with at most this many highlights: Gemini gives each role one dense sentence, two when it holds two distinct
+// achievements, however long the resume's account of it, so a parse's output stays about the same size.
+const roleSchema = (maxHighlights: number) =>
+  z.object({
+    title: text,
+    company: optionalText,
+    start: optionalText, // "YYYY-MM", or "YYYY" when the resume gives only the year
+    end: optionalText, // null when it's the current role
+    highlights: textList(maxHighlights),
+  });
+const experienceList = (maxHighlights: number) =>
+  withMax(z.array(roleSchema(maxHighlights)), 8)
+    // A role with neither a title nor a highlight says nothing, so it's dropped.
+    .transform((roles) => roles.filter((role) => role.title || role.highlights.length > 0))
+    .refine((roles) => roles.length <= 8, "at most 8 roles");
 const projectSchema = z.object({
   name: text,
   description: text,
@@ -71,10 +79,7 @@ export const ParsedResumeSchema = z.object({
   years_experience: z.number().min(0).max(60).nullable(),
   suggested_roles: z.array(z.string().min(1)).min(1).max(5).meta({ minItems: 3, maxItems: 5 }),
   skills: textList(30),
-  experience: withMax(z.array(roleSchema), 8)
-    // A role with neither a title nor a highlight says nothing, so it's dropped.
-    .transform((roles) => roles.filter((role) => role.title || role.highlights.length > 0))
-    .refine((roles) => roles.length <= 8, "at most 8 roles"),
+  experience: experienceList(2),
   education: educationList,
   projects: projectList,
   // A parse saved before locations were read has none.
@@ -85,10 +90,11 @@ export const ParsedResumeSchema = z.object({
 export const ParsedResumeRequest = ParsedResumeSchema.extend({ location: LocationSchema });
 
 // A saved parse. Keys it doesn't name are dropped when it loads.
-// A parse as stored: one saved before projects has none, and one saved with a level from before there were three reads
-// as the level it became.
+// A parse as stored: one saved before projects has none, one saved with a level from before there were three reads
+// as the level it became, and one saved before highlights were cut to two has up to four a role.
 export const ResumeProfileSchema = ParsedResumeSchema.omit({ candidate_name: true }).extend({
   level: z.preprocess(readLevel, z.enum(LEVELS)),
+  experience: experienceList(4),
   projects: projectList.default([]),
 });
 export type ResumeProfile = z.infer<typeof ResumeProfileSchema>;

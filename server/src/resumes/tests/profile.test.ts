@@ -63,6 +63,11 @@ describe("ResumeProfileSchema", () => {
     assert.equal(ResumeProfileSchema.safeParse({ ...OLDER_PROFILE, experience: [tooMany] }).success, false);
   });
 
+  it("reads a parse saved before highlights were cut to two, with up to four a role", () => {
+    const role = { title: "Dev", company: null, start: null, end: null, highlights: ["a", "b", "c", "d"] };
+    assert.equal(ResumeProfileSchema.parse({ ...OLDER_PROFILE, experience: [role] }).experience[0]!.highlights.length, 4);
+  });
+
   it("drops a role with no highlights only when it has no title either", () => {
     const role = (title: string, highlights: string[]) => ({ title, company: null, start: null, end: null, highlights });
     const parsed = ResumeProfileSchema.parse({
@@ -110,7 +115,7 @@ describe("ParsedResumeSchema", () => {
     assert.equal(properties.skills!.maxItems, 30);
     assert.equal(properties.education!.maxItems, 4);
     assert.equal(properties.experience!.maxItems, 8);
-    assert.equal(properties.experience!.items.properties.highlights!.maxItems, 4);
+    assert.equal(properties.experience!.items.properties.highlights!.maxItems, 2);
     assert.equal(properties.projects!.maxItems, 6);
     assert.equal(properties.projects!.items.properties.tools!.maxItems, undefined);
   });
