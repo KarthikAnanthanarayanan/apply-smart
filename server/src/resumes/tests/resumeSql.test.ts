@@ -42,7 +42,11 @@ describe("resume SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn't se
     assert.equal(await add("a"), null);
     assert.equal((await add("a", 7)).added, true);
     assert.deepEqual(
-      (await rows()).filter((r) => r.file_hash === "a").map((r) => r.parse_status),
+      // Both rows were added in this transaction, so they share uploaded_at: compare them in either order.
+      (await rows())
+        .filter((r) => r.file_hash === "a")
+        .map((r) => r.parse_status)
+        .sort(),
       ["failed", "parsing"],
     );
     await client.query("rollback to savepoint s");
