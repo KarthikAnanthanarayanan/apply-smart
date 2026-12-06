@@ -1,117 +1,152 @@
 ```mermaid
-%%{init: {"flowchart": {"curve": "linear", "nodeSpacing": 24, "rankSpacing": 34, "padding": 10}, "themeVariables": {"fontSize": "13px", "lineColor": "#5B5B5B", "edgeLabelBackground": "#FFFFFF"}}}%%
+%%{init: {"flowchart": {"curve": "linear", "nodeSpacing": 24, "rankSpacing": 34, "padding": 10}, "themeVariables": {"fontSize": "13px", "lineColor": "#5B5B5B"}}}%%
 flowchart TB
   subgraph SIGNIN["SIGN IN"]
     direction LR
-    A1("<b>Open the website</b><br/><small>anyone can browse jobs</small>"):::user
-    A2("<b>Sign in</b><br/><small>Google or Microsoft</small>"):::user
-    A3("<b>Check who they are</b><br/><small>Supabase sign-in</small>"):::step
-    A4("<b>Every request checked</b><br/><small>signed in · not too many</small>"):::step
-    A5("<b>Note the visit</b><br/><small>once a day</small>"):::step
-    A6("<b>Their jobs page</b><br/><small>Yours · More roles · Applied</small>"):::see
+    A1("<b>Open the app</b><br/><small>React 19 · Vite SPA</small>"):::user
+    A2("<b>Sign in</b><br/><small>Google · Microsoft</small>"):::user
+    A3("<b>Supabase Auth</b><br/><small>PKCE · linked by email</small>"):::step
+    A4("<b>Session</b><br/><small>JWT · back where they were</small>"):::step
+    A5("<b>Call the API</b><br/><small>Bearer token · /api/v1</small>"):::step
+    A6("<b>Check the token</b><br/><small>600/min per IP · getUser</small>"):::step
+    A7("<b>Mark active</b><br/><small>last_active_at · daily</small>"):::step
+    A8("<b>Signed-in app</b><br/><small>Yours · More · Applied</small>"):::see
     A1 --> A2
     A2 --> A3
     A3 --> A4
     A4 --> A5
     A5 --> A6
+    A6 --> A7
+    A7 --> A8
   end
   subgraph RESUME["RESUME"]
     direction LR
-    R1("<b>Upload resume</b><br/><small>PDF or Word · up to 10 MB</small>"):::user
-    R2("<b>Check the file</b><br/><small>really PDF or Word</small>"):::step
-    R3("<b>Save the file</b><br/><small>5 uploads a day</small>"):::step
-    R4("<b>Queue: read resume</b><br/><small>ahead of nightly work</small>"):::queue
-    R5("<b>Pull out the text</b><br/><small>PDF or Word</small>"):::step
-    R6("<b>Read it with AI</b><br/><small>Gemini</small>"):::step
-    R7("<b>Show what we found</b><br/><small>roles · level · history</small>"):::see
+    R1("<b>Upload resume</b><br/><small>PDF · DOCX · 10 MB</small>"):::user
+    R2("<b>Check the file</b><br/><small>magic bytes · 10 an hour</small>"):::step
+    R3("<b>Hash + store file</b><br/><small>SHA-256 · 5 in 24 h · by its name</small>"):::step
+    R4("<b>Queue parse</b><br/><small>parse-resume · priority</small>"):::queue
+    R5("<b>Extract text</b><br/><small>pdf-parse · mammoth</small>"):::step
+    R6("<b>Separate reader</b><br/><small>8 warm threads · 256 MB · 30 s</small>"):::step
+    R7("<b>Parse resume</b><br/><small>Gemini · Zod schema</small>"):::step
+    R8("<b>Review details</b><br/><small>roles · level · history</small>"):::see
     R1 --> R2
     R2 --> R3
     R3 --> R4
     R4 --> R5
     R5 --> R6
     R6 --> R7
+    R7 --> R8
   end
   subgraph PROFILE["PROFILE"]
     direction RL
-    P1("<b>Confirm details</b><br/><small>user checks and edits</small>"):::user
-    P2("<b>Tidy the roles</b><br/><small>no blanks or repeats</small>"):::step
-    P3("<b>Save profile</b><br/><small>roles · level · history</small>"):::step
-    P4("<b>Understand the roles</b><br/><small>AI · new ones only</small>"):::step
-    P5("<b>Check what changed</b><br/><small>nothing changed: stop</small>"):::step
-    P6("<b>Queue: score now</b><br/><small>right away</small>"):::queue
+    P1("<b>Confirm details</b><br/><small>20 an hour · validated</small>"):::user
+    P2("<b>Normalise roles</b><br/><small>trim · no blanks or repeats</small>"):::step
+    P3("<b>Save profile</b><br/><small>profiles · level · details</small>"):::step
+    P4("<b>Embed new only</b><br/><small>role summaries · profile</small>"):::step
+    P5("<b>Save roles</b><br/><small>user_role_summaries</small>"):::step
+    P6("<b>Check changes</b><br/><small>roles · details · failed run</small>"):::step
+    P7("<b>Queue scoring</b><br/><small>on demand · right away</small>"):::queue
     P1 --> P2
     P2 --> P3
     P3 --> P4
     P4 --> P5
     P5 --> P6
+    P6 --> P7
   end
-  subgraph DISCOVERY["WEEKLY: FIND COMPANIES"]
+  subgraph RECAL["NIGHTLY RECALIBRATION"]
     direction LR
-    D1("<b>Every Saturday</b><br/><small>10am</small>"):::queue
-    D2("<b>Search the web</b><br/><small>for job board pages</small>"):::step
-    D3("<b>Check each company</b><br/><small>has Australian jobs</small>"):::step
-    D4("<b>Save companies</b><br/><small>synced from tonight</small>"):::step
+    C1("<b>Nightly recalibration</b><br/><small>pg-boss cron · 1am</small>"):::queue
+    C2("<b>Load feedback</b><br/><small>applies · take-backs</small>"):::step
+    C3("<b>Enough new?</b><br/><small>300 actions · 50 users</small>"):::step
+    C4("<b>Learn weights</b><br/><small>oldest 80% · each within 20%</small>"):::step
+    C5("<b>Keep if better</b><br/><small>newest 20% · no more mistakes</small>"):::step
+    C6("<b>Save version</b><br/><small>match_models</small>"):::step
+    C1 --> C2
+    C2 --> C3
+    C3 --> C4
+    C4 --> C5
+    C5 --> C6
+  end
+  subgraph DISCOVERY["WEEKLY DISCOVERY"]
+    direction LR
+    D1("<b>Weekly discovery</b><br/><small>Common Crawl · Sat 10am</small>"):::queue
+    D2("<b>Search snapshot</b><br/><small>CC index · board URLs</small>"):::step
+    D3("<b>Read board ids</b><br/><small>skip the boards' own sites</small>"):::step
+    D4("<b>Verify boards</b><br/><small>fetch jobs · AU only</small>"):::step
+    D5("<b>Save companies</b><br/><small>companies table</small>"):::step
     D1 --> D2
     D2 --> D3
     D3 --> D4
+    D4 --> D5
   end
-  subgraph SYNC["NIGHTLY: FETCH JOBS"]
+  subgraph SYNC["NIGHTLY JOB SYNC"]
     direction LR
-    S1("<b>Every night</b><br/><small>3am</small>"):::queue
-    S2("<b>Queue each company</b><br/><small>a line per job board</small>"):::queue
-    S3("<b>Fetch their jobs</b><br/><small>13 job boards</small>"):::step
-    S4("<b>Keep Australian jobs</b><br/><small>drop the rest</small>"):::step
-    S5("<b>Remove duplicates</b><br/><small>same job, two places</small>"):::step
-    S6("<b>Read each ad</b><br/><small>type · place · closed?</small>"):::step
+    S1("<b>Nightly trigger</b><br/><small>pg-boss cron · 3am</small>"):::queue
+    S2("<b>Load companies</b><br/><small>dispatch-job-syncs</small>"):::step
+    S3("<b>Board queues</b><br/><small>13 boards · per host</small>"):::step
+    S4("<b>Fetch job boards</b><br/><small>public APIs · backoff</small>"):::step
+    S5("<b>Filter jobs</b><br/><small>Australia · duplicate_key</small>"):::step
+    S6("<b>Remove duplicates</b><br/><small>own posts · Prosple's</small>"):::step
+    S7("<b>Fetch ads</b><br/><small>Workday · PageUp · 5 more</small>"):::step
+    S8("<b>Read the ads</b><br/><small>type · mode · drop closed</small>"):::step
     S1 --> S2
     S2 --> S3
     S3 --> S4
     S4 --> S5
     S5 --> S6
+    S6 --> S7
+    S7 --> S8
   end
-  subgraph SAVE["NIGHTLY: SAVE JOBS"]
+  subgraph SAVE["SAVE AND EMBED"]
     direction RL
-    E1("<b>Skip unchanged ads</b><br/><small>nothing to redo</small>"):::step
-    E2("<b>Pick out the facts</b><br/><small>level · pay · needs</small>"):::step
-    E3("<b>Save jobs</b><br/><small>new and updated</small>"):::step
-    E4("<b>Understand new ads</b><br/><small>AI</small>"):::step
-    E5("<b>Close old jobs</b><br/><small>gone from the board</small>"):::step
+    E1("<b>Skip unchanged</b><br/><small>content_hash</small>"):::step
+    E2("<b>Clean the ad</b><br/><small>facts · key · title signals</small>"):::step
+    E3("<b>Save jobs</b><br/><small>upsert · storedRaw</small>"):::step
+    E4("<b>Copy embeddings</b><br/><small>same ad or summary</small>"):::step
+    E5("<b>Embed new</b><br/><small>ads · summaries</small>"):::step
+    E6("<b>Close old jobs</b><br/><small>gone from the board</small>"):::step
     E1 --> E2
     E2 --> E3
     E3 --> E4
     E4 --> E5
+    E5 --> E6
   end
-  subgraph AFTER["NIGHTLY: AFTER EVERY COMPANY"]
+  subgraph AFTER["AFTER THE SYNCS"]
     direction LR
-    F1("<b>Finish the AI work</b><br/><small>ads the night missed</small>"):::step
-    F2("<b>Clean up</b><br/><small>old jobs · resume files</small>"):::step
-    F3("<b>Pick active users</b><br/><small>here in the last 14 days</small>"):::step
-    F4("<b>Queue: score everyone</b><br/><small>each active user</small>"):::queue
+    F1("<b>Retry embeddings</b><br/><small>what the syncs missed</small>"):::step
+    F2("<b>Cleanse</b><br/><small>prune · resume files</small>"):::step
+    F3("<b>Pick active users</b><br/><small>used in 14 days</small>"):::step
+    F4("<b>Queue scoring</b><br/><small>score-matches · nightly</small>"):::queue
     F1 --> F2
     F2 --> F3
     F3 --> F4
   end
   subgraph SCORING["SCORING"]
     direction LR
-    M1("<b>Read the profile</b><br/><small>roles · level · home</small>"):::step
-    M2("<b>Compare every job</b><br/><small>role · resume · level · place</small>"):::step
-    M3("<b>Score each job</b><br/><small>1 to 99 · no AI</small>"):::step
-    M4("<b>Fill Yours</b><br/><small>30 and up · at least 250</small>"):::step
-    M5("<b>Save changes</b><br/><small>best first</small>"):::step
-    M6("<b>Matches appear</b><br/><small>live, best first</small>"):::see
+    M1("<b>Read profile</b><br/><small>embedded at confirm</small>"):::step
+    M2("<b>Role match</b><br/><small>summaries · title words</small>"):::step
+    M3("<b>Ad fit</b><br/><small>z-score among their ads</small>"):::step
+    M4("<b>Level</b><br/><small>below · fits · 1, 2 or 3+ up</small>"):::step
+    M5("<b>Logistic model</b><br/><small>p · newest saved weights</small>"):::step
+    M6("<b>Yours</b><br/><small>score ≥ 30 · at least 250</small>"):::step
+    M7("<b>Score · caps</b><br/><small>100 × p · hard needs</small>"):::step
+    M8("<b>Save changes</b><br/><small>best 30 first · no AI</small>"):::step
     M1 --> M2
     M2 --> M3
     M3 --> M4
     M4 --> M5
     M5 --> M6
+    M6 --> M7
+    M7 --> M8
   end
   SIGNIN --> RESUME
   RESUME --> PROFILE
   PROFILE --> SCORING
-  PROFILE ~~~ DISCOVERY
-  DISCOVERY -->|"new companies, next night"| SYNC
+  PROFILE ~~~ RECAL
+  RECAL ~~~ DISCOVERY
+  DISCOVERY -->|"new companies join the next sync"| SYNC
   SYNC --> SAVE
-  SAVE -->|"once every company is done"| AFTER
+  SAVE -->|"once every sync is done"| AFTER
   AFTER -->|"every active user"| SCORING
   classDef user fill:#EAF1FD,stroke:#8AB0EC,stroke-width:1.5px,color:#1F1F1F
   classDef queue fill:#EFECFC,stroke:#ABA0E6,stroke-width:1.5px,color:#1F1F1F
@@ -120,6 +155,7 @@ flowchart TB
   style SIGNIN fill:#FFFFFF,stroke:#FFFFFF,color:#8A8A8A
   style RESUME fill:#FFFFFF,stroke:#FFFFFF,color:#8A8A8A
   style PROFILE fill:#FFFFFF,stroke:#FFFFFF,color:#8A8A8A
+  style RECAL fill:#FFFFFF,stroke:#FFFFFF,color:#8A8A8A
   style DISCOVERY fill:#FFFFFF,stroke:#FFFFFF,color:#8A8A8A
   style SYNC fill:#FFFFFF,stroke:#FFFFFF,color:#8A8A8A
   style SAVE fill:#FFFFFF,stroke:#FFFFFF,color:#8A8A8A
