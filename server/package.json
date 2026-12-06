@@ -5,11 +5,11 @@
   "scripts": {
     "dev": "npm run dev:local",
     "dev:local": "APP_ENV=local NO_RESUME_CAP=1 npm run api & APP_ENV=local npm run worker & wait",
-    "dev:mock": "GEMINI_MODE=mock GEMINI_MOCK_GENERATE_MS=${GEMINI_MOCK_GENERATE_MS:-1000} GEMINI_MOCK_FAULT_FILE=data/gemini-faults.json TRUSTED_PROXY_HOPS=1 npm run dev:local",
+    "dev:mock": "GEMINI_MODE=mock GEMINI_MOCK_GENERATE_MS=${GEMINI_MOCK_GENERATE_MS:-1000} GEMINI_MOCK_FAULT_FILE=project/data/gemini-faults.json TRUSTED_PROXY_HOPS=1 npm run dev:local",
     "dev:prod": "APP_ENV=production npm run api & APP_ENV=production npm run worker & wait",
     "worker": "tsx src/worker/index.ts",
     "api": "tsx src/api/index.ts",
-    "typecheck": "tsc --noEmit -p config/tsconfig.json",
+    "typecheck": "tsc --noEmit -p project/config/tsconfig.json",
     "migrate": "tsx src/maintenance/migrate.ts",
     "retrain": "tsx src/maintenance/retrain.ts",
     "reread": "tsx src/maintenance/rereadJobs.ts",

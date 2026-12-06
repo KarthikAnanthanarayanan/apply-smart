@@ -1,13 +1,14 @@
 import { defineConfig, loadEnv, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
-import { absoluteTags, robotsTxt, siteUrlFrom, sitemapXml } from "../src/site/siteFiles.ts";
-import { assertLocalUrls } from "../src/site/localOnly.ts";
+import { absoluteTags, robotsTxt, siteUrlFrom, sitemapXml } from "../../src/site/siteFiles.ts";
+import { assertLocalUrls } from "../../src/site/localOnly.ts";
 
-// The frontend folder: the app's root, where index.html and public/ are, whichever folder Vite runs from. Its .env files
-// are in project/config/env/frontend.
+// frontend/project: the app's root, where index.html and public/ are, whichever folder Vite runs from. The code is in
+// frontend/src, which index.html's /src/main.tsx names. Its .env files are in the repo's project/config/env/frontend.
 const root = fileURLToPath(new URL("..", import.meta.url));
-const envDir = fileURLToPath(new URL("../../project/config/env/frontend", import.meta.url));
+const src = fileURLToPath(new URL("../../src/", import.meta.url));
+const envDir = fileURLToPath(new URL("../../../project/config/env/frontend", import.meta.url));
 
 function siteFiles(siteUrl: string | null): Plugin {
   return {
@@ -60,7 +61,9 @@ export default defineConfig(({ mode }) => {
   const proxy = { "/api": { target: process.env.API_PROXY_TARGET ?? "http://localhost:3001", changeOrigin: true } };
   return {
     root,
+    cacheDir: fileURLToPath(new URL("../../node_modules/.vite", import.meta.url)), // with the packages, not under root
     envDir,
+    resolve: { alias: [{ find: /^\/src\//, replacement: src }] },
     plugins: [react(), siteFiles(siteUrl), fontPreloads(), feedPreload(env.VITE_API_URL ?? "")],
     server: { port: 5173, proxy },
     preview: { port: 4173, proxy },
@@ -68,7 +71,8 @@ export default defineConfig(({ mode }) => {
       environment: "jsdom",
       globals: true,
       setupFiles: ["tests/support/setup.ts"],
-      include: ["src/**/*.test.{ts,tsx}"],
+      dir: src,
+      include: ["**/*.test.{ts,tsx}"],
     },
   };
 });

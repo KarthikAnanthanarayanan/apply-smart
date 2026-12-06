@@ -20,7 +20,7 @@ export default defineConfig({
   ],
   webServer: {
     command: "npm run dev:local",
-    cwd: "..",
+    cwd: "../..",
     url: baseURL,
     reuseExistingServer: true,
   },

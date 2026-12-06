@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { respondWith } from "../../../tests/support/fetchMock";
+import { respondWith } from "../../../project/tests/support/fetchMock";
 import { fetchLatestResume } from "../resume";
 
 afterEach(() => vi.unstubAllGlobals());

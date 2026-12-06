@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../client";
-import { sse, streamOf } from "../../../tests/support/stream";
+import { sse, streamOf } from "../../../project/tests/support/stream";
 import { parseEvents, readScoringStream, type ScoringEvent } from "../scoringStream";
 
 afterEach(() => vi.unstubAllGlobals());

@@ -1,5 +1,5 @@
 import type { Page, Route } from "@playwright/test";
-import { passesFilters, type Filters } from "../../src/features/jobs/filters";
+import { passesFilters, type Filters } from "../../../src/features/jobs/filters";
 
 // An in-memory stand-in for the API and Supabase auth, so every screen can be clicked through without the database or
 // Gemini. Its responses have the API's shapes. A scoring run is followed live on GET /matches/stream: the page's fetch

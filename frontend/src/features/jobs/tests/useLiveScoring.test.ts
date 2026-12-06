@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Match } from "../../../api/matches";
-import { sse, streamOf } from "../../../../tests/support/stream";
+import { sse, streamOf } from "../../../../project/tests/support/stream";
 import { FIRST_SCREEN, useLiveScoring } from "../useLiveScoring";
 
 afterEach(() => vi.unstubAllGlobals());

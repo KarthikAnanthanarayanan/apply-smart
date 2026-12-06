@@ -1,17 +1,17 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { isLocalUrl } from "../../src/site/localOnly";
+import { isLocalUrl } from "../../../src/site/localOnly";
 import { RESUME_TEXT } from "./resumeText";
 import { admin, createSession } from "./session";
 
 // Resume uploads through the real local API, queue and worker, with Gemini mocked: start the stack with
 // `npm run dev:mock` (server/), which answers every parse after GEMINI_MOCK_GENERATE_MS, takes faults from
-// server/data/gemini-faults.json and trusts one proxy hop, then `npm run e2e:uploads` (frontend/). Skipped otherwise, so
+// server/project/data/gemini-faults.json and trusts one proxy hop, then `npm run e2e:uploads` (frontend/). Skipped otherwise, so
 // a normal run never sends 50 parses to the real Gemini. Each user is a client of their own, as people uploading at once
 // are: their requests name a different address in X-Forwarded-For, so the API's per-address limit counts them apart.
-const root = fileURLToPath(new URL("../../..", import.meta.url));
-const FAULT_FILE = `${root}server/data/gemini-faults.json`;
+const root = fileURLToPath(new URL("../../../..", import.meta.url));
+const FAULT_FILE = `${root}server/project/data/gemini-faults.json`;
 const USERS = 50;
 const API = process.env.E2E_API_URL ?? "http://localhost:3001/api/v1";
 if (!isLocalUrl(API)) throw new Error(`E2E_API_URL must be the local API, not ${API}`);
@@ -66,7 +66,7 @@ async function uploadAndWait(request: APIRequestContext, token: string, pdf: Buf
 test.describe.configure({ mode: "serial" });
 
 test("a 429 from Gemini is retried once, then the fallback model reads the resume", async ({ page, request }) => {
-  mkdirSync(`${root}server/data`, { recursive: true });
+  mkdirSync(`${root}server/project/data`, { recursive: true });
   const token = await newUser("failover");
   const pdf = await resumePdf(page, "failover");
   writeFileSync(FAULT_FILE, JSON.stringify({ generation: ["429", "429"] })); // the first try and its retry are refused

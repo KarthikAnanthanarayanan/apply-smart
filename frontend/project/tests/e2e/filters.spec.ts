@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { NO_FILTERS, passesFilters, type Filters } from "../../src/features/jobs/filters";
+import { NO_FILTERS, passesFilters, type Filters } from "../../../src/features/jobs/filters";
 import { FEED, LOGO_HOST, mockApi } from "./mockApi";
 
 // The job filters on the visitor feed (tests/e2e/mockApi.ts filters as the server does): open the panel, pick chips, the
@@ -52,7 +52,7 @@ test.describe("job filters", () => {
       await expect(page.getByRole("tab", { name: /More roles/ })).toHaveText(`More roles, ${picked.length} job`);
       await expect(page.locator(".fbtn-n")).toHaveText("2");
       await expect(page.getByRole("button", { name: "Filters, 2 on" })).toBeVisible();
-      await expect(page.locator(".sf [role=status]")).toHaveText(`${picked.length} job shown`);
+      await expect(page.locator("#filters [role=status]")).toHaveText(`${picked.length} job shown`);
 
       // Nothing in Victoria is casual, and no remote job is either.
       await chip("Internship").click();
