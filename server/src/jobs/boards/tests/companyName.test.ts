@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, before, describe, it } from "node:test";
 import { fetchJobs } from "../index.js";
+import { knownBoard } from "../shared/http.js";
 import { acceptName, cleanName, hiringOrganization, pacing, pageName, withoutPageAffixes } from "../shared/names.js";
 import { nameMatchingBoard, workdayCompanyName } from "../workday.js";
 
@@ -42,6 +43,17 @@ describe("greenhouse company name", () => {
     assert.ok(res.ok);
     assert.equal(res.companyName, "Bellroy");
     assert.equal(res.companyNameSource, "board");
+    assert.equal(requested.length, 1);
+  });
+
+  it("isn't asked for when the sync keeps the name it has: no more requests", async () => {
+    const requested = serve([
+      [/\/jobs\?content=true$/, () => json({ jobs: [sydneyGreenhouseJob()] })],
+      [/\/v1\/boards\/acme$/, () => json({ name: "Acme Robotics", content: "" })],
+    ]);
+    const res = await knownBoard.run({ jobIds: new Set(), wantsName: false }, () => fetchJobs("greenhouse", "acme"));
+    assert.ok(res.ok);
+    assert.equal(res.companyName, undefined);
     assert.equal(requested.length, 1);
   });
 

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
+import { knownBoard } from "../shared/http.js";
 import { fetchJobs, pathPlace, requisitionId } from "../workday.js";
 
 const realFetch = globalThis.fetch;
@@ -233,6 +234,19 @@ describe("workday jobs outside Australia under a look-alike location facet", () 
     assert.ok(res.ok);
     assert.equal(res.jobs[0]!.country, "Australia");
     assert.equal(res.jobs[0]!.raw.description, "<p>/job/Sydney/Engineer_1</p>");
+  });
+
+  it("checks no detail for a job the sync already stored", async () => {
+    const details = serveSite(
+      ["Charlotte", "New York, NY", "Dallas, TX", "Melbourne", "Montville"],
+      [{ locationsText: "Melbourne", externalPath: "/job/Melbourne/Relationship-Banker_1" }],
+      { "/job/Melbourne/Relationship-Banker_1": "Australia" },
+    );
+    const known = { jobIds: new Set(["/job/Melbourne/Relationship-Banker_1"]), wantsName: false };
+    const res = await knownBoard.run(known, () => fetchJobs("ghr.wd1/us-emplsv", async () => {}));
+    assert.ok(res.ok);
+    assert.deepEqual(details, []);
+    assert.equal(res.jobs.length, 1);
   });
 
   it("checks no detail for a job that names Australia, or on a mostly Australian site", async () => {

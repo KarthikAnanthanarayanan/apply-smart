@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { setTimeout as sleep } from "node:timers/promises";
 import { retryAfterHeaderMs } from "../../../shared/retryAfter.js";
 import { errorMessage } from "../../../shared/errors.js";
@@ -51,6 +52,15 @@ export type FetchJobsResult =
   | { ok: true; jobs: AtsJob[]; companyName?: string; companyNameSource?: NameKind }
   // skipped: the board wasn't read on purpose (Prosple without credentials): not a failure, and nothing is closed.
   | { ok: false; reason: string; status?: number; skipped?: true };
+
+// What the nightly sync already knows about the company being fetched, so a fetcher sends no request it doesn't need:
+// the ids of the jobs already stored, and whether its name is wanted (only a placeholder name is replaced). Discovery
+// fetches with none of it.
+export interface KnownBoard {
+  jobIds: Set<string>;
+  wantsName: boolean;
+}
+export const knownBoard = new AsyncLocalStorage<KnownBoard>();
 
 // Where a company's name came from: a job's schema.org hiring organisation, the board's own company or account name,
 // or the careers page's name or title.

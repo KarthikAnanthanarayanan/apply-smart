@@ -9,7 +9,7 @@ export interface DeletedCompany {
   company_board_id: string;
 }
 
-// Up to limit companies (all when null), by id.
+// Up to limit companies due a sync (next_sync_at passed), by id: all of them when limit is null.
 export async function loadCompanies<T>(limit: number | null): Promise<T[]> {
   const companies: T[] = [];
   for (let from = 0; ; from += PAGE_SIZE) {
@@ -18,7 +18,8 @@ export async function loadCompanies<T>(limit: number | null): Promise<T[]> {
 
     const { data, error } = await supabase
       .from("companies")
-      .select("id, name, job_board, company_board_id, emptied_at")
+      .select("id, name, job_board, company_board_id, emptied_at, changed_at")
+      .lte("next_sync_at", new Date().toISOString())
       .order("id")
       .range(from, from + pageSize - 1);
     if (error) throw new Error(`Could not load companies: ${error.message}`);

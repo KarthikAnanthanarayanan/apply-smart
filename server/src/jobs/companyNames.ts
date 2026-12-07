@@ -42,7 +42,7 @@ export function renamedTo(company: NamedBoard & { name: string }, result: FetchJ
   return next === company.name ? null : next;
 }
 
-function isPlaceholderName(company: NamedBoard & { name: string }): boolean {
+export function isPlaceholderName(company: NamedBoard & { name: string }): boolean {
   return company.name === company.company_board_id || company.name === tidyName(company.job_board, company.company_board_id);
 }
 

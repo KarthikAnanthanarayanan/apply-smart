@@ -3,6 +3,7 @@ import {
   getJsonRetrying,
   isRecord,
   jobDate,
+  knownBoard,
   PAGE_INTERVAL_MS,
   postJsonRetrying,
   records,
@@ -104,9 +105,16 @@ export async function fetchJobs(companyBoardId: string, wait: (ms: number) => Pr
 }
 
 async function confirmInAustralia(jobs: AtsJob[], companyBoardId: string, wait: (ms: number) => Promise<unknown>): Promise<AtsJob[]> {
+  // A job the sync already stored was confirmed when it was first seen, and keeps the ad it was stored with.
+  const stored = knownBoard.getStore()?.jobIds;
   const confirmed: AtsJob[] = [];
   for (const job of jobs) {
-    if (job.country === null || explicitlyAustralian(job.locationText ?? null) || explicitlyAustralian(pathPlace(job.boardJobId))) {
+    if (
+      job.country === null ||
+      stored?.has(job.boardJobId) ||
+      explicitlyAustralian(job.locationText ?? null) ||
+      explicitlyAustralian(pathPlace(job.boardJobId))
+    ) {
       confirmed.push(job);
       continue;
     }

@@ -1,7 +1,16 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { jsonLdNodes } from "./jsonLd.js";
 import { decodeEntities } from "../../ingest/jobDescription.js";
-import { isRecord, PAGE_INTERVAL_MS, stringOrNull, TIMEOUT_MS, type AtsJob, type FetchJobsResult, type NameKind } from "./http.js";
+import {
+  isRecord,
+  knownBoard,
+  PAGE_INTERVAL_MS,
+  stringOrNull,
+  TIMEOUT_MS,
+  type AtsJob,
+  type FetchJobsResult,
+  type NameKind,
+} from "./http.js";
 
 // Fetches a page's text, or null when it can't. For a board's name, which no fetch fails over.
 export async function getText(url: string): Promise<string | null> {
@@ -32,6 +41,8 @@ export async function withCompanyName(jobs: AtsJob[], sources: NameSource[]): Pr
   for (const [kind, source] of sources) {
     let found: Found | { name: Found; kind: NameKind };
     if (typeof source === "function") {
+      // A source that sends a request is asked only when the name is wanted: the sync keeps any name but a placeholder.
+      if (knownBoard.getStore()?.wantsName === false) continue;
       await pacing.wait(PAGE_INTERVAL_MS);
       found = await source().catch(() => null);
     } else found = source;

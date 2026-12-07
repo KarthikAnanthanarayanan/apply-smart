@@ -15,11 +15,11 @@ import {
   type StoredJobs,
 } from "../../../../database/queries/jobs.js";
 import { fetchDescription, fetchJobs, hasSeparateDescriptions, type DescriptionBoard } from "../boards/index.js";
-import { PAGE_INTERVAL_MS, webUrlOrNull, type AtsJob, type FetchJobsResult, type JobBoard } from "../boards/shared/http.js";
+import { knownBoard, PAGE_INTERVAL_MS, webUrlOrNull, type AtsJob, type FetchJobsResult, type JobBoard } from "../boards/shared/http.js";
 import { errorMessage } from "../../shared/errors.js";
 import { READ_VERSION, storedRaw, withReadFacts } from "./jobContent.js";
 import { repeatedParagraphs } from "./adSections.js";
-import { renamedTo } from "../companyNames.js";
+import { isPlaceholderName, renamedTo } from "../companyNames.js";
 import { saysApplicationsClosed } from "./notAnOpening.js";
 import { adMetadata } from "../metadata.js";
 import { numberSettings } from "../../shared/env.js";
@@ -33,6 +33,7 @@ export interface Company {
   job_board: JobBoard;
   company_board_id: string;
   emptied_at?: string | null; // when the board's listing was first empty while jobs were stored (deleteClosedJobs)
+  changed_at?: string; // when a sync last found a job added, edited or closed (nextSyncAt)
 }
 
 interface JobRow {
@@ -109,9 +110,22 @@ async function ingestOneCompany(company: Company, lastAttempt: boolean, { refetc
   const label = `${company.job_board}/${company.company_board_id}`;
   const errors: string[] = [];
 
+  // The jobs already stored, read first: the fetchers skip requests for what's known (KnownBoard), and a stored job
+  // keeps its date and ad.
+  let stored: StoredJobs = new Map();
+  try {
+    stored = await loadStoredJobs(company.id, hasSeparateDescriptions(company.job_board));
+  } catch (err) {
+    errors.push(`${label}: ${errorMessage(err)}`);
+    const countError = lastAttempt ? await countFailedNight(company.id) : null;
+    if (countError) errors.push(`${label}: counting the failure failed: ${countError}`);
+    return errors;
+  }
+
   await waitForBoardSlot(company.job_board);
   const ingestedAt = new Date().toISOString();
-  const fetched = await fetchJobs(company.job_board, company.company_board_id);
+  const known = { jobIds: new Set(stored.keys()), wantsName: isPlaceholderName(company) };
+  const fetched = await knownBoard.run(known, () => fetchJobs(company.job_board, company.company_board_id));
   if (!fetched.ok && fetched.skipped) return [];
   if (!fetched.ok) {
     const fetchError = `${label}: fetch failed: ${fetched.reason}`;
@@ -123,16 +137,6 @@ async function ingestOneCompany(company: Company, lastAttempt: boolean, { refetc
   const { name, error: renameError } = await syncCompanyName(company, fetched);
   if (renameError) errors.push(`${label}: ${renameError}`);
 
-  // Keep the date that was stored for an already fetched job.
-  let stored: StoredJobs = new Map();
-  try {
-    stored = await loadStoredJobs(company.id, hasSeparateDescriptions(company.job_board));
-  } catch (err) {
-    errors.push(`${label}: ${errorMessage(err)}`);
-    const countError = lastAttempt ? await countFailedNight(company.id) : null;
-    if (countError) errors.push(`${label}: counting the failure failed: ${countError}`);
-    return errors;
-  }
   const storedDates = new Map([...stored].map(([id, job]) => [id, job.lastUpdated]));
   // A posting date read on an earlier night, for a board that no longer gives it exactly (Workday's "30+ Days Ago").
   const storedPostedAt = new Map([...stored].flatMap(([id, job]) => (job.postedAt ? [[id, job.postedAt] as const] : [])));
@@ -181,7 +185,28 @@ async function ingestOneCompany(company: Company, lastAttempt: boolean, { refetc
   const deleteError = await deleteClosedJobs(company, liveIds, stored.size > 0, ingestedAt);
   if (deleteError) errors.push(`${label}: deleting closed jobs failed: ${deleteError}`);
 
+  // A sync with errors leaves the company due, so the next night tries again.
+  if (errors.length === 0) {
+    const changedNow = changed.length > 0 || [...stored.keys()].some((id) => !liveIds.has(id));
+    const changedAt = changedNow ? ingestedAt : (company.changed_at ?? ingestedAt);
+    const scheduleError = await updateCompany(company.id, {
+      changed_at: changedAt,
+      next_sync_at: nextSyncAt(Date.parse(ingestedAt), Date.parse(changedAt), changedNow, liveIds.size > 0),
+    }).catch(errorMessage);
+    if (scheduleError) errors.push(`${label}: scheduling the next sync failed: ${scheduleError}`);
+  }
   return errors;
+}
+
+const DAY_MS = 24 * 60 * 60_000;
+
+// When a company is next synced: the next night while its jobs change, every 3 days once none has changed for a week,
+// and weekly once none has for 30 days or it lists none. A sync that finds a change brings it back to nightly. Half a
+// day early, so the night's dispatch (3am) finds it due whenever in the night this sync ran.
+export function nextSyncAt(now: number, changedAt: number, changedNow: boolean, listsJobs: boolean): string {
+  const quiet = now - changedAt;
+  const days = changedNow ? 1 : !listsJobs || quiet >= 30 * DAY_MS ? 7 : quiet >= 7 * DAY_MS ? 3 : 1;
+  return new Date(now + days * DAY_MS - DAY_MS / 2).toISOString();
 }
 
 // HELPERS
