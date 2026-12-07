@@ -1,36 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { deleteFailingCompanies, forgetOldFeedback, normaliseCompanyNames } from "../cleanseData.js";
-
-describe("normaliseCompanyNames", () => {
-  it("renames every company with a legal form or bracketed region, and only those", async () => {
-    const renames: [string, string][] = [];
-    const renamed = await normaliseCompanyNames({
-      load: async () => [
-        { id: "a", name: "Cleanaway Waste Management Ltd" },
-        { id: "b", name: "Tennis Australia" },
-        { id: "c", name: "KPMG (Australia)" },
-      ],
-      rename: async (id, name) => {
-        renames.push([id, name]);
-        return null;
-      },
-    });
-    assert.deepEqual(renames, [
-      ["a", "Cleanaway Waste Management"],
-      ["c", "KPMG"],
-    ]);
-    assert.deepEqual(renamed, ["Cleanaway Waste Management Ltd -> Cleanaway Waste Management", "KPMG (Australia) -> KPMG"]);
-  });
-
-  it("leaves out a rename that failed", async () => {
-    const renamed = await normaliseCompanyNames({
-      load: async () => [{ id: "a", name: "Acme Pty Ltd" }],
-      rename: async () => "permission denied",
-    });
-    assert.deepEqual(renamed, []);
-  });
-});
+import { deleteFailingCompanies, forgetOldFeedback } from "../cleanseData.js";
 
 describe("forgetOldFeedback", () => {
   it("deletes the feedback rows not updated in 90 days", async () => {

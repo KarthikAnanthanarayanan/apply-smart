@@ -77,11 +77,13 @@ export async function parseResume(
   } catch (err) {
     if (err instanceof UnparseableResume) {
       await deps.markResumeFailed(resume.id, err.message);
+      await deleteFile(resume, deps);
       return;
     }
     if (!(await deps.loadResume(resume.id))) {
       askedBefore.delete(resume.id);
       console.log(`resume ${resume.id}: deleted while it was being parsed`);
+      await deleteFile(resume, deps);
       return;
     }
     // Neither a retry within the day nor a pg-boss retry gets past every model refusing (the fallback included) or
@@ -90,6 +92,7 @@ export async function parseResume(
     if (lastAttempt || refused) {
       askedBefore.delete(resume.id);
       await deps.markResumeFailed(resume.id, GEMINI_FAILED);
+      await deleteFile(resume, deps);
     }
     if (refused) return;
     throw err;
@@ -100,12 +103,20 @@ export async function parseResume(
   const saved = await retrySave(() => deps.saveParsedProfile(resume.id, profile));
   if (!saved) {
     console.log(`resume ${resume.id}: deleted while it was being parsed`);
+    await deleteFile(resume, deps);
     return;
   }
+  await deleteFile(resume, deps);
   await deps.deleteOlderResumes(resume);
-  // Only the parse is kept, and the file's path for its name. A file left behind is deleted by the nightly cleanse.
-  await deps.deleteResumeFile(resume).catch((err) => console.error(`resume ${resume.id}: deleting its file failed: ${errorMessage(err)}`));
   console.log(`user ${userId}: resume ${resume.id} parsed`);
+}
+
+// A resume's file is needed only while it parses: it's deleted as soon as the parse is saved, or the resume fails for
+// good, is replaced by a newer upload or is deleted. Only the parse is kept, and the file's path for its name.
+async function deleteFile(resume: ResumeRow, deps: typeof parseDeps): Promise<void> {
+  await retrySave(() => deps.deleteResumeFile(resume)).catch((err) =>
+    console.error(`resume ${resume.id}: deleting its file failed: ${errorMessage(err)}`),
+  );
 }
 
 // Asks Gemini once more when the summary names the candidate (behind first tries, as a retry). If that one does too,
@@ -194,6 +205,7 @@ async function supersede(
   if (!latest || latest.id === resume.id) return false;
   console.log(`resume ${resume.id}: replaced by newer upload ${latest.id}, discarding`);
   await deps.markResumeFailed(resume.id, SUPERSEDED);
+  await deleteFile(resume, deps);
   if (latest.parse_status === "parsing")
     await queueParse({
       userId: resume.user_id,

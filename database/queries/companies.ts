@@ -107,12 +107,3 @@ async function deleted(query: ReturnType<ReturnType<typeof supabase.from>["delet
   if (error) throw new Error(`Could not delete companies: ${error.message}`);
   return data as DeletedCompany[];
 }
-
-export interface NamedCompany {
-  id: string;
-  name: string;
-}
-
-export async function loadCompanyNames(): Promise<NamedCompany[]> {
-  return allPages<NamedCompany>("companies", (from, to) => supabase.from("companies").select("id, name").order("id").range(from, to));
-}

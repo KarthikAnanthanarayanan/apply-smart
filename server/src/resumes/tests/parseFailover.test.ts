@@ -49,7 +49,7 @@ const row = (): ResumeRow => ({
 });
 
 async function parse(over: Partial<typeof parseDeps> = {}, data: ParseResumeData = { userId: "u1", resumeId: "r1" }) {
-  const result = { saved: [] as unknown[], failed: [] as string[] };
+  const result = { saved: [] as unknown[], failed: [] as string[], deleted: 0 };
   const resume = row();
   const log = console.log;
   const warn = console.warn;
@@ -68,7 +68,7 @@ async function parse(over: Partial<typeof parseDeps> = {}, data: ParseResumeData
         return true;
       },
       deleteOlderResumes: async () => {},
-      deleteResumeFile: async () => {},
+      deleteResumeFile: async () => void result.deleted++,
       ...over,
     });
   } finally {
@@ -96,6 +96,7 @@ describe("parseResume when Gemini refuses (429)", () => {
     assert.deepEqual(models, ["primary-model", "primary-model", "fallback-model", "fallback-model"]);
     assert.deepEqual(result.saved, []);
     assert.deepEqual(result.failed, ["We couldn't read your resume just now. Please upload it again."]);
+    assert.equal(result.deleted, 1);
   });
 });
 

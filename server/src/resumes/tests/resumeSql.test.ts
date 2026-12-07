@@ -80,27 +80,4 @@ describe("resume SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn't se
     );
     await client.query("rollback to savepoint s");
   });
-
-  it("finds the resume files no parse is waiting for, once they're an hour old", async () => {
-    await client.query("savepoint s");
-    await client.query(
-      `insert into resumes (user_id, file_path, file_hash, parse_status) values
-       ($1::uuid, $1 || '/Parsing.pdf', 'p', 'parsing'), ($1::uuid, $1 || '/Failed.pdf', 'f', 'failed')`,
-      [user],
-    );
-    await client.query(
-      `insert into storage.objects (bucket_id, name, created_at, updated_at) values
-       ('resumes', $1 || '/Parsing.pdf', now() - interval '2 hours', now() - interval '2 hours'),
-       ('resumes', $1 || '/Failed.pdf', now() - interval '2 hours', now() - interval '2 hours'),
-       ('resumes', $1 || '/0123abcd.pdf', now() - interval '2 days', now() - interval '2 days'),
-       ('resumes', $1 || '/Just stored.pdf', now(), now())`,
-      [user],
-    );
-    const names = (await client.query("select * from unneeded_resume_files() as name")).rows.map((r) => r.name);
-    assert.deepEqual(
-      names.filter((name) => name.startsWith(user)),
-      [`${user}/0123abcd.pdf`, `${user}/Failed.pdf`],
-    );
-    await client.query("rollback to savepoint s");
-  });
 });

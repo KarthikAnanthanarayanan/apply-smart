@@ -1,5 +1,4 @@
 import { supabase } from "../client.js";
-import { allPages } from "./pages.js";
 
 const BUCKET = "resumes";
 
@@ -93,8 +92,8 @@ export async function deleteResume(resumeId: string): Promise<void> {
   if (error) throw new Error(`Could not delete resume: ${error.message}`);
 }
 
-// Deletes a parsed resume's file: only its parse is kept, and its path for the name. A newer upload of the same name,
-// still parsing, uses the same file, which is then left for it.
+// Deletes a resume's file once it's done parsing: only its parse is kept, and its path for the name. A newer upload of
+// the same name, still parsing, uses the same file, which is then left for it.
 export async function deleteResumeFile(resume: Pick<ResumeRow, "id" | "user_id" | "file_path">): Promise<void> {
   const { count, error } = await supabase
     .from("resumes")
@@ -166,14 +165,4 @@ export async function downloadResumeFile(filePath: string): Promise<Uint8Array |
   if (error && (error as { statusCode?: string }).statusCode === "404") return null;
   if (error) throw new Error(`Could not download resume: ${error.message}`);
   return new Uint8Array(await file.arrayBuffer());
-}
-
-// Deletes the resume files no parse is waiting for (unneeded_resume_files). How many it deleted.
-export async function deleteUnneededResumeFiles(): Promise<number> {
-  const paths = await allPages<string>("unneeded resume files", (from, to) => supabase.rpc("unneeded_resume_files").range(from, to));
-  for (let start = 0; start < paths.length; start += 1000) {
-    const { error } = await supabase.storage.from(BUCKET).remove(paths.slice(start, start + 1000));
-    if (error) throw new Error(`Could not delete resume files: ${error.message}`);
-  }
-  return paths.length;
 }

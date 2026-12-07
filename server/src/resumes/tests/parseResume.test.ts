@@ -127,7 +127,7 @@ describe("parseResume of a readable file", () => {
     education: [],
     projects: [],
   };
-  const run = async (text: string, row = resume()) => {
+  const run = async (text: string, row = resume(), latest = row) => {
     const calls = { failed: [] as string[], parsed: 0, saved: 0, deleted: [] as string[] };
     const quiet = console.log;
     console.log = () => {};
@@ -135,7 +135,7 @@ describe("parseResume of a readable file", () => {
       await parseResume(async () => {}, { userId: "u1", resumeId: row.id }, false, {
         ...parseDeps,
         loadResume: async () => row,
-        loadLatestResume: async () => row,
+        loadLatestResume: async () => latest,
         downloadResumeFile: async (path) => (path === "u1/gone.pdf" ? null : new Uint8Array(Buffer.from("%PDF-1.7\n"))),
         extractText: async () => text,
         markResumeFailed: async (_id, reason) => void calls.failed.push(reason),
@@ -166,13 +166,21 @@ describe("parseResume of a readable file", () => {
     const calls = await run(`Banana bread recipe from 2019. ${"Mash the bananas and fold in the flour. ".repeat(10)}`);
     assert.equal(calls.parsed, 0);
     assert.match(calls.failed[0]!, /doesn't look like a resume/);
-    assert.deepEqual(calls.deleted, []);
+    assert.deepEqual(calls.deleted, ["u1/a.pdf"]);
   });
 
   it("fails one whose file is already gone, asking for it again", async () => {
     const calls = await run(RESUME_TEXT, resume({ file_path: "u1/gone.pdf" }));
     assert.equal(calls.parsed, 0);
     assert.match(calls.failed[0]!, /upload it again/);
+  });
+
+  it("deletes the file of one a newer upload replaced, without parsing it", async () => {
+    const newer = resume({ id: "r2", file_path: "u1/b.pdf", uploaded_at: "2026-12-03T00:00:00Z" });
+    const calls = await run(RESUME_TEXT, resume(), newer);
+    assert.deepEqual([calls.parsed, calls.saved], [0, 0]);
+    assert.match(calls.failed[0]!, /newer resume/);
+    assert.deepEqual(calls.deleted, ["u1/a.pdf"]);
   });
 });
 
