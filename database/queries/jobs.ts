@@ -1,7 +1,5 @@
 import { supabase } from "../client.js";
 import { inList, inListBatches } from "./inList.js";
-import { normaliseTitle } from "./titles.js";
-import { allPages } from "./pages.js";
 
 const PAGE_SIZE = 1_000;
 
@@ -66,71 +64,6 @@ export async function deleteCompanyJobsById(companyId: string, boardJobIds: stri
   for (const batch of inListBatches(boardJobIds)) {
     const { error } = await supabase.from("jobs").delete().eq("company_id", companyId).filter("board_job_id", "in", inList(batch));
     if (error) throw new Error(`Could not delete closed jobs: ${error.message}`);
-  }
-}
-
-// Where a company named companyName already lists each title on boards other than excludedBoards, as
-// "normalised title|city|state": its own postings, which a job board listing its jobs again shouldn't repeat.
-export async function loadOwnPostingKeys(companyName: string, excludedBoards: readonly string[]): Promise<Set<string>> {
-  const pattern = companyName.trim().replace(/[\\%_]/g, (c) => `\\${c}`);
-  const { data, error } = await supabase
-    .from("jobs")
-    .select("title, city, state, companies!inner(job_board)")
-    .ilike("company_name", pattern)
-    .not("companies.job_board", "in", inList(excludedBoards))
-    .limit(10_000);
-  if (error) throw new Error(`Could not load the company's own postings: ${error.message}`);
-  return new Set(
-    (data as { title: string; city: string | null; state: string | null }[]).map((row) =>
-      postingKey(normaliseTitle(row.title), row.city, row.state),
-    ),
-  );
-}
-
-export function postingKey(normalisedTitle: string, city: string | null, state: string | null): string {
-  return `${normalisedTitle}|${(city ?? "").toLowerCase()}|${(state ?? "").toLowerCase()}`;
-}
-
-export interface Posting {
-  id: string;
-  company_id: string;
-  company_name: string | null;
-  title: string;
-  apply_url: string | null;
-}
-
-// Every job of one board's companies: Prosple's roles, which employers' own copies are compared with. The board's
-// companies first, then their jobs by company: filtering jobs on their company's board walked every job in id order,
-// longer than production's statement timeout.
-export async function loadBoardPostings(jobBoard: string): Promise<Posting[]> {
-  const companies = await allPages<{ id: string }>("companies", (from, to) =>
-    supabase.from("companies").select("id").eq("job_board", jobBoard).order("id").range(from, to),
-  );
-  return companies.length > 0 ? loadCompanyPostings(companies.map((company) => company.id)) : [];
-}
-
-// Every job of these companies.
-export async function loadCompanyPostings(companyIds: string[]): Promise<Posting[]> {
-  const postings: Posting[] = [];
-  for (const batch of inListBatches(companyIds)) {
-    postings.push(
-      ...(await allPages<Posting>("jobs", (from, to) =>
-        supabase
-          .from("jobs")
-          .select("id, company_id, company_name, title, apply_url")
-          .filter("company_id", "in", inList(batch))
-          .order("id")
-          .range(from, to),
-      )),
-    );
-  }
-  return postings;
-}
-
-export async function deleteJobsById(ids: string[]): Promise<void> {
-  for (const batch of inListBatches(ids)) {
-    const { error } = await supabase.from("jobs").delete().filter("id", "in", inList(batch));
-    if (error) throw new Error(`Could not delete jobs: ${error.message}`);
   }
 }
 

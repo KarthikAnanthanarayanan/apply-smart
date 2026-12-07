@@ -2,8 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { describe, it } from "node:test";
 import type { AtsJob } from "../../boards/shared/http.js";
-import { companyHost, fillFromAd, filterJobs, rowsToSave, syncCompanyName, withHostLock, withoutOwnPostings } from "../ingestJobs.js";
-import { postingKey } from "../../../../../database/queries/jobs.js";
+import { companyHost, fillFromAd, filterJobs, rowsToSave, syncCompanyName, withHostLock } from "../ingestJobs.js";
 
 const NOW = Date.parse("2026-11-29T00:00:00Z");
 
@@ -159,8 +158,8 @@ describe("filterJobs", () => {
     );
   });
 
-  it("treats one Workday requisition on several of a tenant's sites as the same job", () => {
-    // KION: Trade Assistant JR-0099033 is listed on both its "KION_SCS" and "KIONGroup" sites.
+  it("treats one Workday requisition listed twice in a fetch as the same job", () => {
+    // KION: Trade Assistant JR-0099033 under two paths.
     const rows = filterJobs(
       "company",
       [
@@ -313,25 +312,6 @@ describe("rowsToSave", () => {
       }),
     );
     assert.equal(rowsToSave(rows(), older as never).length, 2);
-  });
-});
-
-describe("withoutOwnPostings", () => {
-  it("drops a job the company already lists, the same title in the same place, and keeps the rest", () => {
-    const row = (title: string, city: string | null, state: string | null) => ({ title, city, state }) as never;
-    const own = new Set([postingKey("registered nurse", "Sydney", "New South Wales")]);
-    const kept = withoutOwnPostings(
-      [
-        row(" Registered Nurse", "sydney", "New South Wales"),
-        row("Registered Nurse", "Perth", "Western Australia"),
-        row("Enrolled Nurse", "Sydney", "New South Wales"),
-      ],
-      own,
-    );
-    assert.deepEqual(
-      kept.map((r) => `${r.title.trim()} ${r.city}`),
-      ["Registered Nurse Perth", "Enrolled Nurse Sydney"],
-    );
   });
 });
 

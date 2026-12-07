@@ -9,9 +9,7 @@ import {
 import {
   deleteCompanyJobs,
   deleteCompanyJobsById,
-  loadOwnPostingKeys,
   loadStoredJobs,
-  postingKey,
   rekeyJob,
   upsertJobRows,
   type StoredJobs,
@@ -19,14 +17,12 @@ import {
 import { fetchDescription, fetchJobs, hasSeparateDescriptions, type DescriptionBoard } from "../boards/index.js";
 import { PAGE_INTERVAL_MS, webUrlOrNull, type AtsJob, type FetchJobsResult, type JobBoard } from "../boards/shared/http.js";
 import { errorMessage } from "../../shared/errors.js";
-import { normaliseTitle } from "../../../../database/queries/titles.js";
 import { READ_VERSION, storedRaw, withReadFacts } from "./jobContent.js";
 import { repeatedParagraphs } from "./adSections.js";
 import { renamedTo } from "../companyNames.js";
 import { saysApplicationsClosed } from "./notAnOpening.js";
 import { adMetadata } from "../metadata.js";
 import { numberSettings } from "../../shared/env.js";
-import { leaveToProsple, removeEmployerCopies } from "./prospleDuplicates.js";
 
 const REQUEST_INTERVAL_MS = 1_000; // 1s gap b/w requests so we don't get rate-limited.
 const SAVE_BATCH_SIZE = 50; // how many jobs are saved at one time in the table.
@@ -150,21 +146,6 @@ async function ingestOneCompany(company: Company, lastAttempt: boolean, { refetc
   // the company's own.
   for (const row of rows) if (row.company_name === undefined) row.company_name = name;
 
-  if (THIRD_PARTY_BOARDS.has(company.job_board)) {
-    try {
-      const own = await loadOwnPostingKeys(name, [...THIRD_PARTY_BOARDS]);
-      rows = withoutOwnPostings(rows, own);
-    } catch (err) {
-      errors.push(`${label}: ${errorMessage(err)}`);
-    }
-  }
-  // A role Prosple lists too is Prosple's.
-  if (company.job_board !== "prosple") {
-    const left = await leaveToProsple(rows, name, company.job_board);
-    rows = left.rows;
-    if (left.error) errors.push(`${label}: ${left.error}`);
-  }
-
   // Log per company health for loggin
   const statusError = await recordFetched(company.id, rows.length > 0, ingestedAt);
   if (statusError) errors.push(`${label}: recording the fetch failed: ${statusError}`);
@@ -200,16 +181,6 @@ async function ingestOneCompany(company: Company, lastAttempt: boolean, { refetc
   const deleteError = await deleteClosedJobs(company, liveIds, stored.size > 0, ingestedAt);
   if (deleteError) errors.push(`${label}: deleting closed jobs failed: ${deleteError}`);
 
-  // Prosple's roles saved, an employer board's copy of one is deleted.
-  if (company.job_board === "prosple") {
-    try {
-      const removed = await removeEmployerCopies(rows);
-      if (removed.length > 0) console.log(`${label}: deleted ${removed.length} employer boards' copies of its roles`);
-    } catch (err) {
-      errors.push(`${label}: deleting employer boards' copies failed: ${errorMessage(err)}`);
-    }
-  }
-
   return errors;
 }
 
@@ -230,14 +201,6 @@ function repeatedByEmployer(rows: Pick<JobRow, "company_name" | "raw_data">[], c
     ads.get(key)!.push(row.raw_data);
   }
   return new Map([...ads].map(([key, raws]) => [key, repeatedParagraphs(raws)]));
-}
-
-// Boards that list jobs a company may also post on its own board: a job there that the company already lists, the same
-// title in the same place, is left to the company's own posting.
-const THIRD_PARTY_BOARDS = new Set<JobBoard>(["jobadder"]);
-
-export function withoutOwnPostings(rows: JobRow[], own: Set<string>): JobRow[] {
-  return rows.filter((row) => !own.has(postingKey(normaliseTitle(row.title), row.city, row.state)));
 }
 
 // The company's name after this fetch. A company still named with a placeholder is renamed, with its jobs, to the name
@@ -366,7 +329,7 @@ function duplicateKey(
   locationText?: string | null,
 ): string {
   return createHash("sha256")
-    .update((sharedId ?? title.toLowerCase() + companyId) + (locationText ?? (city ? `${city}, ${state}` : state) ?? "").toLowerCase())
+    .update((sharedId ?? title.toLowerCase()) + companyId + (locationText ?? (city ? `${city}, ${state}` : state) ?? "").toLowerCase())
     .digest("hex");
 }
 

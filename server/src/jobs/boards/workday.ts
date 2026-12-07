@@ -392,8 +392,8 @@ export function pathPlace(externalPath: string): string | null {
 
 const MAX_REQUISITION_TAIL = 100; // characters; requisition ids are a dozen or so
 
-// One requisition posted on several of a tenant's sites ("KIONGroup", "KION_SCS") ends its path with the same id,
-// plus a posting number on later copies: ".../Trade-Assistant_JR-0099033" and ".../Trade-Assistant_JR-0099033-1".
+// One requisition posted more than once on a site ends its path with the same id, plus a posting number on later
+// copies: ".../Trade-Assistant_JR-0099033" and ".../Trade-Assistant_JR-0099033-1".
 export function requisitionId(host: string, externalPath: string): string | null {
   // Only the end of the path: the pattern backtracks quadratically, and a 100 KB path from a board took 2.4 s.
   const [, id] = externalPath.slice(-MAX_REQUISITION_TAIL).match(/_([A-Za-z0-9-]*\d[A-Za-z0-9-]*)$/) ?? [];

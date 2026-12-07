@@ -35,8 +35,8 @@ export interface AtsJob {
   // When the board says the job was last updated, else when it was posted, else null (see jobDate).
   // Only ingestion fills a missing date.
   updatedAt: string | null;
-  // The same job on any of one organisation's boards (Greenhouse's internal_job_id, Workday's requisition id),
-  // when the board says.
+  // The same job listed twice on one board (Greenhouse's internal_job_id, Workday's requisition id), when the board
+  // says.
   sharedId?: string | null;
   // The employer, for a board that lists many (Prosple): saved as the job's company name instead of the board's;
   // null when the board names none.

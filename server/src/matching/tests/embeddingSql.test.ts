@@ -59,7 +59,7 @@ describe("embedding matching SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't 
     await client.end();
   });
 
-  it("normalises a title as normaliseTitle does, as the database's title keys do (crossBoardCopies)", async () => {
+  it("normalises a title as normaliseTitle does, as the database's title keys do", async () => {
     for (const title of [
       "  Senior\t\tData   Analyst \n",
       "ÉCOLE Nurse",

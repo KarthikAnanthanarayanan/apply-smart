@@ -9,7 +9,6 @@ import {
 import { deleteFeedbackBefore } from "../../../database/queries/feedback.js";
 import { deleteUnneededResumeFiles } from "../../../database/queries/resumes.js";
 import { normaliseCompanyName } from "../jobs/companyNames.js";
-import { deleteCrossBoardCopies } from "./crossBoardCopies.js";
 import { daysBefore } from "../shared/time.js";
 
 const NO_AU_JOBS_DAYS = 30; // a company listing no Australian job for this long is deleted
@@ -37,14 +36,6 @@ export async function cleanseData(): Promise<void> {
 
   const files = await deleteUnneededResumeFiles();
   console.log(`Deleted ${files} resume files no parse is waiting for`);
-
-  const copies = await deleteCrossBoardCopies();
-  const shown = copies
-    .slice(0, 20)
-    .map((copy) => `"${copy.title}" (${copy.employer}): kept ${copy.kept_board}'s, deleted ${copy.deleted_board}'s`);
-  console.log(
-    `Deleted ${copies.length} copies of jobs their employer lists on another board${shown.length > 0 ? `: ${shown.join("; ")}` : ""}`,
-  );
 }
 
 // Forgets what users did with jobs (job_matches' feedback) when it hasn't changed in FEEDBACK_DAYS: retraining reads only

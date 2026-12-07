@@ -111,15 +111,13 @@ flowchart TB
     S3("<b>Board queues</b><br/><small>13 boards · per host</small>"):::step
     S4("<b>Fetch job boards</b><br/><small>public APIs<br/>backoff</small>"):::step
     S5("<b>Filter jobs</b><br/><small>Australia<br/>duplicate_key</small>"):::step
-    S6("<b>Remove duplicates</b><br/><small>own posts<br/>Prosple's</small>"):::step
     S7("<b>Fetch ads</b><br/><small>Workday · PageUp<br/>5 more</small>"):::step
     S8("<b>Read the ads</b><br/><small>type · mode<br/>drop closed</small>"):::step
     S1 --> S2
     S2 --> S3
     S3 --> S4
     S4 --> S5
-    S5 --> S6
-    S6 --> S7
+    S5 --> S7
     S7 --> S8
   end
   subgraph SAVE["SAVE AND EMBED"]
@@ -128,7 +126,7 @@ flowchart TB
     E2("<b>Clean the ad</b><br/><small>facts · key<br/>summary</small>"):::step
     E3("<b>Save jobs</b><br/><small>upsert · storedRaw</small>"):::step
     E4("<b>Copy embeddings</b><br/><small>same ad or summary</small>"):::step
-    E5("<b>Close old jobs</b><br/><small>gone from the board</small>"):::step
+    E5("<b>Close old jobs</b><br/><small>gone from the board<br/>empty: 2nd night</small>"):::step
     E1 --> E2
     E2 --> E3
     E3 --> E4

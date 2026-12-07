@@ -48,7 +48,7 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
         applyUrl: stringOrNull(job.absolute_url),
         // updated_at moves when the job is edited or reposted; first_published is the original posting date.
         updatedAt: jobDate(job.updated_at, job.first_published),
-        // One job posted on several of an organisation's boards ("ogilvy", "ogilvyaus") keeps this id.
+        // One job posted under several titles keeps this id.
         sharedId: sharedId ? `greenhouse:${sharedId}` : null,
         raw: job,
       },
