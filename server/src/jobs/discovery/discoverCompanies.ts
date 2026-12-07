@@ -1,6 +1,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { gunzipSync } from "node:zlib";
 import { loadSavedBoards, upsertCompanies } from "../../../../database/queries/companies.js";
+import { crawlSearched, saveCrawlRun } from "../../../../database/queries/crawlRuns.js";
 import { fetchJobs } from "../boards/index.js";
 import type { JobBoard } from "../boards/shared/http.js";
 import { isTransientFailure, type FetchJobsResult } from "../boards/shared/http.js";
@@ -459,11 +460,15 @@ interface DiscoveryResult {
   inserted: number;
 }
 
-// Searches Common Crawl's newest snapshot for job boards and saves those with an Australian job. Each week's run
-// searches the newest snapshot, whether or not an earlier run searched it: boards already in companies are left out
-// before anything is fetched, and saving is idempotent, so nothing is kept between runs.
-export async function discoverCompanies(): Promise<DiscoveryResult> {
+// Searches Common Crawl's newest snapshot for job boards and saves those with an Australian job. Returns null without
+// querying the index when a run already finished searching that snapshot (crawl_runs): Common Crawl publishes about
+// monthly and discovery runs weekly. Boards already in companies are left out before anything is fetched.
+export async function discoverCompanies(): Promise<DiscoveryResult | null> {
   const indexId = await getNewestIndexId();
+  if (await crawlSearched(indexId)) {
+    console.log(`${indexId}: already searched, waiting for a newer snapshot`);
+    return null;
+  }
   const saved = await loadSavedBoards();
   const candidates = (await discoverCandidates(indexId)).filter((c) => !saved.has(`${c.job_board}:${c.company_board_id.toLowerCase()}`));
   console.log(`${indexId}: ${candidates.length} boards not in companies yet, verifying`);
@@ -471,6 +476,7 @@ export async function discoverCompanies(): Promise<DiscoveryResult> {
   const { inserted, failedBatches, failedRows } = await upsertCompanies(kept);
   if (failedBatches > 0) throw new Error(`${indexId}: ${failedRows} of ${kept.length} verified boards failed to save`);
 
+  await saveCrawlRun({ index_id: indexId, discovered: candidates.length, inserted });
   console.log(`${indexId}: ${candidates.length} discovered, ${kept.length} with an Australian job, ${skipped} skipped, ${inserted} new`);
   return { indexId, discovered: candidates.length, kept: kept.length, skipped, inserted };
 }

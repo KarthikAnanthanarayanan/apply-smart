@@ -94,7 +94,7 @@ flowchart TB
 flowchart TB
   subgraph DISCOVERY["WEEKLY DISCOVERY"]
     direction LR
-    D1("<b>Weekly discovery</b><br/><small>Common Crawl<br/>Sat 10am</small>"):::queue
+    D1("<b>Weekly discovery</b><br/><small>Common Crawl<br/>Sat 10am · skip if<br/>snapshot searched</small>"):::queue
     D2("<b>Search snapshot</b><br/><small>CC index<br/>board URLs</small>"):::step
     D3("<b>Read board ids</b><br/><small>skip the boards'<br/>own sites</small>"):::step
     D4("<b>Verify boards</b><br/><small>fetch jobs · AU only</small>"):::step
