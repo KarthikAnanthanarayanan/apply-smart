@@ -1,0 +1,278 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1972" height="1704" viewBox="0 0 1972 1704">
+<defs>
+<marker id="h" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5B5B5B"/></marker>
+<style>
+text { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; text-anchor: middle; }
+.t { font-size: 16px; font-weight: 700; fill: #1F1F1F; }
+.s { font-size: 13px; fill: #6B6B6B; }
+.l { font-size: 13px; font-weight: 600; fill: #4A4A4A; }
+.h { font-size: 12px; font-weight: 700; fill: #8A8A8A; letter-spacing: 1.5px; text-anchor: start; }
+.a { fill: none; stroke: #5B5B5B; stroke-width: 1.6; marker-end: url(#h); }
+</style>
+</defs>
+<rect width="1972" height="1704" fill="#FFFFFF"/>
+<text x="56" y="48" class="h">WEEKLY DISCOVERY</text>
+<rect x="56" y="70" width="190" height="76" rx="9" fill="#EFECFC" stroke="#ABA0E6" stroke-width="1.5"/>
+<text x="151.0" y="103" class="t">Weekly discovery</text>
+<text x="151.0" y="125" class="s">pg-boss cron · Sat 10am</text>
+<rect x="294" y="70" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
+<text x="389.0" y="103" class="t">Already searched?</text>
+<text x="389.0" y="125" class="s">crawl_runs · snapshot id</text>
+<rect x="533" y="70" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
+<text x="628.0" y="103" class="t">Search snapshot</text>
+<text x="628.0" y="125" class="s">Common Crawl · board URLs</text>
+<rect x="771" y="70" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
+<text x="866.0" y="103" class="t">Read board ids</text>
+<text x="866.0" y="125" class="s">skip saved · site pages</text>
+<rect x="1010" y="70" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
+<text x="1105.0" y="103" class="t">Verify boards</text>
+<text x="1105.0" y="125" class="s">fetch jobs · AU only</text>
+<rect x="1248" y="70" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
+<text x="1343.0" y="103" class="t">Save companies</text>
+<text x="1343.0" y="125" class="s">companies table</text>
+<rect x="1487" y="70" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
+<text x="1582.0" y="103" class="t">Record snapshot</text>
+<text x="1582.0" y="125" class="s">crawl_runs · counts</text>
+<path d="M246,108.0 L294,108.0" class="a"/>
+<path d="M484,108.0 L533,108.0" class="a"/>
+<path d="M723,108.0 L771,108.0" class="a"/>
+<path d="M961,108.0 L1010,108.0" class="a"/>
+<path d="M1200,108.0 L1248,108.0" class="a"/>
+<path d="M1438,108.0 L1487,108.0" class="a"/>
+<text x="56" y="224" class="h">NIGHTLY JOB SYNC</text>
+<rect x="56" y="246" width="190" height="76" rx="9" fill="#EFECFC" stroke="#ABA0E6" stroke-width="1.5"/>
+<text x="151.0" y="279" class="t">Nightly trigger</text>
+<text x="151.0" y="301" class="s">pg-boss cron · 3am</text>
+<rect x="294" y="246" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
+<text x="389.0" y="279" class="t">Load companies</text>
+<text x="389.0" y="301" class="s">dispatch-job-syncs</text>
+<rect x="533" y="246" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
+<text x="628.0" y="279" class="t">Board queues</text>
+<text x="628.0" y="301" class="s">13 boards · per host</text>
+<rect x="771" y="246" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
+<text x="866.0" y="279" class="t">Fetch job boards</text>
+<text x="866.0" y="301" class="s">public APIs · backoff</text>
+<rect x="1010" y="246" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
+<text x="1105.0" y="279" class="t">Filter jobs</text>
+<text x="1105.0" y="301" class="s">Australia · duplicate_key</text>
+<rect x="1248" y="246" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
+<text x="1343.0" y="279" class="t">Fetch ads</text>
+<text x="1343.0" y="301" class="s">Workday · PageUp · 5 more</text>
+<rect x="1487" y="246" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
+<text x="1582.0" y="279" class="t">Read the ads</text>
+<text x="1582.0" y="301" class="s">type · mode · drop closed</text>
+<path d="M246,284.0 L294,284.0" class="a"/>
+<path d="M484,284.0 L533,284.0" class="a"/>
+<path d="M723,284.0 L771,284.0" class="a"/>
+<path d="M961,284.0 L1010,284.0" class="a"/>
+<path d="M1200,284.0 L1248,284.0" class="a"/>
+<path d="M1438,284.0 L1487,284.0" class="a"/>
+<text x="56" y="400" class="h">SAVE AND EMBED</text>
+<rect x="1487" y="422" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
+<text x="1582.0" y="455" class="t">Skip unchanged</text>
+<text x="1582.0" y="477" class="s">content_hash</text>
+<rect x="1248" y="422" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
+<text x="1343.0" y="455" class="t">Clean the ad</text>
+<text x="1343.0" y="477" class="s">facts · key · summary</text>
+<rect x="1010" y="422" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
+<text x="1105.0" y="455" class="t">Save jobs</text>
+<text x="1105.0" y="477" class="s">upsert · storedRaw</text>
+<rect x="771" y="422" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
+<text x="866.0" y="455" class="t">Copy embeddings</text>
+<text x="866.0" y="477" class="s">same ad or summary</text>
+<rect x="533" y="422" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
+<text x="628.0" y="455" class="t">Close old jobs</text>
+<text x="628.0" y="477" class="s">gone · empty two nights</text>
+<path d="M1487,460.0 L1438,460.0" class="a"/>
+<path d="M1248,460.0 L1200,460.0" class="a"/>
+<path d="M1010,460.0 L961,460.0" class="a"/>
+<path d="M771,460.0 L723,460.0" class="a"/>
+<text x="56" y="576" class="h">AFTER THE SYNCS</text>
+<rect x="533" y="598" width="190" height="76" rx="9" fill="#EFECFC" stroke="#ABA0E6" stroke-width="1.5"/>
+<text x="628.0" y="631" class="t">Embed new</text>
+<text x="628.0" y="653" class="s">embed-jobs · Batch API</text>
+<rect x="771" y="598" width="190" height="76" rx="9" fill="#EFECFC" stroke="#ABA0E6" stroke-width="1.5"/>
+<text x="866.0" y="631" class="t">Cleanse</text>
+<text x="866.0" y="653" class="s">3 failed nights: deleted</text>
+<rect x="1010" y="598" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
+<text x="1105.0" y="631" class="t">Tidy up</text>
+<text x="1105.0" y="653" class="s">names · 90-day feedback</text>
+<rect x="1248" y="598" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
+<text x="1343.0" y="631" class="t">Resume files</text>
+<text x="1343.0" y="653" class="s">none a parse waits for</text>
+<path d="M723,636.0 L771,636.0" class="a"/>
+<path d="M961,636.0 L1010,636.0" class="a"/>
+<path d="M1200,636.0 L1248,636.0" class="a"/>
+<text x="56" y="752" class="h">NIGHTLY RECALIBRATION</text>
+<rect x="56" y="774" width="190" height="76" rx="9" fill="#EFECFC" stroke="#ABA0E6" stroke-width="1.5"/>
+<text x="151.0" y="807" class="t">Nightly trigger</text>
+<text x="151.0" y="829" class="s">pg-boss cron · 1am</text>
+<rect x="294" y="774" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
+<text x="389.0" y="807" class="t">Load feedback</text>
+<text x="389.0" y="829" class="s">applies · sightings</text>
+<rect x="533" y="774" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
+<text x="628.0" y="807" class="t">Enough new?</text>
+<text x="628.0" y="829" class="s">300 actions · 50 users</text>
+<rect x="771" y="774" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
+<text x="866.0" y="807" class="t">Learn weights</text>
+<text x="866.0" y="829" class="s">oldest 80% · within 20%</text>
+<rect x="1010" y="774" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
+<text x="1105.0" y="807" class="t">Keep if better</text>
+<text x="1105.0" y="829" class="s">newest 20% · no worse</text>
+<rect x="1248" y="774" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
+<text x="1343.0" y="807" class="t">Save version</text>
+<text x="1343.0" y="829" class="s">match_models</text>
+<path d="M246,812.0 L294,812.0" class="a"/>
+<path d="M484,812.0 L533,812.0" class="a"/>
+<path d="M723,812.0 L771,812.0" class="a"/>
+<path d="M961,812.0 L1010,812.0" class="a"/>
+<path d="M1200,812.0 L1248,812.0" class="a"/>
+<text x="56" y="928" class="h">SIGN IN</text>
+<rect x="56" y="950" width="190" height="76" rx="9" fill="#EAF1FD" stroke="#8AB0EC" stroke-width="1.5"/>
+<text x="151.0" y="983" class="t">Open the app</text>
+<text x="151.0" y="1005" class="s">React 19 · Vite SPA</text>
+<rect x="294" y="950" width="190" height="76" rx="9" fill="#EAF1FD" stroke="#8AB0EC" stroke-width="1.5"/>
+<text x="389.0" y="983" class="t">Sign in</text>
+<text x="389.0" y="1005" class="s">Google · Microsoft</text>
+<rect x="533" y="950" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
+<text x="628.0" y="983" class="t">Supabase Auth</text>
+<text x="628.0" y="1005" class="s">PKCE · linked by email</text>
+<rect x="771" y="950" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
+<text x="866.0" y="983" class="t">Session</text>
+<text x="866.0" y="1005" class="s">JWT · back to their page</text>
+<rect x="1010" y="950" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
+<text x="1105.0" y="983" class="t">Call the API</text>
+<text x="1105.0" y="1005" class="s">Bearer token · /api/v1</text>
+<rect x="1248" y="950" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
+<text x="1343.0" y="983" class="t">Check the token</text>
+<text x="1343.0" y="1005" class="s">600/min per IP · JWKS</text>
+<rect x="1487" y="950" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
+<text x="1582.0" y="983" class="t">Stale matches?</text>
+<text x="1582.0" y="1005" class="s">unscored · failed · newer</text>
+<rect x="1726" y="950" width="190" height="76" rx="9" fill="#FDF4D3" stroke="#E7BE45" stroke-width="1.5"/>
+<text x="1821.0" y="983" class="t">Signed-in app</text>
+<text x="1821.0" y="1005" class="s">saved matches · live</text>
+<path d="M246,988.0 L294,988.0" class="a"/>
+<path d="M484,988.0 L533,988.0" class="a"/>
+<path d="M723,988.0 L771,988.0" class="a"/>
+<path d="M961,988.0 L1010,988.0" class="a"/>
+<path d="M1200,988.0 L1248,988.0" class="a"/>
+<path d="M1438,988.0 L1487,988.0" class="a"/>
+<path d="M1677,988.0 L1726,988.0" class="a"/>
+<text x="56" y="1104" class="h">RESUME</text>
+<rect x="1726" y="1126" width="190" height="76" rx="9" fill="#EAF1FD" stroke="#8AB0EC" stroke-width="1.5"/>
+<text x="1821.0" y="1159" class="t">Upload resume</text>
+<text x="1821.0" y="1181" class="s">PDF · DOCX · 10 MB</text>
+<rect x="1487" y="1126" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
+<text x="1582.0" y="1159" class="t">Check the file</text>
+<text x="1582.0" y="1181" class="s">magic bytes · 10 an hour</text>
+<rect x="1248" y="1126" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
+<text x="1343.0" y="1159" class="t">Hash + store file</text>
+<text x="1343.0" y="1181" class="s">SHA-256 · 5 in 24 h</text>
+<rect x="1010" y="1126" width="190" height="76" rx="9" fill="#EFECFC" stroke="#ABA0E6" stroke-width="1.5"/>
+<text x="1105.0" y="1159" class="t">Queue parse</text>
+<text x="1105.0" y="1181" class="s">parse-resume · priority</text>
+<rect x="771" y="1126" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
+<text x="866.0" y="1159" class="t">Extract text</text>
+<text x="866.0" y="1181" class="s">pdf-parse · mammoth</text>
+<rect x="533" y="1126" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
+<text x="628.0" y="1159" class="t">Separate reader</text>
+<text x="628.0" y="1181" class="s">8 threads · 256 MB · 30 s</text>
+<rect x="294" y="1126" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
+<text x="389.0" y="1159" class="t">Parse resume</text>
+<text x="389.0" y="1181" class="s">Gemini · Zod schema</text>
+<rect x="56" y="1126" width="190" height="76" rx="9" fill="#FDF4D3" stroke="#E7BE45" stroke-width="1.5"/>
+<text x="151.0" y="1159" class="t">Review details</text>
+<text x="151.0" y="1181" class="s">roles · level · history</text>
+<path d="M1726,1164.0 L1677,1164.0" class="a"/>
+<path d="M1487,1164.0 L1438,1164.0" class="a"/>
+<path d="M1248,1164.0 L1200,1164.0" class="a"/>
+<path d="M1010,1164.0 L961,1164.0" class="a"/>
+<path d="M771,1164.0 L723,1164.0" class="a"/>
+<path d="M533,1164.0 L484,1164.0" class="a"/>
+<path d="M294,1164.0 L246,1164.0" class="a"/>
+<text x="56" y="1280" class="h">PROFILE</text>
+<rect x="56" y="1302" width="190" height="76" rx="9" fill="#EAF1FD" stroke="#8AB0EC" stroke-width="1.5"/>
+<text x="151.0" y="1335" class="t">Confirm details</text>
+<text x="151.0" y="1357" class="s">20 an hour · validated</text>
+<rect x="294" y="1302" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
+<text x="389.0" y="1335" class="t">Normalise roles</text>
+<text x="389.0" y="1357" class="s">trim · no repeats</text>
+<rect x="533" y="1302" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
+<text x="628.0" y="1335" class="t">Save profile</text>
+<text x="628.0" y="1357" class="s">profiles · level · details</text>
+<rect x="771" y="1302" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
+<text x="866.0" y="1335" class="t">Embed new only</text>
+<text x="866.0" y="1357" class="s">summaries · titles</text>
+<rect x="1010" y="1302" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
+<text x="1105.0" y="1335" class="t">Save roles</text>
+<text x="1105.0" y="1357" class="s">with their summaries</text>
+<rect x="1248" y="1302" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
+<text x="1343.0" y="1335" class="t">Check changes</text>
+<text x="1343.0" y="1357" class="s">roles · details · failed</text>
+<rect x="1487" y="1302" width="190" height="76" rx="9" fill="#EFECFC" stroke="#ABA0E6" stroke-width="1.5"/>
+<text x="1582.0" y="1335" class="t">Queue scoring</text>
+<text x="1582.0" y="1357" class="s">score-matches · full run</text>
+<path d="M246,1340.0 L294,1340.0" class="a"/>
+<path d="M484,1340.0 L533,1340.0" class="a"/>
+<path d="M723,1340.0 L771,1340.0" class="a"/>
+<path d="M961,1340.0 L1010,1340.0" class="a"/>
+<path d="M1200,1340.0 L1248,1340.0" class="a"/>
+<path d="M1438,1340.0 L1487,1340.0" class="a"/>
+<text x="56" y="1456" class="h">SCORING</text>
+<rect x="56" y="1478" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
+<text x="151.0" y="1511" class="t">Read profile</text>
+<text x="151.0" y="1533" class="s">stale open: changed jobs</text>
+<rect x="294" y="1478" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
+<text x="389.0" y="1511" class="t">Role match</text>
+<text x="389.0" y="1533" class="s">titles · summaries</text>
+<rect x="533" y="1478" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
+<text x="628.0" y="1511" class="t">Ad fit</text>
+<text x="628.0" y="1533" class="s">vs their average fit</text>
+<rect x="771" y="1478" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
+<text x="866.0" y="1511" class="t">Level · stage</text>
+<text x="866.0" y="1533" class="s">2+ up · intern then grad</text>
+<rect x="1010" y="1478" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
+<text x="1105.0" y="1511" class="t">Logistic model</text>
+<text x="1105.0" y="1533" class="s">chance · saved weights</text>
+<rect x="1248" y="1478" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
+<text x="1343.0" y="1511" class="t">Yours</text>
+<text x="1343.0" y="1533" class="s">score ≥ 30 · at least 250</text>
+<rect x="1487" y="1478" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
+<text x="1582.0" y="1511" class="t">Score</text>
+<text x="1582.0" y="1533" class="s">0-100 curve</text>
+<rect x="1726" y="1478" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
+<text x="1821.0" y="1511" class="t">Save changes</text>
+<text x="1821.0" y="1533" class="s">best 30 first · no AI</text>
+<path d="M246,1516.0 L294,1516.0" class="a"/>
+<path d="M484,1516.0 L533,1516.0" class="a"/>
+<path d="M723,1516.0 L771,1516.0" class="a"/>
+<path d="M961,1516.0 L1010,1516.0" class="a"/>
+<path d="M1200,1516.0 L1248,1516.0" class="a"/>
+<path d="M1438,1516.0 L1487,1516.0" class="a"/>
+<path d="M1677,1516.0 L1726,1516.0" class="a"/>
+<path d="M1343.0,146 L1343.0,194 L389.0,194 L389.0,246" class="a"/>
+<text x="866.0" y="187" class="l" style="text-anchor:middle">new companies join the next sync</text>
+<path d="M1582.0,322 L1582.0,422" class="a"/>
+<path d="M628.0,498 L628.0,598" class="a"/>
+<text x="638.0" y="524" class="l" style="text-anchor:start">once every sync is done</text>
+<path d="M1105.0,498 L1105.0,546 L1944,546 L1944,898 L1597.0,898 L1597.0,950" class="a"/>
+<text x="1524.5" y="539" class="l" style="text-anchor:middle">a job changed makes matches stale</text>
+<path d="M1343.0,850 L1343.0,898 L1567.0,898 L1567.0,950" class="a"/>
+<text x="1455.0" y="891" class="l" style="text-anchor:middle">a newer model</text>
+<path d="M1821.0,1026 L1821.0,1126" class="a"/>
+<text x="1831.0" y="1052" class="l" style="text-anchor:start">new user</text>
+<path d="M1582.0,1026 L1582.0,1074 L28,1074 L28,1516 L56,1516" class="a"/>
+<text x="805.0" y="1067" class="l" style="text-anchor:middle">if stale</text>
+<path d="M151.0,1202 L151.0,1302" class="a"/>
+<path d="M1582.0,1378 L1582.0,1426 L151.0,1426 L151.0,1478" class="a"/>
+<text x="866.5" y="1419" class="l" style="text-anchor:middle">full run, right away</text>
+<rect x="56" y="1644" width="28" height="20" rx="5" fill="#EAF1FD" stroke="#8AB0EC" stroke-width="1.5"/>
+<text x="96" y="1659" class="l" style="text-anchor:start">What a user does</text>
+<rect x="356" y="1644" width="28" height="20" rx="5" fill="#EFECFC" stroke="#ABA0E6" stroke-width="1.5"/>
+<text x="396" y="1659" class="l" style="text-anchor:start">Schedules and queues</text>
+<rect x="656" y="1644" width="28" height="20" rx="5" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
+<text x="696" y="1659" class="l" style="text-anchor:start">Server steps</text>
+<rect x="956" y="1644" width="28" height="20" rx="5" fill="#FDF4D3" stroke="#E7BE45" stroke-width="1.5"/>
+<text x="996" y="1659" class="l" style="text-anchor:start">What users see</text>
+</svg>
