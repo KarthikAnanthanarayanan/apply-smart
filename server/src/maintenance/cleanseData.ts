@@ -1,6 +1,5 @@
 import {
   deleteCompaniesFailingFetches,
-  deleteCompaniesWithoutJobsSince,
   loadCompanyNames,
   renameCompany,
   type DeletedCompany,
@@ -11,22 +10,14 @@ import { deleteUnneededResumeFiles } from "../../../database/queries/resumes.js"
 import { normaliseCompanyName } from "../jobs/companyNames.js";
 import { daysBefore } from "../shared/time.js";
 
-const NO_AU_JOBS_DAYS = 30; // a company listing no Australian job for this long is deleted
 // A company whose fetch failed this many nights in a row is deleted with its jobs. Until then its jobs are kept,
 // however old: ingestion keeps every job a board still lists.
-const MAX_FAILED_NIGHTS = 7;
+const MAX_FAILED_NIGHTS = 3;
 const FEEDBACK_DAYS = 90; // feedback not updated for this long is forgotten
 
 // clean the db after the ingestion and right before the analysis (to save costs)
 export async function cleanseData(): Promise<void> {
-  // delete companies with last job 30 days agao
-  const cutoff = new Date(daysBefore(Date.now(), NO_AU_JOBS_DAYS)).toISOString();
-  const noAustralianJobs = await deleteCompaniesWithoutJobsSince(cutoff);
-
-  // delete companies that has failed 7 times in a row
-  const failingFetches = await deleteCompaniesFailingFetches(MAX_FAILED_NIGHTS);
-  logDeleted(`no Australian jobs for ${NO_AU_JOBS_DAYS}+ days`, noAustralianJobs);
-  logDeleted(`fetch failed ${MAX_FAILED_NIGHTS} nights in a row`, failingFetches);
+  logDeleted(`fetch failed ${MAX_FAILED_NIGHTS} nights in a row`, await deleteFailingCompanies());
 
   const renamed = await normaliseCompanyNames();
   console.log(`Renamed ${renamed.length} companies without their legal form${renamed.length > 0 ? `: ${renamed.join(", ")}` : ""}`);
@@ -36,6 +27,11 @@ export async function cleanseData(): Promise<void> {
 
   const files = await deleteUnneededResumeFiles();
   console.log(`Deleted ${files} resume files no parse is waiting for`);
+}
+
+// Deletes, with their jobs, the companies whose fetch failed MAX_FAILED_NIGHTS nights in a row.
+export async function deleteFailingCompanies(deleteFailing = deleteCompaniesFailingFetches): Promise<DeletedCompany[]> {
+  return deleteFailing(MAX_FAILED_NIGHTS);
 }
 
 // Forgets what users did with jobs (job_matches' feedback) when it hasn't changed in FEEDBACK_DAYS: retraining reads only

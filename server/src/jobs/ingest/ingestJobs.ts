@@ -147,7 +147,7 @@ async function ingestOneCompany(company: Company, lastAttempt: boolean, { refetc
   for (const row of rows) if (row.company_name === undefined) row.company_name = name;
 
   // Log per company health for loggin
-  const statusError = await recordFetched(company.id, rows.length > 0, ingestedAt);
+  const statusError = await recordFetched(company.id);
   if (statusError) errors.push(`${label}: recording the fetch failed: ${statusError}`);
 
   // Fetch nested descritpions for any that don't have one yet
@@ -221,12 +221,9 @@ export async function syncCompanyName(
   return error ? { name: company.name, error: `renaming to "${renamed}" failed: ${error}` } : { name: renamed, error: null };
 }
 
-async function recordFetched(companyId: string, listsAustralianJobs: boolean, fetchedAt: string): Promise<string | null> {
+async function recordFetched(companyId: string): Promise<string | null> {
   try {
-    return await updateCompany(companyId, {
-      fetch_failures: 0,
-      ...(listsAustralianJobs ? { last_au_job_at: fetchedAt } : {}),
-    });
+    return await updateCompany(companyId, { fetch_failures: 0 });
   } catch (err) {
     return errorMessage(err);
   }

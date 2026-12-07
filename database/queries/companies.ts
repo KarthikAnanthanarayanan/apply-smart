@@ -88,12 +88,7 @@ export async function loadFetchFailures(companyId: string): Promise<{ failures: 
   return { failures: data ? (data.fetch_failures as number) : null, error: null };
 }
 
-// Prosple is kept however long it lists no job: until its credentials are set, it isn't read.
-export async function deleteCompaniesWithoutJobsSince(cutoff: string): Promise<DeletedCompany[]> {
-  return deleted(supabase.from("companies").delete().lt("last_au_job_at", cutoff).neq("job_board", "prosple"));
-}
-
-// Nor is Prosple, or a careers site read from its own pages or API (PageUp's, Oracle's), deleted for failing: they
+// Prosple, and careers sites read from their own pages or API (PageUp's, Oracle's), aren't deleted for failing: they
 // fail on purpose when their format changes, closing nothing, and deleting one would take every job with it.
 const KEPT_WHEN_FAILING = ["prosple", "pageup", "oracle"];
 

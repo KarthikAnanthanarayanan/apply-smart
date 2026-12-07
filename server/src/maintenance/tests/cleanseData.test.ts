@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { forgetOldFeedback, normaliseCompanyNames } from "../cleanseData.js";
+import { deleteFailingCompanies, forgetOldFeedback, normaliseCompanyNames } from "../cleanseData.js";
 
 describe("normaliseCompanyNames", () => {
   it("renames every company with a legal form or bracketed region, and only those", async () => {
@@ -41,5 +41,17 @@ describe("forgetOldFeedback", () => {
     });
     assert.equal(deleted, 4);
     assert.deepEqual(cutoffs, ["2026-09-06T03:00:00.000Z"]);
+  });
+});
+
+describe("deleteFailingCompanies", () => {
+  it("deletes the companies whose fetch failed 3 nights in a row", async () => {
+    const thresholds: number[] = [];
+    const deleted = await deleteFailingCompanies(async (minFailures) => {
+      thresholds.push(minFailures);
+      return [{ job_board: "greenhouse", company_board_id: "acme" }];
+    });
+    assert.deepEqual(deleted, [{ job_board: "greenhouse", company_board_id: "acme" }]);
+    assert.deepEqual(thresholds, [3]);
   });
 });
