@@ -96,12 +96,12 @@ export async function scoreMatches(
     now = new Date(),
     formula,
     onEvent = async () => {},
-    nightly = false,
+    incremental = false,
   }: {
     now?: Date;
     formula?: MatchFormula;
     onEvent?: (event: RunEvent) => unknown;
-    nightly?: boolean;
+    incremental?: boolean;
   } = {},
 ): Promise<ScoringResult> {
   const errors: string[] = [];
@@ -135,9 +135,9 @@ export async function scoreMatches(
       });
     };
     const args = scoringArgs(userId, inputs, formula ?? (await deps.loadFormula()), now);
-    // A nightly run whose inputs and model are those of the last full run grades only the jobs changed since; any
-    // other run scores every job and leaves its state for the next nightly run.
-    const state = nightly ? await deps.loadScoredState(userId) : null;
+    // An incremental run (a stale user opening the app) whose inputs and model are those of the last full run grades
+    // only the jobs changed since; any other run scores every job and leaves its state for the incremental runs after it.
+    const state = incremental ? await deps.loadScoredState(userId) : null;
     if (state && state.key === scoringKey(args)) {
       const stats = await deps.scoreChanged(args, state, onSaved);
       await deps.saveScoredState(userId, { ...state, at: stats.at! });

@@ -130,8 +130,8 @@ export function HowPage({ stats, scored }: Props) {
           </h1>
         </div>
         <p className="lede">
-          Every night, our AI reads every new job and works out how well it fits <u>you</u>, so your best options are waiting{" "}
-          <strong>before anyone else has seen them</strong>.
+          Every night, our AI reads every new job, and when you open the app it works out how well each one fits <u>you</u>, so your best
+          options are waiting <strong>before anyone else has seen them</strong>.
         </p>
         <div className="stats">
           <div className="stat">

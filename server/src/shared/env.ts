@@ -35,7 +35,6 @@ export const numberSettings = {
   ingestSavePauseMs: () => readPositiveInt("INGEST_SAVE_PAUSE_MS") ?? 0,
   // At most this many companies of one board synced at once, for a database too small for SYNC_CONCURRENCY (unset: no cap).
   syncConcurrencyMax: () => readPositiveInt("SYNC_CONCURRENCY_MAX"),
-  activeUserDays: () => readPositiveInt("ACTIVE_USER_DAYS") ?? 6,
 };
 
 const DEFAULT_EMBEDDING_MODEL = "gemini-embedding-2";

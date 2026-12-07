@@ -39,7 +39,6 @@ function setup(over: Partial<ScoringStreamDeps> = {}) {
   };
   const app = createApp({
     userIdFromToken: async (token) => (token === "alice-token" ? "alice" : null),
-    recordActivity: () => {},
     loadResumeStatus: async () => null,
     uploadResume: async () => ({ ok: true, resumeId: "r", status: "parsing" }),
     confirmProfile: async () => ({ ok: true, unmappedRoles: [], errors: [] }),

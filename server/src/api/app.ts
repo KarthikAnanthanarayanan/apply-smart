@@ -99,7 +99,6 @@ export function createApp(deps: ApiDeps & PublicDeps, { corsOrigins = [] }: AppO
         : null;
     if (!userId) return c.json({ error: "Sign in to continue." }, 401);
     c.set("userId", userId); // store userId
-    deps.recordActivity(userId);
     // Stamp this on the localStorage of the initial API process which will pass in 10 and therefore kickstart stamping on other processes it fans out
     await runOnDemand(() => next());
   });

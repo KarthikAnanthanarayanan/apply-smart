@@ -22,6 +22,7 @@ import {
   queueResumeParse,
   queueEmbeddingIfSyncsDone,
   runStep,
+  scoreIfStale,
   syncConcurrency,
 } from "../queues.js";
 import type { JobWithMetadata } from "pg-boss";
@@ -191,11 +192,11 @@ describe("queueMatchScoring", { skip: !process.env.DATABASE_URL && "DATABASE_URL
     await boss.stop({ graceful: false });
   });
 
-  it("moves a user's nightly scoring job ahead when they confirm while it's still queued", async () => {
-    await boss.send(queue, { userId: "u1" }, { singletonKey: "user:u1" });
+  it("turns a waiting incremental run into a full one when the user confirms", async () => {
+    await boss.send(queue, { userId: "u1", incremental: true }, { singletonKey: "user:u1" });
     await queueMatchScoring(boss, "u1", queue);
-    const { rows } = await boss.getDb().executeSql("select priority from pgboss.job where name = $1", [queue]);
-    assert.deepEqual(rows, [{ priority: 10 }]);
+    const { rows } = await boss.getDb().executeSql("select data from pgboss.job where name = $1 and data->>'userId' = 'u1'", [queue]);
+    assert.deepEqual(rows, [{ data: { userId: "u1" } }]);
   });
 
   it("starts a run straight away, and keeps one waiting run when the user saves again", async () => {
@@ -229,6 +230,46 @@ describe("queueMatchScoring", { skip: !process.env.DATABASE_URL && "DATABASE_URL
     assert.equal(await lastScoringFailed(boss, "u5", queue), false, "a run queued after it");
     await setState(second, "completed");
     assert.equal(await lastScoringFailed(boss, "u5", queue), false, "a run that finished after it");
+  });
+});
+
+describe("scoreIfStale", { skip: !process.env.DATABASE_URL && "DATABASE_URL isn't set" }, () => {
+  const queue = `test-stale-${randomUUID().slice(0, 8)}`;
+  let boss: PgBoss;
+  const jobs = async (userId: string) =>
+    (await boss.getDb().executeSql("select data from pgboss.job where name = $1 and data->>'userId' = $2", [queue, userId])).rows;
+
+  before(async () => {
+    boss = new PgBoss({ connectionString: process.env.DATABASE_URL!, max: 2, supervise: false, schedule: false });
+    boss.on("error", () => {});
+    await boss.start();
+    await boss.createQueue(queue, { policy: QUEUE_SETTINGS[SCORE_MATCHES]!.policy });
+  });
+
+  after(async () => {
+    await boss.deleteQueue(queue);
+    await boss.stop({ graceful: false });
+  });
+
+  it("queues an incremental run for a user whose matches are stale", async () => {
+    assert.equal(await scoreIfStale(boss, "s1", async () => true, queue), true);
+    assert.deepEqual(await jobs("s1"), [{ data: { userId: "s1", incremental: true } }]);
+  });
+
+  it("queues nothing for a user whose matches are up to date", async () => {
+    assert.equal(await scoreIfStale(boss, "s2", async () => false, queue), false);
+    assert.deepEqual(await jobs("s2"), []);
+  });
+
+  it("queues one run however many tabs open at once, and none while one is queued or going", async () => {
+    let checked = 0;
+    const stale = async () => (checked++, true);
+    assert.deepEqual(await Promise.all([1, 2, 3].map(() => scoreIfStale(boss, "s3", stale, queue))), [true, true, true]);
+    assert.equal((await jobs("s3")).length, 1);
+    const before = checked;
+    assert.equal(await scoreIfStale(boss, "s3", stale, queue), true);
+    assert.equal(checked, before, "a run already queued isn't checked again");
+    assert.equal((await jobs("s3")).length, 1);
   });
 });
 

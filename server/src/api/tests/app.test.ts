@@ -18,7 +18,6 @@ function app(overrides: Partial<ApiDeps & PublicDeps> = {}, options: Parameters<
   return createApp(
     {
       userIdFromToken: async (token) => TOKENS[token] ?? null,
-      recordActivity: () => {},
       loadResumeStatus: async (userId) => RESUMES[userId] ?? null,
       uploadResume: async () => ({ ok: true, resumeId: "r-new", status: "parsing" }),
       confirmProfile: async () => ({ ok: true, unmappedRoles: [], errors: [] }),
@@ -64,17 +63,6 @@ describe("API auth", () => {
       assert.equal(res.status, 401);
     });
   }
-
-  it("records the signed-in user as active, and nobody for a rejected request", async () => {
-    const active: string[] = [];
-    const recordActivity = (userId: string) => void active.push(userId);
-    await app({ recordActivity }).request("/api/v1/resume", { headers: auth("forged") });
-    await app({ recordActivity }).request("/api/v1/resume");
-    assert.deepEqual(active, []);
-    const res = await app({ recordActivity }).request("/api/v1/resume", { headers: auth("alice-token") });
-    assert.equal(res.status, 200);
-    assert.deepEqual(active, ["alice"]);
-  });
 
   it("serves nothing outside /api/v1", async () => {
     const res = await app().request("/resume", { headers: auth("alice-token") });

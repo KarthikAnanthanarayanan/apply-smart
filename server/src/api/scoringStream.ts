@@ -81,7 +81,8 @@ interface StreamTiming {
 
 const STREAM_TIMING: StreamTiming = { progressMs: 250, checkMs: 2_000, keepAliveMs: 15_000 };
 
-export const RUN_FAILED = "We couldn't finish finding your matches. Confirm your profile to try again, or they'll update tonight.";
+export const RUN_FAILED =
+  "We couldn't finish finding your matches. Confirm your profile to try again, or they'll update next time you open the app.";
 
 type Item = ScoringEvent | { kind: "check" } | { kind: "flush" } | { kind: "closed" };
 

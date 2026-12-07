@@ -2,27 +2,20 @@ import "../../../database/env.js";
 import { PgBoss, type ConstructorOptions, type JobWithMetadata, type Queue } from "pg-boss";
 import type { JobBoard } from "../jobs/boards/shared/http.js";
 import type { ParseResumeData } from "../resumes/resumes.js";
-import {
-  countUnfinishedJobs,
-  countUnfinishedUserJobs,
-  newestUserJobFailed,
-  raiseQueuedPriority,
-  replaceQueuedData,
-} from "../../../database/queries/pgboss.js";
+import { countUnfinishedJobs, countUnfinishedUserJobs, newestUserJobFailed, replaceQueuedData } from "../../../database/queries/pgboss.js";
 import { errorMessage } from "../shared/errors.js";
 import { numberSettings, requireEnv } from "../shared/env.js";
 
 // The nightly chain, each step queued when the one before it finishes:
-//   dispatch-job-syncs (3am) -> sync-{board}-jobs -> embed-jobs -> cleanse-data -> dispatch-match-scoring
-//   -> score-matches
-// Besides it: parse-resume on upload, recalibrate-matching nightly and discover-companies weekly.
+//   dispatch-job-syncs (3am) -> sync-{board}-jobs -> embed-jobs -> cleanse-data
+// Besides it: score-matches when a user confirms their profile or opens the app with stale matches, parse-resume on
+// upload, recalibrate-matching nightly and discover-companies weekly.
 
 export const DISPATCH_JOB_SYNCS = "dispatch-job-syncs";
 // Embeds the contents and summaries of jobs ingest left without an embedding, when embedding them as they were saved
 // failed.
 export const EMBED_JOBS = "embed-jobs";
 export const CLEANSE_DATA = "cleanse-data";
-export const DISPATCH_MATCH_SCORING = "dispatch-match-scoring";
 export const SCORE_MATCHES = "score-matches";
 export const PARSE_RESUME = "parse-resume";
 // Retrains the match model from what users did (matching/retrainFromUsers.ts) and saves a new version when it makes no
@@ -30,9 +23,6 @@ export const PARSE_RESUME = "parse-resume";
 export const RECALIBRATE_MATCHING = "recalibrate-matching";
 // Finds new company boards in Common Crawl's newest snapshot and saves those with an Australian job.
 export const DISCOVER_COMPANIES = "discover-companies";
-
-// A user's on-demand scoring run goes ahead of the nightly ones.
-export const ON_DEMAND_PRIORITY = 10;
 
 export const SCHEDULE_TIME_ZONE = "Australia/Sydney";
 // Each a local time that happens exactly once every day. 2am doesn't: the clocks skip it on the first Sunday of October,
@@ -90,7 +80,6 @@ export const QUEUE_SETTINGS: Record<string, QueueSettings> = {
   ),
   [EMBED_JOBS]: step(2 * HOUR),
   [CLEANSE_DATA]: step(30 * 60),
-  [DISPATCH_MATCH_SCORING]: step(15 * 60),
   [RECALIBRATE_MATCHING]: step(HOUR),
   [DISCOVER_COMPANIES]: step(12 * HOUR, HOUR),
   // A user may be watching a run (GET /matches/stream) or waiting on a parse: a new one wakes an idle worker at once
@@ -151,10 +140,26 @@ export async function queueResumeParse(boss: PgBoss, data: ParseResumeData, queu
   if (id === null) await replaceQueuedData(boss.getDb(), queue, userKey(data.userId), data);
 }
 
-// One scoring job a user, ahead of the nightly runs (ON_DEMAND_PRIORITY); a nightly job already waiting is moved ahead.
+// A full scoring run for the user, after a profile change: a run already waiting (perhaps an incremental one, below)
+// scores in full instead.
 export async function queueMatchScoring(boss: PgBoss, userId: string, queue = SCORE_MATCHES): Promise<void> {
-  const id = await boss.send(queue, { userId }, { singletonKey: userKey(userId), priority: ON_DEMAND_PRIORITY });
-  if (id === null) await raiseQueuedPriority(boss.getDb(), queue, userKey(userId), ON_DEMAND_PRIORITY);
+  const id = await boss.send(queue, { userId }, { singletonKey: userKey(userId) });
+  if (id === null) await replaceQueuedData(boss.getDb(), queue, userKey(userId), { userId });
+}
+
+// Whether the user has a scoring run queued or going, queueing an incremental one first when their matches are stale
+// (matches_stale). Their matches already saved are shown meanwhile. However many tabs or reloads ask at once, the
+// queue keeps one waiting run a user (stately, keyed by user).
+export async function scoreIfStale(
+  boss: Pick<PgBoss, "getDb" | "send">,
+  userId: string,
+  stale: (userId: string) => Promise<boolean>,
+  queue = SCORE_MATCHES,
+): Promise<boolean> {
+  if (await isScoring(boss, userId, queue)) return true;
+  if (!(await stale(userId))) return false;
+  await boss.send(queue, { userId, incremental: true }, { singletonKey: userKey(userId) });
+  return true;
 }
 
 // Scoring and parsing run one job a user at a time (stately): this keys them.

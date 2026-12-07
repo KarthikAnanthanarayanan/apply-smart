@@ -11,18 +11,17 @@ import {
   queueMatchScoring,
   queueResumeParse,
   SCORE_MATCHES,
+  scoreIfStale,
   startBoss,
 } from "../worker/queues.js";
 import { API_PREFIX, createApp, readApiPort, readCorsOrigins, readProxyHops } from "./app.js";
 import { readJwks, userIdFromToken } from "./middleware/auth.js";
-import { activityRecorder } from "./middleware/activity.js";
-import { touchLastActive } from "../../../database/queries/profiles.js";
 import { checkSettings } from "../shared/env.js";
 import { cachedFirstPage, isFirstPage, listFeed } from "../jobs/search/listFeed.js";
 import { countActiveBoards, countRows, loadJobKinds } from "../../../database/queries/feed.js";
 import { countMatches, countMatchViews, setApplied } from "../../../database/queries/matches.js";
 import { recordApply, recordJobsSeen } from "../../../database/queries/feedback.js";
-import { loadProfile } from "../../../database/queries/profiles.js";
+import { loadProfile, matchesStale } from "../../../database/queries/profiles.js";
 import { ConfirmedProfileSchema } from "../resumes/profile.js";
 import { addressReader } from "./clientAddress.js";
 import type { JobStats } from "./types.js";
@@ -50,7 +49,6 @@ const jwtKeys = readJwks();
 const app = createApp(
   {
     userIdFromToken: (token) => userIdFromToken(token, jwtKeys),
-    recordActivity: activityRecorder(touchLastActive),
     loadResumeStatus,
     uploadResume: (userId, bytes, fileName) => uploadResume((data) => queueResumeParse(boss, data), userId, bytes, fileName),
     confirmProfile: (userId, body) =>
@@ -63,8 +61,13 @@ const app = createApp(
     setApplied: (userId, jobId, applied) => setApplied(userId, jobId, applied ? new Date().toISOString() : null),
     topUpYours: (userId) => queueMatchScoring(boss, userId, SCORE_MATCHES),
     feedback: { seen: recordJobsSeen, applied: recordApply },
+    // Opening the app: a user whose matches are stale gets a scoring run, which the page follows (GET /matches/stream).
     loadProfile: async (userId) => {
-      const [saved, matches, scoring] = await Promise.all([loadProfile(userId), countMatches(userId), isScoring(boss, userId)]);
+      const [saved, matches, scoring] = await Promise.all([
+        loadProfile(userId),
+        countMatches(userId),
+        scoreIfStale(boss, userId, matchesStale),
+      ]);
       const parsed = ConfirmedProfileSchema.safeParse(saved);
       return { profile: parsed.success ? parsed.data : null, matches, scoring, shortlist: matches };
     },

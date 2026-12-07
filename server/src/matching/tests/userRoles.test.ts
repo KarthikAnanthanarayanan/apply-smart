@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import "../../../../database/env.js";
 import pg from "pg";
-import { loadProfile, loadProfileForScoring, loadScorableUsers } from "../../../../database/queries/profiles.js";
+import { loadProfile, loadProfileForScoring, matchesStale } from "../../../../database/queries/profiles.js";
 import type { ResumeProfile } from "../../resumes/profile.js";
 import { candidateFacts } from "../factChecks.js";
 import { profileDetails, profileHash, profileText } from "../profileText.js";
@@ -217,13 +217,10 @@ describe("profiles' roles", { skip: !DATABASE_URL && "DATABASE_URL isn't set" },
     assert.deepEqual(profile.wanted_roles, ["Midwife", "Nurse"]);
     assert.deepEqual(profile.role_summaries, [null, null]);
     assert.equal(((await loadProfileForScoring(user)) as { wanted_roles: string[] }).wanted_roles.length, 2);
-    assert.ok(
-      (await loadScorableUsers()).some((row) => row.id === user),
-      "a user with a level and roles is scored",
-    );
+    assert.equal(await matchesStale(user), true, "a user with a level and roles, never scored, is scored");
     await saveUserRoles(client, user, []);
     assert.deepEqual(((await loadProfile(user)) as { wanted_roles: string[] }).wanted_roles, []);
-    assert.ok(!(await loadScorableUsers()).some((row) => row.id === user), "nor one without roles");
+    assert.equal(await matchesStale(user), false, "not one without roles");
   });
 
   it("live on the profile: no link table or settings table holds them", async () => {

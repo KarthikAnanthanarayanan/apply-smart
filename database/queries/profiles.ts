@@ -1,18 +1,16 @@
 import { supabase } from "../client.js";
-import { allPages } from "./pages.js";
 
-// resumes.user_id references profiles, so create profile first. A new profile's user is active from now.
+// resumes.user_id references profiles, so create profile first.
 export async function createProfileIfMissing(userId: string): Promise<void> {
-  const { error } = await supabase
-    .from("profiles")
-    .upsert({ id: userId, last_active_at: new Date().toISOString() }, { onConflict: "id", ignoreDuplicates: true });
+  const { error } = await supabase.from("profiles").upsert({ id: userId }, { onConflict: "id", ignoreDuplicates: true });
   if (error) throw new Error(`Could not create profile: ${error.message}`);
 }
 
-// Marks the user active now, unless they already were within the last day (see touch_last_active).
-export async function touchLastActive(userId: string): Promise<void> {
-  const { error } = await supabase.rpc("touch_last_active", { p_user_id: userId });
-  if (error) throw new Error(`Could not record activity: ${error.message}`);
+// Whether a confirmed user's matches are out of date (see matches_stale): false without a confirmed profile.
+export async function matchesStale(userId: string): Promise<boolean> {
+  const { data, error } = await supabase.rpc("matches_stale", { p_user_id: userId });
+  if (error) throw new Error(`Could not check whether the matches are stale: ${error.message}`);
+  return data === true;
 }
 
 // The user's roles: wanted_roles, in the order the user gave them, and role_summaries, each role's summary (null while
@@ -53,17 +51,6 @@ export async function saveProfile(
   profile: { level: string; education?: unknown[]; experience?: unknown[]; projects?: unknown[] },
 ): Promise<void> {
   const { level, education, experience, projects } = profile;
-  const { error } = await supabase
-    .from("profiles")
-    .upsert({ id: userId, level, education, experience, projects, last_active_at: new Date().toISOString() }, { onConflict: "id" });
+  const { error } = await supabase.from("profiles").upsert({ id: userId, level, education, experience, projects }, { onConflict: "id" });
   if (error) throw new Error(`Could not save profile: ${error.message}`);
-}
-
-// Users with a confirmed profile (a level and a role), with when each last used the API. Scoring reads the profile's
-// details, so a profile filled in without a resume is scored too.
-export async function loadScorableUsers(): Promise<{ id: string; last_active_at: string | null }[]> {
-  const rows = await allPages("profiles to score", (from, to) =>
-    supabase.from("profiles").select("id, last_active_at").not("level", "is", null).neq("wanted_roles", "{}").order("id").range(from, to),
-  );
-  return rows.map((row) => ({ id: row.id as string, last_active_at: row.last_active_at as string | null }));
 }

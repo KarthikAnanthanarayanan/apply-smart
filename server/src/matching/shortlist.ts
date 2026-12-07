@@ -340,7 +340,7 @@ export async function inParallel(tasks: (() => Promise<void>)[], limit: number):
   if (rejected) throw rejected.reason;
 }
 
-// What a full run leaves for the nightly runs after it (profiles.scored_state): the key of everything it scored with,
+// What a full run leaves for the incremental runs after it (profiles.scored_state): the key of everything it scored with,
 // when it read the jobs, and its averages, so a run with the same key grades only the jobs changed since alike.
 export interface ScoredState {
   key: string;

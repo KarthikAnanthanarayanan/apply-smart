@@ -10,7 +10,6 @@ import type { ScoringStreamDeps } from "./scoringStream.js";
 // Everything the routes need, passed in so tests can run the app without Supabase or pg-boss.
 export interface ApiDeps {
   userIdFromToken: (token: string) => Promise<string | null>; // null when the token isn't valid
-  recordActivity: (userId: string) => void; // runs in the background, so it never holds up or fails a request
   loadResumeStatus: (userId: string) => Promise<ResumeStatus | null>;
   uploadResume: (userId: string, bytes: Uint8Array, fileName: string | null) => Promise<UploadResult>;
   confirmProfile: (userId: string, body: unknown) => Promise<ConfirmResult>;

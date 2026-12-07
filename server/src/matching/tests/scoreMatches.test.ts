@@ -161,7 +161,7 @@ describe("scoreMatches", () => {
     assert.deepEqual(result, { outcome: "scored", stats: null, errors: ["scoring failed: statement timeout"] });
   });
 
-  it("leaves a full run's key, read time and averages for the nightly runs after it", async () => {
+  it("leaves a full run's key, read time and averages for the incremental runs after it", async () => {
     const { deps, calls } = fakes();
     deps.scoreAndSave = async (args) => (calls.scored.push(args), { ...STATS, at: NOW.toISOString() });
     await scoreMatches("user-1", deps, { now: NOW });
@@ -171,14 +171,14 @@ describe("scoreMatches", () => {
     assert.deepEqual([state.resumeMean, state.resumeSd], [STATS.resumeMean, STATS.resumeSd]);
   });
 
-  it("grades only the changed jobs on a nightly run with the last full run's key, and every job when anything changed", async () => {
+  it("grades only the changed jobs on an incremental run with the last full run's key, and every job when anything changed", async () => {
     const full = fakes();
     full.deps.scoreAndSave = async (args) => (full.calls.scored.push(args), { ...STATS, at: NOW.toISOString() });
     await scoreMatches("user-1", full.deps, { now: NOW });
     const state = full.calls.states.at(-1)!;
 
     const same = fakes({ loadScoredState: async () => state });
-    await scoreMatches("user-1", same.deps, { now: NOW, nightly: true });
+    await scoreMatches("user-1", same.deps, { now: NOW, incremental: true });
     assert.deepEqual([same.calls.scored.length, same.calls.changed.length], [0, 1]);
     assert.equal(same.calls.states.at(-1)!.at, "2026-12-05T00:00:00.000Z");
 
@@ -189,7 +189,7 @@ describe("scoreMatches", () => {
     const newModel = fakes({ loadScoredState: async () => state });
     await scoreMatches("user-1", newModel.deps, {
       now: NOW,
-      nightly: true,
+      incremental: true,
       formula: { ...MATCH_FORMULA, cutoff: MATCH_FORMULA.cutoff + 1 },
     });
     assert.deepEqual([newModel.calls.scored.length, newModel.calls.changed.length], [1, 0]);

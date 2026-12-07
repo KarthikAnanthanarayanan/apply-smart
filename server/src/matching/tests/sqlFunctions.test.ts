@@ -271,3 +271,59 @@ describe("matching SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn't 
     }
   });
 });
+
+// matches_stale against the database, inside a transaction that is rolled back.
+describe("matches_stale", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () => {
+  const client = new pg.Client({ connectionString: DATABASE_URL });
+  const user = randomUUID();
+  const stale = async () => (await client.query<{ s: boolean }>("select matches_stale($1) as s", [user])).rows[0]!.s;
+  // The user's last run read the jobs this long after the newest job change or saved model.
+  const scoredAfterNewest = (interval: string) =>
+    client.query(
+      `update profiles set scored_state = jsonb_build_object('key', 'k', 'at', greatest(
+         (select max(changed_at) from jobs), (select max(trained_at) from match_models), '-infinity') + $2::interval)
+       where id = $1`,
+      [user, interval],
+    );
+
+  before(async () => {
+    await client.connect();
+    await client.query("begin");
+    await client.query("insert into auth.users (id, email) values ($1, $2)", [user, `${user}@example.test`]);
+    await client.query("insert into profiles (id) values ($1)", [user]);
+  });
+
+  after(async () => {
+    await client.query("rollback");
+    await client.end();
+  });
+
+  it("is false for a user without a confirmed profile", async () => {
+    assert.equal(await stale(), false);
+    assert.equal((await client.query("select matches_stale($1) as s", [randomUUID()])).rows[0].s, false);
+  });
+
+  it("is true for a confirmed user never scored in full, or whose last full run failed", async () => {
+    await client.query(
+      "update profiles set level = 'mid', wanted_roles = '{Nurse}', role_summaries = '{NULL}', scored_state = null where id = $1",
+      [user],
+    );
+    assert.equal(await stale(), true);
+  });
+
+  it("is false when nothing changed since their last run read the jobs, and true once a job did", async () => {
+    await scoredAfterNewest("1 second");
+    assert.equal(await stale(), false);
+    await scoredAfterNewest("-1 second");
+    assert.equal(await stale(), true);
+  });
+
+  it("is true once a newer match model is saved", async () => {
+    await scoredAfterNewest("1 second");
+    await client.query(
+      `insert into match_models (version, trained_at, starting_point, weights)
+       values ((select coalesce(max(version), 0) + 1 from match_models), now() + interval '1 hour', 0, '{}')`,
+    );
+    assert.equal(await stale(), true);
+  });
+});

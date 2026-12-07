@@ -93,9 +93,9 @@ export function listenForScoring(
 // Runs a user's scoring run (a pg-boss job: runId is its id), telling the API each step, then done, or failed when
 // it fails its last attempt. It throws when the run fails, so pg-boss tries it again.
 export async function scoreAndTell(
-  { userId, runId, lastAttempt, nightly = false }: { userId: string; runId: string; lastAttempt: boolean; nightly?: boolean },
+  { userId, runId, lastAttempt, incremental = false }: { userId: string; runId: string; lastAttempt: boolean; incremental?: boolean },
   {
-    score = (id, onEvent) => scoreMatches(id, undefined, { onEvent, nightly }),
+    score = (id, onEvent) => scoreMatches(id, undefined, { onEvent, incremental }),
     notify = notifyScoring,
   }: {
     score?: (userId: string, onEvent: (event: RunEvent) => Promise<void>) => Promise<ScoringResult>;

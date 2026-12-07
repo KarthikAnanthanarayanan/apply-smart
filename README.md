@@ -9,8 +9,8 @@ flowchart TB
     A4("<b>Session</b><br/><small>JWT · back where they were</small>"):::step
     A5("<b>Call the API</b><br/><small>Bearer token · /api/v1</small>"):::step
     A6("<b>Check the token</b><br/><small>600/min per IP · verified locally (JWKS)</small>"):::step
-    A7("<b>Mark active</b><br/><small>last_active_at · daily</small>"):::step
-    A8("<b>Signed-in app</b><br/><small>Yours · More · Applied</small>"):::see
+    A7("<b>Stale matches?</b><br/><small>never scored · jobs or model newer</small>"):::step
+    A8("<b>Signed-in app</b><br/><small>saved matches at once · live while rescoring</small>"):::see
     A1 --> A2
     A2 --> A3
     A3 --> A4
@@ -113,15 +113,11 @@ flowchart TB
     direction LR
     F1("<b>Embed new</b><br/><small>ads · summaries · titles · Batch API</small>"):::step
     F2("<b>Cleanse</b><br/><small>prune · resume files</small>"):::step
-    F3("<b>Pick active users</b><br/><small>used in 6 days</small>"):::step
-    F4("<b>Queue scoring</b><br/><small>score-matches · nightly</small>"):::queue
     F1 --> F2
-    F2 --> F3
-    F3 --> F4
   end
   subgraph SCORING["SCORING"]
     direction LR
-    M1("<b>Read profile</b><br/><small>nightly, same inputs: changed jobs only</small>"):::step
+    M1("<b>Read profile</b><br/><small>stale open, same inputs: changed jobs only</small>"):::step
     M2("<b>Role match</b><br/><small>titles · summaries</small>"):::step
     M3("<b>Ad fit</b><br/><small>vs their average fit</small>"):::step
     M4("<b>Level · stage</b><br/><small>2+ up · student · intern before grad · never place or pay</small>"):::step
@@ -137,6 +133,7 @@ flowchart TB
     M6 --> M7
     M7 --> M8
   end
+  SIGNIN -->|"stale: score-matches · one a user"| SCORING
   SIGNIN --> RESUME
   RESUME --> PROFILE
   PROFILE --> SCORING
@@ -145,7 +142,6 @@ flowchart TB
   DISCOVERY -->|"new companies join the next sync"| SYNC
   SYNC --> SAVE
   SAVE -->|"once every sync is done"| AFTER
-  AFTER -->|"every active user"| SCORING
   classDef user fill:#EAF1FD,stroke:#8AB0EC,stroke-width:1.5px,color:#1F1F1F
   classDef queue fill:#EFECFC,stroke:#ABA0E6,stroke-width:1.5px,color:#1F1F1F
   classDef step fill:#F4F4F2,stroke:#C8C8C3,stroke-width:1.5px,color:#1F1F1F

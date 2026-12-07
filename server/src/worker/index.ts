@@ -1,6 +1,3 @@
-import type { JobWithMetadata } from "pg-boss";
-import { loadScorableUsers } from "../../../database/queries/profiles.js";
-import { pickActiveUsers } from "../matching/activeUsers.js";
 import { ingestCompany, loadCompanies, type Company } from "../jobs/ingest/ingestJobs.js";
 import {
   embedJobContents,
@@ -25,10 +22,8 @@ import {
   CLEANSE_DATA,
   DISCOVER_COMPANIES,
   DISPATCH_JOB_SYNCS,
-  DISPATCH_MATCH_SCORING,
   EMBED_JOBS,
   NOTIFY_POLLING_SECONDS,
-  ON_DEMAND_PRIORITY,
   PARSE_RESUME,
   RECALIBRATE_MATCHING,
   SCHEDULES,
@@ -44,10 +39,9 @@ import {
   runStep,
   startBoss,
   syncConcurrency,
-  userKey,
 } from "./queues.js";
 import type { JobBoard } from "../jobs/boards/shared/http.js";
-import { checkSettings, numberSettings } from "../shared/env.js";
+import { checkSettings } from "../shared/env.js";
 import { closeDatabasePool } from "../shared/database.js";
 
 const INSERT_BATCH_SIZE = 500; // messages per pg-boss insert
@@ -129,32 +123,8 @@ await boss.work(EMBED_JOBS, { includeMetadata: true }, async ([job]) => {
   );
 });
 
-// Scoring follows even when cleansing failed: every job tagged tonight can still be matched.
-await boss.work(CLEANSE_DATA, { includeMetadata: true }, ([job]) =>
-  runStep(job!, cleanseData, () => queueNext(boss, DISPATCH_MATCH_SCORING)),
-);
-
-// Queues one scoring run per active user by fanning out after dispatch message
-await boss.work(DISPATCH_MATCH_SCORING, () =>
-  logFailure(DISPATCH_MATCH_SCORING, async () => {
-    const days = numberSettings.activeUserDays();
-    const { active: userIds, inactive } = pickActiveUsers(await loadScorableUsers(), days);
-    console.log(`Skipping ${inactive} users who haven't used the API in ${days} days`);
-    let queued = 0;
-    for (let start = 0; start < userIds.length; start += INSERT_BATCH_SIZE) {
-      const ids = await boss.insert(
-        SCORE_MATCHES,
-        userIds.slice(start, start + INSERT_BATCH_SIZE).map((userId) => ({
-          data: { userId, nightly: true },
-          singletonKey: userKey(userId),
-        })),
-        { returnId: true },
-      );
-      queued += ids?.length ?? 0;
-    }
-    console.log(`Queued ${queued}/${userIds.length} users in ${SCORE_MATCHES}`);
-  }),
-);
+// The last step of the nightly chain: users are scored when they next open the app (worker/queues.ts scoreIfStale).
+await boss.work(CLEANSE_DATA, () => logFailure(CLEANSE_DATA, cleanseData));
 
 // A role whose summary isn't worked out (moved from profiles.wanted_roles by migration 0090, cleared by 0101 when
 // summaries changed, or not embedded when its user confirmed) gets it before any scoring run starts here, so runs stay SQL alone.
@@ -167,19 +137,13 @@ try {
 }
 
 // Each run tells the API how it's going (matching/scoringEvents.ts), for users watching it.
-const scoreMatchesJob = async ([job]: JobWithMetadata<{
-  userId: string;
-  nightly?: boolean;
-}>[]) => {
-  const { userId, nightly } = job!.data;
-  await logFailure(job!.name, () => scoreAndTell({ userId, nightly, runId: job!.id, lastAttempt: isLastAttempt(job!) }));
-};
-
-// Two users scored at once from the whole queue, nightly runs included, and two more slots only for on-demand runs
-// (a user confirming or editing their profile, ON_DEMAND_PRIORITY), so a nightly batch never makes them wait: at most
-// four runs at once, sharing scoring's SCORING_CONNECTIONS. The queue runs one job a user at a time (stately).
-await boss.work(SCORE_MATCHES, { includeMetadata: true, localConcurrency: 2 }, scoreMatchesJob);
-await boss.work(SCORE_MATCHES, { includeMetadata: true, minPriority: ON_DEMAND_PRIORITY, localConcurrency: 2 }, scoreMatchesJob);
+// At most four users scored at once, sharing scoring's SCORING_CONNECTIONS; the queue runs one job a user at a time
+// (stately).
+const scoreOptions = { includeMetadata: true, localConcurrency: 4 } as const;
+await boss.work<{ userId: string; incremental?: boolean }, void, { includeMetadata: true }>(SCORE_MATCHES, scoreOptions, async ([job]) => {
+  const { userId, incremental } = job!.data;
+  await logFailure(job!.name, () => scoreAndTell({ userId, incremental, runId: job!.id, lastAttempt: isLastAttempt(job!) }));
+});
 
 // A user is waiting on every parse, so its Gemini request goes ahead of nightly work; the resume readers start now, so
 // the first uploads don't wait for one.
@@ -204,7 +168,7 @@ await boss.work(RECALIBRATE_MATCHING, () =>
 );
 
 console.log(
-  `Worker started: "${DISPATCH_JOB_SYNCS}" at 3am nightly, then syncs -> "${EMBED_JOBS}" -> "${CLEANSE_DATA}" -> "${DISPATCH_MATCH_SCORING}"; "${PARSE_RESUME}" on upload; "${RECALIBRATE_MATCHING}" at 1am nightly; "${DISCOVER_COMPANIES}" Saturdays at 10am (${SCHEDULE_TIME_ZONE})`,
+  `Worker started: "${DISPATCH_JOB_SYNCS}" at 3am nightly, then syncs -> "${EMBED_JOBS}" -> "${CLEANSE_DATA}"; "${SCORE_MATCHES}" on a profile change or a stale open; "${PARSE_RESUME}" on upload; "${RECALIBRATE_MATCHING}" at 1am nightly; "${DISCOVER_COMPANIES}" Saturdays at 10am (${SCHEDULE_TIME_ZONE})`,
 );
 
 let stopping = false;

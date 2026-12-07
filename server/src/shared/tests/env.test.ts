@@ -93,7 +93,7 @@ describe("checkSettings", () => {
 });
 
 describe("numberSettings", () => {
-  const names = ["GEMINI_EMBED_TEXTS_PER_MINUTE", "ACTIVE_USER_DAYS"] as const;
+  const names = ["GEMINI_EMBED_TEXTS_PER_MINUTE"] as const;
   const saved = Object.fromEntries(names.map((name) => [name, process.env[name]]));
   afterEach(() => {
     for (const name of names) {
@@ -109,12 +109,5 @@ describe("numberSettings", () => {
     assert.ok(!("scoringConcurrency" in numberSettings));
     assert.ok(!("geminiGenerateBackgroundRequestsPerDay" in numberSettings));
     assert.ok(!("geminiEmbedBackgroundTextsPerDay" in numberSettings));
-  });
-
-  it("scores users nightly who used the API in the last 6 days, unless ACTIVE_USER_DAYS says otherwise", () => {
-    delete process.env.ACTIVE_USER_DAYS;
-    assert.equal(numberSettings.activeUserDays(), 6);
-    process.env.ACTIVE_USER_DAYS = "30";
-    assert.equal(numberSettings.activeUserDays(), 30);
   });
 });

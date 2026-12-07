@@ -12,14 +12,6 @@ export async function countUnfinishedJobs(db: BossDb, queues: string[]): Promise
   return (rows[0] as { count: number }).count;
 }
 
-export async function raiseQueuedPriority(db: BossDb, queue: string, singletonKey: string, priority: number): Promise<void> {
-  await db.executeSql(
-    `update pgboss.job set priority = $3
-     where name = $1 and singleton_key = $2 and state in ('created', 'retry') and priority < $3`,
-    [queue, singletonKey, priority],
-  );
-}
-
 // The user's job waiting in a queue (not yet started) takes the newest job's data instead, so the newest is the one run.
 export async function replaceQueuedData(db: BossDb, queue: string, singletonKey: string, data: object): Promise<void> {
   await db.executeSql(`update pgboss.job set data = $3 where name = $1 and singleton_key = $2 and state = 'created'`, [
