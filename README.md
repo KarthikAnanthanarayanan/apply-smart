@@ -133,11 +133,11 @@ flowchart TB
     M6 --> M7
     M7 --> M8
   end
-  SIGNIN -->|"stale: score-matches · one a user"| SCORING
   SIGNIN --> RESUME
   RESUME --> PROFILE
   PROFILE --> SCORING
-  PROFILE ~~~ RECAL
+  SIGNIN -->|"on open, if stale · one run a user"| SCORING
+  SCORING ~~~ RECAL
   RECAL ~~~ DISCOVERY
   DISCOVERY -->|"new companies join the next sync"| SYNC
   SYNC --> SAVE
