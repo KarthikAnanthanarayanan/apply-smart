@@ -33,7 +33,6 @@ export interface Company {
   job_board: JobBoard;
   company_board_id: string;
   emptied_at?: string | null; // when the board's listing was first empty while jobs were stored (deleteClosedJobs)
-  changed_at?: string; // when a sync last found a job added, edited or closed (nextSyncAt)
 }
 
 interface JobRow {
@@ -185,28 +184,7 @@ async function ingestOneCompany(company: Company, lastAttempt: boolean, { refetc
   const deleteError = await deleteClosedJobs(company, liveIds, stored.size > 0, ingestedAt);
   if (deleteError) errors.push(`${label}: deleting closed jobs failed: ${deleteError}`);
 
-  // A sync with errors leaves the company due, so the next night tries again.
-  if (errors.length === 0) {
-    const changedNow = changed.length > 0 || [...stored.keys()].some((id) => !liveIds.has(id));
-    const changedAt = changedNow ? ingestedAt : (company.changed_at ?? ingestedAt);
-    const scheduleError = await updateCompany(company.id, {
-      changed_at: changedAt,
-      next_sync_at: nextSyncAt(Date.parse(ingestedAt), Date.parse(changedAt), changedNow, liveIds.size > 0),
-    }).catch(errorMessage);
-    if (scheduleError) errors.push(`${label}: scheduling the next sync failed: ${scheduleError}`);
-  }
   return errors;
-}
-
-const DAY_MS = 24 * 60 * 60_000;
-
-// When a company is next synced: the next night while its jobs change, every 3 days once none has changed for a week,
-// and weekly once none has for 30 days or it lists none. A sync that finds a change brings it back to nightly. Half a
-// day early, so the night's dispatch (3am) finds it due whenever in the night this sync ran.
-export function nextSyncAt(now: number, changedAt: number, changedNow: boolean, listsJobs: boolean): string {
-  const quiet = now - changedAt;
-  const days = changedNow ? 1 : !listsJobs || quiet >= 30 * DAY_MS ? 7 : quiet >= 7 * DAY_MS ? 3 : 1;
-  return new Date(now + days * DAY_MS - DAY_MS / 2).toISOString();
 }
 
 // HELPERS

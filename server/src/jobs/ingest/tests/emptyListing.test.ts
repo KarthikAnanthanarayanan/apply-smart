@@ -61,9 +61,6 @@ describe("a board that lists no job while its jobs are stored", { skip: !DATABAS
     listed = [posting];
     await night();
     assert.equal(await jobCount(), 1);
-    // A new job is a change: the company is due again at the next night's dispatch.
-    const { rows } = await client.query("select next_sync_at > now() + interval '11 hours' and next_sync_at < now() + interval '13 hours' as next_night from companies where id = $1", [company.id]);
-    assert.equal(rows[0].next_night, true);
     listed = [];
     await night(2);
     assert.equal(await jobCount(), 1);

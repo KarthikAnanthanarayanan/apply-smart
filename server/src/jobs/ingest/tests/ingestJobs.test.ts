@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { describe, it } from "node:test";
 import type { AtsJob } from "../../boards/shared/http.js";
-import { companyHost, fillFromAd, filterJobs, nextSyncAt, rowsToSave, syncCompanyName, withHostLock } from "../ingestJobs.js";
+import { companyHost, fillFromAd, filterJobs, rowsToSave, syncCompanyName, withHostLock } from "../ingestJobs.js";
 
 const NOW = Date.parse("2026-11-29T00:00:00Z");
 
@@ -386,24 +386,5 @@ describe("syncCompanyName", () => {
   it("keeps the old name, and says so, when renaming fails", async () => {
     const result = await syncCompanyName(company, fetched("Bellroy"), async () => "permission denied");
     assert.deepEqual(result, { name: "bellroy", error: 'renaming to "Bellroy" failed: permission denied' });
-  });
-});
-
-describe("nextSyncAt", () => {
-  const day = 24 * 60 * 60_000;
-  const now = Date.parse("2026-12-08T03:40:00Z");
-  const after = (changedDaysAgo: number, changedNow = false, listsJobs = true) =>
-    (Date.parse(nextSyncAt(now, now - changedDaysAgo * day, changedNow, listsJobs)) - now + day / 2) / day;
-
-  it("is the next night while jobs change, every 3 days after a quiet week, weekly after a quiet month", () => {
-    assert.deepEqual([after(0, true), after(6), after(7), after(29), after(30)], [1, 1, 3, 3, 7]);
-  });
-
-  it("is weekly for a company listing no job, unless this sync changed something", () => {
-    assert.deepEqual([after(1, false, false), after(0, true, false)], [7, 1]);
-  });
-
-  it("is half a day early, so the 3am dispatch that many nights on finds it due", () => {
-    assert.equal(nextSyncAt(now, now, true, true), "2026-12-08T15:40:00.000Z");
   });
 });

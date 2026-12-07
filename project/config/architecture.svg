@@ -45,7 +45,7 @@ text { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvet
 <text x="151.0" y="301" class="s">pg-boss cron · 3am</text>
 <rect x="294" y="246" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
 <text x="389.0" y="279" class="t">Load companies</text>
-<text x="389.0" y="301" class="s">only due: next_sync_at</text>
+<text x="389.0" y="301" class="s">dispatch-job-syncs</text>
 <rect x="533" y="246" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
 <text x="628.0" y="279" class="t">Board queues</text>
 <text x="628.0" y="301" class="s">13 boards · per host</text>
@@ -83,26 +83,22 @@ text { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvet
 <rect x="533" y="422" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
 <text x="628.0" y="455" class="t">Close old jobs</text>
 <text x="628.0" y="477" class="s">gone · empty two nights</text>
-<rect x="294" y="422" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
-<text x="389.0" y="455" class="t">Schedule next sync</text>
-<text x="389.0" y="477" class="s">nightly → 3 days → weekly</text>
 <path d="M1487,460.0 L1438,460.0" class="a"/>
 <path d="M1248,460.0 L1200,460.0" class="a"/>
 <path d="M1010,460.0 L961,460.0" class="a"/>
 <path d="M771,460.0 L723,460.0" class="a"/>
-<path d="M533,460.0 L484,460.0" class="a"/>
 <text x="56" y="576" class="h">AFTER THE SYNCS</text>
-<rect x="294" y="598" width="190" height="76" rx="9" fill="#EFECFC" stroke="#ABA0E6" stroke-width="1.5"/>
-<text x="389.0" y="631" class="t">Embed new</text>
-<text x="389.0" y="653" class="s">embed-jobs · Batch API</text>
 <rect x="533" y="598" width="190" height="76" rx="9" fill="#EFECFC" stroke="#ABA0E6" stroke-width="1.5"/>
-<text x="628.0" y="631" class="t">Cleanse</text>
-<text x="628.0" y="653" class="s">3 failed nights: deleted</text>
-<rect x="771" y="598" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
-<text x="866.0" y="631" class="t">Forget feedback</text>
-<text x="866.0" y="653" class="s">not updated in 90 days</text>
-<path d="M484,636.0 L533,636.0" class="a"/>
+<text x="628.0" y="631" class="t">Embed new</text>
+<text x="628.0" y="653" class="s">embed-jobs · Batch API</text>
+<rect x="771" y="598" width="190" height="76" rx="9" fill="#EFECFC" stroke="#ABA0E6" stroke-width="1.5"/>
+<text x="866.0" y="631" class="t">Cleanse</text>
+<text x="866.0" y="653" class="s">3 failed nights: deleted</text>
+<rect x="1010" y="598" width="190" height="76" rx="9" fill="#F4F4F2" stroke="#C8C8C3" stroke-width="1.5"/>
+<text x="1105.0" y="631" class="t">Forget feedback</text>
+<text x="1105.0" y="653" class="s">not updated in 90 days</text>
 <path d="M723,636.0 L771,636.0" class="a"/>
+<path d="M961,636.0 L1010,636.0" class="a"/>
 <text x="56" y="752" class="h">NIGHTLY RECALIBRATION</text>
 <rect x="56" y="774" width="190" height="76" rx="9" fill="#EFECFC" stroke="#ABA0E6" stroke-width="1.5"/>
 <text x="151.0" y="807" class="t">Nightly trigger</text>
@@ -254,8 +250,8 @@ text { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvet
 <path d="M1343.0,146 L1343.0,194 L389.0,194 L389.0,246" class="a"/>
 <text x="866.0" y="187" class="l" style="text-anchor:middle">new companies join the next sync</text>
 <path d="M1582.0,322 L1582.0,422" class="a"/>
-<path d="M389.0,498 L389.0,598" class="a"/>
-<text x="399.0" y="524" class="l" style="text-anchor:start">once every sync is done</text>
+<path d="M628.0,498 L628.0,598" class="a"/>
+<text x="638.0" y="524" class="l" style="text-anchor:start">once every sync is done</text>
 <path d="M1105.0,498 L1105.0,546 L1944,546 L1944,898 L1597.0,898 L1597.0,950" class="a"/>
 <text x="1524.5" y="539" class="l" style="text-anchor:middle">a job changed makes matches stale</text>
 <path d="M1343.0,850 L1343.0,898 L1567.0,898 L1567.0,950" class="a"/>
