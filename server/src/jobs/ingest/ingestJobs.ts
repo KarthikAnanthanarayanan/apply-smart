@@ -36,6 +36,7 @@ export interface Company {
   name: string;
   job_board: JobBoard;
   company_board_id: string;
+  emptied_at?: string | null; // when the board's listing was first empty while jobs were stored (deleteClosedJobs)
 }
 
 interface JobRow {
@@ -196,7 +197,7 @@ async function ingestOneCompany(company: Company, lastAttempt: boolean, { refetc
 
   // Only the rows just saved are live (i.e. were fetched today)
   const liveIds = new Set(rows.map((row) => row.board_job_id));
-  const deleteError = await deleteClosedJobs(company, liveIds);
+  const deleteError = await deleteClosedJobs(company, liveIds, stored.size > 0, ingestedAt);
   if (deleteError) errors.push(`${label}: deleting closed jobs failed: ${deleteError}`);
 
   // Prosple's roles saved, an employer board's copy of one is deleted.
@@ -418,11 +419,22 @@ async function upsertJobs(rows: JobRow[]): Promise<string | null> {
   }
 }
 
-async function deleteClosedJobs(company: Company, liveIds: Set<string>): Promise<string | null> {
+// A listing with no open job while jobs are stored may be the board's fault (an outage, a changed format): the jobs stay
+// up and the night is noted (emptied_at), and they're deleted when the next listing is empty too. company is as it was
+// queued, so a retry the same night still sees the night before's emptied_at.
+async function deleteClosedJobs(company: Company, liveIds: Set<string>, hadJobs: boolean, ingestedAt: string): Promise<string | null> {
   try {
     if (liveIds.size === 0) {
+      if (hadJobs && !company.emptied_at) {
+        console.warn(`${company.job_board}/${company.company_board_id}: listed no open job, keeping its jobs until it lists none again`);
+        return await updateCompany(company.id, { emptied_at: ingestedAt });
+      }
       await deleteCompanyJobs(company.id);
       return null;
+    }
+    if (company.emptied_at) {
+      const error = await updateCompany(company.id, { emptied_at: null });
+      if (error) return error;
     }
 
     const storedIds = [...(await loadStoredJobs(company.id)).keys()];

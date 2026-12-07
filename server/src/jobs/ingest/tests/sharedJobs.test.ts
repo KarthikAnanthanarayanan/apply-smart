@@ -47,8 +47,13 @@ describe("a job two companies' boards share", { skip: !DATABASE_URL && "DATABASE
       )
     ).rows;
 
+  // Each company as the night's dispatch reads it.
   const night = async (order: ("a" | "b")[]) => {
-    for (const key of order) assert.deepEqual(await ingestCompany(companies[key]), [], `${key} synced with errors`);
+    for (const key of order) {
+      const company = companies[key];
+      company.emptied_at = (await client.query("select emptied_at::text from companies where id = $1", [company.id])).rows[0]!.emptied_at;
+      assert.deepEqual(await ingestCompany(company), [], `${key} synced with errors`);
+    }
   };
 
   before(async () => {
@@ -113,7 +118,9 @@ describe("a job two companies' boards share", { skip: !DATABASE_URL && "DATABASE
     }
   });
 
-  it("is deleted once no company lists it", async () => {
+  it("is deleted once no company lists it two nights running", async () => {
+    await night(["a", "b"]);
+    assert.equal((await sharedRows()).length, 1);
     await night(["a", "b"]);
     assert.deepEqual(await sharedRows(), []);
   });

@@ -18,7 +18,7 @@ export async function loadCompanies<T>(limit: number | null): Promise<T[]> {
 
     const { data, error } = await supabase
       .from("companies")
-      .select("id, name, job_board, company_board_id")
+      .select("id, name, job_board, company_board_id, emptied_at")
       .order("id")
       .range(from, from + pageSize - 1);
     if (error) throw new Error(`Could not load companies: ${error.message}`);
