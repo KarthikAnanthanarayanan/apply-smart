@@ -4,6 +4,7 @@
 %%{init: {"flowchart": {"curve": "linear", "nodeSpacing": 28, "rankSpacing": 40, "padding": 14}, "themeVariables": {"fontSize": "13px", "lineColor": "#2B2B2B"}}}%%
 flowchart TB
   subgraph SIGNIN["SIGN IN"]
+    direction LR
     A1("<b>Open the app</b><br/><small>React 19 · Vite SPA</small>"):::user
     A2("<b>Sign in</b><br/><small>Google · Microsoft</small>"):::user
     A3("<b>Supabase Auth</b><br/><small>PKCE<br/>linked by email</small>"):::step
@@ -18,9 +19,10 @@ flowchart TB
     A4 --> A5
     A5 --> A6
     A6 --> A7
-    A7 -->|"either way"| A8
+    A7 --> A8
   end
   subgraph RESUME["RESUME"]
+    direction LR
     R1("<b>Upload resume</b><br/><small>PDF · DOCX · 10 MB</small>"):::user
     R2("<b>Check the file</b><br/><small>magic bytes<br/>10 an hour</small>"):::step
     R3("<b>Hash + store file</b><br/><small>SHA-256 · 5 in 24 h<br/>by its name</small>"):::step
@@ -38,6 +40,7 @@ flowchart TB
     R7 --> R8
   end
   subgraph PROFILE["PROFILE"]
+    direction LR
     P1("<b>Confirm details</b><br/><small>20 an hour<br/>validated</small>"):::user
     P2("<b>Normalise roles</b><br/><small>trim · no blanks<br/>or repeats</small>"):::step
     P3("<b>Save profile</b><br/><small>profiles · level<br/>details</small>"):::step
@@ -53,6 +56,7 @@ flowchart TB
     P6 --> P7
   end
   subgraph SCORING["SCORING"]
+    direction LR
     M1("<b>Read profile</b><br/><small>stale open with<br/>same inputs:<br/>changed jobs only</small>"):::step
     M2("<b>Role match</b><br/><small>titles · summaries</small>"):::step
     M3("<b>Ad fit</b><br/><small>vs their<br/>average fit</small>"):::step
@@ -69,10 +73,10 @@ flowchart TB
     M6 --> M7
     M7 --> M8
   end
-  A8 ==>|"new user:<br/>add a resume"| R1
-  R8 ==>|"details read"| P1
-  P7 ==>|"full run"| M1
-  A7 ==>|"yes, stale:<br/>one run a user"| M1
+  SIGNIN ==>|"new user: Signed-in app<br/>→ Upload resume"| RESUME
+  RESUME ==>|"Review details<br/>→ Confirm details"| PROFILE
+  PROFILE ==>|"Queue scoring<br/>→ Read profile"| SCORING
+  SIGNIN ==>|"if stale: Stale matches?<br/>→ Read profile"| SCORING
   classDef user fill:#EAF1FD,stroke:#8AB0EC,stroke-width:1.5px,color:#1F1F1F
   classDef queue fill:#EFECFC,stroke:#ABA0E6,stroke-width:1.5px,color:#1F1F1F
   classDef step fill:#F4F4F2,stroke:#C8C8C3,stroke-width:1.5px,color:#1F1F1F
@@ -89,6 +93,7 @@ flowchart TB
 %%{init: {"flowchart": {"curve": "linear", "nodeSpacing": 28, "rankSpacing": 40, "padding": 14}, "themeVariables": {"fontSize": "13px", "lineColor": "#2B2B2B"}}}%%
 flowchart TB
   subgraph DISCOVERY["WEEKLY DISCOVERY"]
+    direction LR
     D1("<b>Weekly discovery</b><br/><small>Common Crawl<br/>Sat 10am</small>"):::queue
     D2("<b>Search snapshot</b><br/><small>CC index<br/>board URLs</small>"):::step
     D3("<b>Read board ids</b><br/><small>skip the boards'<br/>own sites</small>"):::step
@@ -100,6 +105,7 @@ flowchart TB
     D4 --> D5
   end
   subgraph SYNC["NIGHTLY JOB SYNC"]
+    direction LR
     S1("<b>Nightly trigger</b><br/><small>pg-boss cron · 3am</small>"):::queue
     S2("<b>Load companies</b><br/><small>dispatch-job-syncs</small>"):::step
     S3("<b>Board queues</b><br/><small>13 boards · per host</small>"):::step
@@ -117,6 +123,7 @@ flowchart TB
     S7 --> S8
   end
   subgraph SAVE["SAVE AND EMBED"]
+    direction LR
     E1("<b>Skip unchanged</b><br/><small>content_hash</small>"):::step
     E2("<b>Clean the ad</b><br/><small>facts · key<br/>summary</small>"):::step
     E3("<b>Save jobs</b><br/><small>upsert · storedRaw</small>"):::step
@@ -128,11 +135,13 @@ flowchart TB
     E4 --> E5
   end
   subgraph AFTER["AFTER THE SYNCS"]
+    direction LR
     F1("<b>Embed new</b><br/><small>ads · summaries<br/>titles · Batch API</small>"):::step
     F2("<b>Cleanse</b><br/><small>prune<br/>resume files</small>"):::step
     F1 --> F2
   end
   subgraph RECAL["NIGHTLY RECALIBRATION"]
+    direction LR
     C1("<b>Nightly<br/>recalibration</b><br/><small>pg-boss cron · 1am</small>"):::queue
     C2("<b>Load feedback</b><br/><small>applies · sightings</small>"):::step
     C3("<b>Enough new?</b><br/><small>300 actions<br/>50 users</small>"):::step
@@ -145,11 +154,10 @@ flowchart TB
     C4 --> C5
     C5 --> C6
   end
-  D5 ~~~ S1
-  D5 ==>|"new companies<br/>join the next sync"| S2
-  S8 ==>|"each job"| E1
-  E5 ==>|"once every<br/>sync is done"| F1
-  F2 ~~~ C1
+  DISCOVERY ==>|"Save companies<br/>→ Load companies"| SYNC
+  SYNC ==>|"Read the ads<br/>→ Skip unchanged"| SAVE
+  SAVE ==>|"once every sync is done:<br/>Close old jobs → Embed new"| AFTER
+  AFTER ~~~ RECAL
   classDef user fill:#EAF1FD,stroke:#8AB0EC,stroke-width:1.5px,color:#1F1F1F
   classDef queue fill:#EFECFC,stroke:#ABA0E6,stroke-width:1.5px,color:#1F1F1F
   classDef step fill:#F4F4F2,stroke:#C8C8C3,stroke-width:1.5px,color:#1F1F1F
