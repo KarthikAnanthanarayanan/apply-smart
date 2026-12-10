@@ -11,7 +11,7 @@ let pool: pg.Pool | undefined;
 // connections (these, pg-boss's, the API's LISTEN) share; worker/tests/queues.test.ts keeps them all under it.
 export const SCORING_CONNECTIONS = 6;
 
-export function databasePool(): pg.Pool {
+function databasePool(): pg.Pool {
   pool ??= new pg.Pool({ connectionString: requireEnv("DATABASE_URL")[0], max: SCORING_CONNECTIONS, allowExitOnIdle: true });
   return pool;
 }

@@ -26,8 +26,6 @@
 // higher. Yours is every job not applied to scoring cutoff or
 // more, topped up with the next best to minYours (or every open job, when fewer); the jobs the user applied to are
 // graded too, and More roles has the rest, unscored.
-export const MIN_SCORE = 0;
-export const MAX_SCORE = 100;
 export const FEATURES = ["roleMatch", "resumeFitVsYourAverage", "titleMatch", "notYourLevel"] as const;
 export type Feature = (typeof FEATURES)[number];
 export type Weights = Record<Feature, number>;

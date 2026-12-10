@@ -1,7 +1,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import type { GenerateContentParameters, GenerateContentResponse } from "@google/genai";
 import { geminiClient } from "./client.js";
-import { checkDailyQuota, dailyLimitResetsAt, useUpDailyQuota } from "./dailyQuota.js";
+import { checkDailyQuota, useUpDailyQuota } from "./dailyQuota.js";
 import { GeminiBusyError, GeminiDailyQuotaError, GeminiRefusedError } from "./errors.js";
 import { FairLine, type Requester } from "./fairLine.js";
 import { generationLimits, generationModels } from "./generationSettings.js";
@@ -76,10 +76,4 @@ async function generateWith(
       await sleep(retryDelayMs(attempt, wait));
     }
   }
-}
-
-// When generation stops being refused, while every model's daily quota is used up. Null while requests may go.
-export function generationPausedUntil(): number | null {
-  const resets = generationModels().map((model) => dailyLimitResetsAt("generation", model));
-  return resets.every((at) => at !== null) ? Math.min(...(resets as number[])) : null;
 }

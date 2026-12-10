@@ -4,7 +4,7 @@ import { EMPLOYMENT, WORK_MODE } from "../../lib/jobText";
 // Filters only hide jobs: they never change a score, since where or how someone works is their call, not the match's.
 // They aren't saved: a reload starts with none on.
 export const STATES = ["NSW", "VIC", "QLD", "SA", "WA", "TAS", "ACT", "NT"] as const;
-export type StateCode = (typeof STATES)[number];
+type StateCode = (typeof STATES)[number];
 const STATE_NAMES: Record<StateCode, string> = {
   NSW: "New South Wales",
   VIC: "Victoria",

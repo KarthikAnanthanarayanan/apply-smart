@@ -1,17 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import {
-  MATCH_FORMULA,
-  FEATURES,
-  MAX_SCORE,
-  MIN_SCORE,
-  MODEL,
-  SCORE_CURVE,
-  curveScore,
-  matchScore,
-  chanceOfGoodMatch,
-  type Feature,
-} from "../matchFormula.js";
+import { MATCH_FORMULA, FEATURES, MODEL, SCORE_CURVE, curveScore, matchScore, chanceOfGoodMatch, type Feature } from "../matchFormula.js";
 
 const zero = Object.fromEntries(FEATURES.map((feature) => [feature, 0])) as Record<Feature, number>;
 const EVIDENCE = Array.from({ length: 201 }, (_, i) => -10 + i / 10);
@@ -48,8 +37,8 @@ describe("chanceOfGoodMatch", () => {
 describe("matchScore", () => {
   it("goes through each point of SCORE_CURVE, 0 below it and 100 above it", () => {
     for (const [evidence, score] of SCORE_CURVE) assert.equal(matchScore(evidence), score);
-    assert.equal(matchScore(-20), MIN_SCORE);
-    assert.equal(matchScore(20), MAX_SCORE);
+    assert.equal(matchScore(-20), 0);
+    assert.equal(matchScore(20), 100);
   });
 
   it("climbs smoothly: no step of a hundredth of evidence moves it more than half a point", () => {

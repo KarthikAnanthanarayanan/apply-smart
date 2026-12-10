@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { runOnDemand } from "../gate.js";
-import { generateContent, generationPausedUntil } from "../generate.js";
+import { generateContent } from "../generate.js";
 import { GeminiDailyQuotaError, GeminiRefusedError } from "../errors.js";
 
 process.env.GEMINI_API_KEY ||= "test-key";
@@ -142,7 +142,6 @@ describe("background generation", () => {
     }) as typeof fetch;
     await Promise.all(Array.from({ length: 20 }, () => generateContent({ contents: "hi" })));
     assert.equal(calls, 20);
-    assert.equal(generationPausedUntil(), null);
   });
 });
 
@@ -155,7 +154,6 @@ describe("daily quota", () => {
     await quietly(() => generateContent({ contents: "hi" }));
     await quietly(() => generateContent({ contents: "again" }));
     assert.deepEqual(models, ["primary-model", "fallback-model", "fallback-model"]);
-    assert.equal(generationPausedUntil(), null);
   });
 
   it("stops generation for the day once every model's daily quota is used up", async () => {
@@ -169,7 +167,9 @@ describe("daily quota", () => {
       GeminiDailyQuotaError,
     );
     assert.deepEqual(models, ["fallback-model"]);
-    assert.ok(generationPausedUntil()! > Date.now());
-    assert.ok((await runOnDemand(async () => generationPausedUntil()))! > Date.now());
+    await assert.rejects(
+      runOnDemand(() => quietly(() => generateContent({ contents: "on demand" }))),
+      GeminiDailyQuotaError,
+    );
   });
 });

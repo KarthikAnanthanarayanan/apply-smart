@@ -163,7 +163,7 @@ export async function scoreIfStale(
 }
 
 // Scoring and parsing run one job a user at a time (stately): this keys them.
-export const userKey = (userId: string) => `user:${userId}`;
+const userKey = (userId: string) => `user:${userId}`;
 
 export async function isScoring(boss: Pick<PgBoss, "getDb">, userId: string, queue = SCORE_MATCHES): Promise<boolean> {
   return (await countUnfinishedUserJobs(boss.getDb(), [queue], userId)) > 0;
