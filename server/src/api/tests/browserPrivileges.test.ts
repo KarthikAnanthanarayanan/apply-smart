@@ -67,3 +67,28 @@ describe("browser privileges", { skip: !DATABASE_URL && "DATABASE_URL isn't set"
     assert.match((await attempt("insert into profiles (id) values ($1)", [randomUUID()])) ?? "", /permission denied/);
   });
 });
+
+describe("a table or function a later migration adds", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () => {
+  it("gets no browser grants unless the migration gives them (a function's PUBLIC grant is still the migration's to revoke)", async () => {
+    const client = new pg.Client({ connectionString: DATABASE_URL });
+    await client.connect();
+    try {
+      await client.query("begin");
+      await client.query("create table public.privileges_probe (id int generated always as identity)");
+      await client.query("create function public.privileges_probe_fn() returns int language sql as 'select 1'");
+      await client.query("revoke all on function public.privileges_probe_fn() from public");
+      const { rows } = await client.query(
+        `select r.role,
+                has_table_privilege(r.role, 'public.privileges_probe', 'select, insert, update, delete') as table_access,
+                has_function_privilege(r.role, 'public.privileges_probe_fn()', 'execute') as function_access,
+                has_sequence_privilege(r.role, pg_get_serial_sequence('public.privileges_probe', 'id'), 'usage') as sequence_access
+         from unnest(array['anon', 'authenticated']) as r(role)`,
+      );
+      for (const row of rows)
+        assert.deepEqual(row, { role: row.role, table_access: false, function_access: false, sequence_access: false });
+    } finally {
+      await client.query("rollback");
+      await client.end();
+    }
+  });
+});
