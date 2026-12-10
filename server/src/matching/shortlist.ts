@@ -188,7 +188,7 @@ select json_build_object(
          'ads', o.ads,
          'resumeMean', o.resume_mean,
          'resumeSd', o.resume_sd,
-         'at', now(),
+         'at', ${RUN_AT},
          'scored', (select count(*) from graded)::int,
          'overCutoff', (select count(*) from ranked, params where ranked.score >= params.cutoff)::int
        ) as stats,
@@ -340,6 +340,13 @@ export async function inParallel(tasks: (() => Promise<void>)[], limit: number):
   if (rejected) throw rejected.reason;
 }
 
+// When a run read the jobs, as its state saves it: now(), or just before the oldest other transaction that has written
+// or is running a statement, when one is. A job saved by a transaction that started before the run but committed after
+// it is one the run didn't see, and its changed_at (that transaction's now()) is before the run's now(); this way it's
+// still changed since. A transaction idle without writing can't be one, so a long-open reader doesn't hold this back.
+export const RUN_AT = `least(now(), (select min(xact_start) - interval '1 millisecond' from pg_stat_activity
+  where backend_type = 'client backend' and pid <> pg_backend_pid() and (backend_xid is not null or state = 'active')))`;
+
 // What a full run leaves for the incremental runs after it (profiles.scored_state): the key of everything it scored with,
 // when it read the jobs, and its averages, so a run with the same key grades only the jobs changed since alike.
 export interface ScoredState {
@@ -367,7 +374,7 @@ export const stateOf = (args: ScoringArgs, stats: ScoringStats, at: string): Sco
 // that. Every other match stays as the full run left it.
 function changedSql(roleCount: number): string {
   return `${scoredCtes(roleCount, true)}
-select now() as at, (select count(*) from graded)::int as scored,
+select ${RUN_AT} as at, (select count(*) from graded)::int as scored,
        (select coalesce(json_agg(json_build_array(g.id, g.score, g.id not in (select id from applied))
                                  order by g.score desc, g.id desc), '[]')
         from graded g, params

@@ -327,3 +327,34 @@ describe("matches_stale", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, (
     assert.equal(await stale(), true);
   });
 });
+
+describe("a scoring run's time (RUN_AT)", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () => {
+  it("is before the changed_at of a job saved by a transaction that started before the run and commits after it", async () => {
+    const { RUN_AT } = await import("../shortlist.js");
+    const writer = new pg.Client({ connectionString: DATABASE_URL });
+    const scorer = new pg.Client({ connectionString: DATABASE_URL });
+    await Promise.all([writer.connect(), scorer.connect()]);
+    try {
+      await writer.query("begin");
+      await writer.query("create temp table written (id int)"); // a writing transaction, idle while the run reads
+      const { now: changedAt } = (await writer.query<{ now: Date }>("select now()")).rows[0]!;
+      const { at } = (await scorer.query<{ at: Date }>(`select ${RUN_AT} as at`)).rows[0]!;
+      assert.ok(at < changedAt, `run at ${at.toISOString()} is not before ${changedAt.toISOString()}`);
+      await writer.query("rollback");
+      const reader = new pg.Client({ connectionString: DATABASE_URL });
+      await reader.connect();
+      try {
+        await reader.query("begin");
+        const { now: readAt } = (await reader.query<{ now: Date }>("select now()")).rows[0]!;
+        const { at: afterReader } = (await scorer.query<{ at: Date }>(`select ${RUN_AT} as at`)).rows[0]!;
+        // An idle reader isn't waited for (another test's writer may be, so only this one is checked).
+        assert.notEqual(afterReader.getTime(), readAt.getTime() - 1);
+        await reader.query("rollback");
+      } finally {
+        await reader.end();
+      }
+    } finally {
+      await Promise.all([writer.end(), scorer.end()]);
+    }
+  });
+});
