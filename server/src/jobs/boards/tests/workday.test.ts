@@ -160,6 +160,29 @@ describe("workday dates", () => {
     assert.deepEqual(dates, ["2026-11-27T00:00:00.000Z", "2026-11-27T00:00:00.000Z"]);
   });
 
+  it("dates a new 30+ days old job 31 days back, and leaves an already stored one's date as stored (null)", async () => {
+    globalThis.fetch = (async () =>
+      json({
+        total: 1,
+        facets: [],
+        jobPostings: [{ title: "Nurse", externalPath: "/job/Sydney/Nurse_JR1", postedOn: "Posted 30+ Days Ago" }],
+      })) as typeof fetch;
+    const realNow = Date.now;
+    Date.now = () => Date.parse("2026-12-11T05:00:00Z");
+    try {
+      const fresh = await fetchJobs("acme.wd3/careers");
+      assert.ok(fresh.ok);
+      assert.equal(fresh.jobs[0]!.updatedAt, "2026-11-10T00:00:00.000Z");
+      const known = await knownBoard.run({ jobIds: new Set([fresh.jobs[0]!.boardJobId]), wantsName: false }, () =>
+        fetchJobs("acme.wd3/careers"),
+      );
+      assert.ok(known.ok);
+      assert.equal(known.jobs[0]!.updatedAt, null);
+    } finally {
+      Date.now = realNow;
+    }
+  });
+
   it("stores the posting without its relative postedOn text, which changes every night", async () => {
     globalThis.fetch = (async () =>
       json({

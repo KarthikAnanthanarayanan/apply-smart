@@ -15,7 +15,7 @@ import {
   type FetchJobsResult,
   type NameKind,
 } from "./shared/http.js";
-import { withMetadata } from "../metadata.js";
+import { postedDaysAgo, withMetadata } from "../metadata.js";
 import {
   acceptName,
   cleanName,
@@ -31,7 +31,6 @@ import {
   wordKey,
 } from "./shared/names.js";
 import { explicitlyAustralian, MAX_LISTED_PLACES, placeJob } from "../location/normalise.js";
-import { DAY_MS } from "../../shared/time.js";
 
 const PAGE_SIZE = 20; // Workday rejects a larger limit with 400.
 // Workday's total stops at 2,000. Paging past it is a tenant ignoring offset or claiming more, which would otherwise page
@@ -64,6 +63,7 @@ export async function fetchJobs(companyBoardId: string, wait: (ms: number) => Pr
   const all = await fetchAll(url, australia ?? {}, wait, australia ? undefined : first);
   if (!all.ok) return all;
 
+  const stored = knownBoard.getStore()?.jobIds;
   const jobs = all.postings.flatMap((posting): AtsJob[] => {
     const valid = validJob(posting.externalPath, posting.title);
     if (!valid) return [];
@@ -92,8 +92,9 @@ export async function fetchJobs(companyBoardId: string, wait: (ms: number) => Pr
         locationText: stringOrNull(posting.locationsText),
         ...withMetadata("workday", posting, valid.title, stringOrNull(posting.postedOn)),
         applyUrl: `${origin}/${site}${valid.id}`,
-        // Workday gives only the posting date, as text relative to now.
-        updatedAt: jobDate(null, postedOnToDate(stringOrNull(posting.postedOn), Date.now())),
+        // Workday gives only the posting date, as text relative to now. "30+ Days Ago" is only a bound, which moves on
+        // every night: a job already stored keeps its stored date (null), so it isn't saved again as changed.
+        updatedAt: jobDate(null, postedOnToDate(stringOrNull(posting.postedOn), Date.now(), stored?.has(valid.id) ?? false)),
         sharedId: requisitionId(host, valid.id),
         // Without postedOn ("Posted 3 Days Ago"), which changes every night, so an unchanged job isn't saved again.
         raw: withoutPostedOn(posting),
@@ -484,18 +485,12 @@ function australianFacets(facets: Record<string, unknown>[]): { facets: Facets; 
 }
 
 // "Posted Today" -> now, "Posted Yesterday" -> 1 day ago, "Posted 3 Days Ago" -> 3 days ago,
-// "Posted 30+ Days Ago" -> 31 days ago (it's at least that old). Unknown text -> null.
-function postedOnToDate(text: string | null, now: number): string | null {
-  if (!text) return null;
-  let days: number | null = null;
-  if (/\btoday\b/i.test(text)) days = 0;
-  else if (/\byesterday\b/i.test(text)) days = 1;
-  else {
-    const [, count, plus] = text.match(/(\d+)(\+)?\s+days?\s+ago/i) ?? [];
-    if (count) days = Number(count) + (plus ? 1 : 0);
-  }
-  // To the day, as Workday gives it, so a job's date is the same on every night's fetch.
-  return days === null ? null : new Date(Math.floor((now - days * DAY_MS) / DAY_MS) * DAY_MS).toISOString();
+// "Posted 30+ Days Ago" -> 31 days ago (it's at least that old) for a job not stored yet, else null. Unknown text -> null.
+// To the day, as Workday gives it, so a job's date is the same on every night's fetch.
+function postedOnToDate(text: string | null, now: number, stored: boolean): string | null {
+  const plus = text?.match(/(\d+)\s*\+\s+days?\s+ago/i);
+  if (!plus) return postedDaysAgo(text, now);
+  return stored ? null : postedDaysAgo(`${Number(plus[1]) + 1} days ago`, now);
 }
 
 function withoutPostedOn(posting: Record<string, unknown>): Record<string, unknown> {
