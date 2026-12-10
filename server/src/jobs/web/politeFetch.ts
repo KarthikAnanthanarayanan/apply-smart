@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import { retryAfterHeaderMs } from "../../shared/retryAfter.js";
+import { retryAfterHeaderMs, retryWaitMs } from "../../shared/retryAfter.js";
 import { errorMessage } from "../../shared/errors.js";
 
 // Every request sent to a site that isn't ours: careers sites, job boards and their APIs.
@@ -20,8 +20,6 @@ export function isPublicHost(host: string): boolean {
 }
 const TIMEOUT_MS = 20_000;
 const RETRIES = 3;
-const FIRST_RETRY_MS = 2_000;
-const MAX_RETRY_WAIT_MS = 60_000;
 const MAX_REDIRECTS = 5;
 const MAX_BODY_BYTES = 5_000_000; // a page bigger than this isn't a job ad
 const MAX_ERROR_BYTES = 4_000;
@@ -270,7 +268,7 @@ async function getOnce(url: URL, options: PoliteOptions, crawlDelayMs: number): 
   for (let attempt = 0; ; attempt++) {
     const res = await limited(hostKey(url), () => send(url.href, options), crawlDelayMs);
     if ("redirect" in res || res.ok || !res.transient || res.status === undefined || attempt >= retries) return res;
-    await sleep(Math.min(Math.max(FIRST_RETRY_MS * 2 ** attempt, res.retryAfterMs ?? 0), MAX_RETRY_WAIT_MS));
+    await sleep(retryWaitMs(attempt, res.retryAfterMs ?? null));
   }
 }
 

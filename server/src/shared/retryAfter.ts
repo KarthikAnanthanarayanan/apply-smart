@@ -6,3 +6,11 @@ export function retryAfterHeaderMs(header: string | null, now = Date.now()): num
   const date = Date.parse(header);
   return Number.isNaN(date) ? null : Math.max(0, date - now);
 }
+
+const FIRST_RETRY_MS = 2_000;
+const MAX_RETRY_WAIT_MS = 60_000;
+
+// The backoff for this attempt (2s, 4s, 8s...), or longer when the server's Retry-After asks for it, up to a minute.
+export function retryWaitMs(attempt: number, retryAfterMs: number | null): number {
+  return Math.min(Math.max(FIRST_RETRY_MS * 2 ** attempt, retryAfterMs ?? 0), MAX_RETRY_WAIT_MS);
+}

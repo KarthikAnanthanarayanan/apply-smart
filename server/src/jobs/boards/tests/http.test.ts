@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { getJson, getJsonRetrying, isTransientFailure, retryWaitMs, webUrlOrNull } from "../shared/http.js";
+import { getJson, getJsonRetrying, isTransientFailure, webUrlOrNull } from "../shared/http.js";
+import { retryWaitMs } from "../../../shared/retryAfter.js";
 
 const realFetch = globalThis.fetch;
 afterEach(() => {

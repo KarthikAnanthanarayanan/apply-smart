@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { setTimeout as sleep } from "node:timers/promises";
-import { retryAfterHeaderMs } from "../../../shared/retryAfter.js";
+import { retryAfterHeaderMs, retryWaitMs } from "../../../shared/retryAfter.js";
 import { errorMessage } from "../../../shared/errors.js";
 import { oneLine } from "../../../ai/prompts/promptText.js";
 import { tidyTitle } from "../../ingest/tidyTitle.js";
@@ -85,8 +85,6 @@ export function getJson(url: string, timeoutMs = TIMEOUT_MS): Promise<JsonResult
 }
 
 const RETRY_STATUSES = new Set([429, 503]);
-const FIRST_RETRY_MS = 2_000;
-const MAX_RETRY_WAIT_MS = 60_000; // a board asking for longer is tried again the next night
 
 // getJson, retrying a 429 or 503 after 2s, 4s, 8s... up to retries times.
 export function getJsonRetrying(url: string, retries = 5, timeoutMs = TIMEOUT_MS): Promise<JsonResult> {
@@ -115,11 +113,6 @@ async function retrying<T extends { ok: boolean; status?: number; retryAfterMs?:
     if (res.ok || !RETRY_STATUSES.has(res.status ?? 0) || attempt >= retries) return res;
     await sleep(retryWaitMs(attempt, res.retryAfterMs ?? null));
   }
-}
-
-// The backoff for this attempt, or longer when the board's Retry-After asks for it, up to MAX_RETRY_WAIT_MS.
-export function retryWaitMs(attempt: number, retryAfterMs: number | null): number {
-  return Math.min(Math.max(FIRST_RETRY_MS * 2 ** attempt, retryAfterMs ?? 0), MAX_RETRY_WAIT_MS);
 }
 
 type TextResult =
@@ -266,7 +259,7 @@ export function jobDate(updated: unknown, ...posted: unknown[]): string | null {
   return null;
 }
 
-function isoDateOrNull(value: unknown): string | null {
+export function isoDateOrNull(value: unknown): string | null {
   if (typeof value !== "number" && stringOrNull(value) === null) return null;
   const date = new Date(value as string | number);
   return Number.isNaN(date.getTime()) ? null : date.toISOString();

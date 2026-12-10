@@ -1,5 +1,14 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import { isRecord, PAGE_INTERVAL_MS, records, stringOrNull, validJob, type AtsJob, type FetchJobsResult } from "./shared/http.js";
+import {
+  isoDateOrNull,
+  isRecord,
+  PAGE_INTERVAL_MS,
+  records,
+  stringOrNull,
+  validJob,
+  type AtsJob,
+  type FetchJobsResult,
+} from "./shared/http.js";
 import { normaliseCompanyName } from "../companyNames.js";
 import { withMetadata } from "../metadata.js";
 import { placeJob } from "../location/normalise.js";
@@ -144,7 +153,7 @@ async function search(deps: ProspleDeps, siteId: string, after: string[] | null)
 export function toJob(opportunity: Record<string, unknown>, origin: string, now: number): AtsJob | null {
   const valid = validJob(opportunity.id, opportunity.title);
   if (!valid || opportunity.expired === true) return null;
-  const closesAt = isoDate(opportunity.applicationsCloseDate);
+  const closesAt = isoDateOrNull(opportunity.applicationsCloseDate);
   if (closesAt && Date.parse(closesAt) < now) return null;
   const addresses = records(opportunity.geoAddresses);
   const remoteCountries = records(opportunity.remoteCountries).flatMap((c) => stringOrNull(c.country) ?? []);
@@ -158,8 +167,8 @@ export function toJob(opportunity: Record<string, unknown>, origin: string, now:
     title: valid.title,
     employer,
     detail_page: path,
-    created: isoDate(opportunity.created),
-    applications_open: isoDate(opportunity.applicationsOpenDate),
+    created: isoDateOrNull(opportunity.created),
+    applications_open: isoDateOrNull(opportunity.applicationsOpenDate),
     closes_at: closesAt,
     opportunity_types: records(opportunity.opportunityTypes).flatMap((t) => stringOrNull(t.label) ?? []),
     work_mode: stringOrNull(opportunity.workMode),
@@ -181,11 +190,4 @@ export function toJob(opportunity: Record<string, unknown>, origin: string, now:
     updatedAt: raw.applications_open && Date.parse(raw.applications_open) <= now ? raw.applications_open : raw.created,
     raw,
   };
-}
-
-function isoDate(value: unknown): string | null {
-  const text = stringOrNull(value);
-  if (!text) return null;
-  const ms = Date.parse(text);
-  return Number.isNaN(ms) ? null : new Date(ms).toISOString();
 }
