@@ -93,7 +93,9 @@ export function decodeEntities(text: string): string {
   return text.replace(/&(#x[\da-f]+|#\d+|[a-z]+);/gi, (entity, code: string) => {
     if (code[0] === "#") {
       const point = code[1]?.toLowerCase() === "x" ? parseInt(code.slice(2), 16) : parseInt(code.slice(1), 10);
-      return Number.isFinite(point) && point <= 0x10ffff ? String.fromCodePoint(point) : entity;
+      if (!Number.isFinite(point) || point > 0x10ffff) return entity;
+      // As browsers read them: NUL and a lone surrogate, which Postgres can't store, are the replacement character.
+      return point === 0 || (point >= 0xd800 && point <= 0xdfff) ? "\ufffd" : String.fromCodePoint(point);
     }
     const name = code.toLowerCase();
     return Object.hasOwn(NAMED_ENTITIES, name) ? NAMED_ENTITIES[name]! : entity; // not "&constructor;"
