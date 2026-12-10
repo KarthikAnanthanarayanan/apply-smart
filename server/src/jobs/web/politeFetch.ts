@@ -64,14 +64,16 @@ export function clearRobotsCache(): void {
   robotsCache.clear();
 }
 
-// Reads the "User-agent: *" group's Allow and Disallow lines. We send no product token of our own, so only "*" applies.
-export function parseRobots(text: string): Rule[] {
-  const rules: Rule[] = [];
+// The "User-agent: *" group's Allow, Disallow and Crawl-delay lines, as [field, value]. We send no product token of our
+// own, so only "*" applies. Other lines (Sitemap...) belong to no group.
+function* starGroupLines(text: string): Generator<[string, string]> {
   let agents: string[] = [];
   let inRules = false;
   for (const raw of text.split(/\r?\n/)) {
-    const line = raw.replace(/#.*$/, "").trim();
-    const m = line.match(/^([A-Za-z-]+)\s*:\s*(.*)$/);
+    const m = raw
+      .replace(/#.*$/, "")
+      .trim()
+      .match(/^([A-Za-z-]+)\s*:\s*(.*)$/);
     if (!m) continue;
     const field = m[1]!.toLowerCase();
     const value = m[2]!.trim();
@@ -79,32 +81,26 @@ export function parseRobots(text: string): Rule[] {
       if (inRules) agents = [];
       inRules = false;
       agents.push(value.toLowerCase());
-    } else if (field === "allow" || field === "disallow") {
+    } else if (field === "allow" || field === "disallow" || field === "crawl-delay") {
       inRules = true;
-      if (agents.includes("*") && value) rules.push({ allow: field === "allow", pattern: value });
+      if (agents.includes("*")) yield [field, value];
     }
   }
+}
+
+// The "*" group's Allow and Disallow rules.
+export function parseRobots(text: string): Rule[] {
+  const rules: Rule[] = [];
+  for (const [field, value] of starGroupLines(text))
+    if (field !== "crawl-delay" && value) rules.push({ allow: field === "allow", pattern: value });
   return rules;
 }
 
 // The "*" group's Crawl-delay, in ms (0 when it gives none). Not part of RFC 9309, but a site that asks is obeyed.
 export function parseCrawlDelay(text: string): number {
-  let agents: string[] = [];
-  let inRules = false;
-  for (const raw of text.split(/\r?\n/)) {
-    const line = raw.replace(/#.*$/, "").trim();
-    const m = line.match(/^([A-Za-z-]+)\s*:\s*(.*)$/);
-    if (!m) continue;
-    const field = m[1]!.toLowerCase();
-    if (field === "user-agent") {
-      if (inRules) agents = [];
-      inRules = false;
-      agents.push(m[2]!.trim().toLowerCase());
-    } else {
-      inRules = true;
-      const seconds = Number(m[2]!.trim());
-      if (field === "crawl-delay" && agents.includes("*") && Number.isFinite(seconds) && seconds > 0) return Math.ceil(seconds * 1000);
-    }
+  for (const [field, value] of starGroupLines(text)) {
+    const seconds = Number(value);
+    if (field === "crawl-delay" && Number.isFinite(seconds) && seconds > 0) return Math.ceil(seconds * 1000);
   }
   return 0;
 }
