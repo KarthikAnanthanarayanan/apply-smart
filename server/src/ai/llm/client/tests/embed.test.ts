@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { runOnDemand } from "../gate.js";
-import { embedBatchSize, embedContent } from "../embed.js";
+import { EMBEDDING_DIMENSIONS, embedBatchSize, embedByBatch, embedContent } from "../embed.js";
 import { generateContent } from "../generate.js";
 import { GeminiDailyQuotaError } from "../errors.js";
 
@@ -35,6 +35,34 @@ describe("embedBatchSize", () => {
 });
 
 // Runs last: the client remembers a used-up quota for the rest of the day.
+describe("embedByBatch", () => {
+  it("checks a paid-for batch again when a check fails, instead of abandoning it", async () => {
+    const values = Array.from({ length: EMBEDDING_DIMENSIONS }, (_, i) => i / EMBEDDING_DIMENSIONS);
+    const checks: string[] = [];
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input instanceof Request ? input.url : input);
+      if ((init?.method ?? "GET") === "POST") return Response.json({ name: "batches/b1", metadata: { state: "BATCH_STATE_PENDING" } });
+      checks.push(url);
+      if (checks.length === 1) throw new TypeError("fetch failed");
+      return Response.json({
+        name: "batches/b1",
+        metadata: {
+          state: "BATCH_STATE_SUCCEEDED",
+          output: { inlinedEmbedContentResponses: { inlinedResponses: [{ response: { embedding: { values } } }] } },
+        },
+      });
+    }) as typeof fetch;
+    const quiet = console.warn;
+    console.warn = () => {};
+    try {
+      assert.deepEqual(await embedByBatch(["nurse"], 0), [values]);
+    } finally {
+      console.warn = quiet;
+    }
+    assert.equal(checks.length, 2);
+  });
+});
+
 describe("daily quota", () => {
   it("stops embedding for the day after a daily 429, without retrying, and leaves generation working", async () => {
     let embedCalls = 0;

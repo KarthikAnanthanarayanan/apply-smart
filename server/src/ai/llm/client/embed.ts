@@ -6,6 +6,7 @@ import { geminiMode } from "./mode.js";
 import { geminiSettings, numberSettings } from "../../../shared/env.js";
 import { usableLimit } from "./pacing.js";
 import { withRetries, type WorkLimits } from "./retries.js";
+import { errorMessage } from "../../../shared/errors.js";
 
 export const EMBEDDING_DIMENSIONS = 768; // the vector(768) columns; gemini-embedding-2 returns these unit length
 const MAX_EMBED_TEXTS = 100; // the most contents one embedContent request accepts
@@ -21,6 +22,7 @@ function limits(): WorkLimits {
 // One embedding per text, all at once through Gemini's Batch API: half the price of embedContent, answered within
 // minutes to hours, so only nightly work waits on it. Mock mode answers through embedContent.
 const BATCH_POLL_MS = 30_000;
+const MAX_FAILED_CHECKS = 10;
 const BATCH_DONE = new Set<string>([
   JobState.JOB_STATE_SUCCEEDED,
   JobState.JOB_STATE_FAILED,
@@ -46,9 +48,17 @@ export async function embedByBatch(texts: string[], pollMs = BATCH_POLL_MS): Pro
       },
     },
   });
-  while (!BATCH_DONE.has(job.state ?? "")) {
+  // The batch is paid for once created: a failed check is tried again, rather than abandoning it, until checks have
+  // failed MAX_FAILED_CHECKS times in a row.
+  for (let failedChecks = 0; !BATCH_DONE.has(job.state ?? ""); ) {
     await sleep(pollMs);
-    job = await ai.batches.get({ name: job.name! });
+    try {
+      job = await ai.batches.get({ name: job.name! });
+      failedChecks = 0;
+    } catch (err) {
+      if (++failedChecks >= MAX_FAILED_CHECKS) throw err;
+      console.warn(`Checking Gemini batch ${job.name} failed, checking again: ${errorMessage(err)}`);
+    }
   }
   if (job.state !== JobState.JOB_STATE_SUCCEEDED)
     throw new Error(`Gemini batch ${job.name} ended ${job.state}: ${job.error?.message ?? "no reason given"}`);
