@@ -9,6 +9,7 @@ import {
   inParallel,
   loadFeatures,
   scoreAndSave,
+  scoreChanged,
   type Role,
   type SavingProgress,
   type ScoredJob,
@@ -590,5 +591,33 @@ describe("inParallel", () => {
     });
     await assert.rejects(inParallel(tasks, 2), /task 1 failed/);
     assert.deepEqual(ended.sort(), [0], "task 0 ran to its end; nothing after task 1 started");
+  });
+});
+
+describe("scoreChanged", () => {
+  it("saves and tells the changed matches in batches of 100, so each event fits a notification", async () => {
+    const kept = Array.from({ length: 250 }, (_, i) => [randomUUID(), 90, true]);
+    const saved: number[] = [];
+    const db = {
+      queryAll: async () => ({ rows: [{ at: new Date(), scored: 400, kept }] }) as never,
+      query: async (_text: string, values: unknown[]) => {
+        saved.push((values[1] as string[]).length);
+        return { rows: [], rowCount: (values[1] as string[]).length } as never;
+      },
+    };
+    const told: [number, number][] = [];
+    const stats = await scoreChanged(
+      db,
+      { userId: randomUUID(), roles: [roleOf("nurse")], useProfile: true, grade: 0, stage: "graduated", formula: MODEL },
+      { key: "k", at: new Date().toISOString(), resumeMean: null, resumeSd: null },
+      { onSaved: (progress) => void told.push([progress.saved.length, progress.found]) },
+    );
+    assert.deepEqual(saved, [100, 100, 50]);
+    assert.deepEqual(told, [
+      [100, 100],
+      [100, 200],
+      [50, 250],
+    ]);
+    assert.equal(stats.saved, 250);
   });
 });

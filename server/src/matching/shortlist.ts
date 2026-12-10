@@ -396,12 +396,14 @@ export async function scoreChanged(
   const row = rows[0]!;
   const kept: Kept[] = row.kept.map(([id, score, inYours]) => ({ id, score, inYours }));
   let saved = 0;
-  if (kept.length > 0) {
-    const result = (await db.query(SAVE_SQL, [args.userId, kept.map((k) => k.id), kept.map((k) => k.score)])) as {
+  // In batches like a full run's, so each batch's event fits a notification (scoringEvents.ts MAX_PAYLOAD).
+  for (let start = 0; start < kept.length; start += BATCH) {
+    const batch = kept.slice(start, start + BATCH);
+    const result = (await db.query(SAVE_SQL, [args.userId, batch.map((k) => k.id), batch.map((k) => k.score)])) as {
       rowCount?: number | null;
     };
-    saved = result.rowCount ?? 0;
-    await onSaved({ scored: row.scored, saved: kept, found: kept.length });
+    saved += result.rowCount ?? 0;
+    await onSaved({ scored: row.scored, saved: batch, found: start + batch.length });
   }
   const yours = kept.filter((k) => k.inYours).length;
   return {
