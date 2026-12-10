@@ -554,8 +554,7 @@ export async function mockApi(p: Page, batch = 3, extra = 0, options: MockOption
       return json(route, { jobs: items, nextCursor, total: list.length });
     }
     if (path === "/profile") {
-      const shortlist = state.profile ? SHORTLIST.length : 0;
-      return json(route, { profile: state.profile, matches: state.scored, scoring: state.scoring, shortlist });
+      return json(route, { profile: state.profile, matches: state.scored, scoring: state.scoring });
     }
     if (path === "/profile/confirm" && method === "POST") {
       const delay = failing("confirm");

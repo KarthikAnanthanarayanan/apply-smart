@@ -362,7 +362,7 @@ export default function App() {
     const run = ++profileSaves.current;
     const before = { saved, original, reviewing };
     const request = confirmProfile(accessToken, body);
-    setSaved((s) => ({ profile: body, matches: s?.matches ?? 0, scoring: true, shortlist: s?.shortlist ?? 0 }));
+    setSaved((s) => ({ profile: body, matches: s?.matches ?? 0, scoring: true }));
     setOriginal(confirmed);
     setDraftState(confirmed);
     setReviewing(false);

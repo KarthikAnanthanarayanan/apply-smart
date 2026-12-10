@@ -26,7 +26,7 @@ function app(overrides: Partial<ApiDeps & PublicDeps> = {}, options: Parameters<
       setApplied: async () => undefined,
       topUpYours: async () => {},
       feedback: { seen: async () => 0, applied: async () => {} },
-      loadProfile: async () => ({ profile: null, matches: 0, scoring: false, shortlist: 0 }),
+      loadProfile: async () => ({ profile: null, matches: 0, scoring: false }),
       scoring: {
         runs: { current: () => null, subscribe: () => () => {} },
         isScoring: async () => false,
@@ -619,7 +619,7 @@ describe("public routes", () => {
 });
 
 describe("GET /profile", () => {
-  it("returns the signed-in user's saved profile, match count and shortlist size", async () => {
+  it("returns the signed-in user's saved profile, match count and whether scoring is running", async () => {
     const seen: string[] = [];
     const loadProfile = async (userId: string) => {
       seen.push(userId);
@@ -627,7 +627,6 @@ describe("GET /profile", () => {
         profile: { wanted_roles: ["Electrician"], level: "mid" as const },
         matches: 4,
         scoring: true,
-        shortlist: 250,
       };
     };
     const res = await app({ loadProfile }).request("/api/v1/profile", { headers: auth("bob-token") });
@@ -636,7 +635,6 @@ describe("GET /profile", () => {
       profile: { wanted_roles: ["Electrician"], level: "mid" },
       matches: 4,
       scoring: true,
-      shortlist: 250,
     });
     assert.deepEqual(seen, ["bob"]);
   });

@@ -32,7 +32,6 @@ interface SavedProfile {
   profile: ConfirmedProfile | null;
   matches: number; // graded so far
   scoring: boolean;
-  shortlist: number; // jobs the current or last scoring run grades
 }
 
 export interface JobStats {

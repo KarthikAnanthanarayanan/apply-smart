@@ -36,7 +36,6 @@ export interface SavedProfile {
   profile: ConfirmedProfile | null;
   matches: number; // jobs scored so far
   scoring: boolean;
-  shortlist: number; // jobs being scored
 }
 
 export function fetchProfile(token: string) {

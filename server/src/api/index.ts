@@ -69,7 +69,7 @@ const app = createApp(
         scoreIfStale(boss, userId, matchesStale),
       ]);
       const parsed = ConfirmedProfileSchema.safeParse(saved);
-      return { profile: parsed.success ? parsed.data : null, matches, scoring, shortlist: matches };
+      return { profile: parsed.success ? parsed.data : null, matches, scoring };
     },
     scoring: {
       runs: scoringRuns,
