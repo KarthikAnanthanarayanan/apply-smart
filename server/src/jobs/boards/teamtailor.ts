@@ -17,14 +17,14 @@ import { joinAddress, placeJob } from "../location/normalise.js";
 
 const MAX_PAGES = 100; // 100 jobs a page, so 10,000 jobs; stops a feed whose next_url never ends.
 
-export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult> {
+export async function fetchJobs(companyBoardId: string, wait: (ms: number) => Promise<unknown> = sleep): Promise<FetchJobsResult> {
   // A JSON Feed of 100 jobs a page; next_url is there until the last page.
   const items: Record<string, unknown>[] = [];
   let feedTitle: unknown = null; // the feed's title is the company's name: { title: "Bluprintx", items: [...] }
   const first = `https://${encodeURIComponent(companyBoardId)}.teamtailor.com/jobs.json`;
   let next: string | null = first;
   for (let page = 0; next && page < MAX_PAGES; page++) {
-    if (page > 0) await sleep(PAGE_INTERVAL_MS);
+    if (page > 0) await wait(PAGE_INTERVAL_MS);
     // next_url comes from the feed, so it's only followed on the board's own host, over https.
     if (!sameOrigin(next, first)) return { ok: false, reason: `next_url leaves the board: ${next}` };
     const res = await getJsonRetrying(next);
@@ -34,6 +34,7 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
     if (page === 0) feedTitle = res.body.title;
     next = stringOrNull(res.body.next_url);
   }
+  if (next) return { ok: false, reason: `more than ${MAX_PAGES} pages` }; // closing the jobs past them would be wrong
 
   const jobs = items.flatMap((item): AtsJob[] => {
     const valid = validJob(item.id, item.title);

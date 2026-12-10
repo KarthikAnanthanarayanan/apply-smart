@@ -41,7 +41,8 @@ function changedApi(res: Failure, url: string): Failure {
 // The list has a job once per location: [{ id, name, url, locations: [one] }, { same id, another location }, ...].
 export async function fetchJobs(companyBoardId: string, wait: (ms: number) => Promise<unknown> = sleep): Promise<FetchJobsResult> {
   const items: Record<string, unknown>[] = [];
-  for (let page = 0; page < MAX_PAGES; page++) {
+  for (let page = 0; ; page++) {
+    if (page >= MAX_PAGES) return { ok: false, reason: `more than ${MAX_PAGES * PAGE_SIZE} jobs` }; // closing the rest would be wrong
     if (page > 0) await wait(PAGE_INTERVAL_MS);
     const url = `${API}/${encodeURIComponent(companyBoardId)}/jobs?pageSize=${PAGE_SIZE}&page=${page}`;
     const res = await getJsonRetrying(url);

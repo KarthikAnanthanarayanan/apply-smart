@@ -106,3 +106,18 @@ describe("rippling fetchDescription", () => {
     assert.deepEqual(await fetchDescription("acme", "a"), { ok: true, description: "<p>Design circuits</p>" });
   });
 });
+
+describe("rippling page cap", () => {
+  it("fails a board with more pages than it reads, rather than closing the jobs past the cap", async () => {
+    let requests = 0;
+    globalThis.fetch = (async () => {
+      requests++;
+      return new Response(JSON.stringify({ totalPages: 1000, items: [{ id: String(requests), name: "Nurse" }] }), {
+        headers: { "content-type": "application/json" },
+      });
+    }) as typeof fetch;
+    const res = await fetchJobs("acme", async () => {});
+    assert.deepEqual(res, { ok: false, reason: "more than 20000 jobs" });
+    assert.equal(requests, 20);
+  });
+});

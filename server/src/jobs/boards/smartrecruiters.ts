@@ -24,7 +24,8 @@ const API = "https://api.smartrecruiters.com/v1/companies";
 // isn't a customer has none: { totalFound: 0 }.
 export async function fetchJobs(companyBoardId: string, wait: (ms: number) => Promise<unknown> = sleep): Promise<FetchJobsResult> {
   const postings: Record<string, unknown>[] = [];
-  for (let page = 0; page < MAX_PAGES; page++) {
+  for (let page = 0; ; page++) {
+    if (page >= MAX_PAGES) return { ok: false, reason: `more than ${MAX_PAGES * PAGE_SIZE} jobs` }; // closing the rest would be wrong
     if (page > 0) await wait(PAGE_INTERVAL_MS);
     const res = await getJsonRetrying(
       `${API}/${encodeURIComponent(companyBoardId)}/postings?country=au&limit=${PAGE_SIZE}&offset=${page * PAGE_SIZE}`,

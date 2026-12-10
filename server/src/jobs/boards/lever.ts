@@ -32,11 +32,12 @@ function leverHosts(companyBoardId: string): { api: string; jobs: string; slug: 
   };
 }
 
-export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult> {
+export async function fetchJobs(companyBoardId: string, wait: (ms: number) => Promise<unknown> = sleep): Promise<FetchJobsResult> {
   const { api, jobs: jobsHost, slug } = leverHosts(companyBoardId);
   const postings = new Map<unknown, Record<string, unknown>>(); // by id: one that moved between pages comes twice
-  for (let page = 0; page < MAX_PAGES; page++) {
-    if (page > 0) await sleep(PAGE_INTERVAL_MS);
+  for (let page = 0; ; page++) {
+    if (page >= MAX_PAGES) return { ok: false, reason: `more than ${MAX_PAGES * PAGE_SIZE} jobs` }; // closing the rest would be wrong
+    if (page > 0) await wait(PAGE_INTERVAL_MS);
     const res = await getJsonRetrying(
       `https://${api}/v0/postings/${encodeURIComponent(slug)}?mode=json&skip=${page * PAGE_SIZE}&limit=${PAGE_SIZE}`,
       undefined,

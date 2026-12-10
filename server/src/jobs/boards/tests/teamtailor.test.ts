@@ -34,3 +34,15 @@ describe("teamtailor fetchJobs", () => {
     }
   });
 });
+
+describe("teamtailor page cap", () => {
+  it("fails a feed whose next_url never ends, rather than closing the jobs past the cap", async () => {
+    let requests = 0;
+    globalThis.fetch = (async () => {
+      requests++;
+      return json({ items: [item(String(requests))], next_url: `https://acme.teamtailor.com/jobs.json?page=${requests + 1}` });
+    }) as typeof fetch;
+    assert.deepEqual(await fetchJobs("acme", async () => {}), { ok: false, reason: "more than 100 pages" });
+    assert.equal(requests, 100);
+  });
+});

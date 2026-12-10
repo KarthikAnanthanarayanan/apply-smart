@@ -96,3 +96,16 @@ describe("smartrecruiters fetchDescription", () => {
     assert.equal(res.ok, false);
   });
 });
+
+describe("smartrecruiters page cap", () => {
+  it("fails a board with more postings than it reads, rather than closing the ones past the cap", async () => {
+    let requests = 0;
+    globalThis.fetch = (async () => {
+      requests++;
+      return json({ totalFound: 1_000_000, content: Array.from({ length: 100 }, (_, i) => ({ id: `${requests}-${i}`, name: "Nurse" })) });
+    }) as typeof fetch;
+    const res = await fetchJobs("acme", noWait);
+    assert.deepEqual(res, { ok: false, reason: "more than 10000 jobs" });
+    assert.equal(requests, 100);
+  });
+});

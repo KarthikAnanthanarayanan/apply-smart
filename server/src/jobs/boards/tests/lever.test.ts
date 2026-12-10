@@ -46,3 +46,16 @@ describe("lever fetchJobs", () => {
     );
   });
 });
+
+describe("lever page cap", () => {
+  it("fails a board with more postings than it reads, rather than closing the ones past the cap", async () => {
+    let requests = 0;
+    globalThis.fetch = (async (url: string) => {
+      if (!url.startsWith("https://api.lever.co/")) return new Response("", { status: 404 });
+      requests++;
+      return json(Array.from({ length: 100 }, (_, i) => posting(requests * 100 + i)));
+    }) as typeof fetch;
+    assert.deepEqual(await fetchJobs("acme", async () => {}), { ok: false, reason: "more than 10000 jobs" });
+    assert.equal(requests, 100);
+  });
+});
