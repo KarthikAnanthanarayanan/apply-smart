@@ -263,8 +263,9 @@ async function getOnce(url: URL, options: PoliteOptions, crawlDelayMs: number): 
   const retries = options.retries ?? RETRIES;
   for (let attempt = 0; ; attempt++) {
     const res = await limited(hostKey(url), () => send(url.href, options), crawlDelayMs);
-    if ("redirect" in res || res.ok || !res.transient || res.status === undefined || attempt >= retries) return res;
-    await sleep(retryWaitMs(attempt, res.retryAfterMs ?? null));
+    const wait = "redirect" in res ? null : retryWaitMs(attempt, res.retryAfterMs ?? null);
+    if ("redirect" in res || res.ok || !res.transient || res.status === undefined || attempt >= retries || wait === null) return res;
+    await sleep(wait);
   }
 }
 

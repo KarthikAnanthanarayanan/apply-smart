@@ -35,7 +35,7 @@ export interface Company {
   emptied_at?: string | null; // when the board's listing was first empty while jobs were stored (deleteClosedJobs)
 }
 
-interface JobRow {
+export interface JobRow {
   company_id: string;
   company_name?: string | null; // copied from companies so the keyword filter can match it, or the employer Prosple names
   board_job_id: string;
@@ -252,16 +252,35 @@ export function fillFromAd(row: Pick<JobRow, "raw_data" | "work_mode" | "employm
   row.employment_type ??= ad.employmentType;
 }
 
-async function fillDescriptions(company: Company, board: DescriptionBoard, rows: JobRow[]): Promise<void> {
+const MAX_LIMITED_IN_A_ROW = 5;
+
+export async function fillDescriptions(
+  company: Company,
+  board: DescriptionBoard,
+  rows: JobRow[],
+  fetch = fetchDescription,
+  wait: (ms: number) => Promise<unknown> = sleep,
+): Promise<void> {
   const label = `${company.job_board}/${company.company_board_id}`;
   const missing = rows.filter((row) => typeof row.raw_data.description !== "string");
   if (missing.length === 0) return;
 
   let fetched = 0;
+  let limitedInARow = 0;
   const failures: string[] = [];
-  for (const row of missing) {
-    await sleep(PAGE_INTERVAL_MS);
-    const res = await fetchDescription(board, company.company_board_id, row.board_job_id);
+  for (const [i, row] of missing.entries()) {
+    await wait(PAGE_INTERVAL_MS);
+    const res = await fetch(board, company.company_board_id, row.board_job_id);
+    // A host still refusing after each request's own retries won't let the rest through tonight either, and each
+    // refusal costs a minute of backoff: the sync would outlast its queue's expiry.
+    limitedInARow = !res.ok && (res.status === 429 || res.status === 503) ? limitedInARow + 1 : 0;
+    if (limitedInARow >= MAX_LIMITED_IN_A_ROW) {
+      failures.push(
+        `${row.board_job_id}: ${!res.ok ? res.reason : ""}`,
+        `stopped after ${MAX_LIMITED_IN_A_ROW} refused in a row, ${missing.length - i - 1} left`,
+      );
+      break;
+    }
     if (!res.ok) failures.push(`${row.board_job_id}: ${res.reason}`);
     else if (!res.description) failures.push(`${row.board_job_id}: detail has no description`);
     else {

@@ -110,8 +110,9 @@ async function retrying<T extends { ok: boolean; status?: number; retryAfterMs?:
 ): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     const res = await request();
-    if (res.ok || !RETRY_STATUSES.has(res.status ?? 0) || attempt >= retries) return res;
-    await sleep(retryWaitMs(attempt, res.retryAfterMs ?? null));
+    const wait = retryWaitMs(attempt, res.retryAfterMs ?? null);
+    if (res.ok || !RETRY_STATUSES.has(res.status ?? 0) || attempt >= retries || wait === null) return res;
+    await sleep(wait);
   }
 }
 

@@ -2,7 +2,17 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { describe, it } from "node:test";
 import type { AtsJob } from "../../boards/shared/http.js";
-import { companyHost, fillFromAd, filterJobs, rowsToSave, syncCompanyName, withHostLock } from "../ingestJobs.js";
+import {
+  companyHost,
+  fillDescriptions,
+  fillFromAd,
+  filterJobs,
+  rowsToSave,
+  syncCompanyName,
+  withHostLock,
+  type Company,
+  type JobRow,
+} from "../ingestJobs.js";
 
 const NOW = Date.parse("2026-11-29T00:00:00Z");
 
@@ -386,5 +396,54 @@ describe("syncCompanyName", () => {
   it("keeps the old name, and says so, when renaming fails", async () => {
     const result = await syncCompanyName(company, fetched("Bellroy"), async () => "permission denied");
     assert.deepEqual(result, { name: "bellroy", error: 'renaming to "Bellroy" failed: permission denied' });
+  });
+});
+
+describe("fillDescriptions", () => {
+  const company = { id: "c1", job_board: "workday", company_board_id: "acme.wd3/careers", name: "Acme" } as Company;
+  const rowsOf = (n: number) => Array.from({ length: n }, (_, i) => ({ board_job_id: `j${i}`, raw_data: {} }) as unknown as JobRow);
+
+  it("stops for the night once a host refuses five in a row, leaving the rest for the next night", async () => {
+    const asked: string[] = [];
+    const quiet = [console.log, console.warn];
+    console.log = console.warn = () => {};
+    try {
+      await fillDescriptions(
+        company,
+        "workday",
+        rowsOf(20),
+        async (_board, _id, jobId) => {
+          asked.push(jobId);
+          return { ok: false, reason: "HTTP 429", status: 429 };
+        },
+        async () => {},
+      );
+    } finally {
+      [console.log, console.warn] = quiet;
+    }
+    assert.deepEqual(asked, ["j0", "j1", "j2", "j3", "j4"]);
+  });
+
+  it("keeps going past refusals that aren't in a row", async () => {
+    const rows = rowsOf(8);
+    let n = 0;
+    const quiet = [console.log, console.warn];
+    console.log = console.warn = () => {};
+    try {
+      await fillDescriptions(
+        company,
+        "workday",
+        rows,
+        async () => (++n % 5 === 0 ? { ok: true, description: "<p>Ad</p>" } : { ok: false, reason: "HTTP 503", status: 503 }),
+        async () => {},
+      );
+    } finally {
+      [console.log, console.warn] = quiet;
+    }
+    assert.equal(n, 8);
+    assert.deepEqual(
+      rows.map((r) => r.raw_data.description ?? null),
+      [null, null, null, null, "<p>Ad</p>", null, null, null],
+    );
   });
 });

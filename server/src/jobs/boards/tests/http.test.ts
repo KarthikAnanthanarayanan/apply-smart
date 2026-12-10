@@ -13,7 +13,8 @@ describe("retryWaitMs", () => {
     assert.equal(retryWaitMs(0, null), 2_000);
     assert.equal(retryWaitMs(2, null), 8_000);
     assert.equal(retryWaitMs(0, 30_000), 30_000);
-    assert.equal(retryWaitMs(0, 3_600_000), 60_000);
+    assert.equal(retryWaitMs(0, 60_000), 60_000);
+    assert.equal(retryWaitMs(0, 3_600_000), null, "asking for more than a minute: tried the next night instead");
   });
 });
 
