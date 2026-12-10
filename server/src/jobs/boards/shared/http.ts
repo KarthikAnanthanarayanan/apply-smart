@@ -69,7 +69,7 @@ export type NameKind = "hiring organisation" | "board" | "page";
 // A job's description HTML from its detail page, for boards whose listing has none. null when the page has none.
 export type FetchDescriptionResult = { ok: true; description: string | null } | { ok: false; reason: string; status?: number };
 
-export const TIMEOUT_MS = 15_000;
+const TIMEOUT_MS = 15_000;
 // Boards that page wait this long between pages, so one company's host still gets at most a request a second.
 export const PAGE_INTERVAL_MS = 1_000;
 

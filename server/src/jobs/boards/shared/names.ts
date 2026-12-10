@@ -6,7 +6,7 @@ import {
   knownBoard,
   PAGE_INTERVAL_MS,
   stringOrNull,
-  TIMEOUT_MS,
+  getTextRetrying,
   type AtsJob,
   type FetchJobsResult,
   type NameKind,
@@ -14,16 +14,8 @@ import {
 
 // Fetches a page's text, or null when it can't. For a board's name, which no fetch fails over.
 export async function getText(url: string): Promise<string | null> {
-  try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
-    if (!res.ok) {
-      await res.body?.cancel();
-      return null;
-    }
-    return await res.text();
-  } catch {
-    return null;
-  }
+  const res = await getTextRetrying(url, 0);
+  return res.ok ? res.text : null;
 }
 
 // The pause before each of a board's extra requests for its name, replaceable in tests.
