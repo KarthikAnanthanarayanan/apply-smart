@@ -2,8 +2,7 @@ import { GoogleGenAI } from "@google/genai";
 import { geminiSettings, numberSettings } from "../../../shared/env.js";
 import { GeminiBusyError } from "./errors.js";
 import { mockFetch } from "./fakeGemini.js";
-import { cappedFetch, recordingFetch, replayFetch } from "./fixtures.js";
-import { fixtureDir, geminiMode, type GeminiMode } from "./mode.js";
+import { geminiMode } from "./mode.js";
 
 const RETRYABLE_STATUSES = new Set([429, 503]);
 
@@ -12,23 +11,9 @@ let client: GoogleGenAI | undefined;
 export function geminiClient(): GoogleGenAI {
   client ??= new GoogleGenAI({
     apiKey: geminiSettings().apiKey,
-    httpOptions: { fetch: busyAwareFetch(transportFor(geminiMode())) },
+    httpOptions: { fetch: busyAwareFetch(geminiMode() === "mock" ? mockFetch : globalFetch) },
   });
   return client;
-}
-
-// What answers a request in each GEMINI_MODE (mode.ts). Only live and record reach Google.
-function transportFor(mode: GeminiMode): typeof fetch {
-  switch (mode) {
-    case "live":
-      return cappedFetch(globalFetch);
-    case "record":
-      return recordingFetch(cappedFetch(globalFetch), fixtureDir());
-    case "replay":
-      return replayFetch(fixtureDir());
-    case "mock":
-      return mockFetch;
-  }
 }
 
 // Looked up on each request, so a test that swaps globalThis.fetch after the client exists still gets its stand-in.

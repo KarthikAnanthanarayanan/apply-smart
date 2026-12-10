@@ -1,13 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, readdirSync } from "node:fs";
-import { tmpdir } from "node:os";
-import path from "node:path";
 import { describe, it } from "node:test";
 import { z } from "zod";
 import { busyAwareFetch } from "../client.js";
 import { GeminiBusyError } from "../errors.js";
 import { clearMockFaults, mockEmbedding, mockFetch, queueMockFaults } from "../fakeGemini.js";
-import { cappedFetch, countCalls, MissingFixtureError, recordingFetch, replayFetch } from "../fixtures.js";
 import { geminiMode } from "../mode.js";
 import { responseJsonSchema } from "../../structured.js";
 import { ParsedResumeSchema } from "../../../../resumes/profile.js";
@@ -31,7 +27,7 @@ describe("geminiMode", () => {
   });
 
   it("refuses anything but live in production", () => {
-    for (const mode of ["mock", "record", "replay"]) {
+    for (const mode of ["mock"]) {
       assert.throws(() => geminiMode({ GEMINI_MODE: mode, APP_ENV: "production" }), /production must use the real Gemini API/);
     }
     assert.equal(geminiMode({ GEMINI_MODE: "live", APP_ENV: "production" }), "live");
@@ -79,47 +75,5 @@ describe("mock Gemini", () => {
   it("faults every request whose text carries a [[gemini:...]] marker", async () => {
     const res = await mockFetch(GENERATE, post(generateBody("Resume [[gemini:500]]", z.object({}))));
     assert.equal(res.status, 500);
-  });
-});
-
-describe("record and replay", () => {
-  it("replays what was recorded, embeddings per text whatever batch they come in", async () => {
-    const dir = mkdtempSync(path.join(tmpdir(), "gemini-fixtures-"));
-    const record = recordingFetch(mockFetch, dir);
-    const body = generateBody("Resume:\nAccountant", ParsedResumeSchema);
-    const recorded = await (await record(GENERATE, post(body))).json();
-    await record(EMBED, post(embedBody(["accountant", "nurse"])));
-
-    const replay = replayFetch(dir);
-    assert.deepEqual(await (await replay(GENERATE, post(body))).json(), recorded);
-    const replayed = await (await replay(EMBED, post(embedBody(["nurse"])))).json();
-    assert.deepEqual(replayed.embeddings[0].values, mockEmbedding("nurse"));
-    assert.equal(readdirSync(dir).length, 3);
-  });
-
-  it("fails loudly when a fixture is missing", async () => {
-    const replay = replayFetch(mkdtempSync(path.join(tmpdir(), "gemini-fixtures-")));
-    await assert.rejects(replay(EMBED, post(embedBody(["never recorded"]))), MissingFixtureError);
-  });
-});
-
-describe("the real-call cap", () => {
-  it("logs each real call and stops the process instead of sending the one over the cap", async () => {
-    const ledger = path.join(mkdtempSync(path.join(tmpdir(), "gemini-ledger-")), "ledger.md");
-    const sent: string[] = [];
-    const exits: number[] = [];
-    // Counting happens only for the real fetch, so this test briefly restores it and answers from a local stand-in.
-    const answer: typeof fetch = async (input) => {
-      sent.push(String(input));
-      return mockFetch(input, post(embedBody(["x"])));
-    };
-    const capped = cappedFetch(answer, { GEMINI_REAL_CALL_CAP: "2", GEMINI_LEDGER_FILE: ledger }, (code) => exits.push(code));
-    await capped(EMBED, post(embedBody(["x"])));
-    await capped(EMBED, post(embedBody(["y"])));
-    await assert.rejects(capped(EMBED, post(embedBody(["z"]))), /cap reached/);
-    assert.equal(sent.length, 2);
-    assert.deepEqual(exits, [70]);
-    assert.equal(countCalls(ledger), 2);
-    assert.match(readFileSync(ledger, "utf8"), /\| 2 \| .* \| embeddings \(1 texts\) \| HTTP 200 \|/);
   });
 });

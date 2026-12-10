@@ -19,7 +19,7 @@ function limits(): WorkLimits {
 }
 
 // One embedding per text, all at once through Gemini's Batch API: half the price of embedContent, answered within
-// minutes to hours, so only nightly work waits on it. Offline modes (mock, replay) answer through embedContent.
+// minutes to hours, so only nightly work waits on it. Mock mode answers through embedContent.
 const BATCH_POLL_MS = 30_000;
 const BATCH_DONE = new Set<string>([
   JobState.JOB_STATE_SUCCEEDED,
@@ -30,8 +30,7 @@ const BATCH_DONE = new Set<string>([
 
 export async function embedByBatch(texts: string[], pollMs = BATCH_POLL_MS): Promise<number[][]> {
   if (texts.length === 0) return [];
-  const mode = geminiMode();
-  if (mode === "mock" || mode === "replay") {
+  if (geminiMode() === "mock") {
     const vectors: number[][] = [];
     for (let start = 0; start < texts.length; start += MAX_EMBED_TEXTS)
       vectors.push(...(await embedContent(texts.slice(start, start + MAX_EMBED_TEXTS))));

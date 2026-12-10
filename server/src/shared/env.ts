@@ -53,8 +53,8 @@ export function geminiSettings(): GeminiSettings {
 }
 
 export function readGeminiSettings(): GeminiSettings {
-  // Mock and replay runs never reach Google, so they need no key or model.
-  const offline = ["mock", "replay"].includes(geminiMode());
+  // Mock runs never reach Google, so they need no key or model.
+  const offline = geminiMode() === "mock";
   const [apiKey, model] = offline
     ? [process.env.GEMINI_API_KEY?.trim() || "offline", process.env.GEMINI_MODEL?.trim() || "offline"]
     : requireEnv("GEMINI_API_KEY", "GEMINI_MODEL");
