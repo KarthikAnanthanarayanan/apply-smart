@@ -12,7 +12,12 @@ let pool: pg.Pool | undefined;
 export const SCORING_CONNECTIONS = 6;
 
 function databasePool(): pg.Pool {
-  pool ??= new pg.Pool({ connectionString: requireEnv("DATABASE_URL")[0], max: SCORING_CONNECTIONS, allowExitOnIdle: true });
+  if (!pool) {
+    pool = new pg.Pool({ connectionString: requireEnv("DATABASE_URL")[0], max: SCORING_CONNECTIONS, allowExitOnIdle: true });
+    // An idle connection the pooler or a restart drops is an error event, which would end the process unheard. The pool
+    // has already let that connection go; the next query opens another.
+    pool.on("error", (err) => console.error(`Database connection lost: ${err.message}`));
+  }
   return pool;
 }
 
@@ -20,16 +25,17 @@ function databasePool(): pg.Pool {
 // worker the database allows instead of judging the table too small.
 export async function queryInParallel<R extends object>(text: string, values: unknown[]): Promise<{ rows: R[] }> {
   const client = await databasePool().connect();
+  let broken = false;
   try {
     await client.query("begin; set local parallel_setup_cost = 0; set local parallel_tuple_cost = 0");
     const result = await client.query<R>(text, values);
     await client.query("commit");
     return result;
   } catch (err) {
-    await client.query("rollback").catch(() => {});
+    await client.query("rollback").catch(() => (broken = true));
     throw err;
   } finally {
-    client.release();
+    client.release(broken); // a connection that can't even roll back isn't handed out again
   }
 }
 
