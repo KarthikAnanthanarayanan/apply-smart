@@ -337,21 +337,13 @@ function workdayBoard(url: URL): string | null {
 }
 
 // The boards captured in the snapshot, on every job board. verifyCandidates names the ones it keeps.
-async function discoverCandidates(indexId: string, sources = SOURCES): Promise<CompanyCandidate[]> {
+async function discoverCandidates(indexId: string): Promise<CompanyCandidate[]> {
   const seen = new Set<string>();
   const candidates: CompanyCandidate[] = [];
   const failedBlocks: { source: (typeof SOURCES)[number]; block: Block }[] = [];
 
-  const addCandidates = (urls: string[], { jobBoard, extract }: (typeof SOURCES)[number]) => {
-    for (const url of urls) {
-      let boardId: string | null;
-      try {
-        boardId = extract(new URL(url));
-      } catch {
-        continue;
-      }
-      if (!boardId || isPrivateBoard(jobBoard, boardId)) continue;
-
+  const addCandidates = (urls: string[], { jobBoard }: (typeof SOURCES)[number]) => {
+    for (const boardId of boardIdsIn(jobBoard, urls)) {
       const key = `${jobBoard}:${boardId.toLowerCase()}`;
       if (seen.has(key)) continue;
       seen.add(key);
@@ -364,7 +356,7 @@ async function discoverCandidates(indexId: string, sources = SOURCES): Promise<C
   };
 
   const blocks = await loadBlocks(indexId);
-  for (const source of sources) {
+  for (const source of SOURCES) {
     const prefix = surtPrefix(source.query);
     for (const block of blocksFor(blocks, prefix)) {
       const urls = await readBlock(indexId, block, prefix);
