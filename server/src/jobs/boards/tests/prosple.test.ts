@@ -150,6 +150,10 @@ describe("prosple toJob", () => {
     assert.equal(job.raw.description, "<p>Rotate through three technology teams over two years.</p>");
   });
 
+  it("leaves a role whose page link is malformed without one, rather than failing the whole fetch", () => {
+    assert.equal(toJob({ ...graduate, detailPageURL: "https://[not-a-host/x" }, ORIGIN, NOW)!.applyUrl, null);
+  });
+
   it("places a remote role open in Australia in Australia, dated when Prosple added it until applications open", () => {
     const job = toJob(internship, ORIGIN, NOW)!;
     assert.equal(job.country, "Australia");

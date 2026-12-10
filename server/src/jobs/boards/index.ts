@@ -12,8 +12,19 @@ import { fetchDescription as fetchPageUpDescription, fetchJobs as fetchPageUpJob
 import { fetchDescription as fetchOracleDescription, fetchJobs as fetchOracleJobs } from "./oracle.js";
 import { fetchJobs as fetchProspleJobs } from "./prosple.js";
 import type { FetchDescriptionResult, FetchJobsResult, JobBoard } from "./shared/http.js";
+import { errorMessage } from "../../shared/errors.js";
 
-export function fetchJobs(jobBoard: JobBoard, companyBoardId: string): Promise<FetchJobsResult> {
+// A fetcher that throws on a board's unexpected data (a malformed URL in it...) fails that board's fetch like any other
+// failure, instead of the whole sync or discovery run.
+export async function fetchJobs(jobBoard: JobBoard, companyBoardId: string): Promise<FetchJobsResult> {
+  try {
+    return await fetchFrom(jobBoard, companyBoardId);
+  } catch (err) {
+    return { ok: false, reason: `the fetcher failed: ${errorMessage(err)}` };
+  }
+}
+
+function fetchFrom(jobBoard: JobBoard, companyBoardId: string): Promise<FetchJobsResult> {
   switch (jobBoard) {
     case "greenhouse":
       return fetchGreenhouseJobs(companyBoardId);
