@@ -101,18 +101,14 @@ const NON_COMPANY_SEGMENTS = new Set([
   "privacy",
   "terms",
 ]);
-const PRIVATE_WORKDAY_SITE =
-  /internal|private|confidential|referral|redeploy|displaced|employee|non-?compet|non-?public|hidden|link-?only/i;
+// Words in a board's name that mean the public can't apply, like acme.wd3.myworkdayjobs.com/InternalCareers. Not
+// "private": on Workday it means an unadvertised ad anyone can apply to (cba.wd3/Private_Ad).
 const PRIVATE_BOARD =
-  /internal|confidential|referral|redeploy|displaced|employees-?only/i;
-const PUBLIC_DESPITE_NAME = new Set(["workday:cba.wd3/private_ad"]);
+  /internal|confidential|referral|redeploy|displaced|employees-?only|non-?compet|non-?public|hidden|link-?only/i;
 
-export function isPrivateBoard(jobBoard: JobBoard, boardId: string): boolean {
-  if (PUBLIC_DESPITE_NAME.has(`${jobBoard}:${boardId.toLowerCase()}`))
-    return false;
-  if (jobBoard === "workday")
-    return PRIVATE_WORKDAY_SITE.test(boardId.split("/")[1] ?? "");
-  return PRIVATE_BOARD.test(boardId);
+// Checks the board's own name, the id's last part: a Workday site, not its tenant (bpinternational.wd3/bpCareers).
+export function isPrivateBoard(boardId: string): boolean {
+  return PRIVATE_BOARD.test(boardId.split("/").pop()!);
 }
 
 const VALID_SEGMENT = /^[a-z0-9][a-z0-9 ._-]*$/;
@@ -519,7 +515,7 @@ export function boardIdsIn(jobBoard: JobBoard, urls: string[]): string[] {
       }
       if (!matchesQuery(parsed, source.query)) continue;
       const id = boardIdFrom(jobBoard, parsed);
-      if (id && !isPrivateBoard(jobBoard, id)) ids.add(id);
+      if (id && !isPrivateBoard(id)) ids.add(id);
     }
   }
   return [...ids];

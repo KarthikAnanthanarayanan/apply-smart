@@ -96,11 +96,9 @@ describe("readBlock", () => {
 });
 
 describe("isPrivateBoard", () => {
-  it("rejects Workday sites for internal, private, confidential, referral and redeployment hiring", () => {
+  it("rejects boards for internal, confidential, referral, redeployment and unlisted hiring", () => {
     for (const id of [
       "spgi.wd5/spgi_internal",
-      "ms.wd5/private",
-      "bpinternational.wd3/bpprivateexternalcareerssite",
       "gevernova.wd5/Only_Confidential_Executive_Recruiting",
       "jj.wd5/DisplacedEmployees",
       "jj.wd5/NonCompetetiveHiring",
@@ -109,26 +107,26 @@ describe("isPrivateBoard", () => {
       "lgt.wd3/linkonly",
       "westernunion.wd5/hiddenwujobs",
       "acme.wd3/Employee_Referrals",
+      "referralsuseonly",
+      "acme-internal",
+      "eu/acme-referrals",
     ])
-      assert.equal(isPrivateBoard("workday", id), true, id);
+      assert.equal(isPrivateBoard(id), true, id);
   });
 
-  it("keeps public Workday sites, whatever their tenant is called", () => {
+  it("keeps public boards, whatever their Workday tenant is called, and unadvertised ads anyone can apply to", () => {
     for (const id of [
       "bpinternational.wd3/bpCareers",
       "fastretailing.wd3/store_staff_au_Uniqlo",
       "acciona.wd3/ACCIONA_Employment_Channel",
       "cba.wd3/Private_Ad",
+      "bpinternational.wd3/bpprivateexternalcareerssite",
       "TRowePrice.wd5/TRowePriceInternational",
+      "privatehealthcareaustralia",
+      "90922/employee-matters",
+      "elastic",
     ])
-      assert.equal(isPrivateBoard("workday", id), false, id);
-  });
-
-  it("rejects other boards for referral-only or internal hiring, not companies with private in their name", () => {
-    assert.equal(isPrivateBoard("greenhouse", "referralsuseonly"), true);
-    assert.equal(isPrivateBoard("lever", "acme-internal"), true);
-    assert.equal(isPrivateBoard("greenhouse", "privatehealthcareaustralia"), false);
-    assert.equal(isPrivateBoard("greenhouse", "elastic"), false);
+      assert.equal(isPrivateBoard(id), false, id);
   });
 });
 
