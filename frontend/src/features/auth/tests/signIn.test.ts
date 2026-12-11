@@ -1,25 +1,31 @@
-import { afterEach, describe, expect, it } from "vitest";
-import { readCallback } from "../../../lib/auth";
-import { callbackProblem, CANCELLED, FAILED, NEEDS_ADMIN, NO_EMAIL, tidyAddress } from "../signIn";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { callbackProblem, CANCELLED, FAILED, NEEDS_ADMIN, NO_EMAIL } from "../signIn";
 
 afterEach(() => window.history.replaceState(null, "", "/"));
 
-describe("readCallback", () => {
-  it("finds nothing on an ordinary page, whatever its fragment", () => {
-    expect(readCallback("http://localhost:5173/#profile")).toEqual({ kind: "none" });
+// The page loading at this address: what lib/auth reads from it.
+async function signInCallbackAt(path: string) {
+  window.history.replaceState(null, "", path);
+  vi.resetModules();
+  return (await import("../../../lib/auth")).signInCallback;
+}
+
+describe("signInCallback", () => {
+  it("finds nothing on an ordinary page, whatever its fragment", async () => {
+    expect(await signInCallbackAt("/#profile")).toEqual({ kind: "none" });
   });
 
-  it("finds a provider's code in the query", () => {
-    expect(readCallback("http://localhost:5173/?code=abc#profile")).toEqual({ kind: "code" });
+  it("finds a provider's code in the query", async () => {
+    expect(await signInCallbackAt("/?code=abc#profile")).toEqual({ kind: "code" });
   });
 
-  it("finds an error in the query or the fragment, the query first", () => {
-    expect(readCallback("http://localhost:5173/#error=access_denied&error_description=Nope")).toEqual({
+  it("finds an error in the query or the fragment, the query first", async () => {
+    expect(await signInCallbackAt("/#error=access_denied&error_description=Nope")).toEqual({
       kind: "error",
       error: "access_denied",
       description: "Nope",
     });
-    expect(readCallback("http://localhost:5173/?error=server_error&error_description=A#error=access_denied")).toEqual({
+    expect(await signInCallbackAt("/?error=server_error&error_description=A#error=access_denied")).toEqual({
       kind: "error",
       error: "server_error",
       description: "A",
@@ -60,14 +66,5 @@ describe("callbackProblem", () => {
   it("says sign-in didn't work for anything else, or a code that never became a session", () => {
     expect(callbackProblem(error("server_error", "Unexpected failure"), false)).toBe(FAILED);
     expect(callbackProblem({ kind: "code" }, false)).toBe(FAILED);
-  });
-});
-
-describe("tidyAddress", () => {
-  it("takes the code and error off the address and keeps the page", () => {
-    window.history.replaceState(null, "", "/?code=abc&error=x&error_description=y&sb=#profile");
-    tidyAddress();
-    expect(window.location.search).toBe("");
-    expect(window.location.hash).toBe("#profile");
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Job } from "../../../api/jobs";
-import { addFilterParams, filterCount, filterKey, NO_FILTERS, passesFilters, toggled, type Filters } from "../filters";
+import { filterCount, filterKey, NO_FILTERS, passesFilters, type Filters } from "../filters";
 
 const job = (patch: Partial<Job>) =>
   ({ jobId: "j", title: "t", company: null, location: null, state: null, workMode: null, employmentType: null, ...patch }) as Job;
@@ -40,18 +40,8 @@ describe("passesFilters", () => {
 });
 
 describe("the filters themselves", () => {
-  it("toggle a value on and off, count, and key the same whatever the order picked", () => {
-    const a = toggled(toggled(NO_FILTERS, "where", "VIC"), "type", "internship");
-    expect(filterCount(a)).toBe(2);
-    expect(filterKey(toggled(toggled(NO_FILTERS, "where", "NSW"), "where", "VIC"))).toBe(
-      filterKey(toggled(toggled(NO_FILTERS, "where", "VIC"), "where", "NSW")),
-    );
-    expect(toggled(a, "where", "VIC")).toEqual(on({ type: ["internship"] }));
-  });
-
-  it("go to the server as repeated state, mode and type parameters", () => {
-    const params = new URLSearchParams();
-    addFilterParams(params, on({ where: ["VIC", "NSW"], mode: ["remote"], type: ["graduate"] }));
-    expect(params.toString()).toBe("state=VIC&state=NSW&mode=remote&type=graduate");
+  it("count, and key the same whatever the order picked", () => {
+    expect(filterCount(on({ where: ["VIC"], type: ["internship"] }))).toBe(2);
+    expect(filterKey(on({ where: ["NSW", "VIC"] }))).toBe(filterKey(on({ where: ["VIC", "NSW"] })));
   });
 });

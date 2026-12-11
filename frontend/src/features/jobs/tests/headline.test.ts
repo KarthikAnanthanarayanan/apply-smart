@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { headlineLines, headlineState } from "../headline";
+import { headlineLines } from "../headline";
 
 const base = { ready: true, scoring: false, totalJobs: 12486, found: 0 };
 
@@ -33,13 +33,5 @@ describe("headlineLines", () => {
       "Jobs shortlisted for you",
       "Your shortlist is ready",
     ]);
-  });
-});
-
-describe("headlineState", () => {
-  it("starts the headline again when scoring starts or stops, not when a count changes", () => {
-    expect(headlineState({ ready: false, scoring: false })).toBe("visitor");
-    expect(headlineState({ ready: true, scoring: true })).toBe("scoring");
-    expect(headlineState({ ready: true, scoring: false })).toBe("ready");
   });
 });

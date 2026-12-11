@@ -9,7 +9,3 @@ export function initialsOf(name: string | null | undefined, fallback: string): s
     .join("");
   return letters || fallback;
 }
-
-// "4 Dec": the day someone marked a job applied, in Sydney time.
-export const dayMonth = (iso: string) =>
-  new Intl.DateTimeFormat("en-AU", { day: "numeric", month: "short", timeZone: "Australia/Sydney" }).format(new Date(iso));

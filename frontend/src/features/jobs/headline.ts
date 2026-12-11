@@ -29,9 +29,3 @@ export function headlineLines({
     "Your shortlist is ready",
   ];
 }
-
-// A change of state starts the headline again from its first line; a changed count waits for its line to come round.
-export function headlineState({ ready, scoring }: { ready: boolean; scoring: boolean }): string {
-  if (!ready) return "visitor";
-  return scoring ? "scoring" : "ready";
-}

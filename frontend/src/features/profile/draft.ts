@@ -1,7 +1,7 @@
 import type { ConfirmedProfile, Education, Level, ProfileProject, ProfileRole } from "../../api/profile";
 import type { ResumeProfile } from "../../api/resume";
 
-const MAX_ROLES = 5;
+export const MAX_ROLES = 5;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 // Entry covers internships and graduate roles; Senior covers leads and managers.
@@ -18,12 +18,6 @@ export interface RoleDraft {
   points: string[];
 }
 
-export interface ProjectDraft {
-  name: string;
-  desc: string;
-  tools: string[];
-}
-
 export interface Draft {
   roles: string[];
   level: Level;
@@ -33,7 +27,7 @@ export interface Draft {
   completed: boolean; // false: the year is when they expect to finish
   moreEducation: Education[]; // entries after the first, kept as they are
   experience: RoleDraft[];
-  projects: ProjectDraft[];
+  projects: { name: string; desc: string; tools: string[] }[];
 }
 
 export const blankDraft: Draft = {
@@ -49,19 +43,12 @@ export const blankDraft: Draft = {
 };
 
 // "2026-07" reads "Jul 2026", "2026" reads "2026".
-export function monthYear(value: string | null): string {
+function monthYear(value: string | null): string {
   if (!value) return "";
   const at = /^(\d{4})(?:-(\d{2}))?$/.exec(value.trim());
   if (!at) return value;
   const month = at[2] ? MONTHS[Number(at[2]) - 1] : undefined;
   return month ? `${month} ${at[1]}` : at[1]!;
-}
-
-// "Jul 2026 – Present": the role's dates as the page shows them.
-export function datesText(start: string | null, end: string | null): string {
-  if (!start && !end) return "";
-  if (!start) return monthYear(end);
-  return `${monthYear(start)} – ${end ? monthYear(end) : "Present"}`;
 }
 
 // One date as typed ("Jul 2026", "July 2026", "07/2026", "2026-07", "2026") into "YYYY-MM" or "YYYY"; null if it isn't one.
@@ -77,25 +64,6 @@ function readDate(text: string): string | null {
   return null;
 }
 
-// "Feb 2024 – Present" back into start and end; a missing or "Present" end is the current role.
-export function readDates(dates: string): { start: string | null; end: string | null } {
-  const [start = "", end = ""] = dates.split(/\s+[–—-]\s+|\s*[–—]\s*/).map((part) => part.trim());
-  return {
-    start: start ? readDate(start) : null,
-    end: !end || /^(present|current|now)$/i.test(end) ? null : readDate(end),
-  };
-}
-
-function roleDraft(role: ProfileRole): RoleDraft {
-  return { title: role.title, company: role.company ?? "", dates: datesText(role.start, role.end), points: role.highlights };
-}
-
-// One description box per project: the name leads it, as on a resume.
-function projectDraft(project: ProfileProject): ProjectDraft {
-  const named = project.name && !project.description.toLowerCase().startsWith(project.name.toLowerCase());
-  return { name: project.name, desc: named ? `${project.name}: ${project.description}` : project.description, tools: project.tools };
-}
-
 function details(education: Education[], experience: ProfileRole[], projects: ProfileProject[]) {
   const [first, ...more] = education;
   return {
@@ -104,8 +72,18 @@ function details(education: Education[], experience: ProfileRole[], projects: Pr
     gradYear: first?.graduation_year ? String(first.graduation_year) : "",
     completed: first?.completed ?? true,
     moreEducation: more,
-    experience: experience.map(roleDraft),
-    projects: projects.map(projectDraft),
+    experience: experience.map((role) => ({
+      title: role.title,
+      company: role.company ?? "",
+      // "Jul 2026 – Present": the role's dates as the page shows them.
+      dates: role.start ? `${monthYear(role.start)} – ${role.end ? monthYear(role.end) : "Present"}` : monthYear(role.end),
+      points: role.highlights,
+    })),
+    // One description box per project: the name leads it, as on a resume.
+    projects: projects.map((project) => {
+      const named = project.name && !project.description.toLowerCase().startsWith(project.name.toLowerCase());
+      return { name: project.name, desc: named ? `${project.name}: ${project.description}` : project.description, tools: project.tools };
+    }),
   };
 }
 
@@ -125,38 +103,31 @@ export function draftFromResume(resume: ResumeProfile): Draft {
   };
 }
 
-export function withRole(roles: string[], role: string): string[] {
-  const text = role.trim();
-  if (!text || roles.length >= MAX_ROLES || roles.some((r) => r.toLowerCase() === text.toLowerCase())) return roles;
-  return [...roles, text];
-}
-
-// A year typed by hand: later than this year means still studying.
-export function completedBy(gradYear: string, now: Date = new Date()): boolean {
-  const year = Number(gradYear);
-  return !year || year <= now.getFullYear();
-}
-
-function firstEducation(draft: Draft): Education[] {
+export function profileFromDraft(draft: Draft): ConfirmedProfile {
   const qualification = draft.degree.trim();
   const institution = draft.institution.trim();
   const year = Number(draft.gradYear);
-  if (!qualification && !institution && !year) return [];
-  return [{ qualification, institution: institution || null, graduation_year: year || null, completed: draft.completed }];
-}
-
-export function profileFromDraft(draft: Draft): ConfirmedProfile {
   return {
     wanted_roles: draft.roles,
     level: draft.level,
-    education: [...firstEducation(draft), ...draft.moreEducation],
+    education: [
+      ...(qualification || institution || year
+        ? [{ qualification, institution: institution || null, graduation_year: year || null, completed: draft.completed }]
+        : []),
+      ...draft.moreEducation,
+    ],
     experience: draft.experience
-      .map((role) => ({
-        title: role.title.trim(),
-        company: role.company.trim() || null,
-        ...readDates(role.dates),
-        highlights: role.points.map((point) => point.trim()).filter(Boolean),
-      }))
+      .map((role) => {
+        // "Feb 2024 – Present" back into start and end; a missing or "Present" end is the current role.
+        const [start = "", end = ""] = role.dates.split(/\s+[–—-]\s+|\s*[–—]\s*/).map((part) => part.trim());
+        return {
+          title: role.title.trim(),
+          company: role.company.trim() || null,
+          start: start ? readDate(start) : null,
+          end: !end || /^(present|current|now)$/i.test(end) ? null : readDate(end),
+          highlights: role.points.map((point) => point.trim()).filter(Boolean),
+        };
+      })
       .filter((role) => role.title || role.company),
     projects: draft.projects
       .map((project) => {
@@ -176,10 +147,4 @@ function saved(draft: Draft): string {
 
 export function draftChanged(draft: Draft, original: Draft): boolean {
   return saved(draft) !== saved(original);
-}
-
-// What the profile shows when a save failed: the draft it sent, to save again, unless it has been edited since the save
-// set it to confirmed, when those newer edits stay.
-export function draftAfterFailedSave(shown: Draft, confirmed: Draft, sent: Draft): Draft {
-  return draftChanged(shown, confirmed) ? shown : sent;
 }

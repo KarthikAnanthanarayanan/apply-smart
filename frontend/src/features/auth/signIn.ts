@@ -1,4 +1,4 @@
-import { loadSupabase, type SignInCallback } from "../../lib/auth";
+import type { SignInCallback } from "../../lib/auth";
 
 export type Provider = "google" | "azure";
 
@@ -21,28 +21,4 @@ export function callbackProblem(callback: SignInCallback, signedIn: boolean): st
   if (/unverified email|getting user email/i.test(callback.description)) return NO_EMAIL;
   if (callback.error === "access_denied" || /AADSTS65004\b|cancel|declined/i.test(callback.description)) return CANCELLED;
   return FAILED;
-}
-
-// Takes the code or error off the address, so a reload or a shared link doesn't repeat it.
-export function tidyAddress(): void {
-  const url = new URL(window.location.href);
-  const before = url.search;
-  for (const key of ["code", "error", "error_code", "error_description", "error_uri", "sb"]) url.searchParams.delete(key);
-  if (url.search === before) return;
-  window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
-}
-
-// Leaves for Google or Microsoft, which send the browser back to this page. Returns an error message if it can't.
-export async function startSignIn(provider: Provider): Promise<string | null> {
-  const { origin, pathname, hash } = window.location;
-  const supabase = await loadSupabase();
-  const { error } = await supabase.auth.signInWithOAuth({
-    provider,
-    options: {
-      redirectTo: `${origin}${pathname}${hash}`,
-      // Microsoft leaves the email address and name out of its token unless asked; every account needs an email address.
-      ...(provider === "azure" ? { scopes: "email profile" } : {}),
-    },
-  });
-  return error ? FAILED : null;
 }

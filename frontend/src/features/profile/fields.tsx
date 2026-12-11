@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { CrossIcon } from "../../components/Icons";
-import { completedBy, LEVEL_CHOICES, withRole, type Draft } from "./draft";
+import { LEVEL_CHOICES, MAX_ROLES, type Draft } from "./draft";
 
 type SetDraft = (patch: Partial<Draft>) => void;
 
@@ -28,25 +28,11 @@ export function RolesField({
   const showInput = !onProfile || adding || draft.roles.length === 0;
 
   const add = () => {
-    if (!text.trim()) return;
-    setDraft({ roles: withRole(draft.roles, text) });
+    const role = text.trim();
+    if (!role) return;
+    const kept = draft.roles.length >= MAX_ROLES || draft.roles.some((r) => r.toLowerCase() === role.toLowerCase());
+    setDraft({ roles: kept ? draft.roles : [...draft.roles, role] });
     setText("");
-  };
-
-  const remove = (role: string, at: number) => {
-    flushSync(() => setDraft({ roles: draft.roles.filter((r) => r !== role) }));
-    const buttons = root.current?.querySelectorAll<HTMLElement>(".tag button");
-    (buttons?.[at] ?? buttons?.[at - 1] ?? addButton.current ?? input.current)?.focus();
-  };
-
-  const startAdding = () => {
-    flushSync(() => setAdding(true));
-    input.current?.focus();
-  };
-
-  const stopAdding = () => {
-    flushSync(() => setAdding(false));
-    addButton.current?.focus();
   };
 
   return (
@@ -60,7 +46,15 @@ export function RolesField({
         {draft.roles.map((role, i) => (
           <span key={role} className="tag">
             {role}
-            <button type="button" aria-label={`Remove ${role}`} onClick={() => remove(role, i)}>
+            <button
+              type="button"
+              aria-label={`Remove ${role}`}
+              onClick={() => {
+                flushSync(() => setDraft({ roles: draft.roles.filter((r) => r !== role) }));
+                const buttons = root.current?.querySelectorAll<HTMLElement>(".tag button");
+                (buttons?.[i] ?? buttons?.[i - 1] ?? addButton.current ?? input.current)?.focus();
+              }}
+            >
               <CrossIcon />
             </button>
           </span>
@@ -84,14 +78,24 @@ export function RolesField({
               } else if (e.key === "Escape" && onProfile && adding) {
                 e.preventDefault();
                 setText("");
-                stopAdding();
+                flushSync(() => setAdding(false));
+                addButton.current?.focus();
               } else if (e.key === "Backspace" && !text && draft.roles.length) {
                 setDraft({ roles: draft.roles.slice(0, -1) });
               }
             }}
           />
         ) : (
-          <button type="button" className="addlink" aria-label="Add a role" ref={addButton} onClick={startAdding}>
+          <button
+            type="button"
+            className="addlink"
+            aria-label="Add a role"
+            ref={addButton}
+            onClick={() => {
+              flushSync(() => setAdding(true));
+              input.current?.focus();
+            }}
+          >
             + Add
           </button>
         )}
@@ -181,7 +185,8 @@ export function EducationField({ prefix, draft, setDraft, label }: { prefix: str
             aria-describedby={!draft.completed && draft.gradYear ? `${prefix}-yr-note` : undefined}
             onChange={(e) => {
               const gradYear = e.target.value.replace(/\D/g, "").slice(0, 4);
-              setDraft({ gradYear, completed: completedBy(gradYear) });
+              // A year later than this one means still studying.
+              setDraft({ gradYear, completed: !Number(gradYear) || Number(gradYear) <= new Date().getFullYear() });
             }}
           />
           {!draft.completed && draft.gradYear && (

@@ -58,6 +58,20 @@ describe("JobCard's facts", () => {
     expect([img.getAttribute("width"), img.getAttribute("height")]).toEqual(["96", "96"]);
   });
 
+  it("says when it was posted: whole days up to 20, then weeks, then 2+ months", () => {
+    const ago = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000 - 60_000).toISOString();
+    const posted = (postedAt: string) =>
+      renderCard(false, { ...JOB, jobId: postedAt, postedAt }).container.querySelector('.mc[data-c="slate"]')?.textContent ?? null;
+    expect(posted(ago(0))).toBe("Posted Today");
+    expect(posted(ago(1))).toBe("Posted 1 day ago");
+    expect(posted(ago(20))).toBe("Posted 20 days ago");
+    expect(posted(ago(21))).toBe("Posted 3 weeks ago");
+    expect(posted(ago(56))).toBe("Posted 8 weeks ago");
+    expect(posted(ago(57))).toBe("Posted 2+ months ago");
+    expect(posted(new Date(Date.now() + 5 * 60_000).toISOString())).toBe("Posted Today"); // a moment ahead of the clock
+    expect(posted("not a date")).toBeNull();
+  });
+
   it("leaves out what it doesn't know", () => {
     const { container } = renderCard(false, { ...JOB, pay: null, workMode: null, employmentType: null, company: null });
     expect(container.querySelector(".pay-t")).toBeNull();

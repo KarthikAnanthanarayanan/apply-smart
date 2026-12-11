@@ -1,20 +1,15 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import type { Job } from "../../api/jobs";
-import type { Match } from "../../api/matches";
+import { isMatch, type Match } from "../../api/matches";
 import { OutIcon, TickIcon } from "../../components/Icons";
-import { EMPLOYMENT, postedText, WORK_MODE } from "../../lib/jobText";
+import { EMPLOYMENT, WORK_MODE } from "../../lib/jobText";
 import { stillMotion } from "../../lib/motion";
-import { isMatch } from "./useJobList";
 
 const CIRCUMFERENCE = 188.5;
 
 // Cards already shown once, so showing them again (a tab switched back, a list redrawn) doesn't replay their entrance.
 // Cleared when the scores change.
-const seen = new Set<string>();
-
-export function forgetShownCards(): void {
-  seen.clear();
-}
+export const shownCards = new Set<string>();
 
 // Jobs whose ring has swept this visit. Kept until the page reloads, whatever happens to the scores: a ring sweeps once.
 const sweptRings = new Set<string>();
@@ -174,23 +169,6 @@ function Teaser({ title, onClick }: { title: string; onClick: () => void }) {
   );
 }
 
-// Every logo sits in the same rounded frame beside the company name; it loads lazily into a fixed box, so nothing moves
-// when it arrives. No logo, or one that fails to load: the company's initial.
-function Logo({ company, url }: { company: string; url: string | null }) {
-  const [failed, setFailed] = useState(false);
-  if (!url || failed)
-    return (
-      <span className="logo logo-none" aria-hidden="true">
-        {company.charAt(0).toUpperCase()}
-      </span>
-    );
-  return (
-    <span className="logo" aria-hidden="true">
-      <img src={url} alt="" width={96} height={96} loading="lazy" decoding="async" onError={() => setFailed(true)} />
-    </span>
-  );
-}
-
 // Two zones. Left: what the job is: a title held to two lines, the employer and location held to one, and one line of
 // facts (pay, type, mode, posted) where anything unknown is simply left out. Right: the action. The same in every tab,
 // however messy the data.
@@ -217,10 +195,10 @@ export const JobCard = memo(function JobCard({
   const match = isMatch(job) ? job : null;
   // A row rises in the first time it scrolls into view, a few at a time (45ms apart, up to 7).
   const key = `${match ? "s" : "v"}:${job.jobId}`;
-  const [phase, setPhase] = useState<"waiting" | "in" | "instant">(() => (stillMotion() || seen.has(key) ? "instant" : "waiting"));
+  const [phase, setPhase] = useState<"waiting" | "in" | "instant">(() => (stillMotion() || shownCards.has(key) ? "instant" : "waiting"));
   useLayoutEffect(() => {
     if (phase !== "waiting" || !ref.current) return;
-    seen.add(key);
+    shownCards.add(key);
     let timer: ReturnType<typeof setTimeout> | undefined;
     const stop = watchRows(ref.current, (entry, order) => {
       if (!entry.isIntersecting) return;
@@ -233,10 +211,25 @@ export const JobCard = memo(function JobCard({
     };
     // Runs once per card: the motion is for its first appearance.
   }, []);
+  const [logoFailed, setLogoFailed] = useState(false);
   const company = job.company?.trim() ?? "";
   const type = job.employmentType && EMPLOYMENT[job.employmentType];
   const mode = job.workMode && WORK_MODE[job.workMode];
-  const posted = postedText(job.postedAt);
+  // The posted chip: "Today", "1 day ago", "12 days ago" up to 20 days, then weeks up to 8, then "2+ months ago".
+  // Screen readers hear "Posted" before it.
+  const postedAt = Date.parse(job.postedAt);
+  const days = Math.max(0, Math.floor((Date.now() - postedAt) / (24 * 60 * 60 * 1000)));
+  const posted = Number.isNaN(postedAt)
+    ? null
+    : days === 0
+      ? "Today"
+      : days === 1
+        ? "1 day ago"
+        : days <= 20
+          ? `${days} days ago`
+          : days <= 56
+            ? `${Math.round(days / 7)} weeks ago`
+            : "2+ months ago";
   const applied = appliedOn !== null;
   const where = job.listing ? "the job listing" : "the employer’s site";
   const chip = (place: "applied-d" | "applied-m") =>
@@ -265,7 +258,26 @@ export const JobCard = memo(function JobCard({
           </div>
           {(company || job.location) && (
             <p className="co">
-              {company && <Logo company={company} url={job.logoUrl} />}
+              {/* Every logo sits in the same rounded frame beside the company name; it loads lazily into a fixed box, so
+                  nothing moves when it arrives. No logo, or one that fails to load: the company's initial. */}
+              {company &&
+                (job.logoUrl && !logoFailed ? (
+                  <span className="logo" aria-hidden="true">
+                    <img
+                      src={job.logoUrl}
+                      alt=""
+                      width={96}
+                      height={96}
+                      loading="lazy"
+                      decoding="async"
+                      onError={() => setLogoFailed(true)}
+                    />
+                  </span>
+                ) : (
+                  <span className="logo logo-none" aria-hidden="true">
+                    {company.charAt(0).toUpperCase()}
+                  </span>
+                ))}
               <span className="co-t">
                 {company && <b title={company}>{company}</b>}
                 {company && job.location && <span className="sr">, </span>}

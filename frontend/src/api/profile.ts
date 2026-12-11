@@ -1,5 +1,3 @@
-import { request } from "./client";
-
 export type Level = "entry" | "mid" | "senior";
 
 export interface Education {
@@ -36,8 +34,4 @@ export interface SavedProfile {
   profile: ConfirmedProfile | null;
   matches: number; // jobs scored so far
   scoring: boolean;
-}
-
-export function fetchProfile(token: string) {
-  return request<SavedProfile>("/profile", { token });
 }

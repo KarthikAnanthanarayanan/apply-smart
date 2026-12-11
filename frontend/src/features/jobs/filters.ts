@@ -23,7 +23,6 @@ export interface Filters {
   mode: WorkMode[];
   type: EmploymentType[];
 }
-export type FilterGroup = keyof Filters;
 
 export const NO_FILTERS: Filters = { where: [], mode: [], type: [] };
 
@@ -34,11 +33,6 @@ export function filterCount(filters: Filters): number {
 // The same filters always give the same key, whatever order they were picked in.
 export function filterKey(filters: Filters): string {
   return [filters.where, filters.mode, filters.type].map((values) => [...values].sort().join(",")).join(";");
-}
-
-export function toggled(filters: Filters, group: FilterGroup, value: string): Filters {
-  const values = filters[group] as string[];
-  return { ...filters, [group]: values.includes(value) ? values.filter((v) => v !== value) : [...values, value] };
 }
 
 // The rule the server's job_passes uses too: any value within a group, every group across them. A remote job passes
@@ -52,11 +46,4 @@ export function passesFilters(job: Job, filters: Filters): boolean {
     (!mode.length || (!!job.workMode && mode.includes(job.workMode))) &&
     (!type.length || (!!job.employmentType && type.includes(job.employmentType)))
   );
-}
-
-// The query string the server reads them from (server/src/jobs/search/filters.ts).
-export function addFilterParams(params: URLSearchParams, filters: Filters): void {
-  for (const code of filters.where) params.append("state", code);
-  for (const mode of filters.mode) params.append("mode", mode);
-  for (const type of filters.type) params.append("type", type);
 }

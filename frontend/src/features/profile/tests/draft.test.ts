@@ -1,16 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ConfirmedProfile } from "../../../api/profile";
-import {
-  completedBy,
-  datesText,
-  draftAfterFailedSave,
-  draftChanged,
-  draftFromProfile,
-  monthYear,
-  profileFromDraft,
-  readDates,
-  withRole,
-} from "../draft";
+import { draftChanged, draftFromProfile, profileFromDraft } from "../draft";
 
 const saved: ConfirmedProfile = {
   wanted_roles: ["Registered Nurse"],
@@ -33,12 +23,6 @@ const saved: ConfirmedProfile = {
 };
 
 describe("profile draft", () => {
-  it("adds a typed role that isn't there yet, up to five", () => {
-    expect(withRole(["Electrician"], "electrician")).toEqual(["Electrician"]);
-    expect(withRole(["a", "b", "c", "d", "e"], "f")).toHaveLength(5);
-    expect(withRole([], " Foreman ")).toEqual(["Foreman"]);
-  });
-
   it("shows a saved profile in the page's fields", () => {
     const draft = draftFromProfile(saved);
     expect(draft.level).toBe("entry");
@@ -87,12 +71,6 @@ describe("profile draft", () => {
 });
 
 describe("education and dates", () => {
-  it("takes a year still to come as still studying", () => {
-    expect(completedBy("2027", new Date("2026-12-05"))).toBe(false);
-    expect(completedBy("2026", new Date("2026-12-05"))).toBe(true);
-    expect(completedBy("", new Date("2026-12-05"))).toBe(true);
-  });
-
   it("writes the first education back as its parts, leaving out an empty one", () => {
     const draft = draftFromProfile(saved);
     expect(
@@ -107,31 +85,25 @@ describe("education and dates", () => {
   });
 
   it("shows dates as month and year, with Present for the current role", () => {
-    expect(monthYear("2026-07")).toBe("Jul 2026");
-    expect(monthYear("2026")).toBe("2026");
-    expect(datesText("2026-07", null)).toBe("Jul 2026 – Present");
-    expect(datesText("2019", "2021-12")).toBe("2019 – Dec 2021");
-    expect(datesText(null, null)).toBe("");
+    const role = (start: string | null, end: string | null) => ({ title: "Nurse", company: null, start, end, highlights: [] });
+    const draft = draftFromProfile({
+      ...saved,
+      experience: [role("2026-07", null), role("2019", "2021-12"), role(null, "2026"), role(null, null)],
+    });
+    expect(draft.experience.map((r) => r.dates)).toEqual(["Jul 2026 – Present", "2019 – Dec 2021", "2026", ""]);
   });
 
   it("reads typed dates back into YYYY-MM or YYYY, with Present as the current role", () => {
-    expect(readDates("Feb 2024 – present")).toEqual({ start: "2024-02", end: null });
-    expect(readDates("January 2017 - Jun 2021")).toEqual({ start: "2017-01", end: "2021-06" });
-    expect(readDates("03/2020 – 2022")).toEqual({ start: "2020-03", end: "2022" });
-    expect(readDates("")).toEqual({ start: null, end: null });
-  });
-});
-
-describe("draftAfterFailedSave", () => {
-  const sent = { ...draftFromProfile(saved), roles: [...draftFromProfile(saved).roles, "Midwife"] };
-  const confirmed = { ...sent };
-
-  it("keeps the draft it sent, to save again", () => {
-    expect(draftAfterFailedSave(confirmed, confirmed, sent)).toBe(sent);
-  });
-
-  it("keeps edits made after the save", () => {
-    const newer = { ...sent, level: "senior" as const };
-    expect(draftAfterFailedSave(newer, confirmed, sent)).toBe(newer);
+    const dates = ["Feb 2024 – present", "January 2017 - Jun 2021", "03/2020 – 2022", ""];
+    const sent = profileFromDraft({
+      ...draftFromProfile(saved),
+      experience: dates.map((d) => ({ title: "Nurse", company: "", dates: d, points: [] })),
+    });
+    expect(sent.experience!.map(({ start, end }) => ({ start, end }))).toEqual([
+      { start: "2024-02", end: null },
+      { start: "2017-01", end: "2021-06" },
+      { start: "2020-03", end: "2022" },
+      { start: null, end: null },
+    ]);
   });
 });

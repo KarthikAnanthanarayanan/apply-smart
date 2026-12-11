@@ -1,6 +1,33 @@
 import { test, expect } from "@playwright/test";
-import { RESUME_TEXT } from "./resumeText";
 import { admin, signInAs } from "./session";
+
+// A made-up resume for the tests to upload and parse.
+const RESUME_TEXT = `Jack O'Brien
+A-Grade Electrician | Ipswich QLD | 0400 555 303 | jack.obrien.sparky@example.com
+
+SUMMARY
+Licensed electrician (QLD Electrical Licence 123456) with 8 years in commercial and industrial work since finishing my apprenticeship. Looking for a leading hand or senior electrician role in Brisbane's west.
+
+EXPERIENCE
+Electrician / Leading Hand, Stowe Australia, Brisbane (2021 - present)
+- Lead a crew of 4 on commercial fit-outs up to $3M, including the Springfield Central office tower
+- Install and test switchboards, LV distribution and emergency lighting to AS/NZS 3000
+- Mentor 2 apprentices through their Cert III
+Electrician, Ipswich Electrical Services (2018 - 2021)
+- Domestic and light commercial installs, solar PV connections and fault finding
+Apprentice Electrician, Ipswich Electrical Services (2014 - 2018)
+
+QUALIFICATIONS
+Certificate III in Electrotechnology Electrician (UEE30811), TAFE Queensland, 2018
+QLD Electrical Licence (unrestricted)
+White Card, Working at Heights, EWP licence (yellow card), Confined Spaces
+LVR and CPR (renewed 2025)
+Testing and tagging
+
+SKILLS
+Switchboard installation, cable pulling and termination, PLC basics (Allen-Bradley), fault finding, reading drawings, solar PV, data cabling (Cat6)
+
+Driver licence: Open QLD C class, own tools and ute.`;
 
 let email = "";
 let userId: string | null = null;
@@ -27,15 +54,15 @@ test.afterAll(async () => {
 });
 
 // What the user did with the job, as recorded for retraining (job_matches' feedback), once the API has written it:
-// outcome 1 applied, -1 taken back, 0 only seen, as retraining reads it.
+// outcome 1 applied, 0 otherwise (seen, or an apply taken back), as retraining reads it.
 async function feedbackOf(jobId: string) {
   const { data, error } = await admin
     .from("job_matches")
-    .select("job_id, best_pos, seen_count, applied_at, taken_back")
+    .select("job_id, best_pos, seen_count, applied_at")
     .eq("user_id", userId!)
     .not("feedback_at", "is", null);
   if (error) throw error;
-  const rows = data.map(({ applied_at, taken_back, ...r }) => ({ ...r, outcome: applied_at ? 1 : taken_back ? -1 : 0 }));
+  const rows = data.map(({ applied_at, ...r }) => ({ ...r, outcome: applied_at ? 1 : 0 }));
   return { row: rows.find((r) => r.job_id === jobId) ?? null, seen: rows.filter((r) => r.seen_count > 0).length };
 }
 
@@ -113,7 +140,7 @@ test("a visitor browses, signs in, adds a resume, gets scored matches, clicks Ap
   await expect(page.locator(`article.job[data-id="${firstId}"]`)).toHaveCount(0, { timeout: 1_500 });
   await toast.getByRole("button", { name: "Undo" }).click();
   await expect(page.locator("article.job").first()).toHaveAttribute("data-id", firstId, { timeout: 1_000 });
-  await expect.poll(async () => (await feedbackOf(firstId)).row?.outcome).toBe(-1); // Undo is recorded too
+  await expect.poll(async () => (await feedbackOf(firstId)).row?.outcome).toBe(0); // Undo clears the apply
   await applyFirst();
   await page.getByRole("tab", { name: "Applied" }).click(); // leaving Yours sends the jobs seen there
   await expect
@@ -126,7 +153,7 @@ test("a visitor browses, signs in, adds a resume, gets scored matches, clicks Ap
   await expect(clicked).toContainText(/Applied \d{1,2} [A-Z][a-z]{2}/);
   await clicked.getByRole("button", { name: "Move back" }).click();
   await expect(page.getByRole("heading", { name: "Nothing applied to yet" })).toBeVisible({ timeout: 1_000 });
-  await expect.poll(async () => (await feedbackOf(firstId)).row?.outcome).toBe(-1);
+  await expect.poll(async () => (await feedbackOf(firstId)).row?.outcome).toBe(0);
 
   await page.getByRole("button", { name: /Account menu/ }).click();
   await page.getByRole("menuitem", { name: "Your profile" }).click();
