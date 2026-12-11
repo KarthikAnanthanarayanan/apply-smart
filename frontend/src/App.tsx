@@ -16,7 +16,7 @@ import { filterKey, NO_FILTERS, passesFilters, type Filters } from "./features/j
 import { canAnimate, cardOf, closeUp, flyFromTab, flyToTab } from "./features/jobs/flyToTab";
 import { shownCards } from "./features/jobs/JobCard";
 import { blankDraft, draftChanged, draftFromProfile, draftFromResume, profileFromDraft, type Draft } from "./features/profile/draft";
-import { ParsingDialog, PARSING_STEPS, type ParsingState } from "./features/upload/ParsingDialog";
+import { ParsingDialog, PARSING_STEPS, type ParsingState } from "./features/profile/ParsingDialog";
 import { AUTH_KEY, loadSupabase, mayBeSignedIn, signInCallback } from "./lib/auth";
 import { cine, cineEnd, cineStart } from "./lib/cine";
 import { config } from "./lib/config";

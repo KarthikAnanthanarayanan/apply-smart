@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { UploadIcon } from "../components/Icons";
 import { blankDraft, draftChanged, type Draft } from "../features/profile/draft";
 import { EducationField, LevelField, RolesField } from "../features/profile/fields";
-import { RESUME_ACCEPT } from "../features/upload/resumeFile";
+import { RESUME_ACCEPT } from "../features/profile/resumeFile";
 import { stillMotion } from "../lib/motion";
 
 // The basics start open when there's a draft already, e.g. back from signing in, and only opening them by hand moves

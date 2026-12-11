@@ -2,7 +2,7 @@ import { useState, type ChangeEvent, type ReactNode } from "react";
 import { BinIcon, EditIcon, UploadIcon } from "../components/Icons";
 import type { Draft, RoleDraft } from "../features/profile/draft";
 import { EducationField, LevelField, RolesField } from "../features/profile/fields";
-import { RESUME_ACCEPT } from "../features/upload/resumeFile";
+import { RESUME_ACCEPT } from "../features/profile/resumeFile";
 
 const icon = (children: ReactNode) => (
   <svg
