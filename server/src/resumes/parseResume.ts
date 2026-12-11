@@ -20,7 +20,7 @@ import { summaryNamesCandidate } from "./summary.js";
 import type { ParseResumeData } from "./resumes.js";
 import { UNSUPPORTED_FILE } from "./uploadResume.js";
 import { errorMessage } from "../shared/errors.js";
-import { retrySave } from "../shared/retrySave.js";
+import { retrySave } from "./retrySave.js";
 
 const MIN_TEXT_CHARS = 200; // less than this is a scanned or image-only resume
 const MAX_TEXT_CHARS = 30_000; // about 10 pages, keeps one Gemini request small
