@@ -69,9 +69,8 @@ export async function ingestCompany(company: Company, lastAttempt: boolean): Pro
   }
 
   let rows = filterJobs(company.id, fetched.jobs, Date.parse(ingestedAt), stored);
-  // A Prosple role keeps the employer it names (none, for a role Prosple names none for); every other board's jobs are
-  // the company's own.
-  for (const row of rows) if (row.company_name === undefined) row.company_name = company.name;
+  // A Prosple role keeps the employer it names, else Prosple; every other board's jobs are the company's own.
+  for (const row of rows) row.company_name ||= company.name;
 
   const statusError = await updateCompany(company.id, { fetch_failures: 0 }).catch(errorMessage);
   if (statusError) errors.push(`${label}: recording the fetch failed: ${statusError}`);
@@ -109,7 +108,7 @@ export async function ingestCompany(company: Company, lastAttempt: boolean): Pro
   // fetched now.
   const ads = new Map<string, JobRow[]>();
   for (const row of rows) {
-    const employer = (row.company_name ?? company.name).trim().toLowerCase();
+    const employer = row.company_name!.trim().toLowerCase();
     if (!ads.has(employer)) ads.set(employer, []);
     ads.get(employer)!.push(row);
   }
