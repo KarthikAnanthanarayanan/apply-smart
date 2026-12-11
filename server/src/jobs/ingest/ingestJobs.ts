@@ -59,7 +59,6 @@ export async function ingestCompany(company: Company, lastAttempt: boolean): Pro
 
   const ingestedAt = new Date().toISOString();
   const fetched = await knownBoard.run(new Set(stored.keys()), () => fetchJobs(company.job_board, company.company_board_id));
-  if (!fetched.ok && fetched.skipped) return [];
   if (!fetched.ok) {
     const fetchError = `${label}: fetch failed: ${fetched.reason}`;
     if (!lastAttempt) return [fetchError];

@@ -23,7 +23,12 @@ export function requireEnv<const Names extends readonly string[]>(...names: Name
   return names.map((name) => process.env[name]!.trim()) as { [K in keyof Names]: string };
 }
 
-const [geminiApiKey, geminiModel] = requireEnv("GEMINI_API_KEY", "GEMINI_MODEL");
+const [geminiApiKey, geminiModel, prospleClientId, prospleClientSecret] = requireEnv(
+  "GEMINI_API_KEY",
+  "GEMINI_MODEL",
+  "PROSPLE_CLIENT_ID",
+  "PROSPLE_CLIENT_SECRET",
+);
 // Asked when GEMINI_MODEL refuses a request (429): a stable paid model that takes the same request, thinking level
 // minimal included (gemini-3.8-flash and Gemini 4 refuse minimal). "none": no fallback.
 const fallback = process.env.GEMINI_FALLBACK_MODEL?.trim() || "gemini-3.6-flash";
@@ -62,4 +67,6 @@ export const settings = {
   boardRequestTimeoutMs: readPositiveInt("BOARD_REQUEST_TIMEOUT_MS") ?? 15_000,
   boardRequestRetries: readPositiveInt("BOARD_REQUEST_RETRIES") ?? 5,
   boardPageIntervalMs: readPositiveInt("BOARD_PAGE_INTERVAL_MS") ?? 1_000,
+  prospleClientId,
+  prospleClientSecret,
 };

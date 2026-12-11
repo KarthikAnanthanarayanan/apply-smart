@@ -47,13 +47,6 @@ const QUERY = `query Opportunities($parameters: OpportunitiesSearchInput!) {
 }`;
 
 export async function fetchJobs(siteId: string): Promise<FetchJobsResult> {
-  // From the server's env: both values, or none.
-  const clientId = process.env.PROSPLE_CLIENT_ID?.trim();
-  const clientSecret = process.env.PROSPLE_CLIENT_SECRET?.trim();
-  if (!clientId || !clientSecret) {
-    console.log("prosple: no credentials, skipped");
-    return { ok: false, reason: "no credentials, skipped", skipped: true };
-  }
   const origin = SITE_ORIGINS[siteId];
   if (!origin) return { ok: false, reason: `not a Prosple site this fetcher knows: ${siteId}` };
 
@@ -77,7 +70,7 @@ export async function fetchJobs(siteId: string): Promise<FetchJobsResult> {
     const res = await politeGet(ENDPOINT, {
       accept: "application/json",
       json: { query: QUERY, variables: { parameters } },
-      headers: { "x-prosple-client-id": clientId, "x-prosple-client-secret": clientSecret },
+      headers: { "x-prosple-client-id": settings.prospleClientId, "x-prosple-client-secret": settings.prospleClientSecret },
     });
     if (!res.ok) {
       // Prosple answers a missing or wrong id and secret with UNAUTHENTICATED ("Invalid Client Credentials."), as an HTTP 500.

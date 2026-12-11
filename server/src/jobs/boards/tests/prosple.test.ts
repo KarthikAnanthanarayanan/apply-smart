@@ -11,16 +11,14 @@ const NOW = Date.parse("2026-12-04T00:00:00.000Z");
 const ORIGIN = "https://au.prosple.com";
 
 const realFetch = globalThis.fetch;
-const realEnv = { ...process.env };
-const pageInterval = settings.boardPageIntervalMs;
+const real = { ...settings };
 before(() => {
   settings.boardPageIntervalMs = 0;
-  process.env.PROSPLE_CLIENT_ID = " id-1 ";
-  process.env.PROSPLE_CLIENT_SECRET = "secret-1";
+  settings.prospleClientId = "id-1";
+  settings.prospleClientSecret = "secret-1";
 });
 after(() => {
-  settings.boardPageIntervalMs = pageInterval;
-  process.env = realEnv;
+  Object.assign(settings, real);
 });
 afterEach(() => {
   globalThis.fetch = realFetch;
@@ -66,23 +64,6 @@ describe("prosple fetchJobs", () => {
     assert.deepEqual(asked[1]!.body.variables.parameters.range, { limit: 8, searchAfter: ["1764806400000", "40211"] });
     assert.equal(asked[0]!.headers.get("x-prosple-client-id"), "id-1");
     assert.equal(asked[0]!.headers.get("x-prosple-client-secret"), "secret-1");
-  });
-
-  it("without credentials, logs that it skipped and asks for nothing", async () => {
-    const asked = serve(() => new Response("{}"));
-    const logged: string[] = [];
-    const log = console.log;
-    console.log = (line: string) => logged.push(line);
-    delete process.env.PROSPLE_CLIENT_SECRET;
-    try {
-      const res = await fetchJobs("6");
-      assert.deepEqual(res, { ok: false, reason: "no credentials, skipped", skipped: true });
-    } finally {
-      console.log = log;
-      process.env.PROSPLE_CLIENT_SECRET = "secret-1";
-    }
-    assert.equal(asked.length, 0);
-    assert.deepEqual(logged, ["prosple: no credentials, skipped"]);
   });
 
   it("fails, closing nothing, when a page doesn't load, Prosple refuses us, errors or changes shape, or stops early", async () => {
