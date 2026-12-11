@@ -8,7 +8,7 @@ export async function crawlSearched(indexId: string): Promise<boolean> {
 }
 
 // Records a finished search of a snapshot, keeping the first record when one is already saved.
-export async function saveCrawlRun(run: { index_id: string; discovered: number; inserted: number }): Promise<void> {
-  const { error } = await supabase.from("crawl_runs").upsert(run, { onConflict: "index_id", ignoreDuplicates: true });
-  if (error) throw new Error(`Could not save crawl run ${run.index_id}: ${error.message}`);
+export async function saveCrawlRun(indexId: string): Promise<void> {
+  const { error } = await supabase.from("crawl_runs").upsert({ index_id: indexId }, { onConflict: "index_id", ignoreDuplicates: true });
+  if (error) throw new Error(`Could not save crawl run ${indexId}: ${error.message}`);
 }

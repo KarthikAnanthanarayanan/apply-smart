@@ -296,22 +296,14 @@ export async function verifyCandidates(candidates: CompanyCandidate[]) {
   return { kept, skipped };
 }
 
-interface DiscoveryResult {
-  indexId: string;
-  discovered: number; // boards in the snapshot not already in companies
-  kept: number; // with an Australian job
-  skipped: number; // fetch failed
-  inserted: number;
-}
-
-// Searches Common Crawl's newest snapshot for job boards and saves those with an Australian job. Returns null without
+// Searches Common Crawl's newest snapshot for job boards and saves those with an Australian job. Stops without
 // querying the index when a run already finished searching that snapshot (crawl_runs): Common Crawl publishes about
 // monthly and discovery runs weekly. Boards already in companies are left out before anything is fetched.
-export async function discoverCompanies(): Promise<DiscoveryResult | null> {
+export async function discoverCompanies(): Promise<void> {
   const indexId = await getNewestIndexId();
   if (await crawlSearched(indexId)) {
     console.log(`${indexId}: already searched, waiting for a newer snapshot`);
-    return null;
+    return;
   }
   const saved = await loadSavedBoards();
   const candidates = (await discoverCandidates(indexId)).filter((c) => !saved.has(`${c.job_board}:${c.company_board_id.toLowerCase()}`));
@@ -320,19 +312,8 @@ export async function discoverCompanies(): Promise<DiscoveryResult | null> {
   const { inserted, failedBatches, failedRows } = await upsertCompanies(kept);
   if (failedBatches > 0) throw new Error(`${indexId}: ${failedRows} of ${kept.length} verified boards failed to save`);
 
-  await saveCrawlRun({
-    index_id: indexId,
-    discovered: candidates.length,
-    inserted,
-  });
+  await saveCrawlRun(indexId);
   console.log(`${indexId}: ${candidates.length} discovered, ${kept.length} with an Australian job, ${skipped} skipped, ${inserted} new`);
-  return {
-    indexId,
-    discovered: candidates.length,
-    kept: kept.length,
-    skipped,
-    inserted,
-  };
 }
 
 // The board ids in urls captured from jobBoard's sources, as discovery reads them.
