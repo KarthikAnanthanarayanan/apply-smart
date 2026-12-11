@@ -37,13 +37,20 @@ export function isPrivateBoard(boardId: string): boolean {
 }
 
 // Type of what ccGet returns
-type CcResult = { ok: true; body: Buffer } | { ok: false; status: number | null; reason: string };
+type CcFailure = { ok: false; status: number | null; reason: string };
+type CcResult = { ok: true; body: Buffer } | CcFailure;
 
 let lastCcRequestEndedAt = 0; // global variable for timing for rate-limits
 
-// Sends a GET request to CC with ratelimits
+// Sends a GET request to CC with ratelimits, at most COMMON_CRAWL.maxAttempts times: again only when the server is
+// busy or the request failed, backing off longer each time. Returns the last failure once the attempts run out.
 async function ccGet(url: string, range?: string): Promise<CcResult> {
-  for (let attempt = 1; ; attempt++) {
+  let failure: CcFailure = { ok: false, status: null, reason: "not tried" };
+  for (let attempt = 1; attempt <= COMMON_CRAWL.maxAttempts; attempt++) {
+    if (attempt > 1) {
+      console.warn(`Common Crawl ${failure.reason}, retrying: ${url}`);
+      await sleep(COMMON_CRAWL.retryDelayMs * (attempt - 1));
+    }
     const wait = lastCcRequestEndedAt + COMMON_CRAWL.delayMs - Date.now();
     if (wait > 0) await sleep(wait);
 
@@ -52,28 +59,17 @@ async function ccGet(url: string, range?: string): Promise<CcResult> {
         headers: range ? { Range: `bytes=${range}` } : {},
         signal: AbortSignal.timeout(COMMON_CRAWL.timeoutMs),
       });
-      if (isBusy(res.status) && attempt < COMMON_CRAWL.maxAttempts) {
-        console.warn(`Common Crawl ${res.status}, retrying: ${url}`);
-        await res.body?.cancel();
-        await sleep(COMMON_CRAWL.retryDelayMs * attempt);
-        continue;
-      }
-      if (!res.ok) {
-        await res.body?.cancel();
-        return { ok: false, status: res.status, reason: `HTTP ${res.status} ${res.statusText}` };
-      }
-      return { ok: true, body: Buffer.from(await res.arrayBuffer()) };
+      if (res.ok) return { ok: true, body: Buffer.from(await res.arrayBuffer()) };
+      await res.body?.cancel();
+      failure = { ok: false, status: res.status, reason: `HTTP ${res.status} ${res.statusText}` };
+      if (!isBusy(res.status)) return failure;
     } catch (err) {
-      if (attempt < COMMON_CRAWL.maxAttempts) {
-        console.warn(`Common Crawl request failed, retrying: ${url}`);
-        await sleep(COMMON_CRAWL.retryDelayMs * attempt);
-        continue;
-      }
-      return { ok: false, status: null, reason: errorMessage(err) };
+      failure = { ok: false, status: null, reason: errorMessage(err) };
     } finally {
       lastCcRequestEndedAt = Date.now();
     }
   }
+  return failure;
 }
 
 // Common Crawl is overloaded (5xx, its "Slow Down" 503) or rate limiting us (429).
