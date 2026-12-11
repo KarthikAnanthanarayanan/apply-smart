@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { oneLine } from "../ai/prompts/promptText.js";
+import { oneLine } from "../shared/text.js";
 
 // Entry covers students, interns, graduates and juniors; senior covers leads, managers and executives.
 export const LEVELS = ["entry", "mid", "senior"] as const;

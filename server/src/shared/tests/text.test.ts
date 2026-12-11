@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { ConfirmedProfileSchema } from "../../../resumes/profile.js";
-import { validJob } from "../../../jobs/boards/shared/http.js";
+import { ConfirmedProfileSchema } from "../../resumes/profile.js";
+import { validJob } from "../../jobs/boards/shared/http.js";
 
 describe("titles and roles", () => {
   it("are kept on one line when a job is read from its board", () => {
