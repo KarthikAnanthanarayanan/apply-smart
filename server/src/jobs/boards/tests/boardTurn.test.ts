@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { syncConcurrency, withBoardTurn } from "../shared/boardTurn.js";
+import { settings } from "../../../shared/env.js";
 
 describe("syncConcurrency", () => {
   it("syncs as many of a board's companies at once as SYNC_OWN_HOST_CONCURRENCY says for boards with a host per company, at most SYNC_CONCURRENCY_MAX", () => {
@@ -13,7 +14,8 @@ describe("syncConcurrency", () => {
 
 describe("withBoardTurn", () => {
   it("runs no more of a board's companies at once than syncConcurrency", async () => {
-    process.env.SYNC_CONCURRENCY_MAX = "1";
+    const max = settings.syncConcurrencyMax;
+    settings.syncConcurrencyMax = 1;
     const events: string[] = [];
     await Promise.all([
       withBoardTurn("bamboohr", async () => {
@@ -23,7 +25,7 @@ describe("withBoardTurn", () => {
       }),
       withBoardTurn("bamboohr", async () => events.push("other start")),
     ]);
-    delete process.env.SYNC_CONCURRENCY_MAX;
+    settings.syncConcurrencyMax = max;
     assert.deepEqual(events, ["acme start", "acme end", "other start"]);
   });
 

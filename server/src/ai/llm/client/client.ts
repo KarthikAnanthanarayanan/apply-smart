@@ -1,8 +1,6 @@
 import { GoogleGenAI } from "@google/genai";
-import { geminiSettings, numberSettings } from "../../../shared/env.js";
+import { settings } from "../../../shared/env.js";
 import { GeminiBusyError } from "./errors.js";
-import { mockFetch } from "./fakeGemini.js";
-import { geminiMode } from "./mode.js";
 
 const RETRYABLE_STATUSES = new Set([429, 503]);
 
@@ -10,8 +8,8 @@ let client: GoogleGenAI | undefined;
 
 export function geminiClient(): GoogleGenAI {
   client ??= new GoogleGenAI({
-    apiKey: geminiSettings().apiKey,
-    httpOptions: { fetch: busyAwareFetch(geminiMode() === "mock" ? mockFetch : globalFetch) },
+    apiKey: settings.geminiApiKey,
+    httpOptions: { fetch: busyAwareFetch(globalFetch) },
   });
   return client;
 }
@@ -24,7 +22,7 @@ export const busyAwareFetch =
   (transport: typeof fetch): typeof fetch =>
   async (input, init) => {
     // The SDK has no timeout, so a request Gemini never answers would hold its slot forever.
-    const timeout = AbortSignal.timeout(numberSettings.geminiRequestTimeoutMs());
+    const timeout = AbortSignal.timeout(settings.geminiRequestTimeoutMs);
     const signal = init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
     const res = await transport(input, { ...init, signal });
     if (!RETRYABLE_STATUSES.has(res.status)) return res;

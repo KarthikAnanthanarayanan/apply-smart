@@ -5,9 +5,6 @@ import { EMBEDDING_DIMENSIONS, embedBatchSize, embedByBatch, embedContent } from
 import { generateContent } from "../generate.js";
 import { GeminiDailyQuotaError } from "../errors.js";
 
-process.env.GEMINI_API_KEY ||= "test-key";
-process.env.GEMINI_MODEL ||= "test-model";
-
 const answer = () => Response.json({ candidates: [{ content: { parts: [{ text: "[]" }] } }] });
 // A 429 as Gemini sends it, naming the quota that was hit.
 const tooMany = (quotaId: string) =>

@@ -2,8 +2,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { JobState } from "@google/genai";
 import { geminiClient } from "./client.js";
 import { isOnDemand } from "./gate.js";
-import { geminiMode } from "./mode.js";
-import { geminiSettings, numberSettings } from "../../../shared/env.js";
+import { settings } from "../../../shared/env.js";
 import { usableLimit } from "./pacing.js";
 import { withRetries } from "./retries.js";
 import { errorMessage } from "../../../shared/errors.js";
@@ -24,15 +23,9 @@ const BATCH_DONE = new Set<string>([
 
 export async function embedByBatch(texts: string[], pollMs = BATCH_POLL_MS): Promise<number[][]> {
   if (texts.length === 0) return [];
-  if (geminiMode() === "mock") {
-    const vectors: number[][] = [];
-    for (let start = 0; start < texts.length; start += MAX_EMBED_TEXTS)
-      vectors.push(...(await embedContent(texts.slice(start, start + MAX_EMBED_TEXTS))));
-    return vectors;
-  }
   const ai = geminiClient();
   let job = await ai.batches.createEmbeddings({
-    model: geminiSettings().embeddingModel,
+    model: settings.geminiEmbeddingModel,
     src: {
       inlinedRequests: {
         contents: texts.map((text) => ({ role: "user", parts: [{ text }] })),
@@ -61,10 +54,9 @@ export async function embedByBatch(texts: string[], pollMs = BATCH_POLL_MS): Pro
 // One embedding per text
 export async function embedContent(texts: string[]): Promise<number[][]> {
   if (texts.length > MAX_EMBED_TEXTS) throw new Error(`At most ${MAX_EMBED_TEXTS} texts per embedding request`);
-  const model = geminiSettings().embeddingModel;
-  const response = await withRetries(texts.length, numberSettings.geminiEmbedTextsPerMinute(), (ai) =>
+  const response = await withRetries(texts.length, settings.geminiEmbedTextsPerMinute, (ai) =>
     ai.models.embedContent({
-      model,
+      model: settings.geminiEmbeddingModel,
       contents: texts.map((text) => ({ role: "user", parts: [{ text }] })),
       config: { outputDimensionality: EMBEDDING_DIMENSIONS },
     }),
@@ -82,5 +74,5 @@ function checked(vectors: number[][], texts: string[], source: string): number[]
 // Texts per embedding request: on demand, all one request takes; in the background, no more than its share of a minute's
 // (we are capped by the free tier: 100 a minute and 1,000 a day, of which background work may use 800).
 export function embedBatchSize(): number {
-  return isOnDemand() ? MAX_EMBED_TEXTS : Math.min(MAX_EMBED_TEXTS, usableLimit(numberSettings.geminiEmbedTextsPerMinute(), false));
+  return isOnDemand() ? MAX_EMBED_TEXTS : Math.min(MAX_EMBED_TEXTS, usableLimit(settings.geminiEmbedTextsPerMinute, false));
 }

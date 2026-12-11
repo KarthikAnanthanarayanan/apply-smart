@@ -16,7 +16,6 @@ import {
 } from "../worker/queues.js";
 import { API_PREFIX, createApp, readApiPort, readCorsOrigins, readProxyHops } from "./app.js";
 import { readJwks, userIdFromToken } from "./middleware/auth.js";
-import { checkSettings } from "../shared/env.js";
 import { cachedFirstPage, isFirstPage, listFeed } from "../jobs/search/listFeed.js";
 import { countActiveBoards, countJobs, loadJobKinds } from "../../../database/queries/feed.js";
 import { countMatches, countMatchViews, setApplied } from "../../../database/queries/matches.js";
@@ -27,7 +26,6 @@ import { addressReader } from "./clientAddress.js";
 import type { JobStats } from "./types.js";
 import { ScoringRelay } from "./scoringStream.js";
 
-checkSettings();
 const corsOrigins = readCorsOrigins(process.env.CORS_ORIGINS);
 const proxyHops = readProxyHops(process.env.TRUSTED_PROXY_HOPS);
 const port = readApiPort(process.env.API_PORT);

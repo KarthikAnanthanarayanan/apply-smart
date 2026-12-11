@@ -30,7 +30,7 @@ import {
   wordKey,
 } from "./shared/names.js";
 import { explicitlyAustralian, MAX_LISTED_PLACES, placeJob } from "../location/normalise.js";
-import { numberSettings } from "../../shared/env.js";
+import { settings } from "../../shared/env.js";
 
 const PAGE_SIZE = 20; // Workday rejects a larger limit with 400.
 // Workday's total stops at 2,000. Paging past it is a tenant ignoring offset or claiming more, which would otherwise page
@@ -120,7 +120,7 @@ async function confirmInAustralia(jobs: AtsJob[], companyBoardId: string, wait: 
       confirmed.push(job);
       continue;
     }
-    await wait(numberSettings.boardPageIntervalMs());
+    await wait(settings.boardPageIntervalMs);
     const detail = await fetchPostingInfo(companyBoardId, job.boardJobId);
     if (!detail.ok) {
       confirmed.push(job);
@@ -149,7 +149,7 @@ async function fetchCompanyName(
 ): Promise<{ name: string; kind: NameKind } | null> {
   const jobPage = jobPageOn(jobs, new URL(origin).hostname);
   const jobHtml = jobPage ? await getText(jobPage) : null;
-  if (jobPage) await pacing.wait(numberSettings.boardPageIntervalMs());
+  if (jobPage) await pacing.wait(settings.boardPageIntervalMs);
   const siteHtml = await getText(`${origin}/${site}`);
   const texts = siteHtml
     ? [
@@ -435,7 +435,7 @@ async function fetchAll(
   if (!start.ok) return start;
   const postings = [...start.postings];
   for (let offset = PAGE_SIZE; offset < Math.min(start.total, MAX_POSTINGS); offset += PAGE_SIZE) {
-    await wait(numberSettings.boardPageIntervalMs());
+    await wait(settings.boardPageIntervalMs);
     const page = await fetchPage(url, appliedFacets, offset);
     if (!page.ok) return page;
     if (page.postings.length === 0) break;

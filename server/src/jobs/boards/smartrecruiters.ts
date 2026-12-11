@@ -14,7 +14,7 @@ import {
 import { withMetadata } from "../metadata.js";
 import { withCompanyName } from "./shared/names.js";
 import { joinAddress, placeJob } from "../location/normalise.js";
-import { numberSettings } from "../../shared/env.js";
+import { settings } from "../../shared/env.js";
 
 const PAGE_SIZE = 100;
 const MAX_PAGES = 100; // 10,000 postings
@@ -26,7 +26,7 @@ export async function fetchJobs(companyBoardId: string, wait: (ms: number) => Pr
   const postings: Record<string, unknown>[] = [];
   for (let page = 0; ; page++) {
     if (page >= MAX_PAGES) return { ok: false, reason: `more than ${MAX_PAGES * PAGE_SIZE} jobs` }; // closing the rest would be wrong
-    if (page > 0) await wait(numberSettings.boardPageIntervalMs());
+    if (page > 0) await wait(settings.boardPageIntervalMs);
     const res = await getJsonRetrying(
       `${API}/${encodeURIComponent(companyBoardId)}/postings?country=au&limit=${PAGE_SIZE}&offset=${page * PAGE_SIZE}`,
     );

@@ -12,7 +12,6 @@
     "test": "vitest run --config project/config/vite.config.ts",
     "e2e": "playwright test -c project/config/playwright.config.ts",
     "e2e:clickthrough": "playwright test -c project/config/playwright.config.ts project/tests/e2e/clickthrough.spec.ts --project=desktop",
-    "e2e:uploads": "E2E_GEMINI=mock playwright test -c project/config/playwright.config.ts project/tests/e2e/uploads.spec.ts --project=desktop",
     "perf": "npm run perf:build && npm run perf:lighthouse && npm run perf:timing",
     "perf:build": "vite build --config project/config/vite.config.ts --mode development --outDir tests/perf/dist",
     "perf:lighthouse": "node project/tests/perf/lighthouse.mjs",

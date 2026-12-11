@@ -3,7 +3,7 @@ import { PgBoss, type ConstructorOptions, type JobWithMetadata, type Queue } fro
 import type { JobBoard } from "../jobs/boards/shared/http.js";
 import { countUnfinishedJobs, countUnfinishedUserJobs, newestUserJobFailed, replaceQueuedData } from "../../../database/queries/pgboss.js";
 import { errorMessage } from "../shared/errors.js";
-import { numberSettings, requireEnv } from "../shared/env.js";
+import { settings, requireEnv } from "../shared/env.js";
 
 // The nightly chain, each step queued when the one before it finishes:
 //   dispatch-job-syncs (3am) -> sync-{board}-jobs -> embed-jobs -> cleanse-data
@@ -66,9 +66,9 @@ export const QUEUE_SETTINGS: Record<string, QueueSettings> = {
     Object.values(SYNC_JOBS_QUEUES).map((queue) => [
       queue,
       {
-        ...step(numberSettings.syncJobExpireMinutes() * 60, numberSettings.syncJobRetryDelayMinutes() * 60),
+        ...step(settings.syncJobExpireMinutes * 60, settings.syncJobRetryDelayMinutes * 60),
         policy: "singleton",
-        deleteAfterSeconds: numberSettings.syncJobsKeptDays() * 24 * HOUR,
+        deleteAfterSeconds: settings.syncJobsKeptDays * 24 * HOUR,
       },
     ]),
   ),

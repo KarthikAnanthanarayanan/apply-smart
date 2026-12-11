@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
+import { describe, it } from "node:test";
 import { readFileSync } from "node:fs";
-import { mockFetch } from "../../ai/llm/client/fakeGemini.js";
 import type { ResumeProfile } from "../../resumes/profile.js";
 import { candidateFacts } from "../factChecks.js";
 import { MATCH_FORMULA, MODEL } from "../matchFormula.js";
@@ -238,26 +237,6 @@ describe("describe", () => {
 });
 
 describe("scoreMatches and Gemini", () => {
-  const realFetch = globalThis.fetch;
-  afterEach(() => {
-    globalThis.fetch = realFetch;
-  });
-
-  it("sends Gemini nothing: a run is SQL with the trained weights", async () => {
-    const urls: string[] = [];
-    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = input instanceof Request ? input.url : String(input);
-      urls.push(url);
-      return mockFetch(url, init);
-    }) as typeof fetch;
-    // A profile whose embedding is stale and a role without a summary: neither is embedded by the run.
-    const { deps, calls } = fakes({ loadProfile: async () => ({ ...SAVED, profile_hash: "older", role_summaries: [null, null, null] }) });
-    const result = await scoreMatches("u1", deps, { now: NOW });
-    assert.deepEqual(result.errors, []);
-    assert.equal(calls.scored.length, 1);
-    assert.deepEqual(urls, []);
-  });
-
   it("imports no embedding or Gemini code", () => {
     const source = readFileSync(new URL("../scoreMatches.ts", import.meta.url), "utf8");
     assert.doesNotMatch(source, /ai\/(embeddings|llm)\//);

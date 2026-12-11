@@ -4,7 +4,7 @@ import { geminiClient } from "./client.js";
 import { checkDailyQuota, useUpDailyQuota } from "./dailyQuota.js";
 import { GeminiBusyError, GeminiDailyQuotaError, GeminiRefusedError } from "./errors.js";
 import { FairLine, type Requester } from "./fairLine.js";
-import { generationLimits, generationModels } from "./generationSettings.js";
+import { settings } from "../../../shared/env.js";
 import { retryAfterMs, retryDelayMs } from "./retries.js";
 
 const QUICK_RETRY_MS = 1_000; // the one quick retry of a refused (429) request, when Gemini doesn't say how long to wait
@@ -13,7 +13,7 @@ const MAX_BUSY_ATTEMPTS = 4; // an overloaded model (503) is retried with backof
 
 // Every generation request in this process waits its turn here (fairLine.ts): at most GEMINI_GENERATE_MAX_IN_FLIGHT at
 // once and GEMINI_GENERATE_REQUESTS_PER_MINUTE a minute, one per user, first tries before retries.
-const line = new FairLine(generationLimits);
+const line = new FairLine(() => ({ maxInFlight: settings.geminiGenerateMaxInFlight, perWindow: settings.geminiGenerateRequestsPerMinute }));
 
 let unnamed = 0;
 
@@ -23,7 +23,7 @@ export async function generateContent(
   params: Omit<GenerateContentParameters, "model">,
   requester: Requester = { key: `unnamed:${++unnamed}` },
 ): Promise<GenerateContentResponse> {
-  const models = generationModels();
+  const models = settings.geminiFallbackModel ? [settings.geminiModel, settings.geminiFallbackModel] : [settings.geminiModel];
   const refusals: Error[] = [];
   for (const [index, model] of models.entries()) {
     try {

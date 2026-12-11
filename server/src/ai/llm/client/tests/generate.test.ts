@@ -3,10 +3,10 @@ import { afterEach, describe, it } from "node:test";
 import { runOnDemand } from "../gate.js";
 import { generateContent } from "../generate.js";
 import { GeminiDailyQuotaError, GeminiRefusedError } from "../errors.js";
+import { settings } from "../../../../shared/env.js";
 
-process.env.GEMINI_API_KEY ||= "test-key";
-process.env.GEMINI_MODEL = "primary-model";
-process.env.GEMINI_FALLBACK_MODEL = "fallback-model";
+settings.geminiModel = "primary-model";
+settings.geminiFallbackModel = "fallback-model";
 
 const answer = () => Response.json({ candidates: [{ content: { parts: [{ text: "[]" }] } }] });
 // A 429 as Gemini sends it, naming the quota that was hit and how long to wait.
@@ -49,7 +49,8 @@ afterEach(() => {
 
 describe("generateContent", () => {
   it("abandons a request Gemini never answers, freeing its slot for the next one", async () => {
-    process.env.GEMINI_REQUEST_TIMEOUT_MS = "50";
+    const timeoutMs = settings.geminiRequestTimeoutMs;
+    settings.geminiRequestTimeoutMs = 50;
     try {
       globalThis.fetch = ((_input: unknown, init?: RequestInit) =>
         new Promise((_resolve, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal!.reason)))) as typeof fetch;
@@ -62,7 +63,7 @@ describe("generateContent", () => {
       globalThis.fetch = (async () => answer()) as typeof fetch;
       assert.equal((await runOnDemand(() => generateContent({ contents: "hi" }))).text, "[]");
     } finally {
-      delete process.env.GEMINI_REQUEST_TIMEOUT_MS;
+      settings.geminiRequestTimeoutMs = timeoutMs;
     }
   });
 
@@ -122,13 +123,13 @@ describe("failing over on a 429", () => {
   });
 
   it("has no fallback when GEMINI_FALLBACK_MODEL is none", async () => {
-    process.env.GEMINI_FALLBACK_MODEL = "none";
+    settings.geminiFallbackModel = null;
     try {
       const models = byModel({ "primary-model": () => tooMany(PER_MINUTE) });
       await assert.rejects(generateContent({ contents: "hi" }), GeminiRefusedError);
       assert.deepEqual(models, ["primary-model", "primary-model"]);
     } finally {
-      process.env.GEMINI_FALLBACK_MODEL = "fallback-model";
+      settings.geminiFallbackModel = "fallback-model";
     }
   });
 });

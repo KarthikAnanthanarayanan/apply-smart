@@ -16,7 +16,6 @@ import { fillMissingSummaries } from "../matching/userRoles.js";
 import { retrainFromUsers } from "../matching/retrainFromUsers.js";
 import { parseResume } from "../resumes/parseResume.js";
 import { warmReaders } from "../resumes/extractText.js";
-import { PARSE_CONCURRENCY } from "../resumes/parseConcurrency.js";
 import type { ParseResumeData } from "../resumes/resumes.js";
 import { runOnDemand } from "../ai/llm/client/gate.js";
 import {
@@ -41,10 +40,9 @@ import {
   startBoss,
 } from "./queues.js";
 import type { JobBoard } from "../jobs/boards/shared/http.js";
-import { checkSettings, numberSettings } from "../shared/env.js";
+import { settings } from "../shared/env.js";
 import { closeDatabasePool } from "../shared/database.js";
 
-checkSettings();
 // WORKER_SCHEDULES=off (project/config/env/server/.env.local) keeps the nightly and weekly runs from starting by themselves, so a local
 // worker never sends Gemini a whole night's work.
 const schedulesOn = process.env.WORKER_SCHEDULES?.trim() !== "off";
@@ -68,12 +66,11 @@ await boss.work(DISPATCH_JOB_SYNCS, () =>
     }
 
     let queued = 0;
-    const batchSize = numberSettings.syncInsertBatchSize(); // companies per pg-boss insert
     for (const [board, boardCompanies] of byBoard) {
-      for (let start = 0; start < boardCompanies.length; start += batchSize) {
+      for (let start = 0; start < boardCompanies.length; start += settings.syncInsertBatchSize) {
         const ids = await boss.insert(
           SYNC_JOBS_QUEUES[board],
-          boardCompanies.slice(start, start + batchSize).map((company) => ({
+          boardCompanies.slice(start, start + settings.syncInsertBatchSize).map((company) => ({
             data: company,
             singletonKey: `company:${company.id}`, // per-company/board singleton key so same one isn't repeated concurrently.
           })),
@@ -148,7 +145,7 @@ await boss.work<{ userId: string; incremental?: boolean }, void, { includeMetada
 warmReaders();
 const parseOptions = {
   includeMetadata: true,
-  localConcurrency: PARSE_CONCURRENCY,
+  localConcurrency: settings.resumeParseConcurrency,
   notifyPollingIntervalSeconds: NOTIFY_POLLING_SECONDS,
 } as const;
 await boss.work<ParseResumeData, void, { includeMetadata: true }>(PARSE_RESUME, parseOptions, async ([job]) => {

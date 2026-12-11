@@ -5,7 +5,7 @@ import { errorMessage } from "../../../shared/errors.js";
 import { oneLine } from "../../../ai/prompts/promptText.js";
 import { tidyTitle } from "../../ingest/tidyTitle.js";
 import type { JobMetadata } from "../../metadata.js";
-import { numberSettings } from "../../../shared/env.js";
+import { settings } from "../../../shared/env.js";
 
 const JOB_BOARDS = [
   "greenhouse",
@@ -77,14 +77,14 @@ const NETWORK_ERROR = "network error";
 type Failure = { ok: false; reason: string; status?: number; retryAfterMs?: number | null };
 type JsonResult = { ok: true; body: unknown } | Failure;
 
-export function getJson(url: string, timeoutMs = numberSettings.boardRequestTimeoutMs()): Promise<JsonResult> {
+export function getJson(url: string, timeoutMs = settings.boardRequestTimeoutMs): Promise<JsonResult> {
   return request(url, { headers: { Accept: "application/json" } }, true, timeoutMs);
 }
 
 const RETRY_STATUSES = new Set([429, 503]);
 
 // getJson, retrying a 429 or 503 after 2s, 4s, 8s... up to BOARD_REQUEST_RETRIES times.
-export function getJsonRetrying(url: string, timeoutMs = numberSettings.boardRequestTimeoutMs()): Promise<JsonResult> {
+export function getJsonRetrying(url: string, timeoutMs = settings.boardRequestTimeoutMs): Promise<JsonResult> {
   return retrying(() => getJson(url, timeoutMs));
 }
 
@@ -99,14 +99,11 @@ export function postJsonRetrying(url: string, body: unknown): Promise<JsonResult
 }
 
 // A page's text, retrying a 429 or 503 like getJsonRetrying.
-export function getTextRetrying(
-  url: string,
-  retries = numberSettings.boardRequestRetries(),
-): Promise<{ ok: true; body: string } | Failure> {
+export function getTextRetrying(url: string, retries = settings.boardRequestRetries): Promise<{ ok: true; body: string } | Failure> {
   return retrying(() => request(url, {}, false), retries) as Promise<{ ok: true; body: string } | Failure>;
 }
 
-async function retrying(send: () => Promise<JsonResult>, retries = numberSettings.boardRequestRetries()): Promise<JsonResult> {
+async function retrying(send: () => Promise<JsonResult>, retries = settings.boardRequestRetries): Promise<JsonResult> {
   for (let attempt = 0; ; attempt++) {
     const res = await send();
     const wait = retryWaitMs(attempt, res.ok ? null : (res.retryAfterMs ?? null));
@@ -117,12 +114,7 @@ async function retrying(send: () => Promise<JsonResult>, retries = numberSetting
 
 // One request, with every kind of failure returned as a reason instead of thrown. Its body is read as JSON when json is
 // set, else as text.
-async function request(
-  url: string,
-  init: RequestInit,
-  json: boolean,
-  timeoutMs = numberSettings.boardRequestTimeoutMs(),
-): Promise<JsonResult> {
+async function request(url: string, init: RequestInit, json: boolean, timeoutMs = settings.boardRequestTimeoutMs): Promise<JsonResult> {
   let res: Response;
   try {
     res = await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import { PgBoss } from "pg-boss";
-import { numberSettings } from "../../shared/env.js";
+import { settings } from "../../shared/env.js";
 import { SCORING_CONNECTIONS } from "../../shared/database.js";
 import {
   API_BOSS_OPTIONS,
@@ -27,7 +27,7 @@ import type { JobWithMetadata } from "pg-boss";
 
 describe("Gemini steps' expiry", () => {
   it("outlasts a step's worst case, so pg-boss never starts it again while it's still running", () => {
-    const geminiWorstMs = 4 * numberSettings.geminiRequestTimeoutMs() + (2_000 + 4_000 + 8_000) * 1.25;
+    const geminiWorstMs = 4 * settings.geminiRequestTimeoutMs + (2_000 + 4_000 + 8_000) * 1.25;
     const extractionMs = 30_000;
     assert.ok(QUEUE_SETTINGS[PARSE_RESUME]!.expireInSeconds! * 1000 > geminiWorstMs + extractionMs);
     assert.ok(QUEUE_SETTINGS[SCORE_MATCHES]!.expireInSeconds! * 1000 > geminiWorstMs);
