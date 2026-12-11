@@ -32,7 +32,7 @@ describe("a board that lists no job while its jobs are stored", { skip: !DATABAS
   // The company as the night's dispatch reads it, then synced: a retry the same night reuses what was dispatched.
   const night = async (attempts = 1) => {
     company.emptied_at = await emptiedAt();
-    for (let attempt = 0; attempt < attempts; attempt++) assert.deepEqual(await ingestCompany(company), []);
+    for (let attempt = 0; attempt < attempts; attempt++) assert.deepEqual(await ingestCompany(company, true), []);
   };
 
   before(async () => {

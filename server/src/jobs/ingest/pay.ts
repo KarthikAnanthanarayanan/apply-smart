@@ -137,12 +137,8 @@ function unitOf(before: string, after: string, top: number): PayUnit | null {
 
 function bounded(first: number, second: number | null, unit: PayUnit, before: string, after: string): Pay | null {
   const [low, high] = LIMITS[unit];
-  const within = (value: number) => value >= low && value <= high;
-  if (second !== null) {
-    if (!within(first) || !within(second) || second < first || second > first * MAX_SPREAD) return null;
-    return { min: first, max: second, unit };
-  }
-  if (!within(first)) return null;
+  if ([first, second ?? first].some((value) => value < low || value > high)) return null;
+  if (second !== null) return second < first || second > first * MAX_SPREAD ? null : { min: first, max: second, unit };
   if (/\bup to\s*$/i.test(before.slice(-12))) return { max: first, unit };
   if (
     /\b(from|starting (at|from)|starts at|min(imum)?( of)?)( (approximately|approx\.?|around|about))?\s*$/i.test(before.slice(-40)) ||
@@ -157,10 +153,11 @@ function bounded(first: number, second: number | null, unit: PayUnit, before: st
 export function payLabel(pay: Pay | null | undefined): string | null {
   if (!pay || (pay.min === undefined && pay.max === undefined)) return null;
   const suffix = pay.unit === "hour" ? "/hr" : pay.unit === "day" ? "/day" : "";
-  const money = (value: number) => (pay.unit === "year" ? `$${Math.round(value / 1_000)}k` : `$${dollars(value)}`);
-  if (pay.min === undefined) return `Up to ${money(pay.max!)}${suffix}`;
-  if (pay.max === undefined) return `From ${money(pay.min)}${suffix}`;
-  const [low, high] = [money(pay.min), money(pay.max)];
+  const [low, high] = [pay.min, pay.max].map((value) =>
+    value === undefined ? null : pay.unit === "year" ? `$${Math.round(value / 1_000)}k` : `$${dollars(value)}`,
+  );
+  if (!low) return `Up to ${high}${suffix}`;
+  if (!high) return `From ${low}${suffix}`;
   return low === high ? `${low}${suffix}` : `${low}–${high}${suffix}`;
 }
 

@@ -1,9 +1,9 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import {
-  getJsonRetrying,
   isRecord,
   NOT_JSON,
   records,
+  request,
   stringOrNull,
   unexpectedShape,
   validJob,
@@ -38,13 +38,13 @@ function changedApi(res: Failure, url: string): Failure {
 }
 
 // The list has a job once per location: [{ id, name, url, locations: [one] }, { same id, another location }, ...].
-export async function fetchJobs(companyBoardId: string, wait: (ms: number) => Promise<unknown> = sleep): Promise<FetchJobsResult> {
+export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult> {
   const items: Record<string, unknown>[] = [];
   for (let page = 0; ; page++) {
     if (page >= MAX_PAGES) return { ok: false, reason: `more than ${MAX_PAGES * PAGE_SIZE} jobs` }; // closing the rest would be wrong
-    if (page > 0) await wait(settings.boardPageIntervalMs);
+    if (page > 0) await sleep(settings.boardPageIntervalMs);
     const url = `${API}/${encodeURIComponent(companyBoardId)}/jobs?pageSize=${PAGE_SIZE}&page=${page}`;
-    const res = await getJsonRetrying(url);
+    const res = await request(url);
     if (!res.ok) return changedApi(res, url);
     if (!isRecord(res.body) || !Array.isArray(res.body.items)) return unexpectedShape("{ items: [...] }");
     items.push(...records(res.body.items));
@@ -105,7 +105,7 @@ export async function fetchDescription(companyBoardId: string, id: string): Prom
 
 async function fetchDetail(companyBoardId: string, id: string): Promise<{ ok: true; job: Record<string, unknown> } | Failure> {
   const url = `${API}/${encodeURIComponent(companyBoardId)}/jobs/${encodeURIComponent(id)}`;
-  const res = await getJsonRetrying(url);
+  const res = await request(url);
   if (!res.ok) return res.status === 404 ? { ok: false, reason: "job not found (404)", status: 404 } : changedApi(res, url);
   if (!isRecord(res.body)) return unexpectedShape("{ description: {...} }");
   return { ok: true, job: res.body };

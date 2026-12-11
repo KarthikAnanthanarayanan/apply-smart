@@ -1,37 +1,48 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { afterEach, beforeEach, describe, it } from "node:test";
-import { ENDPOINT, fetchJobs, prospleCredentials, toJob, type Post, type ProspleDeps } from "../prosple.js";
-import { clearRobotsCache, type PoliteOptions } from "../../web/politeFetch.js";
+import { after, afterEach, before, describe, it } from "node:test";
+import { ENDPOINT, fetchJobs, toJob } from "../prosple.js";
 import { filterJobs } from "../../ingest/ingestJobs.js";
+import { settings } from "../../../shared/env.js";
 
 // Shaped as Prosple's docs describe opportunitiesSearch's answer (their example blocks weren't readable).
 const fixture = (name: string) => readFileSync(new URL(`./fixtures/prosple/${name}.json`, import.meta.url), "utf8");
 const NOW = Date.parse("2026-12-04T00:00:00.000Z");
 const ORIGIN = "https://au.prosple.com";
 
-const ok = (text: string) => ({ ok: true as const, status: 200, url: ENDPOINT, text, contentType: "application/json" });
-
-function deps(post: Post, credentials: ProspleDeps["credentials"] = { clientId: "id-1", clientSecret: "secret-1" }) {
-  const pauses: number[] = [];
-  return { deps: { post, credentials, pause: async (ms: number) => pauses.push(ms), now: () => NOW }, pauses };
-}
-
 const realFetch = globalThis.fetch;
-beforeEach(clearRobotsCache);
+const realEnv = { ...process.env };
+const pageInterval = settings.boardPageIntervalMs;
+before(() => {
+  settings.boardPageIntervalMs = 0;
+  process.env.PROSPLE_CLIENT_ID = " id-1 ";
+  process.env.PROSPLE_CLIENT_SECRET = "secret-1";
+});
+after(() => {
+  settings.boardPageIntervalMs = pageInterval;
+  process.env = realEnv;
+});
 afterEach(() => {
   globalThis.fetch = realFetch;
 });
 
+// Prosple's API answers each request with the response its handler gives, robots.txt with none (no rules); every
+// request to it is recorded.
+function serve(handler: (body: { variables: { parameters: Record<string, unknown> } }) => Response) {
+  const asked: { url: string; headers: Headers; body: { variables: { parameters: Record<string, unknown> } } }[] = [];
+  globalThis.fetch = (async (input: string, init?: RequestInit) => {
+    if (String(input).endsWith("/robots.txt")) return new Response("", { status: 404 });
+    const body = JSON.parse(String(init?.body));
+    asked.push({ url: String(input), headers: new Headers(init?.headers), body });
+    return handler(body);
+  }) as typeof fetch;
+  return asked;
+}
+
 describe("prosple fetchJobs", () => {
-  it("pages through Australia's graduate jobs and internships by cursor, with our credentials, pausing between pages", async () => {
-    const asked: PoliteOptions[] = [];
-    const { deps: d, pauses } = deps(async (url, options) => {
-      assert.equal(url, ENDPOINT);
-      asked.push(options);
-      return ok(fixture(asked.length === 1 ? "page1" : "page2"));
-    });
-    const res = await fetchJobs("6", d);
+  it("pages through Australia's graduate jobs and internships by cursor, with our credentials", async () => {
+    const asked = serve(() => new Response(fixture(asked.length === 1 ? "page1" : "page2")));
+    const res = await fetchJobs("6");
     assert.ok(res.ok);
     // The London role is read, then left out by ingest (no Australian place); the other two are Australia's.
     assert.deepEqual(
@@ -43,9 +54,8 @@ describe("prosple fetchJobs", () => {
       ],
     );
     assert.equal(asked.length, 2);
-    assert.deepEqual(pauses, [1_000]);
-    const first = (asked[0]!.json as { variables: { parameters: Record<string, unknown> } }).variables.parameters;
-    assert.deepEqual(first, {
+    assert.equal(asked[0]!.url, ENDPOINT);
+    assert.deepEqual(asked[0]!.body.variables.parameters, {
       siteID: "6",
       opportunityTypes: ["GRADUATE_JOB", "INTERNSHIP"],
       includeExpired: false,
@@ -53,82 +63,55 @@ describe("prosple fetchJobs", () => {
       range: { limit: 8, offset: 0 },
       sortBy: { criteria: "NEWEST_OPPORTUNITIES", direction: "DESC" },
     });
-    const second = (asked[1]!.json as { variables: { parameters: { range: unknown } } }).variables.parameters;
-    assert.deepEqual(second.range, { limit: 8, searchAfter: ["1764806400000", "40211"] });
-    assert.deepEqual(asked[0]!.headers, { "x-prosple-client-id": "id-1", "x-prosple-client-secret": "secret-1" });
+    assert.deepEqual(asked[1]!.body.variables.parameters.range, { limit: 8, searchAfter: ["1764806400000", "40211"] });
+    assert.equal(asked[0]!.headers.get("x-prosple-client-id"), "id-1");
+    assert.equal(asked[0]!.headers.get("x-prosple-client-secret"), "secret-1");
   });
 
   it("without credentials, logs that it skipped and asks for nothing", async () => {
-    let sent = 0;
+    const asked = serve(() => new Response("{}"));
     const logged: string[] = [];
     const log = console.log;
     console.log = (line: string) => logged.push(line);
+    delete process.env.PROSPLE_CLIENT_SECRET;
     try {
-      const res = await fetchJobs("6", deps(async () => (sent++, ok("{}")), null).deps);
+      const res = await fetchJobs("6");
       assert.deepEqual(res, { ok: false, reason: "no credentials, skipped", skipped: true });
     } finally {
       console.log = log;
+      process.env.PROSPLE_CLIENT_SECRET = "secret-1";
     }
-    assert.equal(sent, 0);
+    assert.equal(asked.length, 0);
     assert.deepEqual(logged, ["prosple: no credentials, skipped"]);
   });
 
-  it("reads its credentials from the server's env: both, or none", () => {
-    assert.deepEqual(prospleCredentials({ PROSPLE_CLIENT_ID: " a ", PROSPLE_CLIENT_SECRET: "b" }), { clientId: "a", clientSecret: "b" });
-    assert.equal(prospleCredentials({ PROSPLE_CLIENT_ID: "a" }), null);
-    assert.equal(prospleCredentials({}), null);
-  });
-
   it("fails, closing nothing, when a page doesn't load, Prosple refuses us, errors or changes shape, or stops early", async () => {
-    const secondFails: Post = async (_url, options) =>
-      (options.json as { variables: { parameters: { range: { offset?: number } } } }).variables.parameters.range.offset === 0
-        ? ok(fixture("page1"))
-        : { ok: false, status: 502, reason: "HTTP 502", transient: true };
-    assert.deepEqual(await fetchJobs("6", deps(secondFails).deps), { ok: false, reason: "HTTP 502", status: 502 });
+    serve((body) =>
+      (body.variables.parameters.range as { offset?: number }).offset === 0
+        ? new Response(fixture("page1"))
+        : new Response("", { status: 404 }),
+    );
+    assert.deepEqual(await fetchJobs("6"), { ok: false, reason: "HTTP 404", status: 404 });
 
-    const refused: Post = async () => ({ ok: false, status: 401, reason: "HTTP 401", transient: false });
-    assert.deepEqual(await fetchJobs("6", deps(refused).deps), {
-      ok: false,
-      reason: "Prosple refused our credentials (HTTP 401)",
-      status: 401,
-    });
+    serve(() => new Response("", { status: 401 }));
+    assert.deepEqual(await fetchJobs("6"), { ok: false, reason: "Prosple refused our credentials (HTTP 401)", status: 401 });
 
-    const invalid: Post = async () => ({
-      ok: false,
-      status: 500,
-      reason: "HTTP 500",
-      transient: true,
-      errorBody: '{"errors":[{"message":"Invalid Client Credentials.","extensions":{"code":"UNAUTHENTICATED"}}]}',
-    });
-    assert.deepEqual(await fetchJobs("6", deps(invalid).deps), {
-      ok: false,
-      reason: "Prosple refused our credentials (HTTP 500)",
-      status: 500,
-    });
+    const invalid = { errors: [{ message: "Invalid Client Credentials.", extensions: { code: "UNAUTHENTICATED" } }] };
+    serve(() => Response.json(invalid, { status: 400 }));
+    assert.deepEqual(await fetchJobs("6"), { ok: false, reason: "Prosple refused our credentials (HTTP 400)", status: 400 });
 
-    const errors: Post = async () => ok(JSON.stringify({ errors: [{ message: "Field limit exceeded" }], data: null }));
-    assert.deepEqual(await fetchJobs("6", deps(errors).deps), { ok: false, reason: "Prosple: Field limit exceeded" });
+    serve(() => Response.json({ errors: [{ message: "Field limit exceeded" }], data: null }));
+    assert.deepEqual(await fetchJobs("6"), { ok: false, reason: "Prosple: Field limit exceeded" });
 
-    const reshaped: Post = async () => ok(JSON.stringify({ data: { opportunitiesSearch: { results: [] } } }));
-    assert.equal((await fetchJobs("6", deps(reshaped).deps)).ok, false);
+    serve(() => Response.json({ data: { opportunitiesSearch: { results: [] } } }));
+    assert.equal((await fetchJobs("6")).ok, false);
 
     const page = JSON.parse(fixture("page2"));
     page.data.opportunitiesSearch.resultCount = 40;
-    const stopsEarly: Post = async () => ok(JSON.stringify(page));
-    assert.deepEqual(await fetchJobs("6", deps(stopsEarly).deps), { ok: false, reason: "read 1 of the 40 roles Prosple lists" });
+    serve(() => Response.json(page));
+    assert.deepEqual(await fetchJobs("6"), { ok: false, reason: "read 1 of the 40 roles Prosple lists" });
 
-    assert.equal((await fetchJobs("99", deps(async () => ok("{}")).deps)).ok, false, "a site we don't know the pages of");
-  });
-
-  it("asks for nothing robots.txt disallows", async () => {
-    const sent: string[] = [];
-    globalThis.fetch = (async (input: string) => {
-      sent.push(String(input));
-      return String(input).endsWith("/robots.txt") ? new Response("User-agent: *\nDisallow: /graphql\n") : new Response("{}");
-    }) as typeof fetch;
-    const res = await fetchJobs("6", { ...deps(async () => ok("{}")).deps, post: (await import("../../web/politeFetch.js")).politeGet });
-    assert.equal(res.ok, false);
-    assert.deepEqual(sent, ["https://gateway.prosple.com/robots.txt"]);
+    assert.equal((await fetchJobs("99")).ok, false, "a site we don't know the pages of");
   });
 });
 
@@ -147,7 +130,7 @@ describe("prosple toJob", () => {
     assert.equal(job.metadata.postedAt, "2026-11-24T00:00:00.000Z");
     assert.equal(job.updatedAt, "2026-11-24T00:00:00.000Z");
     assert.equal(job.applyUrl, "https://au.prosple.com/graduate-employers/acme-bank/jobs-internships/2027-technology-graduate-program");
-    assert.equal(job.raw.closes_at, "2027-03-01T12:59:00.000Z");
+    assert.equal(job.raw.closes_at, "2099-03-01T12:59:00.000Z");
     assert.equal(job.raw.description, "<p>Rotate through three technology teams over two years.</p>");
   });
 

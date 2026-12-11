@@ -7,46 +7,119 @@ import { isTransientFailure, type JobBoard } from "../boards/shared/http.js";
 import { withBoardTurn } from "../boards/shared/boardTurn.js";
 import { errorMessage } from "../../shared/errors.js";
 import { companyNameFor } from "../companyNames.js";
-import {
-  CC_INDEXES_URL,
-  COMMON_CRAWL,
-  FILE_EXTENSION,
-  NON_COMPANY_SEGMENTS,
-  NON_COMPANY_SUBDOMAINS,
-  PRIVATE_BOARD,
-  SOURCES,
-  VALID_SEGMENT,
-  VERIFY,
-} from "./discoverySettings.js";
 
-// Every candidate that's not verified yet
-interface CompanyCandidate {
-  job_board: JobBoard;
-  company_board_id: string;
-}
+// For getting latest snapshot
+const CC_INDEXES_URL = "https://data.commoncrawl.org/cc-index/collections";
+
+// What to search in common crawl, as the prefix CC's index keys start with ("apply.workable.com/*" ->
+// "com,workable,apply)/"): CC returns links but searches using normal prefixes. boardIdFrom reads the board id out of
+// each captured URL.
+const SOURCE_PREFIXES = (
+  [
+    // Two different domains for greenhouse for each (normal vs EU)
+    { query: "boards.greenhouse.io/*", jobBoard: "greenhouse" },
+    { query: "job-boards.greenhouse.io/*", jobBoard: "greenhouse" },
+    { query: "boards.eu.greenhouse.io/*", jobBoard: "greenhouse" },
+    { query: "job-boards.eu.greenhouse.io/*", jobBoard: "greenhouse" },
+    // Again, normal vs EU for lever
+    { query: "jobs.lever.co/*", jobBoard: "lever" },
+    { query: "jobs.eu.lever.co/*", jobBoard: "lever" },
+    { query: "jobs.ashbyhq.com/*", jobBoard: "ashby" },
+    { query: "apply.workable.com/*", jobBoard: "workable" },
+    { query: "*.teamtailor.com", jobBoard: "teamtailor" },
+    { query: "*.bamboohr.com", jobBoard: "bamboohr" },
+    // SmartRecruiters' company careers pages; its other host, jobs.smartrecruiters.com, is single job ads
+    { query: "careers.smartrecruiters.com/*", jobBoard: "smartrecruiters" },
+    { query: "ats.rippling.com/*", jobBoard: "rippling" },
+    { query: "clientapps.jobadder.com/*", jobBoard: "jobadder" },
+    { query: "*.myworkdayjobs.com", jobBoard: "workday" },
+  ] as const
+).map(({ query, jobBoard }) => {
+  const reversed = query.replace(/^\*\./, "").replace(/\/\*$/, "").split(".").reverse().join(",");
+  return { jobBoard, prefix: query.startsWith("*.") ? `${reversed},` : `${reversed})/` };
+});
+
+// Ensure that incorrect subdomains are blocked (like help.bamboohr.com)
+const NON_COMPANY_SUBDOMAINS = new Set([
+  "www",
+  "app",
+  "api",
+  "cdn",
+  "status",
+  "support",
+  "help",
+  "docs",
+  "career",
+  "careers", // probably the vendor's own hiring board so don't include it
+  "jobs",
+  "marketplace",
+  "partners",
+  "community",
+  "signup",
+  "login",
+  "assets",
+  "static",
+  "blog",
+  "go",
+  "info",
+  "mail",
+]);
+
+// Ensure that wrong paths are blocked (like jobs.lever/static)
+const NON_COMPANY_SEGMENTS = new Set([
+  "embed",
+  "j",
+  "api",
+  "v0",
+  "v1",
+  "jobs",
+  "job_board",
+  "job-board",
+  "static",
+  "assets",
+  "include",
+  "js",
+  "css",
+  "images",
+  "img",
+  "fonts",
+  "favicon.ico",
+  "robots.txt",
+  "sitemap",
+  "sitemap.xml",
+  "search",
+  "login",
+  "privacy",
+  "terms",
+]);
+
+// The pause before verify tries again the boards that failed for a passing reason
+export const VERIFY = { retryPauseMs: 60_000 };
 
 // Check whether its private board (e.g. jobs for workday themselves)
 export function isPrivateBoard(boardId: string): boolean {
-  return PRIVATE_BOARD.test(boardId.split("/").pop()!);
+  return /internal|confidential|referral|redeploy|displaced|employees-?only|non-?compet|non-?public|hidden|link-?only/i.test(
+    boardId.split("/").pop()!,
+  );
 }
 
 let lastCcRequestEndedAt = 0; // global variable for timing for rate-limits
 
-// Sends a GET request to CC with ratelimits
+// Sends a GET request to CC with ratelimits: a second between requests, and up to 5 attempts
 async function ccGet(url: string, range?: string): Promise<{ ok: true; body: Buffer } | { ok: false; reason: string }> {
   let reason = "not tried";
-  for (let attempt = 1; attempt <= COMMON_CRAWL.maxAttempts; attempt++) {
+  for (let attempt = 1; attempt <= 5; attempt++) {
     if (attempt > 1) {
       console.warn(`Common Crawl ${reason}, retrying: ${url}`);
-      await sleep(COMMON_CRAWL.retryDelayMs * 2 ** (attempt - 2)); // expo backoff in case it takes too long (latency not an issue here)
+      await sleep(5_000 * 2 ** (attempt - 2)); // expo backoff in case it takes too long (latency not an issue here)
     }
-    const wait = lastCcRequestEndedAt + COMMON_CRAWL.delayMs - Date.now();
+    const wait = lastCcRequestEndedAt + 1_000 - Date.now();
     if (wait > 0) await sleep(wait);
 
     try {
       const res = await fetch(url, {
         headers: range ? { Range: `bytes=${range}` } : {},
-        signal: AbortSignal.timeout(COMMON_CRAWL.timeoutMs),
+        signal: AbortSignal.timeout(120_000),
       });
       if (res.ok) return { ok: true, body: Buffer.from(await res.arrayBuffer()) };
       await res.body?.cancel();
@@ -62,65 +135,12 @@ async function ccGet(url: string, range?: string): Promise<{ ok: true; body: Buf
   return { ok: false, reason };
 }
 
-// The id of Common Crawl's newest snapshot (e.g. last time the bot had scraped the web)
-async function getNewestIndexId(): Promise<string> {
-  const url = `${CC_INDEXES_URL}/index.html`;
-  const res = await ccGet(url);
-  if (!res.ok) throw new Error(`Could not fetch ${url}: ${res.reason}`);
-  // Index ids are "CC-MAIN-YYYY-WW", so largest is newest.
-  const ids = (res.body.toString().match(/CC-MAIN-\d{4}-\d{2}/g) ?? []).sort();
-  const newest = ids.at(-1);
-  if (!newest) throw new Error(`No CC-MAIN-YYYY-WW index ids found in ${url}`);
-  return newest;
-}
-
-// A snapshot's metadata / info to be saved a chunk of data containing multiple jobs
-interface Block {
-  key: string; // where the chunk starts
-  file: string;
-  offset: number;
-  length: number;
-}
-
-// For downloading every single piece of data across the web, not just job boards
-async function loadBlocks(indexId: string): Promise<Block[]> {
-  const res = await ccGet(`${CC_INDEXES_URL}/${indexId}/indexes/cluster.idx`);
-  if (!res.ok) throw new Error(`${indexId}: could not fetch cluster.idx: ${res.reason}`);
-  return res.body
-    .toString()
-    .split("\n")
-    .filter((line) => line !== "")
-    .map((line) => {
-      const [keyAndTime, file, offset, length] = line.split("\t");
-      return {
-        key: keyAndTime!.split(" ")[0]!, // first URL in the chunk, reversed host: "com,workable,apply)/acme"
-        file: file!, // index file the chunk lives in: "cdx-00187.gz"
-        offset: Number(offset), // byte position the chunk starts at in that file: 123456
-        length: Number(length), // how many bytes the chunk is: 250267
-      };
-    });
-}
-
-// "apply.workable.com/*" -> "com,workable,apply)/"
-// FOR VALIDATIOn purposes as CC returns links but searches using normal prefixes
-function surtPrefix(query: string): string {
-  const reversed = query.replace(/^\*\./, "").replace(/\/\*$/, "").split(".").reverse().join(",");
-  return query.startsWith("*.") ? `${reversed},` : `${reversed})/`;
-}
-
-const SOURCE_PREFIXES = SOURCES.map(({ query, jobBoard }) => ({ jobBoard, prefix: surtPrefix(query) }));
-
-// The blocks that can hold keys starting with prefix: the one the prefix starts in, then each block starting with it.
-function blocksFor(blocks: Block[], prefix: string): Block[] {
-  const first = blocks.findIndex((block) => block.key >= prefix);
-  if (first === -1) return blocks.slice(-1); // slice the last page (blocks is already sorted by SURT key)
-  let end = first;
-  while (end < blocks.length && blocks[end]!.key.startsWith(prefix)) end++;
-  return blocks.slice(Math.max(first - 1, 0), end); // include prevous block as well for spillover URLs
-}
-
-// Returns URls from each block that start with any source's prefix, with that source's job board
-export async function readBlock(indexId: string, block: Block): Promise<{ jobBoard: JobBoard; url: string }[] | null> {
+// Returns URls from a block (a chunk of the index holding many URLs) that start with any source's prefix, with that
+// source's job board
+export async function readBlock(
+  indexId: string,
+  block: { file: string; offset: number; length: number },
+): Promise<{ jobBoard: JobBoard; url: string }[] | null> {
   const res = await ccGet(`${CC_INDEXES_URL}/${indexId}/indexes/${block.file}`, `${block.offset}-${block.offset + block.length - 1}`);
   if (!res.ok) {
     console.warn(`${indexId} ${block.file}@${block.offset}: ${res.reason}, skipped`);
@@ -152,42 +172,9 @@ export async function readBlock(indexId: string, block: Block): Promise<{ jobBoa
   return found;
 }
 
-// verifyCandidates names the company boards it keeps
-async function discoverCandidates(indexId: string): Promise<CompanyCandidate[]> {
-  const found: { jobBoard: JobBoard; url: string }[] = [];
-  const failedBlocks: Block[] = [];
-
-  // Get all blocks for every single board hoster -> for each block -> read that block to only keep URLs that are from our sources
-  const blocks = await loadBlocks(indexId);
-  for (const block of new Set(SOURCE_PREFIXES.flatMap((s) => blocksFor(blocks, s.prefix)))) {
-    const urls = await readBlock(indexId, block);
-    if (urls === null) failedBlocks.push(block);
-    else found.push(...urls);
-  }
-
-  // Retry reading blocks that fail one time (2 sets of expo backoff because ccGet already has it)
-  let stillFailed = 0;
-  for (const block of failedBlocks) {
-    const urls = await readBlock(indexId, block); // readBlock reads the pointer btw (loadBlocks just gets a list of pointers)
-    if (urls === null) stillFailed++;
-    else found.push(...urls);
-  }
-  // The snapshot isn't recorded as processed, so the queue's retry, or next week's run, searches it again.
-  if (stillFailed > 0) throw new Error(`${indexId}: ${stillFailed} of ${failedBlocks.length} failed blocks still failed on retry`);
-
-  const candidates = new Map<string, CompanyCandidate>();
-  for (const { jobBoard, url } of found) {
-    const boardId = boardIdFrom(jobBoard, url);
-    if (!boardId || isPrivateBoard(boardId)) continue;
-    const key = `${jobBoard}:${boardId.toLowerCase()}`;
-    if (!candidates.has(key)) candidates.set(key, { job_board: jobBoard, company_board_id: boardId });
-  }
-  return [...candidates.values()];
-}
-
 // Verify all company/boardHost pairs
-export async function verifyCandidates(candidates: CompanyCandidate[]) {
-  const kept: (CompanyCandidate & { name: string })[] = [];
+export async function verifyCandidates(candidates: { job_board: JobBoard; company_board_id: string }[]) {
+  const kept: { job_board: JobBoard; company_board_id: string; name: string }[] = [];
   let skipped = 0;
   let toFetch = candidates;
   for (let pass = 1; pass <= 2 && toFetch.length > 0; pass++) {
@@ -196,7 +183,7 @@ export async function verifyCandidates(candidates: CompanyCandidate[]) {
       await sleep(VERIFY.retryPauseMs);
     }
 
-    const retry: CompanyCandidate[] = [];
+    const retry: typeof candidates = [];
     await Promise.all(
       toFetch.map(async (candidate) => {
         const { job_board, company_board_id } = candidate;
@@ -214,21 +201,79 @@ export async function verifyCandidates(candidates: CompanyCandidate[]) {
 
 // Discovers new companies and saves to db
 export async function discoverCompanies(): Promise<void> {
-  const indexId = await getNewestIndexId();
+  // The id of Common Crawl's newest snapshot (e.g. last time the bot had scraped the web)
+  const indexesUrl = `${CC_INDEXES_URL}/index.html`;
+  const indexes = await ccGet(indexesUrl);
+  if (!indexes.ok) throw new Error(`Could not fetch ${indexesUrl}: ${indexes.reason}`);
+  // Index ids are "CC-MAIN-YYYY-WW", so largest is newest.
+  const indexId = (indexes.body.toString().match(/CC-MAIN-\d{4}-\d{2}/g) ?? []).sort().at(-1);
+  if (!indexId) throw new Error(`No CC-MAIN-YYYY-WW index ids found in ${indexesUrl}`);
   if (await crawlSearched(indexId)) {
     // avoids wasted http calls
     console.log(`${indexId}: already searched, waiting for a newer snapshot`);
     return;
   }
   const saved = await loadSavedBoards();
-  const candidates = (await discoverCandidates(indexId)).filter((c) => !saved.has(`${c.job_board}:${c.company_board_id.toLowerCase()}`));
-  console.log(`${indexId}: ${candidates.length} boards not in companies yet, verifying`);
-  const { kept, skipped } = await verifyCandidates(candidates);
+
+  // The snapshot's blocks, for every single piece of data across the web, not just job boards
+  const cluster = await ccGet(`${CC_INDEXES_URL}/${indexId}/indexes/cluster.idx`);
+  if (!cluster.ok) throw new Error(`${indexId}: could not fetch cluster.idx: ${cluster.reason}`);
+  const blocks = cluster.body
+    .toString()
+    .split("\n")
+    .filter((line) => line !== "")
+    .map((line) => {
+      const [keyAndTime, file, offset, length] = line.split("\t");
+      return {
+        key: keyAndTime!.split(" ")[0]!, // first URL in the chunk, reversed host: "com,workable,apply)/acme"
+        file: file!, // index file the chunk lives in: "cdx-00187.gz"
+        offset: Number(offset), // byte position the chunk starts at in that file: 123456
+        length: Number(length), // how many bytes the chunk is: 250267
+      };
+    });
+
+  // For every source, the blocks that can hold keys starting with its prefix: the one the prefix starts in, then each
+  // block starting with it -> read each block to only keep URLs that are from our sources
+  const sourceBlocks = SOURCE_PREFIXES.flatMap(({ prefix }) => {
+    const first = blocks.findIndex((block) => block.key >= prefix);
+    if (first === -1) return blocks.slice(-1); // slice the last page (blocks is already sorted by SURT key)
+    let end = first;
+    while (end < blocks.length && blocks[end]!.key.startsWith(prefix)) end++;
+    return blocks.slice(Math.max(first - 1, 0), end); // include prevous block as well for spillover URLs
+  });
+  const found: { jobBoard: JobBoard; url: string }[] = [];
+  const failedBlocks: typeof blocks = [];
+  for (const block of new Set(sourceBlocks)) {
+    const urls = await readBlock(indexId, block);
+    if (urls === null) failedBlocks.push(block);
+    else found.push(...urls);
+  }
+
+  // Retry reading blocks that fail one time (2 sets of expo backoff because ccGet already has it)
+  let stillFailed = 0;
+  for (const block of failedBlocks) {
+    const urls = await readBlock(indexId, block);
+    if (urls === null) stillFailed++;
+    else found.push(...urls);
+  }
+  // The snapshot isn't recorded as processed, so the queue's retry, or next week's run, searches it again.
+  if (stillFailed > 0) throw new Error(`${indexId}: ${stillFailed} of ${failedBlocks.length} failed blocks still failed on retry`);
+
+  // Every board not saved yet, once
+  const candidates = new Map<string, { job_board: JobBoard; company_board_id: string }>();
+  for (const { jobBoard, url } of found) {
+    const boardId = boardIdFrom(jobBoard, url);
+    if (!boardId || isPrivateBoard(boardId)) continue;
+    const key = `${jobBoard}:${boardId.toLowerCase()}`;
+    if (!candidates.has(key) && !saved.has(key)) candidates.set(key, { job_board: jobBoard, company_board_id: boardId });
+  }
+  console.log(`${indexId}: ${candidates.size} boards not in companies yet, verifying`);
+  const { kept, skipped } = await verifyCandidates([...candidates.values()]);
   const { inserted, failedBatches, failedRows } = await upsertCompanies(kept);
   if (failedBatches > 0) throw new Error(`${indexId}: ${failedRows} of ${kept.length} verified boards failed to save`);
 
   await saveCrawlRun(indexId);
-  console.log(`${indexId}: ${candidates.length} discovered, ${kept.length} with an Australian job, ${skipped} skipped, ${inserted} new`);
+  console.log(`${indexId}: ${candidates.size} discovered, ${kept.length} with an Australian job, ${skipped} skipped, ${inserted} new`);
 }
 
 // Gets board id (i.e. name of company) from a URL readBlock found under one of jobBoard's sources
@@ -271,7 +316,8 @@ export function boardIdFrom(jobBoard: JobBoard, rawUrl: string): string | null {
   } catch {
     return null;
   }
-  if (!VALID_SEGMENT.test(id) || NON_COMPANY_SEGMENTS.has(id) || FILE_EXTENSION.test(id)) return null;
+  if (!/^[a-z0-9][a-z0-9 ._-]*$/.test(id) || NON_COMPANY_SEGMENTS.has(id)) return null;
+  if (/\.(txt|xml|ico|js|css|map|png|jpe?g|gif|svg|webp|json|html?|php)$/.test(id)) return null;
   if (jobBoard === "jobadder" && /^\d+$/.test(id)) return null;
   return prefix + id;
 }

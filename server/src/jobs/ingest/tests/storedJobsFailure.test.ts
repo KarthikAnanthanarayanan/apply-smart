@@ -51,7 +51,7 @@ describe("a sync that can't read the company's stored jobs", { skip: !DATABASE_U
   });
 
   it("stops with an error for pg-boss to retry, instead of saving every job as if none were stored", async () => {
-    const errors = await ingestCompany(company);
+    const errors = await ingestCompany(company, true);
     assert.match(errors.join("\n"), /Could not load stored jobs/);
     const { rows } = await client.query("select id from jobs where company_id = $1", [company.id]);
     assert.equal(rows.length, 0);

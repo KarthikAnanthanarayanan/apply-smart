@@ -22,19 +22,19 @@ const CLOSED_AFTER_MS = 2 * 24 * 60 * 60_000;
 // The closing date a board gives in its own field: PageUp's closes, Prosple's closes_at.
 const CLOSING_FIELDS = ["closes", "closes_at"];
 
-export function saysApplicationsClosed(raw: unknown, now = Date.now()): boolean {
+export function saysApplicationsClosed(raw: unknown): boolean {
   if (typeof raw === "object" && raw !== null) {
     for (const field of CLOSING_FIELDS) {
       const value = (raw as Record<string, unknown>)[field];
       const closes = typeof value === "string" ? Date.parse(value) : NaN;
-      if (Number.isFinite(closes) && now - closes > CLOSED_AFTER_MS) return true;
+      if (Number.isFinite(closes) && Date.now() - closes > CLOSED_AFTER_MS) return true;
     }
   }
   const text = jobDescription(raw, MAX_DESCRIPTION_CHARS);
   if (CLOSED_DESCRIPTION.some((pattern) => pattern.test(text))) return true;
   return [...text.matchAll(CLOSING)].some(([, after]) => {
     const closes = closingDate(after!);
-    return closes !== null && now - closes > CLOSED_AFTER_MS;
+    return closes !== null && Date.now() - closes > CLOSED_AFTER_MS;
   });
 }
 

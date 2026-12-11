@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { saysApplicationsClosed } from "../notAnOpening.js";
+import { DAY_MS } from "../../../shared/time.js";
 
 describe("saysApplicationsClosed", () => {
   const html = (text: string) => ({ content: `&lt;p&gt;${text}&lt;/p&gt;` }); // Greenhouse, escaped once more
@@ -32,8 +33,8 @@ describe("saysApplicationsClosed", () => {
 });
 
 describe("saysApplicationsClosed with a closing date", () => {
-  const now = Date.parse("2026-12-02T10:00:00Z");
   const ad = (text: string) => ({ descriptionPlain: text });
+  const yesterday = new Date(Date.now() - DAY_MS).toLocaleDateString("en-AU", { day: "numeric", month: "long", year: "numeric" });
 
   for (const text of [
     "Applications close on Monday 12 October 2026. Please note that applicants will be expected to be available.",
@@ -46,31 +47,29 @@ describe("saysApplicationsClosed with a closing date", () => {
     "Applications close end of day Friday 27th November, 2026.",
     "Applications close November 25, 2026.",
   ]) {
-    it(`finds the passed date in "${text.slice(0, 60)}"`, () => assert.equal(saysApplicationsClosed(ad(text), now), true));
+    it(`finds the passed date in "${text.slice(0, 60)}"`, () => assert.equal(saysApplicationsClosed(ad(text)), true));
   }
 
   for (const text of [
-    "Applications close Monday 1 December 2026.",
-    "Applications close: 14 December 2026",
+    `Applications close Monday ${yesterday}.`,
+    "Applications close: 14 December 2999",
     "Applications close 15 December. Applications are reviewed as they arrive.",
     "Closing date: 31/02/2026",
     "Our team closes deals worth 12 November 2026 dollars.",
   ]) {
-    it(`keeps "${text.slice(0, 60)}" open`, () => assert.equal(saysApplicationsClosed(ad(text), now), false));
+    it(`keeps "${text.slice(0, 60)}" open`, () => assert.equal(saysApplicationsClosed(ad(text)), false));
   }
 });
 
 describe("saysApplicationsClosed with the board's closing date", () => {
-  const now = Date.parse("2026-12-05T00:00:00Z");
-
   it("finds a PageUp or Prosple closing date more than two days past", () => {
-    assert.equal(saysApplicationsClosed({ closes: "2026-12-01T13:00:00Z" }, now), true);
-    assert.equal(saysApplicationsClosed({ closes_at: "2026-11-02T00:00:00.000Z" }, now), true);
+    assert.equal(saysApplicationsClosed({ closes: "2026-12-01T13:00:00Z" }), true);
+    assert.equal(saysApplicationsClosed({ closes_at: "2026-11-02T00:00:00.000Z" }), true);
   });
 
   it("keeps a job closing later, just closed, or with no readable date", () => {
-    assert.equal(saysApplicationsClosed({ closes: "2026-12-20T13:00:00Z" }, now), false);
-    assert.equal(saysApplicationsClosed({ closes: "2026-12-04T00:00:00Z" }, now), false);
-    assert.equal(saysApplicationsClosed({ closes: "soon", closes_at: null }, now), false);
+    assert.equal(saysApplicationsClosed({ closes: "2999-12-20T13:00:00Z" }), false);
+    assert.equal(saysApplicationsClosed({ closes: new Date(Date.now() - DAY_MS).toISOString() }), false);
+    assert.equal(saysApplicationsClosed({ closes: "soon", closes_at: null }), false);
   });
 });

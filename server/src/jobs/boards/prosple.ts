@@ -3,7 +3,7 @@ import { isoDateOrNull, isRecord, records, stringOrNull, validJob, type AtsJob, 
 import { normaliseCompanyName } from "../companyNames.js";
 import { withMetadata } from "../metadata.js";
 import { placeJob } from "../location/normalise.js";
-import { politeGet, type PoliteOptions, type PoliteResult } from "../web/politeFetch.js";
+import { politeGet } from "../web/politeFetch.js";
 import { settings } from "../../shared/env.js";
 
 // Prosple's GraphQL API: the open graduate jobs and internships in Australia one of its sites lists, newest first,
@@ -46,32 +46,11 @@ const QUERY = `query Opportunities($parameters: OpportunitiesSearchInput!) {
   }
 }`;
 
-interface Credentials {
-  clientId: string;
-  clientSecret: string;
-}
-
-// From the server's env: both values, or null when either is missing.
-export function prospleCredentials(env: NodeJS.ProcessEnv = process.env): Credentials | null {
-  const clientId = env.PROSPLE_CLIENT_ID?.trim();
-  const clientSecret = env.PROSPLE_CLIENT_SECRET?.trim();
-  return clientId && clientSecret ? { clientId, clientSecret } : null;
-}
-
-export type Post = (url: string, options: PoliteOptions) => Promise<PoliteResult>;
-
-export interface ProspleDeps {
-  post: Post;
-  credentials: Credentials | null;
-  pause: (ms: number) => Promise<unknown>;
-  now: () => number;
-}
-
-export async function fetchJobs(
-  siteId: string,
-  deps: ProspleDeps = { post: politeGet, credentials: prospleCredentials(), pause: sleep, now: Date.now },
-): Promise<FetchJobsResult> {
-  if (!deps.credentials) {
+export async function fetchJobs(siteId: string): Promise<FetchJobsResult> {
+  // From the server's env: both values, or none.
+  const clientId = process.env.PROSPLE_CLIENT_ID?.trim();
+  const clientSecret = process.env.PROSPLE_CLIENT_SECRET?.trim();
+  if (!clientId || !clientSecret) {
     console.log("prosple: no credentials, skipped");
     return { ok: false, reason: "no credentials, skipped", skipped: true };
   }
@@ -85,68 +64,54 @@ export async function fetchJobs(
   let after: string[] | null = null;
   for (let page = 0; ; page++) {
     if (page >= MAX_PAGES) return { ok: false, reason: `more than ${MAX_PAGES * PAGE_SIZE} roles` };
-    if (page > 0) await deps.pause(settings.boardPageIntervalMs);
+    if (page > 0) await sleep(settings.boardPageIntervalMs);
+    const parameters = {
+      siteID: siteId,
+      opportunityTypes: ["GRADUATE_JOB", "INTERNSHIP"],
+      includeExpired: false,
+      locationFilter: { location: "Australia" },
+      range: after ? { limit: PAGE_SIZE, searchAfter: after } : { limit: PAGE_SIZE, offset: 0 },
+      sortBy: { criteria: "NEWEST_OPPORTUNITIES", direction: "DESC" },
+    };
     // A page that doesn't load fails the fetch: a role on it must not be closed for it.
-    const res = await search(deps, siteId, after);
-    if (!res.ok) return res;
-    total ??= res.resultCount;
-    read += res.opportunities.length;
-    for (const opportunity of res.opportunities) {
-      const job = toJob(opportunity, origin, deps.now());
+    const res = await politeGet(ENDPOINT, {
+      accept: "application/json",
+      json: { query: QUERY, variables: { parameters } },
+      headers: { "x-prosple-client-id": clientId, "x-prosple-client-secret": clientSecret },
+    });
+    if (!res.ok) {
+      // Prosple answers a missing or wrong id and secret with UNAUTHENTICATED ("Invalid Client Credentials."), as an HTTP 500.
+      const refused = res.status === 401 || res.status === 403 || /UNAUTHENTICATED|Invalid Client Credentials/i.test(res.errorBody ?? "");
+      return { ok: false, reason: refused ? `Prosple refused our credentials (HTTP ${res.status})` : res.reason, status: res.status };
+    }
+    let body: unknown;
+    try {
+      body = JSON.parse(res.text);
+    } catch {
+      return { ok: false, reason: "Prosple's answer wasn't JSON" };
+    }
+    if (!isRecord(body)) return { ok: false, reason: "Prosple's answer has changed shape" };
+    const errors = records(body.errors);
+    if (errors.length > 0) return { ok: false, reason: `Prosple: ${errors.map((e) => stringOrNull(e.message) ?? "error").join("; ")}` };
+    const results = isRecord(body.data) && isRecord(body.data.opportunitiesSearch) ? body.data.opportunitiesSearch : null;
+    if (!results || typeof results.resultCount !== "number" || !Array.isArray(results.opportunities))
+      return { ok: false, reason: "Prosple's answer has changed shape" };
+    const opportunities = records(results.opportunities);
+    total ??= results.resultCount;
+    read += opportunities.length;
+    for (const opportunity of opportunities) {
+      const job = toJob(opportunity, origin, Date.now());
       if (job && !seen.has(job.boardJobId)) {
         seen.add(job.boardJobId);
         jobs.push(job);
       }
     }
-    if (res.opportunities.length === 0 || !res.searchAfter || read >= total) break;
-    after = res.searchAfter;
+    const cursor = Array.isArray(results.searchAfter) ? results.searchAfter.filter((v): v is string => typeof v === "string") : [];
+    if (opportunities.length === 0 || cursor.length === 0 || read >= total) break;
+    after = cursor;
   }
   if (read < total * MIN_READ_SHARE) return { ok: false, reason: `read ${read} of the ${total} roles Prosple lists` };
   return { ok: true, jobs };
-}
-
-type Page =
-  | { ok: true; resultCount: number; searchAfter: string[] | null; opportunities: Record<string, unknown>[] }
-  | { ok: false; reason: string; status?: number };
-
-async function search(deps: ProspleDeps, siteId: string, after: string[] | null): Promise<Page> {
-  const parameters = {
-    siteID: siteId,
-    opportunityTypes: ["GRADUATE_JOB", "INTERNSHIP"],
-    includeExpired: false,
-    locationFilter: { location: "Australia" },
-    range: after ? { limit: PAGE_SIZE, searchAfter: after } : { limit: PAGE_SIZE, offset: 0 },
-    sortBy: { criteria: "NEWEST_OPPORTUNITIES", direction: "DESC" },
-  };
-  const res = await deps.post(ENDPOINT, {
-    accept: "application/json",
-    json: { query: QUERY, variables: { parameters } },
-    headers: { "x-prosple-client-id": deps.credentials!.clientId, "x-prosple-client-secret": deps.credentials!.clientSecret },
-  });
-  if (!res.ok) {
-    // Prosple answers a missing or wrong id and secret with UNAUTHENTICATED ("Invalid Client Credentials."), as an HTTP 500.
-    const refused = res.status === 401 || res.status === 403 || /UNAUTHENTICATED|Invalid Client Credentials/i.test(res.errorBody ?? "");
-    return { ok: false, reason: refused ? `Prosple refused our credentials (HTTP ${res.status})` : res.reason, status: res.status };
-  }
-  let body: unknown;
-  try {
-    body = JSON.parse(res.text);
-  } catch {
-    return { ok: false, reason: "Prosple's answer wasn't JSON" };
-  }
-  if (!isRecord(body)) return { ok: false, reason: "Prosple's answer has changed shape" };
-  const errors = records(body.errors);
-  if (errors.length > 0) return { ok: false, reason: `Prosple: ${errors.map((e) => stringOrNull(e.message) ?? "error").join("; ")}` };
-  const results = isRecord(body.data) && isRecord(body.data.opportunitiesSearch) ? body.data.opportunitiesSearch : null;
-  if (!results || typeof results.resultCount !== "number" || !Array.isArray(results.opportunities))
-    return { ok: false, reason: "Prosple's answer has changed shape" };
-  const cursor = Array.isArray(results.searchAfter) ? results.searchAfter.filter((v): v is string => typeof v === "string") : [];
-  return {
-    ok: true,
-    resultCount: results.resultCount,
-    searchAfter: cursor.length > 0 ? cursor : null,
-    opportunities: records(results.opportunities),
-  };
 }
 
 const SALARY_RATES: Record<string, string> = {

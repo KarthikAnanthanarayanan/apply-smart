@@ -1,10 +1,9 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import {
-  getJsonRetrying,
   isRecord,
   knownBoard,
-  postJsonRetrying,
   records,
+  request,
   stringOrNull,
   unexpectedShape,
   validJob,
@@ -17,12 +16,10 @@ import { postedDaysAgo, withMetadata } from "../metadata.js";
 import {
   acceptName,
   cleanName,
-  getText,
   hiringOrganization,
   jobPageOn,
   MAX_NAME_WORDS,
   metaContent,
-  pacing,
   pageTitle,
   spelledName,
   trimPunctuation,
@@ -43,8 +40,7 @@ type Failure = { ok: false; reason: string };
 
 // company_board_id is "{host}.{data centre}/{site}": "nvidia.wd5/NVIDIAExternalCareerSite" for
 // https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite. The tenant in the API path is the host.
-// wait is the pause between pages, replaceable in tests.
-export async function fetchJobs(companyBoardId: string, wait: (ms: number) => Promise<unknown> = sleep): Promise<FetchJobsResult> {
+export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult> {
   const board = parseBoardId(companyBoardId);
   if (!board.ok) return board;
   const { host, site, origin } = board;
@@ -60,7 +56,7 @@ export async function fetchJobs(companyBoardId: string, wait: (ms: number) => Pr
   const australia = facet?.facets ?? null;
   const hasLocationFacets = first.facets.some((facet) => /location|country/i.test(String(facet.facetParameter)));
   if (!australia && hasLocationFacets) return { ok: true, jobs: [] };
-  const all = await fetchAll(url, australia ?? {}, wait, australia ? undefined : first);
+  const all = await fetchAll(url, australia ?? {}, australia ? undefined : first);
   if (!all.ok) return all;
 
   const stored = knownBoard.getStore()?.jobIds;
@@ -102,11 +98,11 @@ export async function fetchJobs(companyBoardId: string, wait: (ms: number) => Pr
       },
     ];
   });
-  const confirmed = facet && !facet.confirmed ? await confirmInAustralia(jobs, companyBoardId, wait) : jobs;
+  const confirmed = facet && !facet.confirmed ? await confirmInAustralia(jobs, companyBoardId) : jobs;
   return withCompanyName(confirmed, [["page", () => fetchCompanyName(confirmed, origin, host, site)]]);
 }
 
-async function confirmInAustralia(jobs: AtsJob[], companyBoardId: string, wait: (ms: number) => Promise<unknown>): Promise<AtsJob[]> {
+async function confirmInAustralia(jobs: AtsJob[], companyBoardId: string): Promise<AtsJob[]> {
   // A job the sync already stored was confirmed when it was first seen, and keeps the ad it was stored with.
   const stored = knownBoard.getStore()?.jobIds;
   const confirmed: AtsJob[] = [];
@@ -120,24 +116,20 @@ async function confirmInAustralia(jobs: AtsJob[], companyBoardId: string, wait: 
       confirmed.push(job);
       continue;
     }
-    await wait(settings.boardPageIntervalMs);
+    await sleep(settings.boardPageIntervalMs);
     const detail = await fetchPostingInfo(companyBoardId, job.boardJobId);
     if (!detail.ok) {
       confirmed.push(job);
       continue;
     }
-    if (!postedInAustralia(detail.info)) continue;
+    const requisition = isRecord(detail.info.jobRequisitionLocation) ? detail.info.jobRequisitionLocation : {};
+    const country = [detail.info.country, requisition.country].find(isRecord) ?? {};
+    const named = country.alpha2Code !== undefined || country.descriptor !== undefined;
+    if (named && country.alpha2Code !== "AU" && country.descriptor !== "Australia") continue;
     const description = stringOrNull(detail.info.jobDescription);
     confirmed.push(description ? { ...job, raw: { ...job.raw, description } } : job);
   }
   return confirmed;
-}
-
-function postedInAustralia(info: Record<string, unknown>): boolean {
-  const requisition = isRecord(info.jobRequisitionLocation) ? info.jobRequisitionLocation : {};
-  const country = [info.country, requisition.country].find(isRecord) ?? {};
-  if (country.alpha2Code === undefined && country.descriptor === undefined) return true;
-  return country.alpha2Code === "AU" || country.descriptor === "Australia";
 }
 
 // A job page's hiring organisation, as the site's page confirms it, else the site page's words that spell the board.
@@ -148,9 +140,11 @@ async function fetchCompanyName(
   site: string,
 ): Promise<{ name: string; kind: NameKind } | null> {
   const jobPage = jobPageOn(jobs, new URL(origin).hostname);
-  const jobHtml = jobPage ? await getText(jobPage) : null;
-  if (jobPage) await pacing.wait(settings.boardPageIntervalMs);
-  const siteHtml = await getText(`${origin}/${site}`);
+  const job = jobPage ? await request(jobPage, { text: true, once: true }) : null;
+  if (jobPage) await sleep(settings.boardPageIntervalMs);
+  const sitePage = await request(`${origin}/${site}`, { text: true, once: true });
+  const jobHtml = job?.ok ? String(job.body) : null;
+  const siteHtml = sitePage.ok ? String(sitePage.body) : null;
   const texts = siteHtml
     ? [
         metaContent(siteHtml, "og:site_name"),
@@ -350,15 +344,16 @@ function withoutSiteWords(key: string): string {
 export function nameMatchingBoard(texts: (string | null)[], host: string, site: string): string | null {
   const hostKey = wordKey(host);
   const siteKey = boardKeys(host, site).at(-1) ?? "";
-  // A two-letter key only in capitals: "WW Careers" for "ww".
-  const find = (key: string) => {
-    const name = key.length >= 2 ? spelledName(texts, key) : null;
-    return name && (key.length >= 3 || name === name.toUpperCase()) ? name : null;
-  };
   // The site's name when it adds to the host's ("Kraft Heinz" for "KraftHeinz_Careers" on the host "heinz"), else the
   // host's: a site named otherwise is often a slogan or a team ("bettertogether", "Job_On_Campus").
-  const fuller = siteKey !== hostKey && siteKey.includes(hostKey) ? find(siteKey) : null;
-  return fuller ?? find(hostKey) ?? find(siteKey);
+  const fuller = siteKey !== hostKey && siteKey.includes(hostKey) ? spelledKey(texts, siteKey) : null;
+  return fuller ?? spelledKey(texts, hostKey) ?? spelledKey(texts, siteKey);
+}
+
+// The words in texts that spell key; a two-letter key only in capitals: "WW Careers" for "ww".
+function spelledKey(texts: (string | null)[], key: string): string | null {
+  const name = key.length >= 2 ? spelledName(texts, key) : null;
+  return name && (key.length >= 3 || name === name.toUpperCase()) ? name : null;
 }
 
 // The listing has no descriptions; each job's detail is at the same path as its posting under /wday/cxs.
@@ -374,7 +369,7 @@ async function fetchPostingInfo(
 ): Promise<{ ok: true; info: Record<string, unknown> } | { ok: false; reason: string; status?: number }> {
   const board = parseBoardId(companyBoardId);
   if (!board.ok) return board;
-  const res = await getJsonRetrying(`${board.origin}/wday/cxs/${board.host}/${board.site}${externalPath}`);
+  const res = await request(`${board.origin}/wday/cxs/${board.host}/${board.site}${externalPath}`);
   if (!res.ok) return res.status === 404 ? { ok: false, reason: "job not found (404)", status: 404 } : res;
   if (!isRecord(res.body) || !isRecord(res.body.jobPostingInfo)) return unexpectedShape("{ jobPostingInfo: {...} }");
   return { ok: true, info: res.body.jobPostingInfo };
@@ -413,7 +408,7 @@ export function requisitionId(host: string, externalPath: string): string | null
 
 async function fetchPage(url: string, appliedFacets: Facets, offset: number): Promise<Page | Failure> {
   // A busy host on page 30 would otherwise lose the whole board for the night.
-  const res = await postJsonRetrying(url, { limit: PAGE_SIZE, offset, searchText: "", appliedFacets });
+  const res = await request(url, { post: { limit: PAGE_SIZE, offset, searchText: "", appliedFacets } });
   if (!res.ok) return res;
   if (!isRecord(res.body) || !Array.isArray(res.body.jobPostings)) return unexpectedShape("{ jobPostings: [...] }");
   return {
@@ -428,14 +423,13 @@ async function fetchPage(url: string, appliedFacets: Facets, offset: number): Pr
 async function fetchAll(
   url: string,
   appliedFacets: Facets,
-  wait: (ms: number) => Promise<unknown>,
   first?: Page,
 ): Promise<{ ok: true; postings: Record<string, unknown>[] } | Failure> {
   const start = first ?? (await fetchPage(url, appliedFacets, 0));
   if (!start.ok) return start;
   const postings = [...start.postings];
   for (let offset = PAGE_SIZE; offset < Math.min(start.total, MAX_POSTINGS); offset += PAGE_SIZE) {
-    await wait(settings.boardPageIntervalMs);
+    await sleep(settings.boardPageIntervalMs);
     const page = await fetchPage(url, appliedFacets, offset);
     if (!page.ok) return page;
     if (page.postings.length === 0) break;
@@ -447,18 +441,19 @@ async function fetchAll(
 const AUSTRALIAN_STATE_NAME =
   /^(victoria|queensland|tasmania|new south wales|western australia|south australia|northern territory|australian capital territory|vic|qld|tas|nsw|wa|sa|nt|act)$/i;
 
+// A facet's values, from its nested facets too.
+function facetValues(parameter: string, list: unknown): { parameter: string; id: string; descriptor: string }[] {
+  return records(list).flatMap((value) => {
+    if (Array.isArray(value.values)) return facetValues(String(value.facetParameter ?? parameter), value.values);
+    if (typeof value.id !== "string" || typeof value.descriptor !== "string") return [];
+    return [{ parameter, id: value.id, descriptor: value.descriptor }];
+  });
+}
+
 // The facet to filter by for Australian jobs: a country value "Australia", otherwise the site values that are in
 // Australia ("Australia, Sydney", "Melbourne, VIC"). Facets nest: { facetParameter, values: [{ id, descriptor } | facet] }.
 function australianFacets(facets: Record<string, unknown>[]): { facets: Facets; confirmed: boolean } | null {
-  const values: { parameter: string; id: string; descriptor: string }[] = [];
-  const walk = (parameter: string, list: unknown) => {
-    for (const value of records(list)) {
-      if (Array.isArray(value.values)) walk(String(value.facetParameter ?? parameter), value.values);
-      else if (typeof value.id === "string" && typeof value.descriptor === "string")
-        values.push({ parameter, id: value.id, descriptor: value.descriptor });
-    }
-  };
-  for (const facet of facets) walk(String(facet.facetParameter), facet.values);
+  const values = facets.flatMap((facet) => facetValues(String(facet.facetParameter), facet.values));
 
   const country = values.find((value) => value.descriptor.trim().toLowerCase() === "australia");
   if (country) return { facets: { [country.parameter]: [country.id] }, confirmed: true };
@@ -489,6 +484,6 @@ function australianFacets(facets: Record<string, unknown>[]): { facets: Facets; 
 // To the day, as Workday gives it, so a job's date is the same on every night's fetch.
 function postedOnToDate(text: string | null, stored: boolean): string | null {
   const plus = text?.match(/(\d+)\s*\+\s+days?\s+ago/i);
-  if (!plus) return postedDaysAgo(text, Date.now());
-  return stored ? null : postedDaysAgo(`${Number(plus[1]) + 1} days ago`, Date.now());
+  if (!plus) return postedDaysAgo(text);
+  return stored ? null : postedDaysAgo(`${Number(plus[1]) + 1} days ago`);
 }

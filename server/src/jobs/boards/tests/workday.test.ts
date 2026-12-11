@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
+import { after, afterEach, before, describe, it } from "node:test";
 import { knownBoard } from "../shared/http.js";
 import { fetchJobs, pathPlace, requisitionId } from "../workday.js";
+import { settings } from "../../../shared/env.js";
 
 const realFetch = globalThis.fetch;
+const pageInterval = settings.boardPageIntervalMs;
+before(() => (settings.boardPageIntervalMs = 0));
+after(() => (settings.boardPageIntervalMs = pageInterval));
 afterEach(() => {
   globalThis.fetch = realFetch;
 });
@@ -205,9 +209,7 @@ describe("workday paging", () => {
       requests++;
       return json({ total: 1_000_000_000, facets: [], jobPostings: [{ title: "Nurse", externalPath: "/job/Sydney/Nurse_JR1" }] });
     }) as typeof fetch;
-    const res = await fetchJobs("acme.wd3/careers", async () => {
-      assert.ok(requests < 1_000, "still paging after 1,000 requests");
-    });
+    const res = await fetchJobs("acme.wd3/careers");
     assert.ok(res.ok);
     assert.equal(requests, 100);
   });
@@ -243,7 +245,7 @@ describe("workday jobs outside Australia under a look-alike location facet", () 
       [{ locationsText: "Melbourne", externalPath: "/job/Melbourne/Relationship-Banker_1" }],
       { "/job/Melbourne/Relationship-Banker_1": "United States of America" },
     );
-    const res = await fetchJobs("ghr.wd1/us-emplsv", async () => {});
+    const res = await fetchJobs("ghr.wd1/us-emplsv");
     assert.ok(res.ok);
     assert.deepEqual(details, ["/job/Melbourne/Relationship-Banker_1"]);
     assert.deepEqual(res.jobs, []);
@@ -253,7 +255,7 @@ describe("workday jobs outside Australia under a look-alike location facet", () 
     serveSite(["Vancouver", "Toronto", "Dublin", "Sydney"], [{ locationsText: "Sydney", externalPath: "/job/Sydney/Engineer_1" }], {
       "/job/Sydney/Engineer_1": "Australia",
     });
-    const res = await fetchJobs("clio.wd3/ClioCareerSite", async () => {});
+    const res = await fetchJobs("clio.wd3/ClioCareerSite");
     assert.ok(res.ok);
     assert.equal(res.jobs[0]!.country, "Australia");
     assert.equal(res.jobs[0]!.raw.description, "<p>/job/Sydney/Engineer_1</p>");
@@ -266,7 +268,7 @@ describe("workday jobs outside Australia under a look-alike location facet", () 
       { "/job/Melbourne/Relationship-Banker_1": "Australia" },
     );
     const known = { jobIds: new Set(["/job/Melbourne/Relationship-Banker_1"]), wantsName: false };
-    const res = await knownBoard.run(known, () => fetchJobs("ghr.wd1/us-emplsv", async () => {}));
+    const res = await knownBoard.run(known, () => fetchJobs("ghr.wd1/us-emplsv"));
     assert.ok(res.ok);
     assert.deepEqual(details, []);
     assert.equal(res.jobs.length, 1);
@@ -278,7 +280,7 @@ describe("workday jobs outside Australia under a look-alike location facet", () 
       [{ locationsText: "Sydney, Australia", externalPath: "/job/Sydney-Australia/Engineer_1" }],
       {},
     );
-    let res = await fetchJobs("acme.wd1/External", async () => {});
+    let res = await fetchJobs("acme.wd1/External");
     assert.ok(res.ok);
     assert.equal(res.jobs[0]!.country, "Australia");
     assert.deepEqual(details, []);
@@ -288,7 +290,7 @@ describe("workday jobs outside Australia under a look-alike location facet", () 
       [{ locationsText: "Angle Vale", externalPath: "/job/Angle-Vale/Groomer_1" }],
       {},
     );
-    res = await fetchJobs("petstock.wd105/Petstock", async () => {});
+    res = await fetchJobs("petstock.wd105/Petstock");
     assert.ok(res.ok);
     assert.equal(res.jobs[0]!.city, "Angle Vale");
     assert.deepEqual(details, []);
@@ -313,7 +315,7 @@ describe("workday jobs listed in more places than any one country has", () => {
         ],
       });
     }) as typeof fetch;
-    const res = await fetchJobs("valeo.wd3/valeo_jobs", async () => {});
+    const res = await fetchJobs("valeo.wd3/valeo_jobs");
     assert.ok(res.ok);
     assert.deepEqual(
       res.jobs.map((job) => job.country),

@@ -1,25 +1,17 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { elements } from "./html.js";
 import { decodeEntities } from "../../ingest/jobDescription.js";
-import { isRecord, knownBoard, stringOrNull, getTextRetrying, type AtsJob, type FetchJobsResult, type NameKind } from "./http.js";
+import { isRecord, knownBoard, request, stringOrNull, type AtsJob, type FetchJobsResult, type NameKind } from "./http.js";
 import { settings } from "../../../shared/env.js";
 
-// Fetches a page's text, or null when it can't. For a board's name, which no fetch fails over.
-export async function getText(url: string): Promise<string | null> {
-  const res = await getTextRetrying(url, 0);
-  return res.ok ? res.body : null;
-}
-
-// A request for the name read from url's page: pageName for a careers page, hiringOrganization for a job's.
+// A request for the name read from url's page: pageName for a careers page, hiringOrganization for a job's. Tried once:
+// no fetch fails over a board's name.
 export function nameOnPage(url: string, read: (html: string) => string | null): () => Promise<string | null> {
   return async () => {
-    const html = await getText(url);
-    return html && read(html);
+    const res = await request(url, { text: true, once: true });
+    return res.ok ? read(String(res.body)) : null;
   };
 }
-
-// The pause before each of a board's extra requests for its name, replaceable in tests.
-export const pacing = { wait: (ms: number): Promise<unknown> => sleep(ms) };
 
 type Found = string | null | undefined;
 // The kind of source, and a name the board already gave or a request for one. A request may say its own kind.
@@ -35,7 +27,7 @@ export async function withCompanyName(jobs: AtsJob[], sources: NameSource[]): Pr
     if (typeof source === "function") {
       // A source that sends a request is asked only when the name is wanted: the sync keeps any name but a placeholder.
       if (knownBoard.getStore()?.wantsName === false) continue;
-      await pacing.wait(settings.boardPageIntervalMs);
+      await sleep(settings.boardPageIntervalMs);
       found = await source().catch(() => null);
     } else found = source;
     const [value, foundKind] = found && typeof found === "object" ? [found.name, found.kind] : [found, kind];
@@ -176,7 +168,7 @@ export function spelledName(texts: (string | null)[], key: string, prefix = fals
       if (wordKey(words[start]!) === "") continue;
       let spelled = "";
       for (let end = start; end < words.length && end < start + MAX_NAME_WORDS; end++) {
-        const name = () => trimPunctuation(words.slice(start, end + 1).join(" "));
+        const name = trimPunctuation(words.slice(start, end + 1).join(" "));
         // "Kohl's" spells "kohls" as well as "kohl".
         const possessive = spelled + words[end]!.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
         if (possessive === key)
@@ -186,8 +178,8 @@ export function spelledName(texts: (string | null)[], key: string, prefix = fals
             .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
         spelled += wordKey(words[end]!);
         if (!key.startsWith(spelled)) break;
-        if (spelled === key) return name();
-        if (prefix && spelled.length >= MIN_PREFIX && spelled.length > (best?.length ?? 0)) best = { length: spelled.length, name: name() };
+        if (spelled === key) return name;
+        if (prefix && spelled.length >= MIN_PREFIX && spelled.length > (best?.length ?? 0)) best = { length: spelled.length, name };
       }
     }
   }

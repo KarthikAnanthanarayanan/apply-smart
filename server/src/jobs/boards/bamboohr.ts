@@ -1,10 +1,9 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import {
-  getJson,
-  getJsonRetrying,
   isRecord,
   NOT_JSON,
   records,
+  request,
   stringOrNull,
   unexpectedShape,
   validJob,
@@ -19,9 +18,9 @@ import { settings } from "../../shared/env.js";
 
 const careersUrl = (companyBoardId: string) => `https://${encodeURIComponent(companyBoardId)}.bamboohr.com/careers`;
 
-export async function fetchJobs(companyBoardId: string, wait: (ms: number) => Promise<unknown> = sleep): Promise<FetchJobsResult> {
+export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult> {
   const base = careersUrl(companyBoardId);
-  const res = await getJsonRetrying(`${base}/list`);
+  const res = await request(`${base}/list`);
   // A tenant that doesn't exist redirects to bamboohr.com's home page, an HTML page with status 200.
   if (!res.ok) return res.reason === NOT_JSON ? { ok: false, reason: "board not found (not JSON)" } : res;
   if (!isRecord(res.body) || !Array.isArray(res.body.result)) return unexpectedShape("{ result: [...] }");
@@ -36,7 +35,7 @@ export async function fetchJobs(companyBoardId: string, wait: (ms: number) => Pr
     let raw = job;
     let detailAddress: string | null = null;
     if (!stringOrNull(ats.country) && !stringOrNull(location.state) && stringOrNull(location.city)) {
-      await wait(settings.boardPageIntervalMs);
+      await sleep(settings.boardPageIntervalMs);
       const detail = await fetchOpening(companyBoardId, valid.id);
       if (detail.ok) {
         const place = isRecord(detail.opening.location) ? detail.opening.location : {};
@@ -72,7 +71,7 @@ export async function fetchJobs(companyBoardId: string, wait: (ms: number) => Pr
     [
       "board",
       async () => {
-        const info = await getJson(`${base}/company-info`);
+        const info = await request(`${base}/company-info`, { once: true });
         return info.ok && isRecord(info.body) && isRecord(info.body.result) ? stringOrNull(info.body.result.name) : null;
       },
     ],
@@ -91,7 +90,7 @@ async function fetchOpening(
   companyBoardId: string,
   id: string,
 ): Promise<{ ok: true; opening: Record<string, unknown> } | { ok: false; reason: string; status?: number }> {
-  const res = await getJsonRetrying(`${careersUrl(companyBoardId)}/${encodeURIComponent(id)}/detail`);
+  const res = await request(`${careersUrl(companyBoardId)}/${encodeURIComponent(id)}/detail`);
   if (!res.ok) {
     if (res.status === 404) return { ok: false, reason: "job not found (404)", status: 404 };
     // A job that's gone redirects to an HTML page, as a missing tenant does.

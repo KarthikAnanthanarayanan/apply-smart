@@ -1,9 +1,9 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import {
-  getJsonRetrying,
   isRecord,
   jobDate,
   records,
+  request,
   stringOrNull,
   unexpectedShape,
   validJob,
@@ -18,30 +18,21 @@ import { settings } from "../../shared/env.js";
 // A page of postings: the whole list of a big board (Jobgether's is 55MB) took longer than the request timeout.
 const PAGE_SIZE = 100;
 const MAX_PAGES = 100; // 10,000 postings
-// Lever builds a big board's list before sending its first page, even a page of it: Jobgether's took 26s.
-const TIMEOUT_MS = 60_000;
 
-// A board on Lever's EU instance is stored as "eu/{slug}": its API and pages are on their own hosts, which don't know
-// the global instance's boards, nor it theirs.
-function leverHosts(companyBoardId: string): { api: string; jobs: string; slug: string } {
+export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult> {
+  // A board on Lever's EU instance is stored as "eu/{slug}": its API and pages are on their own hosts, which don't know
+  // the global instance's boards, nor it theirs.
   const eu = companyBoardId.startsWith("eu/");
-  return {
-    api: eu ? "api.eu.lever.co" : "api.lever.co",
-    jobs: eu ? "jobs.eu.lever.co" : "jobs.lever.co",
-    slug: eu ? companyBoardId.slice(3) : companyBoardId,
-  };
-}
-
-export async function fetchJobs(companyBoardId: string, wait: (ms: number) => Promise<unknown> = sleep): Promise<FetchJobsResult> {
-  const { api, jobs: jobsHost, slug } = leverHosts(companyBoardId);
+  const [api, jobsHost, slug] = eu
+    ? ["api.eu.lever.co", "jobs.eu.lever.co", companyBoardId.slice(3)]
+    : ["api.lever.co", "jobs.lever.co", companyBoardId];
   const postings = new Map<unknown, Record<string, unknown>>(); // by id: one that moved between pages comes twice
   for (let page = 0; ; page++) {
     if (page >= MAX_PAGES) return { ok: false, reason: `more than ${MAX_PAGES * PAGE_SIZE} jobs` }; // closing the rest would be wrong
-    if (page > 0) await wait(settings.boardPageIntervalMs);
-    const res = await getJsonRetrying(
-      `https://${api}/v0/postings/${encodeURIComponent(slug)}?mode=json&skip=${page * PAGE_SIZE}&limit=${PAGE_SIZE}`,
-      TIMEOUT_MS,
-    );
+    if (page > 0) await sleep(settings.boardPageIntervalMs);
+    const url = `https://${api}/v0/postings/${encodeURIComponent(slug)}?mode=json&skip=${page * PAGE_SIZE}&limit=${PAGE_SIZE}`;
+    // Lever builds a big board's list before sending its first page, even a page of it: Jobgether's took 26s.
+    const res = await request(url, { timeoutMs: 60_000 });
     if (!res.ok) return res;
     if (!Array.isArray(res.body)) return unexpectedShape("an array of postings");
     for (const posting of records(res.body)) postings.set(posting.id, posting);

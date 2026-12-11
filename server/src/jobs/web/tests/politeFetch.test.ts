@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
-import { clearRobotsCache, isPublicHost, MAX_PER_HOST, parseCrawlDelay, parseRobots, politeGet, robotsAllow } from "../politeFetch.js";
+import { afterEach, describe, it } from "node:test";
+import { isPublicHost, MAX_PER_HOST, parseCrawlDelay, parseRobots, politeGet, robotsAllow } from "../politeFetch.js";
 
 const realFetch = globalThis.fetch;
-beforeEach(clearRobotsCache);
 afterEach(() => {
   globalThis.fetch = realFetch;
 });
@@ -73,7 +72,6 @@ describe("politeGet", () => {
   it("treats a missing robots.txt as allowing all, and an erroring one as disallowing all", async () => {
     serve((url) => (url.endsWith("/robots.txt") ? new Response("", { status: 404 }) : new Response("ok")));
     assert.equal((await politeGet("https://a.example.com/x")).ok, true);
-    clearRobotsCache();
     const sent = serve((url) => (url.endsWith("/robots.txt") ? new Response("", { status: 503 }) : new Response("ok")));
     assert.equal((await politeGet("https://b.example.com/x")).ok, false);
     assert.ok(sent.every((s) => s.url.endsWith("/robots.txt")));
@@ -94,7 +92,7 @@ describe("politeGet", () => {
 
   it("sends the HTTP client's own User-Agent: none of its own, and no browser's", async () => {
     const sent = serve(() => new Response("ok"));
-    await politeGet("https://c.example.com/x", { accept: "text/html" });
+    await politeGet("https://ua.example.com/x", { accept: "text/html" });
     for (const s of sent) assert.equal(s.headers.get("user-agent"), null);
   });
 
@@ -172,9 +170,9 @@ describe("politeGet under load", () => {
       const { protocol, pathname } = new URL(url);
       if (protocol === "http:") return new Response("ok");
       // https -> http on the same host: a new origin, whose robots.txt needs a slot on the same host.
-      return new Response(null, { status: 301, headers: { location: `http://a.example.com${pathname}` } });
+      return new Response(null, { status: 301, headers: { location: `http://load.example.com${pathname}` } });
     });
-    const all = Promise.all([..."123456"].map((n) => politeGet(`https://a.example.com/${n}`)));
+    const all = Promise.all([..."123456"].map((n) => politeGet(`https://load.example.com/${n}`)));
     const timeout = new Promise<"stuck">((resolve) => setTimeout(() => resolve("stuck"), 5_000).unref());
     const results = await Promise.race([all, timeout]);
     assert.notEqual(results, "stuck");
@@ -236,15 +234,17 @@ describe("hosts never requested", () => {
 
 describe("from the security review", () => {
   it("never follows a robots.txt redirect to a private address, and then disallows everything", async () => {
-    for (const target of ["http://169.254.169.254/latest/meta-data/", "file:///etc/passwd"]) {
-      clearRobotsCache();
+    for (const [host, target] of [
+      ["metadata.acme.com.au", "http://169.254.169.254/latest/meta-data/"],
+      ["file.acme.com.au", "file:///etc/passwd"],
+    ]) {
       const sent = serve((url) =>
-        url === "https://acme.com.au/robots.txt" ? new Response(null, { status: 302, headers: { location: target } }) : new Response("ok"),
+        url === `https://${host}/robots.txt` ? new Response(null, { status: 302, headers: { location: target } }) : new Response("ok"),
       );
-      const result = await politeGet("https://acme.com.au/careers");
+      const result = await politeGet(`https://${host}/careers`);
       assert.deepEqual(
         sent.map((s) => s.url),
-        ["https://acme.com.au/robots.txt"],
+        [`https://${host}/robots.txt`],
         target,
       );
       assert.equal(result.ok, false, target);

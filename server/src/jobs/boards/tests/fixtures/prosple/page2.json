@@ -10,7 +10,7 @@
           "detailPageURL": "/graduate-employers/acme-bank/jobs-internships/graduate-engineer-london",
           "created": "1793577600",
           "applicationsOpenDate": "2026-11-02T00:00:00.000Z",
-          "applicationsCloseDate": "2027-02-01T00:00:00.000Z",
+          "applicationsCloseDate": "2099-02-01T00:00:00.000Z",
           "expired": false,
           "workMode": "ON_SITE",
           "opportunityTypes": [{ "label": "Graduate Job" }],

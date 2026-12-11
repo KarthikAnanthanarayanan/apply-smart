@@ -215,9 +215,19 @@ interface Line {
 // The ad's lines, each with the section it's in. Lever keeps what the job involves and requires in its own lists, each
 // a section of its own under its heading: one whose heading says nothing is the job's.
 function adLines(raw: unknown): Line[] {
+  const sections: [string, Side | "opening"][] = [];
+  if (isRecord(raw) && Array.isArray(raw.lists)) {
+    sections.push([stringOrNull(raw.descriptionPlain) ?? htmlToText(stringOrNull(raw.description) ?? ""), "opening"]);
+    for (const list of raw.lists.filter(isRecord)) {
+      const heading = stringOrNull(list.text) ?? "";
+      const content = stringOrNull(list.content);
+      sections.push([[heading, content ? htmlToText(content) : ""].filter(Boolean).join("\n"), headingSide(heading) ?? "involves"]);
+    }
+    sections.push([stringOrNull(raw.additionalPlain) ?? "", "opening"]);
+  } else sections.push([jobDescription(raw, Infinity), "opening"]);
+
   const lines: Line[] = [];
-  const add = (text: string, section: Side | "opening") => {
-    let side = section;
+  for (let [text, side] of sections) {
     for (const line of text.split("\n")) {
       const trimmed = line.trim();
       if (!trimmed) continue;
@@ -225,19 +235,7 @@ function adLines(raw: unknown): Line[] {
       side = heading ?? side;
       lines.push({ text: trimmed, side, heading: heading !== null, dropped: BOILERPLATE_LINE.test(trimmed) });
     }
-  };
-  if (isRecord(raw) && Array.isArray(raw.lists)) {
-    add(stringOrNull(raw.descriptionPlain) ?? htmlToText(stringOrNull(raw.description) ?? ""), "opening");
-    for (const list of raw.lists.filter(isRecord)) {
-      const heading = stringOrNull(list.text) ?? "";
-      const side = headingSide(heading) ?? "involves";
-      const content = stringOrNull(list.content);
-      add([heading, content ? htmlToText(content) : ""].filter(Boolean).join("\n"), side);
-    }
-    add(stringOrNull(raw.additionalPlain) ?? "", "opening");
-    return lines;
   }
-  add(jobDescription(raw, Infinity), "opening");
   return lines;
 }
 
@@ -274,14 +272,13 @@ const VITAL = new Set<Line["side"]>(["involves", "requires"]);
 // ad without boilerplate is under MIN_AD_CHARS: the job has no ad to match on.
 export function cleanAd(raw: unknown, repeated: ReadonlySet<string> = new Set()): string | null {
   const lines = adLines(raw);
-  const isRepeated = (line: Line) => !line.heading && repeated.has(paragraphKey(line.text));
-  const isBoilerplate = (line: Line) => line.side === "boilerplate" || line.dropped;
-
-  const vital = withoutBareHeadings(lines.filter((line) => VITAL.has(line.side) && !line.dropped && !isRepeated(line)));
+  const vital = withoutBareHeadings(
+    lines.filter((line) => VITAL.has(line.side) && !line.dropped && (line.heading || !repeated.has(paragraphKey(line.text)))),
+  );
   if (length(vital) >= MIN_AD_CHARS) return capped(vital);
 
-  const content = withoutBareHeadings(lines.filter((line) => !isBoilerplate(line)));
-  const unrepeated = withoutBareHeadings(content.filter((line) => !isRepeated(line)));
+  const content = withoutBareHeadings(lines.filter((line) => line.side !== "boilerplate" && !line.dropped));
+  const unrepeated = withoutBareHeadings(content.filter((line) => line.heading || !repeated.has(paragraphKey(line.text))));
   const kept = length(unrepeated) >= MIN_AD_CHARS ? unrepeated : content;
   return length(kept) >= MIN_AD_CHARS ? capped(kept) : null;
 }

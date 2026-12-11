@@ -35,8 +35,7 @@ const scoringRuns = new ScoringRelay();
 const scoringEvents = listenForScoring((event) => scoringRuns.handle(event));
 
 // The visitor feed's first page, built now so the first visitor doesn't wait for it.
-const firstPage = cachedFirstPage(() => listFeed({}));
-firstPage().catch((err: unknown) => console.warn("Building the feed's first page failed:", err));
+cachedFirstPage().catch((err: unknown) => console.warn("Building the feed's first page failed:", err));
 
 // Read at startup, so a missing or unusable SUPABASE_JWT_KEYS stops the API straight away.
 const jwtKeys = readJwks();
@@ -72,8 +71,8 @@ const app = createApp(
       matchCards,
       countMatchViews,
     },
-    listFeed: (query) => (isFirstPage(query) ? firstPage() : listFeed(query)),
-    listOtherJobs: (userId, query) => listFeed(query, undefined, userId),
+    listFeed: (query) => (isFirstPage(query) ? cachedFirstPage() : listFeed(query)),
+    listOtherJobs: (userId, query) => listFeed(query, userId),
     loadStats: cachedStats(),
     clientAddress: addressReader(proxyHops),
   },

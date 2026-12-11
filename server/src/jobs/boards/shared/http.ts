@@ -74,79 +74,51 @@ export const NOT_JSON = "response wasn't JSON";
 const TIMED_OUT = "timed out";
 const NETWORK_ERROR = "network error";
 
-type Failure = { ok: false; reason: string; status?: number; retryAfterMs?: number | null };
-type JsonResult = { ok: true; body: unknown } | Failure;
-
-export function getJson(url: string, timeoutMs = settings.boardRequestTimeoutMs): Promise<JsonResult> {
-  return request(url, { headers: { Accept: "application/json" } }, true, timeoutMs);
-}
-
-const RETRY_STATUSES = new Set([429, 503]);
-
-// getJson, retrying a 429 or 503 after 2s, 4s, 8s... up to BOARD_REQUEST_RETRIES times.
-export function getJsonRetrying(url: string, timeoutMs = settings.boardRequestTimeoutMs): Promise<JsonResult> {
-  return retrying(() => getJson(url, timeoutMs));
-}
-
-export function postJson(url: string, body: unknown): Promise<JsonResult> {
-  const headers = { Accept: "application/json", "Content-Type": "application/json" };
-  return request(url, { method: "POST", headers, body: JSON.stringify(body) }, true);
-}
-
-// postJson, retrying like getJsonRetrying.
-export function postJsonRetrying(url: string, body: unknown): Promise<JsonResult> {
-  return retrying(() => postJson(url, body));
-}
-
-// A page's text, retrying a 429 or 503 like getJsonRetrying.
-export function getTextRetrying(url: string, retries = settings.boardRequestRetries): Promise<{ ok: true; body: string } | Failure> {
-  return retrying(() => request(url, {}, false), retries) as Promise<{ ok: true; body: string } | Failure>;
-}
-
-async function retrying(send: () => Promise<JsonResult>, retries = settings.boardRequestRetries): Promise<JsonResult> {
-  for (let attempt = 0; ; attempt++) {
-    const res = await send();
-    const wait = retryWaitMs(attempt, res.ok ? null : (res.retryAfterMs ?? null));
-    if (res.ok || !RETRY_STATUSES.has(res.status ?? 0) || attempt >= retries || wait === null) return res;
-    await sleep(wait);
-  }
-}
-
-// One request, with every kind of failure returned as a reason instead of thrown. Its body is read as JSON when json is
-// set, else as text.
-async function request(url: string, init: RequestInit, json: boolean, timeoutMs = settings.boardRequestTimeoutMs): Promise<JsonResult> {
+// One request, with every kind of failure returned as a reason instead of thrown, a 429 or 503 retried after 2s, 4s, 8s...
+// up to BOARD_REQUEST_RETRIES times unless once is set. Its body is read as JSON (POSTing post as JSON when it's given),
+// or as text when text is set.
+export async function request(
+  url: string,
+  { post, text, once, timeoutMs = settings.boardRequestTimeoutMs }: { post?: unknown; text?: true; once?: true; timeoutMs?: number } = {},
+): Promise<{ ok: true; body: unknown } | { ok: false; reason: string; status?: number }> {
   let res: Response;
-  try {
-    res = await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
-  } catch (err) {
-    if (err instanceof Error && err.name === "TimeoutError") return { ok: false, reason: `${TIMED_OUT} after ${timeoutMs / 1000}s` };
-    return { ok: false, reason: `${NETWORK_ERROR}: ${errorMessage(err)}` };
+  for (let attempt = 0; ; attempt++) {
+    try {
+      res = await fetch(url, {
+        method: post === undefined ? "GET" : "POST",
+        headers: { ...(!text && { Accept: "application/json" }), ...(post !== undefined && { "Content-Type": "application/json" }) },
+        body: post === undefined ? undefined : JSON.stringify(post),
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+    } catch (err) {
+      if (err instanceof Error && err.name === "TimeoutError") return { ok: false, reason: `${TIMED_OUT} after ${timeoutMs / 1000}s` };
+      return { ok: false, reason: `${NETWORK_ERROR}: ${errorMessage(err)}` };
+    }
+    if (once || (res.status !== 429 && res.status !== 503) || attempt >= settings.boardRequestRetries) break;
+    const wait = retryWaitMs(attempt, retryAfterHeaderMs(res.headers.get("retry-after")));
+    if (wait === null) break;
+    await res.body?.cancel();
+    await sleep(wait);
   }
 
   // An unread body holds its connection until it's garbage collected.
   if (!res.ok) await res.body?.cancel();
-  if (res.status === 404) return { ok: false, reason: json ? "board not found (404)" : "not found (404)", status: 404 };
-  if (!res.ok)
-    return {
-      ok: false,
-      reason: `HTTP ${res.status} ${res.statusText}`,
-      status: res.status,
-      retryAfterMs: retryAfterHeaderMs(res.headers.get("retry-after")),
-    };
+  if (res.status === 404) return { ok: false, reason: text ? "not found (404)" : "board not found (404)", status: 404 };
+  if (!res.ok) return { ok: false, reason: `HTTP ${res.status} ${res.statusText}`, status: res.status };
   // "application/json", and Teamtailor's "application/feed+json".
-  if (json && !/json/i.test(res.headers.get("content-type") ?? "")) {
+  if (!text && !/json/i.test(res.headers.get("content-type") ?? "")) {
     await res.body?.cancel();
     return { ok: false, reason: NOT_JSON };
   }
 
   try {
-    const text = await res.text();
-    return { ok: true, body: json ? JSON.parse(text, withoutNul) : text.replaceAll("\0", "") };
+    const body = await res.text();
+    return { ok: true, body: text ? body.replaceAll("\0", "") : JSON.parse(body, withoutNul) };
   } catch (err) {
     // The timeout covers reading the body too: a big board can run out of time mid-download.
     if (err instanceof Error && err.name === "TimeoutError")
       return { ok: false, reason: `${TIMED_OUT} after ${timeoutMs / 1000}s reading the response` };
-    return { ok: false, reason: `${json ? "invalid JSON" : NETWORK_ERROR}: ${errorMessage(err)}` };
+    return { ok: false, reason: `${text ? NETWORK_ERROR : "invalid JSON"}: ${errorMessage(err)}` };
   }
 }
 

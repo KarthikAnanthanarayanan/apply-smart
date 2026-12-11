@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
-import { afterEach, before, describe, it } from "node:test";
+import { after, afterEach, before, describe, it } from "node:test";
 import { fetchDescription, fetchJobs } from "../rippling.js";
-import { pacing } from "../shared/names.js";
+import { settings } from "../../../shared/env.js";
 
 const realFetch = globalThis.fetch;
+const pageInterval = settings.boardPageIntervalMs;
+before(() => (settings.boardPageIntervalMs = 0));
+after(() => (settings.boardPageIntervalMs = pageInterval));
 const realError = console.error;
-before(() => {
-  pacing.wait = async () => {};
-});
 afterEach(() => {
   globalThis.fetch = realFetch;
   console.error = realError;
@@ -15,7 +15,6 @@ afterEach(() => {
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-const noWait = async () => {};
 
 const item = (id: string, place: Record<string, unknown>) => ({
   id,
@@ -52,7 +51,7 @@ describe("rippling fetchJobs", () => {
             totalPages: 1,
           })
         : json({ companyName: "Acme Robotics", description: {} })) as typeof fetch;
-    const res = await fetchJobs("acme", noWait);
+    const res = await fetchJobs("acme");
     assert.ok(res.ok);
     assert.deepEqual(
       res.jobs.map((j) => [j.boardJobId, j.country, j.city, j.metadata.workMode === "remote"]),
@@ -72,7 +71,7 @@ describe("rippling fetchJobs", () => {
       const page = Number(new URL(String(url)).searchParams.get("page"));
       return json({ items: [item(`j${page}`, remoteUs)], page, totalPages: 2 });
     }) as typeof fetch;
-    const res = await fetchJobs("acme", noWait);
+    const res = await fetchJobs("acme");
     assert.ok(res.ok);
     assert.deepEqual(requested, [
       "https://api.rippling.com/platform/api/ats/v2/board/acme/jobs?pageSize=1000&page=0",
@@ -84,18 +83,18 @@ describe("rippling fetchJobs", () => {
     const errors: string[] = [];
     console.error = (message: string) => void errors.push(message);
     globalThis.fetch = (async () => new Response("", { status: 401 })) as typeof fetch;
-    let res = await fetchJobs("acme", noWait);
+    let res = await fetchJobs("acme");
     assert.equal(res.ok, false);
     assert.match(res.ok ? "" : res.reason, /asked for authentication \(401\)/);
     globalThis.fetch = (async () => new Response("<html>Sign in</html>", { headers: { "content-type": "text/html" } })) as typeof fetch;
-    res = await fetchJobs("acme", noWait);
+    res = await fetchJobs("acme");
     assert.match(res.ok ? "" : res.reason, /a page, not JSON/);
     assert.equal(errors.length, 2);
   });
 
   it("says a board that doesn't exist isn't found", async () => {
     globalThis.fetch = (async () => json({ error_code: "RESOURCE_NOT_FOUND" }, 404)) as typeof fetch;
-    const res = await fetchJobs("nobody", noWait);
+    const res = await fetchJobs("nobody");
     assert.match(res.ok ? "" : res.reason, /not found/);
   });
 });
@@ -116,7 +115,7 @@ describe("rippling page cap", () => {
         headers: { "content-type": "application/json" },
       });
     }) as typeof fetch;
-    const res = await fetchJobs("acme", async () => {});
+    const res = await fetchJobs("acme");
     assert.deepEqual(res, { ok: false, reason: "more than 20000 jobs" });
     assert.equal(requests, 20);
   });

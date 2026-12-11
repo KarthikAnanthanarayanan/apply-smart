@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import type { JobBoard } from "../boards/shared/http.js";
-import { employmentFromText, employmentFromTitle, jobMetadata, postedDaysAgo, workModeFromText } from "../metadata.js";
+import { employmentFromText, employmentFromTitle, postedDaysAgo, withMetadata, workModeFromText } from "../metadata.js";
+import { DAY_MS } from "../../shared/time.js";
 
 // Real raw_data, one row for each kind of value each board stores, with long text fields left out.
 const fixtures = JSON.parse(readFileSync(new URL("./fixtures/metadata.json", import.meta.url), "utf8")) as {
@@ -11,19 +12,14 @@ const fixtures = JSON.parse(readFileSync(new URL("./fixtures/metadata.json", imp
   raw: Record<string, unknown>;
 }[];
 
-const NOW = Date.parse("2026-12-03T00:00:00Z");
-
 function metadataOf(title: string) {
   const fixture = fixtures.find((f) => f.title === title);
   assert.ok(fixture, `no fixture titled "${title}"`);
-  const { workMode, employmentType, postedAt } = jobMetadata(fixture.board, fixture.raw, {
-    title: fixture.title,
-    now: NOW,
-  });
+  const { workMode, employmentType, postedAt } = withMetadata(fixture.board, fixture.raw, fixture.title).metadata;
   return [workMode, employmentType, postedAt];
 }
 
-describe("jobMetadata on real raw_data", () => {
+describe("withMetadata on real raw_data", () => {
   const cases: [string, string, (string | null)[]][] = [
     [
       "ashby: workplaceType, employmentType, publishedAt",
@@ -62,44 +58,44 @@ describe("jobMetadata on real raw_data", () => {
   }
 });
 
-describe("jobMetadata fallbacks", () => {
+describe("withMetadata fallbacks", () => {
   it("takes intern or graduate from the title over the board's type", () => {
-    const graduate = jobMetadata("ashby", { employmentType: "FullTime" }, { title: "2028 Technology Graduate Program" });
+    const graduate = withMetadata("ashby", { employmentType: "FullTime" }, "2028 Technology Graduate Program").metadata;
     assert.equal(graduate.employmentType, "graduate");
-    const intern = jobMetadata("lever", { categories: { commitment: "Contract" } }, { title: "Summer Internship" });
+    const intern = withMetadata("lever", { categories: { commitment: "Contract" } }, "Summer Internship").metadata;
     assert.equal(intern.employmentType, "internship");
-    assert.equal(jobMetadata("lever", {}, { title: "International Sales Manager" }).employmentType, null);
+    assert.equal(withMetadata("lever", {}, "International Sales Manager").metadata.employmentType, null);
   });
 
   it("reads hybrid or remote from location text, never on-site", () => {
-    const remote = jobMetadata("greenhouse", { location: { name: "Remote - Australia" } }, { title: "Engineer" });
+    const remote = withMetadata("greenhouse", { location: { name: "Remote - Australia" } }, "Engineer").metadata;
     assert.equal(remote.workMode, "remote");
-    const office = jobMetadata("greenhouse", { location: { name: "On-site, Sydney" } }, { title: "Engineer" });
+    const office = withMetadata("greenhouse", { location: { name: "On-site, Sydney" } }, "Engineer").metadata;
     assert.equal(office.workMode, null);
-    const both = jobMetadata("greenhouse", { location: { name: "Hybrid or Remote" } }, { title: "Engineer" });
+    const both = withMetadata("greenhouse", { location: { name: "Hybrid or Remote" } }, "Engineer").metadata;
     assert.equal(both.workMode, null);
   });
 
   it("dates Workday's 'Posted N Days Ago' to the day, and not '30+'", () => {
-    const now = Date.parse("2026-12-03T05:00:00Z");
-    const posted = (text: string) => jobMetadata("workday", {}, { title: "Nurse", postedOnText: text, now }).postedAt;
-    assert.equal(posted("Posted Today"), "2026-12-03T00:00:00.000Z");
-    assert.equal(posted("Posted Yesterday"), "2026-12-02T00:00:00.000Z");
-    assert.equal(posted("Posted 3 Days Ago"), "2026-11-30T00:00:00.000Z");
+    const posted = (text: string) => withMetadata("workday", {}, "Nurse", text).metadata.postedAt;
+    const today = Math.floor(Date.now() / DAY_MS) * DAY_MS;
+    assert.equal(posted("Posted Today"), new Date(today).toISOString());
+    assert.equal(posted("Posted Yesterday"), new Date(today - DAY_MS).toISOString());
+    assert.equal(posted("Posted 3 Days Ago"), new Date(today - 3 * DAY_MS).toISOString());
     assert.equal(posted("Posted 30+ Days Ago"), null);
-    assert.equal(postedDaysAgo(null, now), null);
+    assert.equal(postedDaysAgo(null), null);
   });
 
   it("drops a posting date in the future or before 2000", () => {
-    const at = (publishedAt: string) => jobMetadata("ashby", { publishedAt }, { title: "x", now: NOW }).postedAt;
-    assert.equal(at("2027-06-01T00:00:00Z"), null);
+    const at = (publishedAt: string) => withMetadata("ashby", { publishedAt }, "x").metadata.postedAt;
+    assert.equal(at("2999-06-01T00:00:00Z"), null);
     assert.equal(at("1970-01-01T00:00:00Z"), null);
     assert.equal(at("not a date"), null);
   });
 
   it("reads the job type or work mode an ad states outright when the board's fields don't", () => {
     const ad = (description: string, raw: Record<string, unknown> = {}) =>
-      jobMetadata("workday", { ...raw, description }, { title: "Technician" });
+      withMetadata("workday", { ...raw, description }, "Technician").metadata;
     assert.equal(ad("<p>This is a permanent full-time position.</p>").employmentType, "full_time");
     assert.equal(ad("Please note this role is a 12 month fixed-term contract.").employmentType, "contract");
     assert.equal(ad("Full-time, fixed-term position until December 2027.").employmentType, "contract");
@@ -117,14 +113,14 @@ describe("jobMetadata fallbacks", () => {
   });
 
   it("takes the board's fields and the title over what the ad says", () => {
-    const onSite = jobMetadata("ashby", { workplaceType: "OnSite", descriptionPlain: "Our hybrid working model" }, { title: "Engineer" });
+    const onSite = withMetadata("ashby", { workplaceType: "OnSite", descriptionPlain: "Our hybrid working model" }, "Engineer").metadata;
     assert.equal(onSite.workMode, "on_site");
-    const graduate = jobMetadata("workday", { description: "A permanent full-time position" }, { title: "Graduate Engineer" });
+    const graduate = withMetadata("workday", { description: "A permanent full-time position" }, "Graduate Engineer").metadata;
     assert.equal(graduate.employmentType, "graduate");
   });
 
   it("returns nulls for a raw_data that isn't an object", () => {
-    assert.deepEqual(jobMetadata("ashby", null, { title: "Engineer" }), { workMode: null, employmentType: null, postedAt: null });
+    assert.deepEqual(withMetadata("ashby", null, "Engineer").metadata, { workMode: null, employmentType: null, postedAt: null });
   });
 });
 

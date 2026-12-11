@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { getJson, getJsonRetrying, isTransientFailure, webUrlOrNull } from "../shared/http.js";
+import { isTransientFailure, request, webUrlOrNull } from "../shared/http.js";
 import { retryWaitMs } from "../../../shared/retryAfter.js";
 
 const realFetch = globalThis.fetch;
@@ -18,7 +18,7 @@ describe("retryWaitMs", () => {
   });
 });
 
-describe("getJsonRetrying", () => {
+describe("request", () => {
   it("reads Retry-After from a 429 and retries", { timeout: 10_000 }, async () => {
     let calls = 0;
     globalThis.fetch = (async () => {
@@ -28,26 +28,21 @@ describe("getJsonRetrying", () => {
         : new Response("{}", { headers: { "content-type": "application/json" } });
     }) as typeof fetch;
     const started = Date.now();
-    const res = await getJsonRetrying("https://board.example/jobs");
+    const res = await request("https://board.example/jobs");
     assert.ok(res.ok);
     assert.equal(calls, 2);
     assert.ok(Date.now() - started >= 1_900); // the 2s backoff, which is longer than the 1s asked for
   });
-});
 
-describe("getJson", () => {
   it("releases the body of a failed response", async () => {
     let cancelled = false;
     const body = new ReadableStream({ cancel: () => void (cancelled = true) });
     globalThis.fetch = (async () => new Response(body, { status: 500 })) as typeof fetch;
-    const { getJson } = await import("../shared/http.js");
-    const res = await getJson("https://board.example/jobs");
+    const res = await request("https://board.example/jobs");
     assert.equal(res.ok, false);
     assert.equal(cancelled, true);
   });
-});
 
-describe("getJson timeouts", () => {
   it("says a body that took too long timed out, not that it was invalid JSON", async () => {
     globalThis.fetch = (async () => {
       const body = new ReadableStream({
@@ -55,10 +50,18 @@ describe("getJson timeouts", () => {
       });
       return new Response(body, { headers: { "content-type": "application/json" } });
     }) as typeof fetch;
-    const { getJson } = await import("../shared/http.js");
-    const res = await getJson("https://board.example/jobs");
+    const res = await request("https://board.example/jobs");
     assert.equal(res.ok, false);
     assert.match((res as { reason: string }).reason, /^timed out after 15s reading the response$/);
+  });
+
+  it("drops NUL characters, which Postgres can't store, from values and keys", async () => {
+    globalThis.fetch = (async () =>
+      new Response('{"title":"Nurse\\u0000","raw":{"a\\u0000b":["x\\u0000y"]},"text":"keeps \\\\u0000 as written"}', {
+        headers: { "content-type": "application/json" },
+      })) as typeof fetch;
+    const res = await request("https://example.test/jobs");
+    assert.deepEqual(res, { ok: true, body: { title: "Nurse", raw: { ab: ["xy"] }, text: "keeps \\u0000 as written" } });
   });
 });
 
@@ -73,17 +76,6 @@ describe("isTransientFailure", () => {
     assert.equal(isTransientFailure({ reason: "HTTP 403 Forbidden", status: 403 }), false);
     assert.equal(isTransientFailure({ reason: "response wasn't JSON" }), false);
     assert.equal(isTransientFailure({ reason: "unexpected response shape: expected jobs" }), false);
-  });
-});
-
-describe("getJson on awkward bodies", () => {
-  it("drops NUL characters, which Postgres can't store, from values and keys", async () => {
-    globalThis.fetch = (async () =>
-      new Response('{"title":"Nurse\\u0000","raw":{"a\\u0000b":["x\\u0000y"]},"text":"keeps \\\\u0000 as written"}', {
-        headers: { "content-type": "application/json" },
-      })) as typeof fetch;
-    const res = await getJson("https://example.test/jobs");
-    assert.deepEqual(res, { ok: true, body: { title: "Nurse", raw: { ab: ["xy"] }, text: "keeps \\u0000 as written" } });
   });
 });
 

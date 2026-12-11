@@ -1,15 +1,18 @@
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
+import { after, afterEach, before, describe, it } from "node:test";
 import { fetchDescription, fetchJobs } from "../smartrecruiters.js";
+import { settings } from "../../../shared/env.js";
 
 const realFetch = globalThis.fetch;
+const pageInterval = settings.boardPageIntervalMs;
+before(() => (settings.boardPageIntervalMs = 0));
+after(() => (settings.boardPageIntervalMs = pageInterval));
 afterEach(() => {
   globalThis.fetch = realFetch;
 });
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-const noWait = async () => {};
 
 const posting = (id: number, extra: Record<string, unknown> = {}) => ({
   id: String(id),
@@ -29,7 +32,7 @@ describe("smartrecruiters fetchJobs", () => {
       const count = offset === 0 ? 100 : 30;
       return json({ offset, limit: 100, totalFound: 130, content: Array.from({ length: count }, (_, i) => posting(offset + i)) });
     }) as typeof fetch;
-    const res = await fetchJobs("auroradairies", noWait);
+    const res = await fetchJobs("auroradairies");
     assert.ok(res.ok);
     assert.equal(res.jobs.length, 130);
     assert.deepEqual(requested, [
@@ -40,7 +43,7 @@ describe("smartrecruiters fetchJobs", () => {
 
   it("reads a posting's place, date, link and the company's name", async () => {
     globalThis.fetch = (async () => json({ totalFound: 1, content: [posting(6000000001580775)] })) as typeof fetch;
-    const res = await fetchJobs("auroradairies", noWait);
+    const res = await fetchJobs("auroradairies");
     assert.ok(res.ok);
     const [j] = res.jobs;
     assert.deepEqual([j!.city, j!.state, j!.country, j!.metadata.workMode === "remote"], ["Deloraine", "Tasmania", "Australia", false]);
@@ -52,7 +55,7 @@ describe("smartrecruiters fetchJobs", () => {
   it("leaves out a posting that isn't public", async () => {
     globalThis.fetch = (async () =>
       json({ totalFound: 2, content: [posting(1, { visibility: "INTERNAL" }), posting(2, { visibility: "PUBLIC" })] })) as typeof fetch;
-    const res = await fetchJobs("acme", noWait);
+    const res = await fetchJobs("acme");
     assert.ok(res.ok);
     assert.deepEqual(
       res.jobs.map((j) => j.boardJobId),
@@ -62,7 +65,7 @@ describe("smartrecruiters fetchJobs", () => {
 
   it("finds no jobs for a company that isn't a customer", async () => {
     globalThis.fetch = (async () => json({ offset: 0, limit: 100, totalFound: 0, content: [] })) as typeof fetch;
-    assert.deepEqual(await fetchJobs("nobody", noWait), { ok: true, jobs: [] });
+    assert.deepEqual(await fetchJobs("nobody"), { ok: true, jobs: [] });
   });
 });
 
@@ -104,7 +107,7 @@ describe("smartrecruiters page cap", () => {
       requests++;
       return json({ totalFound: 1_000_000, content: Array.from({ length: 100 }, (_, i) => ({ id: `${requests}-${i}`, name: "Nurse" })) });
     }) as typeof fetch;
-    const res = await fetchJobs("acme", noWait);
+    const res = await fetchJobs("acme");
     assert.deepEqual(res, { ok: false, reason: "more than 10000 jobs" });
     assert.equal(requests, 100);
   });

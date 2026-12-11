@@ -1,9 +1,9 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import {
-  getJsonRetrying,
   isRecord,
   jobDate,
   records,
+  request,
   stringOrNull,
   unexpectedShape,
   validJob,
@@ -17,7 +17,7 @@ import { settings } from "../../shared/env.js";
 
 const MAX_PAGES = 100; // 100 jobs a page, so 10,000 jobs; stops a feed whose next_url never ends.
 
-export async function fetchJobs(companyBoardId: string, wait: (ms: number) => Promise<unknown> = sleep): Promise<FetchJobsResult> {
+export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult> {
   // A JSON Feed of 100 jobs a page; next_url is there until the last page.
   const items: Record<string, unknown>[] = [];
   let feedTitle: unknown = null; // the feed's title is the company's name: { title: "Bluprintx", items: [...] }
@@ -25,10 +25,10 @@ export async function fetchJobs(companyBoardId: string, wait: (ms: number) => Pr
   const origin = URL.parse(first)?.origin;
   let next: string | null = first;
   for (let page = 0; next && page < MAX_PAGES; page++) {
-    if (page > 0) await wait(settings.boardPageIntervalMs);
+    if (page > 0) await sleep(settings.boardPageIntervalMs);
     // next_url comes from the feed, so it's only followed on the board's own host, over https.
     if (!origin || URL.parse(next)?.origin !== origin) return { ok: false, reason: `next_url leaves the board: ${next}` };
-    const res = await getJsonRetrying(next);
+    const res = await request(next);
     if (!res.ok) return res;
     if (!isRecord(res.body) || !Array.isArray(res.body.items)) return unexpectedShape("{ items: [...] }");
     items.push(...records(res.body.items));

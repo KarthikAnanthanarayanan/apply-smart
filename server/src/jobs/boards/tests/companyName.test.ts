@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
-import { afterEach, before, describe, it } from "node:test";
+import { after, afterEach, before, describe, it } from "node:test";
 import { fetchJobs } from "../index.js";
 import { knownBoard } from "../shared/http.js";
-import { acceptName, cleanName, hiringOrganization, pacing, pageName, withoutPageAffixes } from "../shared/names.js";
+import { acceptName, cleanName, hiringOrganization, pageName, withoutPageAffixes } from "../shared/names.js";
 import { nameMatchingBoard, workdayCompanyName } from "../workday.js";
+import { settings } from "../../../shared/env.js";
 
 const realFetch = globalThis.fetch;
-before(() => {
-  pacing.wait = async () => {};
-});
+const pageInterval = settings.boardPageIntervalMs;
+before(() => (settings.boardPageIntervalMs = 0));
+after(() => (settings.boardPageIntervalMs = pageInterval));
 afterEach(() => {
   globalThis.fetch = realFetch;
 });

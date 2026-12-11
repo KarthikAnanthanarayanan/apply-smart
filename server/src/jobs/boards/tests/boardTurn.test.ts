@@ -5,10 +5,14 @@ import { settings } from "../../../shared/env.js";
 
 describe("syncConcurrency", () => {
   it("syncs as many of a board's companies at once as SYNC_OWN_HOST_CONCURRENCY says for boards with a host per company, at most SYNC_CONCURRENCY_MAX", () => {
-    assert.equal(syncConcurrency("workday", null), 5);
-    assert.equal(syncConcurrency("greenhouse", null), 1);
-    assert.equal(syncConcurrency("workday", 2), 2);
-    assert.equal(syncConcurrency("greenhouse", 2), 1);
+    const max = settings.syncConcurrencyMax;
+    settings.syncConcurrencyMax = null;
+    assert.equal(syncConcurrency("workday"), 5);
+    assert.equal(syncConcurrency("greenhouse"), 1);
+    settings.syncConcurrencyMax = 2;
+    assert.equal(syncConcurrency("workday"), 2);
+    assert.equal(syncConcurrency("greenhouse"), 1);
+    settings.syncConcurrencyMax = max;
   });
 });
 

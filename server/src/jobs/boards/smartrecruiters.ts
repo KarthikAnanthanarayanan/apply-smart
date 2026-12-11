@@ -1,9 +1,9 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import {
-  getJsonRetrying,
   isRecord,
   jobDate,
   records,
+  request,
   stringOrNull,
   unexpectedShape,
   validJob,
@@ -22,12 +22,12 @@ const API = "https://api.smartrecruiters.com/v1/companies";
 
 // The posting API lists public postings only, here those in Australia (each posting has one location). A company that
 // isn't a customer has none: { totalFound: 0 }.
-export async function fetchJobs(companyBoardId: string, wait: (ms: number) => Promise<unknown> = sleep): Promise<FetchJobsResult> {
+export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult> {
   const postings: Record<string, unknown>[] = [];
   for (let page = 0; ; page++) {
     if (page >= MAX_PAGES) return { ok: false, reason: `more than ${MAX_PAGES * PAGE_SIZE} jobs` }; // closing the rest would be wrong
-    if (page > 0) await wait(settings.boardPageIntervalMs);
-    const res = await getJsonRetrying(
+    if (page > 0) await sleep(settings.boardPageIntervalMs);
+    const res = await request(
       `${API}/${encodeURIComponent(companyBoardId)}/postings?country=au&limit=${PAGE_SIZE}&offset=${page * PAGE_SIZE}`,
     );
     if (!res.ok) return res;
@@ -67,7 +67,7 @@ export async function fetchJobs(companyBoardId: string, wait: (ms: number) => Pr
 const SECTIONS = ["jobDescription", "qualifications", "additionalInformation"];
 
 export async function fetchDescription(companyBoardId: string, id: string): Promise<FetchDescriptionResult> {
-  const res = await getJsonRetrying(`${API}/${encodeURIComponent(companyBoardId)}/postings/${encodeURIComponent(id)}`);
+  const res = await request(`${API}/${encodeURIComponent(companyBoardId)}/postings/${encodeURIComponent(id)}`);
   if (!res.ok) return res.status === 404 ? { ok: false, reason: "job not found (404)", status: 404 } : res;
   if (!isRecord(res.body)) return unexpectedShape("{ jobAd: {...} }");
   const sections = isRecord(res.body.jobAd) && isRecord(res.body.jobAd.sections) ? res.body.jobAd.sections : {};

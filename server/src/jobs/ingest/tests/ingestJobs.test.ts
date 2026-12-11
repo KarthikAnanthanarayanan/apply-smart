@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { describe, it } from "node:test";
+import { after, afterEach, before, describe, it } from "node:test";
 import type { AtsJob } from "../../boards/shared/http.js";
-import { fillDescriptions, fillFromAd, filterJobs, rowsToSave, syncCompanyName, type Company, type JobRow } from "../ingestJobs.js";
+import { fillDescriptions, filterJobs, rowsToSave, type Company, type JobRow } from "../ingestJobs.js";
+import { settings } from "../../../shared/env.js";
 
 const NOW = Date.parse("2026-11-29T00:00:00Z");
 
@@ -28,9 +29,7 @@ describe("filterJobs", () => {
       "company",
       [job({ boardJobId: "1", city: "Sydney", metadata }), job({ boardJobId: "2", city: "Perth", metadata })],
       NOW,
-      new Map(),
-      new Map(),
-      new Map([["1", "2026-11-20T00:00:00.000Z"]]),
+      new Map([["1", { postedAt: "2026-11-20T00:00:00.000Z" }]]) as never,
     );
     assert.deepEqual(
       rows.map((row) => [row.board_job_id, row.work_mode, row.employment_type, row.posted_at]),
@@ -59,12 +58,16 @@ describe("filterJobs", () => {
   });
 
   it("drops a job outside Australia or with no link to apply through", () => {
-    const rows = filterJobs("company", [
-      job({ boardJobId: "1", city: "Sydney" }),
-      job({ boardJobId: "2", city: "Auckland", country: null }),
-      job({ boardJobId: "3", city: "Perth", applyUrl: null }),
-      job({ boardJobId: "4", city: "Hobart", applyUrl: "mailto:jobs@example.com" }),
-    ]);
+    const rows = filterJobs(
+      "company",
+      [
+        job({ boardJobId: "1", city: "Sydney" }),
+        job({ boardJobId: "2", city: "Auckland", country: null }),
+        job({ boardJobId: "3", city: "Perth", applyUrl: null }),
+        job({ boardJobId: "4", city: "Hobart", applyUrl: "mailto:jobs@example.com" }),
+      ],
+      NOW,
+    );
     assert.deepEqual(
       rows.map((row) => row.board_job_id),
       ["1"],
@@ -181,7 +184,7 @@ describe("filterJobs", () => {
       "company",
       [job({ boardJobId: "old", city: "Sydney" }), job({ boardJobId: "new", city: "Hobart" })],
       NOW,
-      new Map([["old", new Date(NOW - 40 * day).toISOString()]]),
+      new Map([["old", { lastUpdated: new Date(NOW - 40 * day).toISOString() }]]) as never,
     );
     assert.deepEqual(
       rows.map((row) => row.board_job_id),
@@ -195,13 +198,13 @@ describe("filterJobs", () => {
 
   it("keeps an undated job's row and date across nights instead of dropping and re-adding it", () => {
     const day = 24 * 60 * 60 * 1000;
-    let stored = new Map<string, string>();
+    let stored = new Map<string, { lastUpdated: string }>();
     const dates: string[] = [];
     for (let night = 0; night <= 25; night++) {
-      const rows = filterJobs("company", [job({ boardJobId: "listed", city: "Sydney" })], NOW + night * day, stored);
+      const rows = filterJobs("company", [job({ boardJobId: "listed", city: "Sydney" })], NOW + night * day, stored as never);
       dates.push(rows[0]?.last_updated ?? "dropped");
       // Ingestion deletes what filterJobs drops, so tomorrow's stored dates are today's rows.
-      stored = new Map(rows.map((row) => [row.board_job_id, row.last_updated]));
+      stored = new Map(rows.map((row) => [row.board_job_id, { lastUpdated: row.last_updated }]));
     }
     assert.deepEqual(new Set(dates), new Set([new Date(NOW).toISOString()]));
   });
@@ -212,7 +215,7 @@ describe("filterJobs", () => {
       "company",
       [job({ boardJobId: "1", city: "Sydney", updatedAt: new Date(NOW - day).toISOString() })],
       NOW,
-      new Map([["1", new Date(NOW - 30 * day).toISOString()]]),
+      new Map([["1", { lastUpdated: new Date(NOW - 30 * day).toISOString() }]]) as never,
     );
     assert.deepEqual(
       rows.map((row) => [row.board_job_id, row.last_updated]),
@@ -248,29 +251,15 @@ describe("filterJobs", () => {
         job({ boardJobId: "3", city: "Hobart", raw: { title: "Nurse" } }),
       ],
       NOW,
-      new Map(),
       new Map([
-        ["1", "<p>stored</p>"],
-        ["2", "<p>stale</p>"],
-      ]),
+        ["1", { description: "<p>stored</p>" }],
+        ["2", { description: "<p>stale</p>" }],
+      ]) as never,
     );
     assert.deepEqual(
       rows.map((row) => row.raw_data),
       [{ title: "Nurse", description: "<p>stored</p>" }, { title: "Nurse", description: "<p>fresh</p>" }, { title: "Nurse" }],
     );
-  });
-});
-
-describe("fillFromAd", () => {
-  it("fills what the board left empty from an ad fetched after its list, and keeps what it gave", () => {
-    const row = {
-      raw_data: { description: "A permanent full-time position with hybrid working arrangements." },
-      work_mode: null as string | null,
-      employment_type: "graduate" as string | null,
-    };
-    fillFromAd(row);
-    assert.equal(row.work_mode, "hybrid");
-    assert.equal(row.employment_type, "graduate");
   });
 });
 
@@ -315,78 +304,42 @@ describe("rowsToSave", () => {
   });
 });
 
-describe("syncCompanyName", () => {
-  const company = { id: "c1", name: "bellroy", job_board: "greenhouse" as const, company_board_id: "bellroy" };
-  const fetched = (companyName?: string) => ({ ok: true as const, jobs: [], ...(companyName ? { companyName } : {}) });
-
-  it("replaces a placeholder name with the board's, on the company and its jobs", async () => {
-    const renames: [string, string][] = [];
-    const result = await syncCompanyName(company, fetched("Bellroy"), async (id, name) => {
-      renames.push([id, name]);
-      return null;
-    });
-    assert.deepEqual(result, { name: "Bellroy", error: null });
-    assert.deepEqual(renames, [["c1", "Bellroy"]]);
-  });
-
-  it("leaves a corrected name alone", async () => {
-    const result = await syncCompanyName({ ...company, name: "Bellroy Australia" }, fetched("Bellroy"), async () => assert.fail("renamed"));
-    assert.deepEqual(result, { name: "Bellroy Australia", error: null });
-  });
-
-  it("leaves the name alone when the board gives the same name or none", async () => {
-    const rename = async () => assert.fail("renamed");
-    assert.deepEqual(await syncCompanyName({ ...company, name: "Bellroy" }, fetched("Bellroy"), rename), { name: "Bellroy", error: null });
-    assert.deepEqual(await syncCompanyName(company, fetched(), rename), { name: "bellroy", error: null });
-  });
-
-  it("keeps the old name, and says so, when renaming fails", async () => {
-    const result = await syncCompanyName(company, fetched("Bellroy"), async () => "permission denied");
-    assert.deepEqual(result, { name: "bellroy", error: 'renaming to "Bellroy" failed: permission denied' });
-  });
-});
-
 describe("fillDescriptions", () => {
   const company = { id: "c1", job_board: "workday", company_board_id: "acme.wd3/careers", name: "Acme" } as Company;
-  const rowsOf = (n: number) => Array.from({ length: n }, (_, i) => ({ board_job_id: `j${i}`, raw_data: {} }) as unknown as JobRow);
+  const rowsOf = (n: number) => Array.from({ length: n }, (_, i) => ({ board_job_id: `/job/j${i}`, raw_data: {} }) as unknown as JobRow);
+  const realFetch = globalThis.fetch;
+  const quiet = [console.log, console.warn];
+  const saved = [settings.boardPageIntervalMs, settings.boardRequestRetries];
+  before(() => {
+    [settings.boardPageIntervalMs, settings.boardRequestRetries] = [0, 0];
+    console.log = console.warn = () => {};
+  });
+  after(() => {
+    [settings.boardPageIntervalMs, settings.boardRequestRetries] = saved as [number, number];
+    [console.log, console.warn] = quiet;
+  });
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+  });
 
   it("stops for the night once a host refuses five in a row, leaving the rest for the next night", async () => {
     const asked: string[] = [];
-    const quiet = [console.log, console.warn];
-    console.log = console.warn = () => {};
-    try {
-      await fillDescriptions(
-        company,
-        "workday",
-        rowsOf(20),
-        async (_board, _id, jobId) => {
-          asked.push(jobId);
-          return { ok: false, reason: "HTTP 429", status: 429 };
-        },
-        async () => {},
-      );
-    } finally {
-      [console.log, console.warn] = quiet;
-    }
+    globalThis.fetch = (async (url: string) => {
+      asked.push(String(url).split("/").at(-1)!);
+      return new Response("", { status: 429 });
+    }) as typeof fetch;
+    await fillDescriptions(company, "workday", rowsOf(20));
     assert.deepEqual(asked, ["j0", "j1", "j2", "j3", "j4"]);
   });
 
   it("keeps going past refusals that aren't in a row", async () => {
     const rows = rowsOf(8);
     let n = 0;
-    const quiet = [console.log, console.warn];
-    console.log = console.warn = () => {};
-    try {
-      await fillDescriptions(
-        company,
-        "workday",
-        rows,
-        async () => (++n % 5 === 0 ? { ok: true, description: "<p>Ad</p>" } : { ok: false, reason: "HTTP 503", status: 503 }),
-        async () => {},
-      );
-    } finally {
-      [console.log, console.warn] = quiet;
-    }
+    globalThis.fetch = (async () =>
+      ++n % 5 === 0
+        ? Response.json({ jobPostingInfo: { jobDescription: "<p>Ad</p>" } })
+        : new Response("", { status: 503 })) as typeof fetch;
+    await fillDescriptions(company, "workday", rows);
     assert.equal(n, 8);
     assert.deepEqual(
       rows.map((r) => r.raw_data.description ?? null),

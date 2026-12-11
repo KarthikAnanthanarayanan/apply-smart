@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
+import { after, afterEach, before, describe, it } from "node:test";
 import { fetchJobs } from "../bamboohr.js";
+import { settings } from "../../../shared/env.js";
 
 const realFetch = globalThis.fetch;
+const pageInterval = settings.boardPageIntervalMs;
+before(() => (settings.boardPageIntervalMs = 0));
+after(() => (settings.boardPageIntervalMs = pageInterval));
 afterEach(() => {
   globalThis.fetch = realFetch;
 });
@@ -34,21 +38,21 @@ const job = (id: string, city: string, state: string | null = null, country: str
 describe("bamboohr placing a job its list names only by town", () => {
   it("drops a job its detail places in another country (Sandy Lane's St. James, Barbados)", async () => {
     serve([job("55", "St. James")], { "55": { city: "St. James", state: null, postalCode: "BB24024", addressCountry: "Barbados" } });
-    const res = await fetchJobs("sandylane", async () => {});
+    const res = await fetchJobs("sandylane");
     assert.ok(res.ok);
     assert.equal(res.jobs[0]!.country, null);
   });
 
   it("drops one in Accra's Airport West, not Melbourne's (Complete Farmer)", async () => {
     serve([job("36", "Airport West")], { "36": { city: "Airport West", state: null, postalCode: "00233", addressCountry: "Ghana" } });
-    const res = await fetchJobs("completefarmer", async () => {});
+    const res = await fetchJobs("completefarmer");
     assert.ok(res.ok);
     assert.equal(res.jobs[0]!.country, null);
   });
 
   it("keeps one its detail places in Australia, with the detail's description", async () => {
     serve([job("60", "Riverstone")], { "60": { city: "Riverstone", state: null, postalCode: "2765", addressCountry: "Australia" } });
-    const res = await fetchJobs("nwcc", async () => {});
+    const res = await fetchJobs("nwcc");
     assert.ok(res.ok);
     assert.deepEqual([res.jobs[0]!.city, res.jobs[0]!.state, res.jobs[0]!.country], ["Riverstone", "New South Wales", "Australia"]);
     assert.equal(res.jobs[0]!.raw.description, "<p>60</p>");
@@ -59,7 +63,7 @@ describe("bamboohr placing a job its list names only by town", () => {
       "1": { addressCountry: "Australia" },
       "2": { addressCountry: "Australia" },
     });
-    const res = await fetchJobs("peakssc", async () => {});
+    const res = await fetchJobs("peakssc");
     assert.ok(res.ok);
     assert.deepEqual(asked, []);
     assert.deepEqual(
@@ -80,7 +84,7 @@ describe("bamboohr placing a job its list names only by town", () => {
       ],
       {},
     );
-    const res = await fetchJobs("acme", async () => {});
+    const res = await fetchJobs("acme");
     assert.ok(res.ok);
     assert.equal(res.jobs[0]!.state, "Western Australia");
   });

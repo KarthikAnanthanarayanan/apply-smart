@@ -4,7 +4,7 @@ import { cleanName, pageTitle } from "./shared/names.js";
 import { withMetadata } from "../metadata.js";
 import { placeJob, saysElsewhere } from "../location/normalise.js";
 import { htmlToText } from "../ingest/jobDescription.js";
-import { politeGet, type PoliteOptions, type PoliteResult } from "../web/politeFetch.js";
+import { politeGet } from "../web/politeFetch.js";
 
 // PageUp's public career sites (careers.pageuppeople.com/{client}/{site}/en/listing/): a table of jobs, 100 a page,
 // with a "More Jobs" button while there are more. The board id is "{client}/{site}" ("513/cw"). Every request goes
@@ -14,9 +14,7 @@ const PAGE_ITEMS = 100;
 const MAX_PAGES = 20;
 const BOARD_ID = /^(\d+)\/([a-z0-9]+)$/i;
 
-export type Get = (url: string, options?: PoliteOptions) => Promise<PoliteResult>;
-
-export async function fetchJobs(companyBoardId: string, get: Get = politeGet): Promise<FetchJobsResult> {
+export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult> {
   const board = BOARD_ID.exec(companyBoardId);
   if (!board) return { ok: false, reason: `not a PageUp board id: ${companyBoardId}` };
   const base = `${HOST}/${board[1]}/${board[2]}/en`;
@@ -25,7 +23,7 @@ export async function fetchJobs(companyBoardId: string, get: Get = politeGet): P
   let companyName: string | undefined;
   for (let page = 1; ; page++) {
     // A page that doesn't load fails the fetch: a job on it must not be closed for it.
-    const res = await get(`${base}/listing/?page=${page}&page-items=${PAGE_ITEMS}`, { accept: "text/html" });
+    const res = await politeGet(`${base}/listing/?page=${page}&page-items=${PAGE_ITEMS}`, { accept: "text/html" });
     if (!res.ok) return { ok: false, reason: res.reason, status: res.status };
     if (page === 1) {
       if (!/id="search-results-content"/.test(res.text)) return { ok: false, reason: "not a PageUp job listing" };
@@ -110,10 +108,10 @@ function siteName(location: string | null): string | null {
 }
 
 // The ad on the job's own page: the content of <div id="job-content">, its nested blocks included.
-export async function fetchDescription(companyBoardId: string, id: string, get: Get = politeGet): Promise<FetchDescriptionResult> {
+export async function fetchDescription(companyBoardId: string, id: string): Promise<FetchDescriptionResult> {
   const board = BOARD_ID.exec(companyBoardId);
   if (!board || !/^\d+$/.test(id)) return { ok: false, reason: "not a PageUp job" };
-  const res = await get(`${HOST}/${board[1]}/${board[2]}/en/job/${id}/`, { accept: "text/html" });
+  const res = await politeGet(`${HOST}/${board[1]}/${board[2]}/en/job/${id}/`, { accept: "text/html" });
   if (!res.ok) return { ok: false, reason: res.reason, status: res.status };
   return { ok: true, description: blockContent(res.text, /<div\b[^>]*\bid\s*=\s*["']job-content["'][^>]*>/i) };
 }

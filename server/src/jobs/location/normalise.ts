@@ -28,11 +28,12 @@ export function placeJob(
   companyName?: string,
 ): Place {
   const locations = listed.length > MAX_LISTED_PLACES ? listed.slice(0, 1) : listed;
-  const parse = (candidate: LocationCandidate) =>
-    parseLocation(candidate.address ?? null, companyName) ?? // address first
-    parseLocation(candidate.text ?? null, companyName); // text only if the address says nothing
-  const parsed = locations.map(parse);
-  const parsedOffices = offices.map(parse);
+  const parsed = [...locations, ...offices].map(
+    (candidate) =>
+      parseLocation(candidate.address ?? null, companyName) ?? // address first
+      parseLocation(candidate.text ?? null, companyName), // text only if the address says nothing
+  );
+  const parsedOffices = parsed.splice(locations.length);
   const own = parsed.find(isPlace);
   const office = parsedOffices.find(isPlace);
   const foreignOffice = parsedOffices.includes(ELSEWHERE);

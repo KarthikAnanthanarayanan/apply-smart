@@ -1,13 +1,22 @@
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
-import { fetchDescription, fetchJobs, toJob, type Get } from "../oracle.js";
-import { clearRobotsCache } from "../../web/politeFetch.js";
+import { afterEach, describe, it } from "node:test";
+import { fetchDescription, fetchJobs, toJob } from "../oracle.js";
 
 const realFetch = globalThis.fetch;
-beforeEach(clearRobotsCache);
 afterEach(() => {
   globalThis.fetch = realFetch;
 });
+
+// Each URL answers with the response its handler gives, robots.txt with none (no rules); every other URL is recorded.
+function serve(handler: (url: string) => Response): string[] {
+  const asked: string[] = [];
+  globalThis.fetch = (async (input: string) => {
+    if (String(input).endsWith("/robots.txt")) return new Response("", { status: 404 });
+    asked.push(String(input));
+    return handler(String(input));
+  }) as typeof fetch;
+  return asked;
+}
 
 // Oracle Recruiting Cloud's search answer, as its career site reads it (trimmed).
 const requisition = (id: number, title: string, location = "Sydney, NSW, Australia") => ({
@@ -20,23 +29,15 @@ const requisition = (id: number, title: string, location = "Sydney, NSW, Austral
   JobSchedule: null,
   secondaryLocations: [],
 });
-const answer = (total: number, list: unknown[]) => ({
-  ok: true as const,
-  status: 200,
-  url: "",
-  text: JSON.stringify({ items: [{ TotalJobsCount: total, requisitionList: list }] }),
-  contentType: "application/json",
-});
+const answer = (total: number, list: unknown[]) => Response.json({ items: [{ TotalJobsCount: total, requisitionList: list }] });
 
 describe("oracle fetchJobs", () => {
   it("pages through a site's jobs, 100 at a time, until it has them all", async () => {
-    const asked: string[] = [];
     const first = Array.from({ length: 100 }, (_, i) => requisition(1000 + i, `Analyst ${i}`));
-    const get: Get = async (url) => {
-      asked.push(url);
-      return url.includes("offset=0,") ? answer(101, first) : answer(101, [requisition(72523, "Software Automation Engineer")]);
-    };
-    const res = await fetchJobs("ebuu.fa.ap1/CX", get);
+    const asked = serve((url) =>
+      url.includes("offset=0,") ? answer(101, first) : answer(101, [requisition(72523, "Software Automation Engineer")]),
+    );
+    const res = await fetchJobs("ebuu.fa.ap1/CX");
     assert.ok(res.ok);
     assert.equal(res.jobs.length, 101);
     assert.equal(asked.length, 2);
@@ -58,12 +59,11 @@ describe("oracle fetchJobs", () => {
 
   it("fails, closing nothing, when a page doesn't load or the API changes shape", async () => {
     const first = Array.from({ length: 100 }, (_, i) => requisition(1000 + i, `Analyst ${i}`));
-    const secondFails: Get = async (url) =>
-      url.includes("offset=0,") ? answer(150, first) : { ok: false, status: 502, reason: "HTTP 502", transient: true };
-    assert.deepEqual(await fetchJobs("ebuu.fa.ap1/CX", secondFails), { ok: false, reason: "HTTP 502", status: 502 });
-    const reshaped: Get = async () => ({ ...answer(0, []), text: JSON.stringify({ items: [{ jobs: [] }] }) });
-    assert.equal((await fetchJobs("ebuu.fa.ap1/CX", reshaped)).ok, false);
-    assert.equal((await fetchJobs("westpac", async () => answer(0, []))).ok, false, "not a board id");
+    serve((url) => (url.includes("offset=0,") ? answer(150, first) : new Response("", { status: 404 })));
+    assert.deepEqual(await fetchJobs("ebuu.fa.ap1/CX"), { ok: false, reason: "HTTP 404", status: 404 });
+    serve(() => Response.json({ items: [{ jobs: [] }] }));
+    assert.equal((await fetchJobs("ebuu.fa.ap1/CX")).ok, false);
+    assert.equal((await fetchJobs("westpac")).ok, false, "not a board id");
   });
 
   it("asks for nothing robots.txt disallows", async () => {
@@ -72,37 +72,29 @@ describe("oracle fetchJobs", () => {
       sent.push(String(input));
       return String(input).endsWith("/robots.txt") ? new Response("User-agent: *\nDisallow: /hcmRestApi/\n") : new Response("{}");
     }) as typeof fetch;
-    assert.equal((await fetchJobs("ebuu.fa.ap1/CX")).ok, false);
-    assert.deepEqual(sent, ["https://ebuu.fa.ap1.oraclecloud.com/robots.txt"]);
+    assert.equal((await fetchJobs("hdpc.fa.us2/CX")).ok, false);
+    assert.deepEqual(sent, ["https://hdpc.fa.us2.oraclecloud.com/robots.txt"]);
   });
 });
 
 describe("oracle fetchDescription", () => {
   it("joins the ad's description, responsibilities and qualifications, the last two under their own headings", async () => {
-    let asked = "";
-    const get: Get = async (url) => {
-      asked = url;
-      return {
-        ok: true,
-        status: 200,
-        url,
-        contentType: "application/json",
-        text: JSON.stringify({
-          items: [
-            {
-              ExternalDescriptionStr: "<p>Join Westpac.</p>",
-              ExternalResponsibilitiesStr: "<ul><li>Lend</li></ul>",
-              ExternalQualificationsStr: "<ul><li>A degree</li></ul>",
-            },
-          ],
-        }),
-      };
-    };
-    assert.deepEqual(await fetchDescription("ebuu.fa.ap1/CX", "72523", get), {
+    const asked = serve(() =>
+      Response.json({
+        items: [
+          {
+            ExternalDescriptionStr: "<p>Join Westpac.</p>",
+            ExternalResponsibilitiesStr: "<ul><li>Lend</li></ul>",
+            ExternalQualificationsStr: "<ul><li>A degree</li></ul>",
+          },
+        ],
+      }),
+    );
+    assert.deepEqual(await fetchDescription("ebuu.fa.ap1/CX", "72523"), {
       ok: true,
       description:
         "<p>Join Westpac.</p>\n<h3>Responsibilities</h3><ul><li>Lend</li></ul>\n<h3>Qualifications</h3><ul><li>A degree</li></ul>",
     });
-    assert.match(asked, /finder=ById;Id=%2272523%22,siteNumber=CX$/);
+    assert.match(asked[0]!, /finder=ById;Id=%2272523%22,siteNumber=CX$/);
   });
 });

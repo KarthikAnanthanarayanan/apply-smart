@@ -1,5 +1,6 @@
-import { syncConcurrency } from "../jobs/boards/shared/boardTurn.js";
-import { ingestCompany, loadCompanies, type Company } from "../jobs/ingest/ingestJobs.js";
+import { syncConcurrency, withBoardTurn } from "../jobs/boards/shared/boardTurn.js";
+import { ingestCompany, type Company } from "../jobs/ingest/ingestJobs.js";
+import { loadCompanies } from "../../../database/queries/companies.js";
 import {
   embedJobContents,
   embedJobSummaries,
@@ -56,7 +57,7 @@ for (const [queue, cron] of Object.entries(SCHEDULES))
 // Reads the triggered message above and gets companies and puts them in job-specific queues.
 await boss.work(DISPATCH_JOB_SYNCS, () =>
   logFailure(DISPATCH_JOB_SYNCS, async () => {
-    const companies = await loadCompanies();
+    const companies = await loadCompanies<Company>(settings.ingestLimit);
 
     const byBoard = new Map<JobBoard, Company[]>();
     for (const company of companies) {
@@ -91,7 +92,7 @@ for (const [board, queue] of Object.entries(SYNC_JOBS_QUEUES) as [JobBoard, stri
     runStep(
       job!,
       async () => {
-        const errors = await ingestCompany(job!.data, isLastAttempt(job!));
+        const errors = await withBoardTurn(board, () => ingestCompany(job!.data, isLastAttempt(job!)));
         if (errors.length > 0) throw new Error(errors.join("\n"));
       },
       (error) => queueEmbeddingIfSyncsDone(boss, job!, error),

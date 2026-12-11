@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
+import { after, afterEach, before, describe, it } from "node:test";
 import { fetchJobs } from "../teamtailor.js";
+import { settings } from "../../../shared/env.js";
 
 const realFetch = globalThis.fetch;
+const pageInterval = settings.boardPageIntervalMs;
+before(() => (settings.boardPageIntervalMs = 0));
+after(() => (settings.boardPageIntervalMs = pageInterval));
 afterEach(() => {
   globalThis.fetch = realFetch;
 });
@@ -42,7 +46,7 @@ describe("teamtailor page cap", () => {
       requests++;
       return json({ items: [item(String(requests))], next_url: `https://acme.teamtailor.com/jobs.json?page=${requests + 1}` });
     }) as typeof fetch;
-    assert.deepEqual(await fetchJobs("acme", async () => {}), { ok: false, reason: "more than 100 pages" });
+    assert.deepEqual(await fetchJobs("acme"), { ok: false, reason: "more than 100 pages" });
     assert.equal(requests, 100);
   });
 });

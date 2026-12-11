@@ -6,8 +6,8 @@ import type { JobBoard } from "./http.js";
 const CONCURRENT_BOARDS = new Set<JobBoard>(["workday", "bamboohr", "teamtailor"]);
 
 // How many of a board's companies are fetched at once, at most SYNC_CONCURRENCY_MAX
-export function syncConcurrency(board: JobBoard, max: number | null = settings.syncConcurrencyMax): number {
-  return Math.min(CONCURRENT_BOARDS.has(board) ? settings.syncOwnHostConcurrency : 1, max ?? Infinity);
+export function syncConcurrency(board: JobBoard): number {
+  return Math.min(CONCURRENT_BOARDS.has(board) ? settings.syncOwnHostConcurrency : 1, settings.syncConcurrencyMax ?? Infinity);
 }
 
 // In memory data structure so all the board's follow these running number and waiting queue to sync multiple workers in that one process

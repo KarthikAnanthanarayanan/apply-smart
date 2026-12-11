@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
+import { after, afterEach, before, describe, it } from "node:test";
 import { fetchJobs } from "../lever.js";
+import { settings } from "../../../shared/env.js";
 
 const realFetch = globalThis.fetch;
+const pageInterval = settings.boardPageIntervalMs;
+before(() => (settings.boardPageIntervalMs = 0));
+after(() => (settings.boardPageIntervalMs = pageInterval));
 afterEach(() => {
   globalThis.fetch = realFetch;
 });
@@ -55,7 +59,7 @@ describe("lever page cap", () => {
       requests++;
       return json(Array.from({ length: 100 }, (_, i) => posting(requests * 100 + i)));
     }) as typeof fetch;
-    assert.deepEqual(await fetchJobs("acme", async () => {}), { ok: false, reason: "more than 10000 jobs" });
+    assert.deepEqual(await fetchJobs("acme"), { ok: false, reason: "more than 10000 jobs" });
     assert.equal(requests, 100);
   });
 });

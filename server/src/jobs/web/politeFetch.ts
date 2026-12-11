@@ -53,10 +53,6 @@ const ROBOTS_TTL_MS = 12 * 60 * 60_000;
 const UNREAD_ROBOTS_TTL_MS = 10 * 60_000;
 const robotsCache = new Map<string, Promise<RobotsFile>>();
 
-export function clearRobotsCache(): void {
-  robotsCache.clear();
-}
-
 // The "User-agent: *" group's Allow, Disallow and Crawl-delay lines, as [field, value]. We send no product token of our
 // own, so only "*" applies. Other lines (Sitemap...) belong to no group.
 function* starGroupLines(text: string): Generator<[string, string]> {
@@ -143,31 +139,21 @@ function wildcardMatch(pattern: string, path: string): boolean {
   return path.length - last.length >= at && path.endsWith(last);
 }
 
-// An origin's robots.txt, fetched once per ROBOTS_TTL_MS, or per UNREAD_ROBOTS_TTL_MS while it can't be read.
+// An origin's robots.txt. RFC 9309: up to five redirects are followed for robots.txt itself, one host's slot at a
+// time. Each hop must be a web link to a public site, as in politeGet; one that isn't is no answer.
 async function robotsFile(origin: string): Promise<RobotsFile> {
-  const cached = robotsCache.get(origin);
-  if (cached) {
-    const file = await cached;
-    if (Date.now() - file.at < (file.rules === "none" ? UNREAD_ROBOTS_TTL_MS : ROBOTS_TTL_MS)) return file;
+  let res = await limited(hostKey(new URL(origin)), () => send(`${origin}/robots.txt`, {}, 10_000));
+  for (let hops = 0; "redirect" in res && hops < MAX_REDIRECTS; hops++) {
+    const next = res.redirect;
+    if (!/^https?:$/.test(next.protocol) || !isPublicHost(next.hostname)) break;
+    res = await limited(hostKey(next), () => send(next.href, {}, 10_000));
   }
-  const file = (async (): Promise<RobotsFile> => {
-    // RFC 9309: up to five redirects are followed for robots.txt itself, one host's slot at a time.
-    // Each hop must be a web link to a public site, as in politeGet; one that isn't is no answer.
-    let res = await limited(hostKey(new URL(origin)), () => send(`${origin}/robots.txt`, {}, 10_000));
-    for (let hops = 0; "redirect" in res && hops < MAX_REDIRECTS; hops++) {
-      const next = res.redirect;
-      if (!/^https?:$/.test(next.protocol) || !isPublicHost(next.hostname)) break;
-      res = await limited(hostKey(next), () => send(next.href, {}, 10_000));
-    }
-    const at = Date.now();
-    if (!("redirect" in res) && res.ok) return { rules: parseRobots(res.text), crawlDelayMs: parseCrawlDelay(res.text), at };
-    // RFC 9309: a 4xx means there are no rules; a 5xx or no answer means assume everything is disallowed. A 429 asks us
-    // to slow down rather than saying there are no rules, so it disallows everything too.
-    const status = "redirect" in res ? 0 : (res.status ?? 0);
-    return { rules: status >= 400 && status < 500 && status !== 429 ? "all" : "none", crawlDelayMs: 0, at };
-  })();
-  robotsCache.set(origin, file);
-  return file;
+  const at = Date.now();
+  if (!("redirect" in res) && res.ok) return { rules: parseRobots(res.text), crawlDelayMs: parseCrawlDelay(res.text), at };
+  // RFC 9309: a 4xx means there are no rules; a 5xx or no answer means assume everything is disallowed. A 429 asks us
+  // to slow down rather than saying there are no rules, so it disallows everything too.
+  const status = "redirect" in res ? 0 : (res.status ?? 0);
+  return { rules: status >= 400 && status < 500 && status !== 429 ? "all" : "none", crawlDelayMs: 0, at };
 }
 
 // One host however it's written: "Acme.com." and "acme.com:443" share acme.com's slots.
@@ -218,7 +204,13 @@ export async function politeGet(url: string, options: PoliteOptions = {}): Promi
   for (let hops = 0; ; hops++) {
     if (!/^https?:$/.test(current.protocol)) return { ok: false, reason: "not a web link", transient: false };
     if (!isPublicHost(current.hostname)) return { ok: false, reason: `not a public site: ${current.hostname}`, transient: false };
-    const robots = await robotsFile(current.origin);
+    // Each origin's robots.txt is fetched once per ROBOTS_TTL_MS, or per UNREAD_ROBOTS_TTL_MS while it can't be read.
+    let robots = await robotsCache.get(current.origin);
+    if (!robots || Date.now() - robots.at >= (robots.rules === "none" ? UNREAD_ROBOTS_TTL_MS : ROBOTS_TTL_MS)) {
+      const file = robotsFile(current.origin);
+      robotsCache.set(current.origin, file);
+      robots = await file;
+    }
     if (!robotsAllow(robots.rules, current.pathname + current.search)) {
       const what = hops === 0 ? current.host + current.pathname : `the redirect to ${current.href}`;
       return { ok: false, reason: `robots.txt disallows ${what}`, transient: false };

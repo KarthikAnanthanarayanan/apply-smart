@@ -1,13 +1,23 @@
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
-import { blockContent, fetchDescription, fetchJobs, readListing, type Get } from "../pageup.js";
-import { clearRobotsCache } from "../../web/politeFetch.js";
+import { afterEach, describe, it } from "node:test";
+import { blockContent, fetchDescription, fetchJobs, readListing } from "../pageup.js";
 
 const realFetch = globalThis.fetch;
-beforeEach(clearRobotsCache);
 afterEach(() => {
   globalThis.fetch = realFetch;
 });
+
+// Each URL answers with the page its handler gives, robots.txt with careers.pageuppeople.com's own (it disallows a test
+// site); every other URL is recorded.
+function serve(handler: (url: string) => Response): string[] {
+  const asked: string[] = [];
+  globalThis.fetch = (async (input: string) => {
+    if (String(input).endsWith("/robots.txt")) return new Response("User-agent: *\nDisallow: /999/\n");
+    asked.push(String(input));
+    return handler(String(input));
+  }) as typeof fetch;
+  return asked;
+}
 
 // A PageUp listing page as careers.pageuppeople.com serves it (trimmed).
 const row = (id: number, title: string, location: string) => `
@@ -22,10 +32,6 @@ const listing = (rows: string[], nextPage: number | null) => `<html><head><title
   <table><tbody id="search-results-content">${rows.join("")}</tbody></table>
   ${nextPage ? `<a class="more-link button" title="More Jobs" data-page="${nextPage}" data-page-items="100">More Jobs</a>` : ""}
   </body></html>`;
-
-function page(text: string) {
-  return { ok: true as const, status: 200, url: "", text, contentType: "text/html" };
-}
 
 describe("pageup readListing", () => {
   it("reads each row's id, title, place, salary, closing time and summary", () => {
@@ -50,14 +56,15 @@ describe("pageup readListing", () => {
 
 describe("pageup fetchJobs", () => {
   it("pages through the listing while it offers more, and places campuses on a board with Australian jobs", async () => {
-    const asked: string[] = [];
-    const get: Get = async (url) => {
-      asked.push(url);
-      return url.includes("page=1&")
-        ? page(listing([row(1, "Programs Manager", "Caulfield campus"), row(2, "Research Fellow", "Clayton campus")], 2))
-        : page(listing([row(3, "Lecturer", "Malaysia campus"), row(1, "Programs Manager", "Caulfield campus")], null));
-    };
-    const res = await fetchJobs("513/cw", get);
+    const asked = serve(
+      (url) =>
+        new Response(
+          url.includes("page=1&")
+            ? listing([row(1, "Programs Manager", "Caulfield campus"), row(2, "Research Fellow", "Clayton campus")], 2)
+            : listing([row(3, "Lecturer", "Malaysia campus"), row(1, "Programs Manager", "Caulfield campus")], null),
+        ),
+    );
+    const res = await fetchJobs("513/cw");
     assert.ok(res.ok);
     assert.deepEqual(asked, [
       "https://careers.pageuppeople.com/513/cw/en/listing/?page=1&page-items=100",
@@ -76,30 +83,29 @@ describe("pageup fetchJobs", () => {
   });
 
   it("fails, closing nothing, when any page doesn't load or isn't a listing", async () => {
-    const secondFails: Get = async (url) =>
+    serve((url) =>
       url.includes("page=1&")
-        ? page(listing([row(1, "Programs Manager", "Clayton campus")], 2))
-        : { ok: false, status: 503, reason: "HTTP 503", transient: true };
-    assert.deepEqual(await fetchJobs("513/cw", secondFails), { ok: false, reason: "HTTP 503", status: 503 });
-    assert.equal((await fetchJobs("513/cw", async () => page("<html><title>Maintenance</title></html>"))).ok, false);
-    assert.equal((await fetchJobs("monash", async () => page(listing([], null)))).ok, false, "not a board id");
+        ? new Response(listing([row(1, "Programs Manager", "Clayton campus")], 2))
+        : new Response("", { status: 404 }),
+    );
+    assert.deepEqual(await fetchJobs("513/cw"), { ok: false, reason: "HTTP 404", status: 404 });
+    serve(() => new Response("<html><title>Maintenance</title></html>"));
+    assert.equal((await fetchJobs("513/cw")).ok, false);
+    assert.equal((await fetchJobs("monash")).ok, false, "not a board id");
   });
 
   it("asks for nothing robots.txt disallows", async () => {
-    const sent: string[] = [];
-    globalThis.fetch = (async (input: string) => {
-      sent.push(String(input));
-      return String(input).endsWith("/robots.txt") ? new Response("User-agent: *\nDisallow: /513/\n") : new Response(listing([], null));
-    }) as typeof fetch;
-    assert.equal((await fetchJobs("513/cw")).ok, false);
-    assert.deepEqual(sent, ["https://careers.pageuppeople.com/robots.txt"]);
+    const asked = serve(() => new Response(listing([], null)));
+    assert.equal((await fetchJobs("999/cw")).ok, false);
+    assert.deepEqual(asked, []);
   });
 });
 
 describe("pageup fetchDescription", () => {
   it("reads the ad's whole content block, nested blocks included", async () => {
     const html = `<div id="job"><div id="job-content"><div class="jobdets"><h3>Programs Manager</h3><p>Lead our programs.</p></div><p>Apply by 3 January.</p></div><div id="footer">x</div></div>`;
-    const res = await fetchDescription("513/cw", "699913", async () => page(html));
+    serve(() => new Response(html));
+    const res = await fetchDescription("513/cw", "699913");
     assert.deepEqual(res, {
       ok: true,
       description: `<div class="jobdets"><h3>Programs Manager</h3><p>Lead our programs.</p></div><p>Apply by 3 January.</p>`,

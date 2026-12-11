@@ -3,13 +3,11 @@ import { isRecord, records, type JobBoard } from "./boards/shared/http.js";
 import { jobDescription } from "./ingest/jobDescription.js";
 
 // A job's work mode, job type and posting date, from its board's own fields (raw_data), else what its ad says outright.
-// Every fetcher calls jobMetadata, and ingest reads an ad fetched after its list with adMetadata. Unknown stays null:
+// Every fetcher calls withMetadata, and ingest reads an ad fetched after its list with adMetadata. Unknown stays null:
 // nothing is guessed, and the UI hides a tag without a value.
 
-const WORK_MODES = ["on_site", "hybrid", "remote"] as const;
-const EMPLOYMENT_TYPES = ["internship", "graduate", "full_time", "part_time", "contract", "casual"] as const;
-type WorkMode = (typeof WORK_MODES)[number];
-type EmploymentType = (typeof EMPLOYMENT_TYPES)[number];
+type WorkMode = "on_site" | "hybrid" | "remote";
+type EmploymentType = "internship" | "graduate" | "full_time" | "part_time" | "contract" | "casual";
 
 export interface JobMetadata {
   workMode: WorkMode | null;
@@ -17,31 +15,25 @@ export interface JobMetadata {
   postedAt: string | null; // when the employer published the ad, not when we fetched it
 }
 
-interface MetadataContext {
-  title: string;
-  now?: number;
-  // Workday's list says "Posted 3 Days Ago" and the fetcher drops it from raw_data, so the fetcher passes it here.
-  postedOnText?: string | null;
-}
-
-interface BoardFields {
-  workMode: WorkMode | null;
-  employment: EmploymentType | null;
-  posted: string | null;
-  locationText: string | null;
-}
-
 const EARLIEST_POSTING = Date.parse("2000-01-01T00:00:00Z");
 
-export function jobMetadata(board: JobBoard, raw: unknown, context: MetadataContext): JobMetadata {
-  const now = context.now ?? Date.now();
-  const fields = boardFields(board, isRecord(raw) ? raw : {}, context, now);
-  let ad: string | undefined;
-  const adText = () => (ad ??= spaced(jobDescription(raw, Infinity)) ?? "");
+// What a fetcher puts on its job: the metadata. Workday's list says "Posted 3 Days Ago" and the fetcher drops it from
+// raw_data, so the fetcher passes it as postedOnText.
+export function withMetadata(board: JobBoard, raw: unknown, title: string, postedOnText?: string | null): { metadata: JobMetadata } {
+  const fields = boardFields(board, isRecord(raw) ? raw : {}, postedOnText);
+  // Location text names a mode only when it says hybrid or remote ("Remote - Australia", "Hybrid - Sydney").
+  const locationMode = workModeFromText(fields.locationText);
+  const workMode = fields.workMode ?? (locationMode === "on_site" ? null : locationMode);
+  const employmentType = employmentFromTitle(title) ?? fields.employment;
+  // The ad is read only when the board's fields and title leave something empty.
+  const ad = workMode && employmentType ? "" : (spaced(jobDescription(raw, Infinity)) ?? "");
+  const posted = fields.posted ? Date.parse(fields.posted) : NaN;
   return {
-    workMode: fields.workMode ?? workModeFromLocation(fields.locationText) ?? workModeFromAd(adText()),
-    employmentType: employmentFromTitle(context.title) ?? fields.employment ?? employmentFromAd(adText()),
-    postedAt: validPostedAt(fields.posted, now),
+    metadata: {
+      workMode: workMode ?? workModeFromAd(ad),
+      employmentType: employmentType ?? employmentFromAd(ad),
+      postedAt: Number.isNaN(posted) || posted < EARLIEST_POSTING || posted > Date.now() + DAY_MS ? null : new Date(posted).toISOString(),
+    },
   };
 }
 
@@ -51,12 +43,11 @@ export function adMetadata(raw: unknown): Pick<JobMetadata, "workMode" | "employ
   return { workMode: workModeFromAd(words), employmentType: employmentFromAd(words) };
 }
 
-// What a fetcher puts on its job: the metadata.
-export function withMetadata(board: JobBoard, raw: unknown, title: string, postedOnText?: string | null): { metadata: JobMetadata } {
-  return { metadata: jobMetadata(board, raw, { title, postedOnText }) };
-}
-
-function boardFields(board: JobBoard, raw: Record<string, unknown>, context: MetadataContext, now: number): BoardFields {
+function boardFields(
+  board: JobBoard,
+  raw: Record<string, unknown>,
+  postedOnText: string | null | undefined,
+): { workMode: WorkMode | null; employment: EmploymentType | null; posted: string | null; locationText: string | null } {
   switch (board) {
     case "ashby":
       return {
@@ -75,12 +66,15 @@ function boardFields(board: JobBoard, raw: Record<string, unknown>, context: Met
       };
     case "greenhouse": {
       // Custom fields each company names itself: "Employment Type", "Time Type", "Workplace Type", "Location Type".
-      const meta = records(raw.metadata);
-      const field = (pattern: RegExp) => meta.filter((entry) => pattern.test(String(entry.name ?? ""))).map((entry) => entry.value);
+      const meta = records(raw.metadata).map((entry) => [String(entry.name ?? ""), entry.value] as const);
       return {
-        workMode: single(field(/^(workplace|location|work|remote) type$/i).map(workModeFromText)),
+        workMode: single(
+          meta.filter(([name]) => /^(workplace|location|work|remote) type$/i.test(name)).map(([, value]) => workModeFromText(value)),
+        ),
         employment: single(
-          field(/^(employment|time|employee|job|contract|employment contract) type$|^type of contract$/i).map(employmentFromText),
+          meta
+            .filter(([name]) => /^(employment|time|employee|job|contract|employment contract) type$|^type of contract$/i.test(name))
+            .map(([, value]) => employmentFromText(value)),
         ),
         posted: dateText(raw.first_published),
         locationText: isRecord(raw.location) ? text(raw.location.name) : null,
@@ -123,7 +117,7 @@ function boardFields(board: JobBoard, raw: Record<string, unknown>, context: Met
       return {
         workMode: workModeFromText(raw.work_mode),
         employment: employmentFromText(strings(raw.opportunity_types).join(" ")),
-        posted: opened && Date.parse(opened) <= now ? opened : dateText(raw.created),
+        posted: opened && Date.parse(opened) <= Date.now() ? opened : dateText(raw.created),
         locationText: strings(raw.locations).join("; ") || null,
       };
     }
@@ -169,14 +163,14 @@ function boardFields(board: JobBoard, raw: Record<string, unknown>, context: Met
       return {
         workMode: workModeFromText(raw.remoteType),
         employment: employmentFromText(raw.timeType),
-        posted: postedDaysAgo(context.postedOnText, now),
+        posted: postedDaysAgo(postedOnText),
         locationText: text(raw.locationsText),
       };
   }
 }
 
 // "Posted 3 Days Ago" as that day (midnight UTC, as the fetcher dates it). "Posted 30+ Days Ago" is only a bound: null.
-export function postedDaysAgo(postedOn: string | null | undefined, now: number): string | null {
+export function postedDaysAgo(postedOn: string | null | undefined): string | null {
   if (!postedOn || /\d\s*\+/.test(postedOn)) return null;
   let days: number | null = null;
   if (/\btoday\b/i.test(postedOn)) days = 0;
@@ -185,7 +179,7 @@ export function postedDaysAgo(postedOn: string | null | undefined, now: number):
     const count = /(\d+)\s+days?\s+ago/i.exec(postedOn)?.[1];
     if (count) days = Number(count);
   }
-  return days === null ? null : new Date(Math.floor((now - days * DAY_MS) / DAY_MS) * DAY_MS).toISOString();
+  return days === null ? null : new Date(Math.floor((Date.now() - days * DAY_MS) / DAY_MS) * DAY_MS).toISOString();
 }
 
 // A board's own words or codes for a job type: "Full-time", "FULL_TIME", "FullTime", "fulltime_permanent",
@@ -239,25 +233,12 @@ function workModeFromAd(words: string): WorkMode | null {
   return hybrid ? "hybrid" : "remote";
 }
 
-// Location text names a mode only when it says hybrid or remote ("Remote - Australia", "Hybrid - Sydney").
-function workModeFromLocation(location: string | null): WorkMode | null {
-  const mode = workModeFromText(location);
-  return mode === "on_site" ? null : mode;
-}
-
 // A title says intern or graduate even when the board's type says full-time: "2028 Technology Graduate Program".
 export function employmentFromTitle(title: string): EmploymentType | null {
   const words = spaced(title) ?? "";
   if (/\bintern(ship)?s?\b/.test(words)) return "internship";
   if (/\bgraduate\b|\bgrads?\b/.test(words)) return "graduate";
   return null;
-}
-
-function validPostedAt(value: string | null, now: number): string | null {
-  if (!value) return null;
-  const at = Date.parse(value);
-  if (Number.isNaN(at) || at < EARLIEST_POSTING || at > now + DAY_MS) return null;
-  return new Date(at).toISOString();
 }
 
 // An ISO date, a date-time or epoch milliseconds, as ISO text.

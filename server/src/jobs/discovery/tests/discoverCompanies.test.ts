@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { gzipSync } from "node:zlib";
-import { boardIdFrom, isPrivateBoard, readBlock, verifyCandidates } from "../discoverCompanies.js";
-import { VERIFY } from "../discoverySettings.js";
+import { boardIdFrom, isPrivateBoard, readBlock, verifyCandidates, VERIFY } from "../discoverCompanies.js";
 
 // Serves Workable's account API by the account in the URL, recording each account requested; anything else is a 404.
 function serveWorkable(respond: (account: string) => Response): string[] {
