@@ -251,26 +251,40 @@ async function discoverCandidates(indexId: string): Promise<CompanyCandidate[]> 
   return candidates;
 }
 
-// Verify by seeing if the API correctly returns jobs
-// Boards that failed for a passing reason, mostly rate limiting, are tried once more at the end: the snapshot isn't
-// searched again.
-export async function verifyCandidates(
-  candidates: CompanyCandidate[],
-  fetch: typeof fetchJobs = fetchJobs,
-  delayMs = VERIFY.delayMs,
-  retryPauseMs = VERIFY.retryPauseMs,
-) {
+// Verify all company/boardHost pairs: fetches each candidate's jobs, one board at a time per job board, VERIFY.delayMs
+// apart, and keeps those with an Australian job. Boards that failed for a passing reason, mostly rate limiting, get one
+// more pass after VERIFY.retryPauseMs: the snapshot isn't searched again.
+export async function verifyCandidates(candidates: CompanyCandidate[], fetch: typeof fetchJobs = fetchJobs) {
   const results: { candidate: CompanyCandidate; result: FetchJobsResult }[] = [];
-  const retry: CompanyCandidate[] = [];
-  await verifyEach(candidates, fetch, delayMs, (candidate, result) => {
-    if (!result.ok && isTransientFailure(result)) retry.push(candidate);
-    else results.push({ candidate, result });
-  });
+  let toFetch = candidates;
+  for (let pass = 1; pass <= 2 && toFetch.length > 0; pass++) {
+    if (pass === 2) {
+      console.log(`${toFetch.length} boards failed for a passing reason, trying them again`);
+      await sleep(VERIFY.retryPauseMs);
+    }
 
-  if (retry.length > 0) {
-    console.log(`${retry.length} boards failed for a passing reason, trying them again`);
-    await sleep(retryPauseMs);
-    await verifyEach(retry, fetch, delayMs, (candidate, result) => results.push({ candidate, result }));
+    const byBoard = new Map<JobBoard, CompanyCandidate[]>();
+    for (const candidate of toFetch) byBoard.set(candidate.job_board, [...(byBoard.get(candidate.job_board) ?? []), candidate]);
+
+    const retry: CompanyCandidate[] = [];
+    await Promise.all(
+      [...byBoard.values()].map(async (boardCandidates) => {
+        let lastStartedAt = 0;
+        for (const candidate of boardCandidates) {
+          // VERIFY.delayMs from one request's start to the next, not on top of each request.
+          const wait = lastStartedAt + VERIFY.delayMs - Date.now();
+          if (wait > 0) await sleep(wait);
+          lastStartedAt = Date.now();
+
+          // Behind the nightly sync's requests to the same host, so the two together don't get rate limited.
+          const { job_board, company_board_id } = candidate;
+          const result = await withHostLock(companyHost(job_board, company_board_id), () => fetch(job_board, company_board_id));
+          if (pass === 1 && !result.ok && isTransientFailure(result)) retry.push(candidate);
+          else results.push({ candidate, result });
+        }
+      }),
+    );
+    toFetch = retry;
   }
 
   const kept: VerifiedCompany[] = [];
@@ -280,35 +294,6 @@ export async function verifyCandidates(
     else if (result.jobs.some((job) => job.country === "Australia")) kept.push({ ...candidate, name: companyNameFor(candidate, result) });
   }
   return { kept, skipped };
-}
-
-// Fetches each candidate's jobs, one board at a time per job board, delayMs apart.
-async function verifyEach(
-  candidates: CompanyCandidate[],
-  fetch: typeof fetchJobs,
-  delayMs: number,
-  onResult: (candidate: CompanyCandidate, result: Awaited<ReturnType<typeof fetchJobs>>) => void,
-) {
-  const byBoard = new Map<JobBoard, CompanyCandidate[]>();
-  for (const candidate of candidates) {
-    byBoard.set(candidate.job_board, [...(byBoard.get(candidate.job_board) ?? []), candidate]);
-  }
-
-  await Promise.all(
-    [...byBoard.values()].map(async (boardCandidates) => {
-      let lastStartedAt = 0;
-      for (const candidate of boardCandidates) {
-        // VERIFY.delayMs from one request's start to the next, not on top of each request.
-        const wait = lastStartedAt + delayMs - Date.now();
-        if (wait > 0) await sleep(wait);
-        lastStartedAt = Date.now();
-
-        // Behind the nightly sync's requests to the same host, so the two together don't get rate limited.
-        const { job_board, company_board_id } = candidate;
-        onResult(candidate, await withHostLock(companyHost(job_board, company_board_id), () => fetch(job_board, company_board_id)));
-      }
-    }),
-  );
 }
 
 interface DiscoveryResult {
