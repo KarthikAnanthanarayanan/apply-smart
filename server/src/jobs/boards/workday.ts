@@ -1,7 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import {
   isRecord,
-  knownBoard,
   records,
   request,
   stringOrNull,
@@ -40,7 +39,7 @@ type Failure = { ok: false; reason: string };
 
 // company_board_id is "{host}.{data centre}/{site}": "nvidia.wd5/NVIDIAExternalCareerSite" for
 // https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite. The tenant in the API path is the host.
-export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult> {
+export async function fetchJobs(companyBoardId: string, knownIds?: Set<string>): Promise<FetchJobsResult> {
   const board = parseBoardId(companyBoardId);
   if (!board.ok) return board;
   const { host, site, origin } = board;
@@ -101,7 +100,6 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
     postings.push(...page.postings);
   }
 
-  const stored = knownBoard.getStore();
   const jobs = postings.flatMap((posting): AtsJob[] => {
     const valid = validJob(posting.externalPath, posting.title);
     if (!valid) return [];
@@ -144,7 +142,7 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
         // keeps its stored date (null), so it isn't saved again as changed.
         updatedAt: !postedPlus
           ? postedDaysAgo(postedOn)
-          : stored?.has(valid.id)
+          : knownIds?.has(valid.id)
             ? null
             : postedDaysAgo(`${Number(postedPlus[1]) + 1} days ago`),
         sharedId: requisition ? `workday:${host}:${/\d/.test(withoutPostingNumber) ? withoutPostingNumber : requisition}` : null,
@@ -161,7 +159,7 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
       !facet ||
       facet.confirmed ||
       job.country === null ||
-      stored?.has(job.boardJobId) ||
+      knownIds?.has(job.boardJobId) ||
       explicitlyAustralian(job.locationText ?? null) ||
       explicitlyAustralian(pathPlace(job.boardJobId))
     ) {
@@ -183,25 +181,29 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
   }
 
   // A job page's hiring organisation, as the site's page confirms it, else the site page's words that spell the board.
-  return withCompanyName(confirmed, [
-    async () => {
-      const jobPage = jobPageOn(confirmed, new URL(origin).hostname);
-      const job = jobPage ? await request(jobPage, { text: true, once: true }) : null;
-      if (jobPage) await sleep(settings.boardPageIntervalMs);
-      const sitePage = await request(`${origin}/${site}`, { text: true, once: true });
-      const jobHtml = job?.ok ? String(job.body) : null;
-      const siteHtml = sitePage.ok ? String(sitePage.body) : null;
-      const texts = siteHtml
-        ? [
-            metaContent(siteHtml, "og:site_name"),
-            metaContent(siteHtml, "og:title"),
-            pageTitle(siteHtml),
-            metaContent(siteHtml, "og:description"),
-          ]
-        : [];
-      return workdayCompanyName(jobHtml && hiringOrganization(jobHtml), texts, host, site);
-    },
-  ]);
+  return withCompanyName(
+    confirmed,
+    [
+      async () => {
+        const jobPage = jobPageOn(confirmed, new URL(origin).hostname);
+        const job = jobPage ? await request(jobPage, { text: true, once: true }) : null;
+        if (jobPage) await sleep(settings.boardPageIntervalMs);
+        const sitePage = await request(`${origin}/${site}`, { text: true, once: true });
+        const jobHtml = job?.ok ? String(job.body) : null;
+        const siteHtml = sitePage.ok ? String(sitePage.body) : null;
+        const texts = siteHtml
+          ? [
+              metaContent(siteHtml, "og:site_name"),
+              metaContent(siteHtml, "og:title"),
+              pageTitle(siteHtml),
+              metaContent(siteHtml, "og:description"),
+            ]
+          : [];
+        return workdayCompanyName(jobHtml && hiringOrganization(jobHtml), texts, host, site);
+      },
+    ],
+    knownIds,
+  );
 }
 
 // The company's name from a job's hiring organisation and the site page's texts. A Workday hiring organisation is the

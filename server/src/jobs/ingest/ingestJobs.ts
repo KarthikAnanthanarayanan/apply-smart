@@ -10,7 +10,7 @@ import {
   type StoredJobs,
 } from "../../../../database/queries/jobs.js";
 import { DESCRIPTION_FETCHERS, fetchJobs, hasSeparateDescriptions, type DescriptionBoard } from "../boards/index.js";
-import { knownBoard, webUrlOrNull, type AtsJob, type JobBoard } from "../boards/shared/http.js";
+import { webUrlOrNull, type AtsJob, type JobBoard } from "../boards/shared/http.js";
 import { errorMessage } from "../../shared/errors.js";
 import { READ_VERSION, storedRaw, withReadFacts } from "./jobContent.js";
 import { repeatedParagraphs } from "./adSections.js";
@@ -58,7 +58,7 @@ export async function ingestCompany(company: Company, lastAttempt: boolean): Pro
   }
 
   const ingestedAt = new Date().toISOString();
-  const fetched = await knownBoard.run(new Set(stored.keys()), () => fetchJobs(company.job_board, company.company_board_id));
+  const fetched = await fetchJobs(company.job_board, company.company_board_id, new Set(stored.keys()));
   if (!fetched.ok) {
     const fetchError = `${label}: fetch failed: ${fetched.reason}`;
     if (!lastAttempt) return [fetchError];

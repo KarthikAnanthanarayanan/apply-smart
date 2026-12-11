@@ -22,7 +22,7 @@ const API = "https://api.smartrecruiters.com/v1/companies";
 
 // The posting API lists public postings only, here those in Australia (each posting has one location). A company that
 // isn't a customer has none: { totalFound: 0 }.
-export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult> {
+export async function fetchJobs(companyBoardId: string, knownIds?: Set<string>): Promise<FetchJobsResult> {
   const postings: Record<string, unknown>[] = [];
   for (let page = 0; ; page++) {
     if (page >= MAX_PAGES) return { ok: false, reason: `more than ${MAX_PAGES * PAGE_SIZE} jobs` }; // closing the rest would be wrong
@@ -60,7 +60,7 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
       },
     ];
   });
-  return withCompanyName(jobs, [boardName]);
+  return withCompanyName(jobs, [boardName], knownIds);
 }
 
 // The list has no descriptions; a posting's detail has the ad in sections. The company's own blurb is left out.

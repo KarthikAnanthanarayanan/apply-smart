@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { after, afterEach, before, describe, it } from "node:test";
-import { knownBoard } from "../shared/http.js";
 import { fetchJobs, pathPlace } from "../workday.js";
 import { settings } from "../../../shared/env.js";
 
@@ -185,7 +184,7 @@ describe("workday dates", () => {
       const fresh = await fetchJobs("acme.wd3/careers");
       assert.ok(fresh.ok);
       assert.equal(fresh.jobs[0]!.updatedAt, "2026-11-10T00:00:00.000Z");
-      const known = await knownBoard.run(new Set([fresh.jobs[0]!.boardJobId]), () => fetchJobs("acme.wd3/careers"));
+      const known = await fetchJobs("acme.wd3/careers", new Set([fresh.jobs[0]!.boardJobId]));
       assert.ok(known.ok);
       assert.equal(known.jobs[0]!.updatedAt, null);
     } finally {
@@ -274,7 +273,7 @@ describe("workday jobs outside Australia under a look-alike location facet", () 
       { "/job/Melbourne/Relationship-Banker_1": "Australia" },
     );
     const known = new Set(["/job/Melbourne/Relationship-Banker_1"]);
-    const res = await knownBoard.run(known, () => fetchJobs("ghr.wd1/us-emplsv"));
+    const res = await fetchJobs("ghr.wd1/us-emplsv", known);
     assert.ok(res.ok);
     assert.deepEqual(details, []);
     assert.equal(res.jobs.length, 1);

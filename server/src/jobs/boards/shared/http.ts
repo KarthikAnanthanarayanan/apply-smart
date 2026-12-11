@@ -1,4 +1,3 @@
-import { AsyncLocalStorage } from "node:async_hooks";
 import { setTimeout as sleep } from "node:timers/promises";
 import { retryAfterHeaderMs, retryWaitMs } from "../../../shared/retryAfter.js";
 import { errorMessage } from "../../../shared/errors.js";
@@ -50,10 +49,6 @@ export interface AtsJob {
 export type FetchJobsResult =
   // companyName: the company's name ("Bellroy"), when one was found (discovery only).
   { ok: true; jobs: AtsJob[]; companyName?: string } | { ok: false; reason: string; status?: number };
-
-// The ids of the jobs the nightly sync already stored for the company being fetched, so a fetcher sends no request it
-// doesn't need. Discovery fetches without it.
-export const knownBoard = new AsyncLocalStorage<Set<string>>();
 
 // A job's description HTML from its detail page, for boards whose listing has none. null when the page has none.
 export type FetchDescriptionResult = { ok: true; description: string | null } | { ok: false; reason: string; status?: number };

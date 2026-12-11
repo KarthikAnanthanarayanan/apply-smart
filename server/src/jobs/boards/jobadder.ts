@@ -9,7 +9,7 @@ const MONTHS = ["january", "february", "march", "april", "may", "june", "july", 
 
 // A careers page lists every job on one page: { id }/{ name } is the client's numeric id and its page's name. A client
 // that doesn't exist, or a wrong name, still answers 200, with a page titled "clientapps.jobadder.com" and no jobs.
-export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult> {
+export async function fetchJobs(companyBoardId: string, knownIds?: Set<string>): Promise<FetchJobsResult> {
   const res = await request(`${HOST}/${companyBoardId}`, { text: true });
   if (!res.ok) return res;
   const html = String(res.body);
@@ -28,7 +28,7 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
       raw: { id, title, date, details },
     };
   });
-  return withCompanyName(jobs, [pageName(html)]);
+  return withCompanyName(jobs, [pageName(html)], knownIds);
 }
 
 interface ListedJob {

@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { after, afterEach, before, describe, it } from "node:test";
 import { fetchJobs } from "../index.js";
-import { knownBoard } from "../shared/http.js";
 import { acceptName, cleanName, hiringOrganization, pageName } from "../shared/names.js";
 import { nameMatchingBoard, workdayCompanyName } from "../workday.js";
 import { settings } from "../../../shared/env.js";
@@ -51,7 +50,7 @@ describe("greenhouse company name", () => {
       [/\/jobs\?content=true$/, () => json({ jobs: [sydneyGreenhouseJob()] })],
       [/\/v1\/boards\/acme$/, () => json({ name: "Acme Robotics", content: "" })],
     ]);
-    const res = await knownBoard.run(new Set(), () => fetchJobs("greenhouse", "acme"));
+    const res = await fetchJobs("greenhouse", "acme", new Set());
     assert.ok(res.ok);
     assert.equal(res.companyName, undefined);
     assert.equal(requested.length, 1);

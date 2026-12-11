@@ -13,7 +13,7 @@ import { withMetadata } from "../metadata.js";
 import { hiringOrganization, jobPageOn, nameOnPage, pageName, withCompanyName } from "./shared/names.js";
 import { joinAddress, placeJob } from "../location/normalise.js";
 
-export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult> {
+export async function fetchJobs(companyBoardId: string, knownIds?: Set<string>): Promise<FetchJobsResult> {
   const res = await request(`https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(companyBoardId)}`);
   if (!res.ok) return res;
   if (!isRecord(res.body) || !Array.isArray(res.body.jobs)) return unexpectedShape("{ jobs: [...] }");
@@ -47,21 +47,25 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
   // The posting API has no organisation name. A job's page names its hiring organisation in its JSON-LD, the hosted
   // board's GraphQL API names the organisation, and the board's page is titled "Lorikeet Jobs".
   const jobPage = jobPageOn(jobs, "jobs.ashbyhq.com");
-  return withCompanyName(jobs, [
-    jobPage && nameOnPage(jobPage, hiringOrganization),
-    async () => {
-      const res = await request("https://jobs.ashbyhq.com/api/non-user-graphql?op=ApiOrganizationFromHostedJobsPageName", {
-        once: true,
-        post: {
-          operationName: "ApiOrganizationFromHostedJobsPageName",
-          variables: { organizationHostedJobsPageName: companyBoardId, searchContext: "JobBoard" },
-          query:
-            "query ApiOrganizationFromHostedJobsPageName($organizationHostedJobsPageName: String!, $searchContext: OrganizationSearchContext) { organization: organizationFromHostedJobsPageName(organizationHostedJobsPageName: $organizationHostedJobsPageName, searchContext: $searchContext) { name } }",
-        },
-      });
-      if (!res.ok || !isRecord(res.body) || !isRecord(res.body.data)) return null;
-      return isRecord(res.body.data.organization) ? stringOrNull(res.body.data.organization.name) : null;
-    },
-    nameOnPage(`https://jobs.ashbyhq.com/${encodeURIComponent(companyBoardId)}`, pageName),
-  ]);
+  return withCompanyName(
+    jobs,
+    [
+      jobPage && nameOnPage(jobPage, hiringOrganization),
+      async () => {
+        const res = await request("https://jobs.ashbyhq.com/api/non-user-graphql?op=ApiOrganizationFromHostedJobsPageName", {
+          once: true,
+          post: {
+            operationName: "ApiOrganizationFromHostedJobsPageName",
+            variables: { organizationHostedJobsPageName: companyBoardId, searchContext: "JobBoard" },
+            query:
+              "query ApiOrganizationFromHostedJobsPageName($organizationHostedJobsPageName: String!, $searchContext: OrganizationSearchContext) { organization: organizationFromHostedJobsPageName(organizationHostedJobsPageName: $organizationHostedJobsPageName, searchContext: $searchContext) { name } }",
+          },
+        });
+        if (!res.ok || !isRecord(res.body) || !isRecord(res.body.data)) return null;
+        return isRecord(res.body.data.organization) ? stringOrNull(res.body.data.organization.name) : null;
+      },
+      nameOnPage(`https://jobs.ashbyhq.com/${encodeURIComponent(companyBoardId)}`, pageName),
+    ],
+    knownIds,
+  );
 }

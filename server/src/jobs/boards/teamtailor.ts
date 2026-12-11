@@ -17,7 +17,7 @@ import { settings } from "../../shared/env.js";
 
 const MAX_PAGES = 100; // 100 jobs a page, so 10,000 jobs; stops a feed whose next_url never ends.
 
-export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult> {
+export async function fetchJobs(companyBoardId: string, knownIds?: Set<string>): Promise<FetchJobsResult> {
   // A JSON Feed of 100 jobs a page; next_url is there until the last page.
   const items: Record<string, unknown>[] = [];
   let feedTitle: unknown = null; // the feed's title is the company's name: { title: "Bluprintx", items: [...] }
@@ -74,9 +74,5 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
       isRecord(item._jobposting) && isRecord(item._jobposting.hiringOrganization) ? item._jobposting.hiringOrganization.name : null,
     )
     .find((name) => stringOrNull(name));
-  return withCompanyName(jobs, [
-    stringOrNull(hiring),
-    stringOrNull(feedTitle),
-    nameOnPage(origin!, pageName),
-  ]);
+  return withCompanyName(jobs, [stringOrNull(hiring), stringOrNull(feedTitle), nameOnPage(origin!, pageName)], knownIds);
 }

@@ -1,7 +1,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { elements } from "./html.js";
 import { decodeEntities } from "../../ingest/jobDescription.js";
-import { isRecord, knownBoard, request, stringOrNull, type AtsJob, type FetchJobsResult } from "./http.js";
+import { isRecord, request, stringOrNull, type AtsJob, type FetchJobsResult } from "./http.js";
 import { settings } from "../../../shared/env.js";
 
 // A request for the name read from url's page: pageName for a careers page, hiringOrganization for a job's. Tried once:
@@ -19,8 +19,12 @@ type Found = string | null | undefined;
 // one. A request waits BOARD_PAGE_INTERVAL_MS first, so the host still gets at most one a second, and is only sent while
 // no earlier source gave a name. Only for discovery, and a board with an Australian job: the nightly sync keeps the
 // name discovery gave.
-export async function withCompanyName(jobs: AtsJob[], sources: (Found | (() => Promise<Found>))[]): Promise<FetchJobsResult> {
-  if (knownBoard.getStore() || !jobs.some((job) => job.country !== null)) return { ok: true, jobs };
+export async function withCompanyName(
+  jobs: AtsJob[],
+  sources: (Found | (() => Promise<Found>))[],
+  knownIds?: Set<string>,
+): Promise<FetchJobsResult> {
+  if (knownIds || !jobs.some((job) => job.country !== null)) return { ok: true, jobs };
   for (const source of sources) {
     if (typeof source === "function") await sleep(settings.boardPageIntervalMs);
     const companyName = acceptName(typeof source === "function" ? await source().catch(() => null) : source);

@@ -19,7 +19,7 @@ import { settings } from "../../shared/env.js";
 const PAGE_SIZE = 100;
 const MAX_PAGES = 100; // 10,000 postings
 
-export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult> {
+export async function fetchJobs(companyBoardId: string, knownIds?: Set<string>): Promise<FetchJobsResult> {
   // A board on Lever's EU instance is stored as "eu/{slug}": its API and pages are on their own hosts, which don't know
   // the global instance's boards, nor it theirs.
   const eu = companyBoardId.startsWith("eu/");
@@ -69,8 +69,9 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
   // The postings API has no company name. A job's page names its hiring organisation in its JSON-LD, and the board's
   // page is titled with it: <title>Megaport</title>.
   const jobPage = jobPageOn(jobs, jobsHost);
-  return withCompanyName(jobs, [
-    jobPage && nameOnPage(jobPage, hiringOrganization),
-    nameOnPage(`https://${jobsHost}/${encodeURIComponent(slug)}`, pageName),
-  ]);
+  return withCompanyName(
+    jobs,
+    [jobPage && nameOnPage(jobPage, hiringOrganization), nameOnPage(`https://${jobsHost}/${encodeURIComponent(slug)}`, pageName)],
+    knownIds,
+  );
 }

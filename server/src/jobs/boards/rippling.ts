@@ -38,7 +38,7 @@ function changedApi(res: Failure, url: string): Failure {
 }
 
 // The list has a job once per location: [{ id, name, url, locations: [one] }, { same id, another location }, ...].
-export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult> {
+export async function fetchJobs(companyBoardId: string, knownIds?: Set<string>): Promise<FetchJobsResult> {
   const items: Record<string, unknown>[] = [];
   for (let page = 0; ; page++) {
     if (page >= MAX_PAGES) return { ok: false, reason: `more than ${MAX_PAGES * PAGE_SIZE} jobs` }; // closing the rest would be wrong
@@ -83,13 +83,17 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
   );
   // The list has no company name; a job's detail does.
   const australian = jobs.find((job) => job.country !== null);
-  return withCompanyName(jobs, [
-    australian &&
-      (async () => {
-        const detail = await fetchDetail(companyBoardId, australian.boardJobId);
-        return detail.ok ? stringOrNull(detail.job.companyName) : null;
-      }),
-  ]);
+  return withCompanyName(
+    jobs,
+    [
+      australian &&
+        (async () => {
+          const detail = await fetchDetail(companyBoardId, australian.boardJobId);
+          return detail.ok ? stringOrNull(detail.job.companyName) : null;
+        }),
+    ],
+    knownIds,
+  );
 }
 
 // The ad itself; the company's own blurb is left out.

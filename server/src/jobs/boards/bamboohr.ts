@@ -18,7 +18,7 @@ import { settings } from "../../shared/env.js";
 
 const careersUrl = (companyBoardId: string) => `https://${encodeURIComponent(companyBoardId)}.bamboohr.com/careers`;
 
-export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult> {
+export async function fetchJobs(companyBoardId: string, knownIds?: Set<string>): Promise<FetchJobsResult> {
   const base = careersUrl(companyBoardId);
   const res = await request(`${base}/list`);
   // A tenant that doesn't exist redirects to bamboohr.com's home page, an HTML page with status 200.
@@ -67,13 +67,17 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
   }
   // BambooHR's job pages have no JSON-LD. The careers company info ({ result: { name: "Hapana" } }), then the careers
   // page's og:site_name.
-  return withCompanyName(jobs, [
-    async () => {
-      const info = await request(`${base}/company-info`, { once: true });
-      return info.ok && isRecord(info.body) && isRecord(info.body.result) ? stringOrNull(info.body.result.name) : null;
-    },
-    nameOnPage(base, pageName),
-  ]);
+  return withCompanyName(
+    jobs,
+    [
+      async () => {
+        const info = await request(`${base}/company-info`, { once: true });
+        return info.ok && isRecord(info.body) && isRecord(info.body.result) ? stringOrNull(info.body.result.name) : null;
+      },
+      nameOnPage(base, pageName),
+    ],
+    knownIds,
+  );
 }
 
 // The list has no descriptions; each job's is in its detail.

@@ -14,7 +14,7 @@ import * as workday from "./workday.js";
 import type { FetchJobsResult, JobBoard } from "./shared/http.js";
 import { errorMessage } from "../../shared/errors.js";
 
-const FETCHERS: Record<JobBoard, (companyBoardId: string) => Promise<FetchJobsResult>> = {
+const FETCHERS: Record<JobBoard, (companyBoardId: string, knownIds?: Set<string>) => Promise<FetchJobsResult>> = {
   greenhouse: greenhouse.fetchJobs,
   lever: lever.fetchJobs,
   ashby: ashby.fetchJobs,
@@ -32,9 +32,11 @@ const FETCHERS: Record<JobBoard, (companyBoardId: string) => Promise<FetchJobsRe
 
 // A fetcher that throws on a board's unexpected data (a malformed URL in it...) fails that board's fetch like any other
 // failure, instead of the whole sync or discovery run.
-export async function fetchJobs(jobBoard: JobBoard, companyBoardId: string): Promise<FetchJobsResult> {
+// knownIds: the ids of the jobs the nightly sync already stored for the company, so a fetcher sends no request it doesn't
+// need. Discovery fetches without them.
+export async function fetchJobs(jobBoard: JobBoard, companyBoardId: string, knownIds?: Set<string>): Promise<FetchJobsResult> {
   try {
-    return await FETCHERS[jobBoard](companyBoardId);
+    return await FETCHERS[jobBoard](companyBoardId, knownIds);
   } catch (err) {
     return { ok: false, reason: `the fetcher failed: ${errorMessage(err)}` };
   }
