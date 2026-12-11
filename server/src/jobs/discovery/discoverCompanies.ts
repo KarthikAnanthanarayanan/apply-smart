@@ -218,7 +218,7 @@ async function discoverCandidates(indexId: string): Promise<CompanyCandidate[]> 
   const found: { jobBoard: JobBoard; url: string }[] = [];
   const failedBlocks: Block[] = [];
 
-  // Each block any source needs, read once even when sources share it.
+  // Get all blocks for every single board hoster -> for each block -> read that block to only keep URLs that are from our sources
   const blocks = await loadBlocks(indexId);
   for (const block of new Set(SOURCES.flatMap((s) => blocksFor(blocks, surtPrefix(s.query))))) {
     const urls = await readBlock(indexId, block);
@@ -226,10 +226,10 @@ async function discoverCandidates(indexId: string): Promise<CompanyCandidate[]> 
     else found.push(...urls);
   }
 
-  // Requests fail in bursts, so blocks that failed every attempt get one more go at the end.
+  // Retry reading blocks that fail one time (2 sets of expo backoff because ccGet already has it)
   let recovered = 0;
   for (const block of failedBlocks) {
-    const urls = await readBlock(indexId, block);
+    const urls = await readBlock(indexId, block); // readBlock reads the pointer btw (loadBlocks just gets a list of pointers)
     if (urls === null) continue;
     recovered++;
     found.push(...urls);
