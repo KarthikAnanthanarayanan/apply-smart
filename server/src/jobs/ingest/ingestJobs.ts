@@ -15,7 +15,7 @@ import {
   type StoredJobs,
 } from "../../../../database/queries/jobs.js";
 import { fetchDescription, fetchJobs, hasSeparateDescriptions, type DescriptionBoard } from "../boards/index.js";
-import { knownBoard, PAGE_INTERVAL_MS, webUrlOrNull, type AtsJob, type FetchJobsResult, type JobBoard } from "../boards/shared/http.js";
+import { knownBoard, webUrlOrNull, type AtsJob, type FetchJobsResult, type JobBoard } from "../boards/shared/http.js";
 import { errorMessage } from "../../shared/errors.js";
 import { READ_VERSION, storedRaw, withReadFacts } from "./jobContent.js";
 import { repeatedParagraphs } from "./adSections.js";
@@ -24,8 +24,6 @@ import { saysApplicationsClosed } from "./notAnOpening.js";
 import { adMetadata } from "../metadata.js";
 import { numberSettings } from "../../shared/env.js";
 import { withBoardTurn } from "../boards/shared/boardTurn.js";
-
-const SAVE_BATCH_SIZE = 50; // how many jobs are saved at one time in the table.
 
 export interface Company {
   id: string;
@@ -119,9 +117,10 @@ async function ingestOneCompany(company: Company, lastAttempt: boolean): Promise
     row.raw_data = storedRaw(
       withReadFacts(row.title, row.raw_data, { employmentType: row.employment_type, repeated: repeated.get(employerKey(row, name)) }),
     );
-  for (let start = 0; start < changed.length; start += SAVE_BATCH_SIZE) {
+  const batchSize = numberSettings.ingestSaveBatchSize();
+  for (let start = 0; start < changed.length; start += batchSize) {
     if (start > 0 && numberSettings.ingestSavePauseMs() > 0) await sleep(numberSettings.ingestSavePauseMs());
-    const saveError = await saveBatch(changed.slice(start, start + SAVE_BATCH_SIZE));
+    const saveError = await saveBatch(changed.slice(start, start + batchSize));
     if (saveError) errors.push(`${label}: saving jobs failed: ${saveError}`);
   }
 
@@ -213,7 +212,7 @@ export async function fillDescriptions(
   let limitedInARow = 0;
   const failures: string[] = [];
   for (const [i, row] of missing.entries()) {
-    await wait(PAGE_INTERVAL_MS);
+    await wait(numberSettings.boardPageIntervalMs());
     const res = await fetch(board, company.company_board_id, row.board_job_id);
     // A host still refusing after each request's own retries won't let the rest through tonight either, and each
     // refusal costs a minute of backoff: the sync would outlast its queue's expiry.

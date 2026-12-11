@@ -3,7 +3,7 @@ import { PgBoss, type ConstructorOptions, type JobWithMetadata, type Queue } fro
 import type { JobBoard } from "../jobs/boards/shared/http.js";
 import { countUnfinishedJobs, countUnfinishedUserJobs, newestUserJobFailed, replaceQueuedData } from "../../../database/queries/pgboss.js";
 import { errorMessage } from "../shared/errors.js";
-import { requireEnv } from "../shared/env.js";
+import { numberSettings, requireEnv } from "../shared/env.js";
 
 // The nightly chain, each step queued when the one before it finishes:
 //   dispatch-job-syncs (3am) -> sync-{board}-jobs -> embed-jobs -> cleanse-data
@@ -61,9 +61,16 @@ const step = (expireInSeconds: number, retryDelay = 15 * 60): QueueSettings => (
 
 export const QUEUE_SETTINGS: Record<string, QueueSettings> = {
   [DISPATCH_JOB_SYNCS]: step(15 * 60),
-  // One job per company a night, read by nothing once it's done: two nights' are kept, not pg-boss's seven.
+  // One job per company a night, read by nothing once it's done: SYNC_JOBS_KEPT_DAYS nights' are kept, not pg-boss's seven.
   ...Object.fromEntries(
-    Object.values(SYNC_JOBS_QUEUES).map((queue) => [queue, { ...step(2 * HOUR), policy: "singleton", deleteAfterSeconds: 2 * 24 * HOUR }]),
+    Object.values(SYNC_JOBS_QUEUES).map((queue) => [
+      queue,
+      {
+        ...step(numberSettings.syncJobExpireMinutes() * 60, numberSettings.syncJobRetryDelayMinutes() * 60),
+        policy: "singleton",
+        deleteAfterSeconds: numberSettings.syncJobsKeptDays() * 24 * HOUR,
+      },
+    ]),
   ),
   [EMBED_JOBS]: step(2 * HOUR),
   [CLEANSE_DATA]: step(30 * 60),

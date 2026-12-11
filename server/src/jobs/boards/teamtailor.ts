@@ -3,7 +3,6 @@ import {
   getJsonRetrying,
   isRecord,
   jobDate,
-  PAGE_INTERVAL_MS,
   records,
   stringOrNull,
   unexpectedShape,
@@ -14,6 +13,7 @@ import {
 import { withMetadata } from "../metadata.js";
 import { nameOnPage, pageName, withCompanyName } from "./shared/names.js";
 import { joinAddress, placeJob } from "../location/normalise.js";
+import { numberSettings } from "../../shared/env.js";
 
 const MAX_PAGES = 100; // 100 jobs a page, so 10,000 jobs; stops a feed whose next_url never ends.
 
@@ -25,7 +25,7 @@ export async function fetchJobs(companyBoardId: string, wait: (ms: number) => Pr
   const origin = URL.parse(first)?.origin;
   let next: string | null = first;
   for (let page = 0; next && page < MAX_PAGES; page++) {
-    if (page > 0) await wait(PAGE_INTERVAL_MS);
+    if (page > 0) await wait(numberSettings.boardPageIntervalMs());
     // next_url comes from the feed, so it's only followed on the board's own host, over https.
     if (!origin || URL.parse(next)?.origin !== origin) return { ok: false, reason: `next_url leaves the board: ${next}` };
     const res = await getJsonRetrying(next);

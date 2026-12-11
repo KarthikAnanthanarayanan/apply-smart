@@ -1,16 +1,8 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { elements } from "./html.js";
 import { decodeEntities } from "../../ingest/jobDescription.js";
-import {
-  isRecord,
-  knownBoard,
-  PAGE_INTERVAL_MS,
-  stringOrNull,
-  getTextRetrying,
-  type AtsJob,
-  type FetchJobsResult,
-  type NameKind,
-} from "./http.js";
+import { isRecord, knownBoard, stringOrNull, getTextRetrying, type AtsJob, type FetchJobsResult, type NameKind } from "./http.js";
+import { numberSettings } from "../../../shared/env.js";
 
 // Fetches a page's text, or null when it can't. For a board's name, which no fetch fails over.
 export async function getText(url: string): Promise<string | null> {
@@ -33,7 +25,7 @@ type Found = string | null | undefined;
 // The kind of source, and a name the board already gave or a request for one. A request may say its own kind.
 type NameSource = [NameKind, Found | (() => Promise<Found | { name: Found; kind: NameKind }>)];
 
-// The jobs with the first acceptable name from sources, tried in order. A request waits PAGE_INTERVAL_MS first, so the
+// The jobs with the first acceptable name from sources, tried in order. A request waits BOARD_PAGE_INTERVAL_MS first, so the
 // host still gets at most one a second, and is only sent while no earlier source gave a name. Only for a board with an
 // Australian job: neither discovery nor the sync keeps the name of any other.
 export async function withCompanyName(jobs: AtsJob[], sources: NameSource[]): Promise<FetchJobsResult> {
@@ -43,7 +35,7 @@ export async function withCompanyName(jobs: AtsJob[], sources: NameSource[]): Pr
     if (typeof source === "function") {
       // A source that sends a request is asked only when the name is wanted: the sync keeps any name but a placeholder.
       if (knownBoard.getStore()?.wantsName === false) continue;
-      await pacing.wait(PAGE_INTERVAL_MS);
+      await pacing.wait(numberSettings.boardPageIntervalMs());
       found = await source().catch(() => null);
     } else found = source;
     const [value, foundKind] = found && typeof found === "object" ? [found.name, found.kind] : [found, kind];

@@ -41,10 +41,8 @@ import {
   startBoss,
 } from "./queues.js";
 import type { JobBoard } from "../jobs/boards/shared/http.js";
-import { checkSettings } from "../shared/env.js";
+import { checkSettings, numberSettings } from "../shared/env.js";
 import { closeDatabasePool } from "../shared/database.js";
-
-const INSERT_BATCH_SIZE = 500; // messages per pg-boss insert
 
 checkSettings();
 // WORKER_SCHEDULES=off (project/config/env/server/.env.local) keeps the nightly and weekly runs from starting by themselves, so a local
@@ -70,11 +68,12 @@ await boss.work(DISPATCH_JOB_SYNCS, () =>
     }
 
     let queued = 0;
+    const batchSize = numberSettings.syncInsertBatchSize(); // companies per pg-boss insert
     for (const [board, boardCompanies] of byBoard) {
-      for (let start = 0; start < boardCompanies.length; start += INSERT_BATCH_SIZE) {
+      for (let start = 0; start < boardCompanies.length; start += batchSize) {
         const ids = await boss.insert(
           SYNC_JOBS_QUEUES[board],
-          boardCompanies.slice(start, start + INSERT_BATCH_SIZE).map((company) => ({
+          boardCompanies.slice(start, start + batchSize).map((company) => ({
             data: company,
             singletonKey: `company:${company.id}`, // per-company/board singleton key so same one isn't repeated concurrently.
           })),

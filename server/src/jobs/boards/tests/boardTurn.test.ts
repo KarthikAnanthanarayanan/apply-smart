@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import { syncConcurrency, withBoardTurn } from "../shared/boardTurn.js";
 
 describe("syncConcurrency", () => {
-  it("syncs as many of a board's companies at once as BOARD_CONCURRENCY says, at most SYNC_CONCURRENCY_MAX", () => {
+  it("syncs as many of a board's companies at once as SYNC_OWN_HOST_CONCURRENCY says for boards with a host per company, at most SYNC_CONCURRENCY_MAX", () => {
     assert.equal(syncConcurrency("workday", null), 5);
     assert.equal(syncConcurrency("greenhouse", null), 1);
     assert.equal(syncConcurrency("workday", 2), 2);

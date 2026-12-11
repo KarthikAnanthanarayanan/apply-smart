@@ -1,18 +1,10 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import {
-  isoDateOrNull,
-  isRecord,
-  PAGE_INTERVAL_MS,
-  records,
-  stringOrNull,
-  validJob,
-  type AtsJob,
-  type FetchJobsResult,
-} from "./shared/http.js";
+import { isoDateOrNull, isRecord, records, stringOrNull, validJob, type AtsJob, type FetchJobsResult } from "./shared/http.js";
 import { normaliseCompanyName } from "../companyNames.js";
 import { withMetadata } from "../metadata.js";
 import { placeJob } from "../location/normalise.js";
 import { politeGet, type PoliteOptions, type PoliteResult } from "../web/politeFetch.js";
+import { numberSettings } from "../../shared/env.js";
 
 // Prosple's GraphQL API: the open graduate jobs and internships in Australia one of its sites lists, newest first,
 // PAGE_SIZE at a time, each page after the cursor the last one gave. Unfiltered, a site lists every country's roles,
@@ -93,7 +85,7 @@ export async function fetchJobs(
   let after: string[] | null = null;
   for (let page = 0; ; page++) {
     if (page >= MAX_PAGES) return { ok: false, reason: `more than ${MAX_PAGES * PAGE_SIZE} roles` };
-    if (page > 0) await deps.pause(PAGE_INTERVAL_MS);
+    if (page > 0) await deps.pause(numberSettings.boardPageIntervalMs());
     // A page that doesn't load fails the fetch: a role on it must not be closed for it.
     const res = await search(deps, siteId, after);
     if (!res.ok) return res;

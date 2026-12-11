@@ -35,6 +35,16 @@ export const numberSettings = {
   ingestSavePauseMs: () => readPositiveInt("INGEST_SAVE_PAUSE_MS") ?? 0,
   // At most this many companies of one board synced at once, for a database too small for withBoardTurn's (unset: no cap).
   syncConcurrencyMax: () => readPositiveInt("SYNC_CONCURRENCY_MAX"),
+  ingestSaveBatchSize: () => readPositiveInt("INGEST_SAVE_BATCH_SIZE") ?? 50,
+  syncInsertBatchSize: () => readPositiveInt("SYNC_INSERT_BATCH_SIZE") ?? 500,
+  syncOwnHostConcurrency: () => readPositiveInt("SYNC_OWN_HOST_CONCURRENCY") ?? 5,
+  syncStartIntervalMs: () => readPositiveInt("SYNC_START_INTERVAL_MS") ?? 1_000,
+  syncJobExpireMinutes: () => readPositiveInt("SYNC_JOB_EXPIRE_MINUTES") ?? 120,
+  syncJobRetryDelayMinutes: () => readPositiveInt("SYNC_JOB_RETRY_DELAY_MINUTES") ?? 15,
+  syncJobsKeptDays: () => readPositiveInt("SYNC_JOBS_KEPT_DAYS") ?? 2,
+  boardRequestTimeoutMs: () => readPositiveInt("BOARD_REQUEST_TIMEOUT_MS") ?? 15_000,
+  boardRequestRetries: () => readPositiveInt("BOARD_REQUEST_RETRIES") ?? 5,
+  boardPageIntervalMs: () => readPositiveInt("BOARD_PAGE_INTERVAL_MS") ?? 1_000,
 };
 
 let gemini: ReturnType<typeof readGeminiSettings> | undefined;

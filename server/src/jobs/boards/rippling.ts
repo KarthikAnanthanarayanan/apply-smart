@@ -3,7 +3,6 @@ import {
   getJsonRetrying,
   isRecord,
   NOT_JSON,
-  PAGE_INTERVAL_MS,
   records,
   stringOrNull,
   unexpectedShape,
@@ -16,6 +15,7 @@ import {
 import { withMetadata } from "../metadata.js";
 import { withCompanyName } from "./shared/names.js";
 import { joinAddress, placeJob } from "../location/normalise.js";
+import { numberSettings } from "../../shared/env.js";
 
 const PAGE_SIZE = 1000;
 const MAX_PAGES = 20;
@@ -42,7 +42,7 @@ export async function fetchJobs(companyBoardId: string, wait: (ms: number) => Pr
   const items: Record<string, unknown>[] = [];
   for (let page = 0; ; page++) {
     if (page >= MAX_PAGES) return { ok: false, reason: `more than ${MAX_PAGES * PAGE_SIZE} jobs` }; // closing the rest would be wrong
-    if (page > 0) await wait(PAGE_INTERVAL_MS);
+    if (page > 0) await wait(numberSettings.boardPageIntervalMs());
     const url = `${API}/${encodeURIComponent(companyBoardId)}/jobs?pageSize=${PAGE_SIZE}&page=${page}`;
     const res = await getJsonRetrying(url);
     if (!res.ok) return changedApi(res, url);

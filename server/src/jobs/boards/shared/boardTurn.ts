@@ -2,14 +2,12 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { numberSettings } from "../../../shared/env.js";
 import type { JobBoard } from "./http.js";
 
-const REQUEST_INTERVAL_MS = 1_000; // 1s gap b/w requests so we don't get rate-limited (but doesn't apply for the 5 at one concurrent ones)
-
-// Companies of a board fetched at once and support concurrency
-const BOARD_CONCURRENCY: Partial<Record<JobBoard, number>> = { workday: 5, bamboohr: 5, teamtailor: 5 };
+// Boards whose companies each have their own host, so SYNC_OWN_HOST_CONCURRENCY of them are fetched at once; every other board's share one API host, so one at a time
+const CONCURRENT_BOARDS = new Set<JobBoard>(["workday", "bamboohr", "teamtailor"]);
 
 // How many of a board's companies are fetched at once, at most SYNC_CONCURRENCY_MAX
 export function syncConcurrency(board: JobBoard, max: number | null = numberSettings.syncConcurrencyMax()): number {
-  return Math.min(BOARD_CONCURRENCY[board] ?? 1, max ?? Infinity);
+  return Math.min(CONCURRENT_BOARDS.has(board) ? numberSettings.syncOwnHostConcurrency() : 1, max ?? Infinity);
 }
 
 // In memory data structure so all the board's follow these running number and waiting queue to sync multiple workers in that one process
@@ -26,7 +24,7 @@ export async function withBoardTurn<T>(jobBoard: JobBoard, fn: () => Promise<T>)
   try {
     const now = Date.now();
     const slot = nextSlotAt.get(jobBoard) ?? now;
-    nextSlotAt.set(jobBoard, slot + REQUEST_INTERVAL_MS); // for that 1ms apart
+    nextSlotAt.set(jobBoard, slot + numberSettings.syncStartIntervalMs()); // starts SYNC_START_INTERVAL_MS apart
     if (slot > now) await sleep(slot - now);
     return await fn();
   } finally {

@@ -4,7 +4,6 @@ import {
   getJsonRetrying,
   isRecord,
   NOT_JSON,
-  PAGE_INTERVAL_MS,
   records,
   stringOrNull,
   unexpectedShape,
@@ -16,6 +15,7 @@ import {
 import { withMetadata } from "../metadata.js";
 import { nameOnPage, pageName, withCompanyName } from "./shared/names.js";
 import { joinAddress, placeJob } from "../location/normalise.js";
+import { numberSettings } from "../../shared/env.js";
 
 const careersUrl = (companyBoardId: string) => `https://${encodeURIComponent(companyBoardId)}.bamboohr.com/careers`;
 
@@ -36,7 +36,7 @@ export async function fetchJobs(companyBoardId: string, wait: (ms: number) => Pr
     let raw = job;
     let detailAddress: string | null = null;
     if (!stringOrNull(ats.country) && !stringOrNull(location.state) && stringOrNull(location.city)) {
-      await wait(PAGE_INTERVAL_MS);
+      await wait(numberSettings.boardPageIntervalMs());
       const detail = await fetchOpening(companyBoardId, valid.id);
       if (detail.ok) {
         const place = isRecord(detail.opening.location) ? detail.opening.location : {};
