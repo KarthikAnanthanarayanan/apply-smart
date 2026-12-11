@@ -125,9 +125,6 @@ function surtPrefix(query: string): string {
   return query.startsWith("*.") ? `${reverse(query.slice(2))},` : `${reverse(query.replace(/\/\*$/, ""))})/`;
 }
 
-// Every source's prefix with its job board, so a block's lines are checked against all of them at once.
-const PREFIXES = SOURCES.map((s) => ({ prefix: surtPrefix(s.query), jobBoard: s.jobBoard }));
-
 // The blocks that can hold keys starting with prefix: the one the prefix starts in, then each block starting with it.
 function blocksFor(blocks: Block[], prefix: string): Block[] {
   const first = blocks.findIndex((block) => block.key >= prefix);
@@ -158,7 +155,7 @@ export async function readBlock(indexId: string, block: Block): Promise<{ jobBoa
   // Keeps only job board URLs and parses using JSON
   const found: { jobBoard: JobBoard; url: string }[] = [];
   for (const line of lines) {
-    const source = PREFIXES.find((p) => line.startsWith(p.prefix));
+    const source = SOURCES.find((s) => line.startsWith(surtPrefix(s.query)));
     if (!source) continue;
     try {
       const url: unknown = JSON.parse(line.slice(line.indexOf("{"))).url;
@@ -238,7 +235,7 @@ async function discoverCandidates(indexId: string): Promise<CompanyCandidate[]> 
 
   // Each block any source needs, read once even when sources share it.
   const blocks = await loadBlocks(indexId);
-  for (const block of new Set(PREFIXES.flatMap((p) => blocksFor(blocks, p.prefix)))) {
+  for (const block of new Set(SOURCES.flatMap((s) => blocksFor(blocks, surtPrefix(s.query))))) {
     const found = await readBlock(indexId, block);
     if (found === null) failedBlocks.push(block);
     else addCandidates(found);
