@@ -62,7 +62,7 @@ async function ccGet(url: string, range?: string): Promise<CcResult> {
   for (let attempt = 1; attempt <= COMMON_CRAWL.maxAttempts; attempt++) {
     if (attempt > 1) {
       console.warn(`Common Crawl ${failure.reason}, retrying: ${url}`);
-      await sleep(COMMON_CRAWL.retryDelayMs * (attempt - 1));
+      await sleep(COMMON_CRAWL.retryDelayMs * 2 ** (attempt - 2)); // doubling: 5s, 10s, 20s, 40s
     }
     const wait = lastCcRequestEndedAt + COMMON_CRAWL.delayMs - Date.now();
     if (wait > 0) await sleep(wait);
@@ -80,7 +80,7 @@ async function ccGet(url: string, range?: string): Promise<CcResult> {
         status: res.status,
         reason: `HTTP ${res.status} ${res.statusText}`,
       };
-      // Only retried when Common Crawl is overloaded (5xx, its "Slow Down" 503) or rate limiting us (429).
+      // Only for non-busy / rate-limit errors do u return error
       if (res.status !== 429 && res.status < 500) return failure;
     } catch (err) {
       failure = { ok: false, status: null, reason: errorMessage(err) };
