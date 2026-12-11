@@ -2,9 +2,9 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { numberSettings } from "../../../shared/env.js";
 import type { JobBoard } from "./http.js";
 
-const REQUEST_INTERVAL_MS = 1_000; // 1s gap b/w requests so we don't get rate-limited.
+const REQUEST_INTERVAL_MS = 1_000; // 1s gap b/w requests so we don't get rate-limited (but doesn't apply for the 5 at one concurrent ones)
 
-// Companies of a board fetched at once
+// Companies of a board fetched at once and support concurrency
 const BOARD_CONCURRENCY: Partial<Record<JobBoard, number>> = { workday: 5, bamboohr: 5, teamtailor: 5 };
 
 // How many of a board's companies are fetched at once, at most SYNC_CONCURRENCY_MAX
@@ -12,7 +12,7 @@ export function syncConcurrency(board: JobBoard, max: number | null = numberSett
   return Math.min(BOARD_CONCURRENCY[board] ?? 1, max ?? Infinity);
 }
 
-// All in one process, so the sync's workers and discovery share them
+// In memory data structure so all the board's follow these running number and waiting queue to sync multiple workers in that one process
 const boardRuns = new Map<JobBoard, { running: number; waiting: (() => void)[] }>();
 const nextSlotAt = new Map<JobBoard, number>();
 
