@@ -1,7 +1,7 @@
 import { supabase } from "../client.js";
 import { inList, inListBatches } from "./inList.js";
 
-// Each null when its filter is off: the search words as ilike patterns, states as full names, work modes and employment
+// Each null when its filter is off: the search words as word-start regular expressions, states as full names, work modes and employment
 // types as stored.
 export interface JobFilterArgs {
   p_words: string[] | null;

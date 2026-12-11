@@ -26,7 +26,7 @@ const FiltersSchema = z.object({
   type: z.array(z.enum(TYPES, { message: `type must be one of ${TYPES.join(", ")}.` })).max(TYPES.length),
 });
 
-// The keyword filter in ?q= (every word must appear in the job's title or company name), and the job filters in ?state=,
+// The keyword filter in ?q= (every word must start a word of the job's title or company name), and the job filters in ?state=,
 // ?mode= and ?type=, each repeated for each value on: any value of one passes, and every filter given must pass.
 export function readJobFilters(
   query: Record<string, string[] | undefined>,
@@ -36,7 +36,8 @@ export function readJobFilters(
   const words = [...new Set(searchWords(parsed.data.q ?? ""))].slice(0, MAX_WORDS);
   const { state, mode, type } = parsed.data;
   const args: JobFilterArgs = {
-    p_words: words.length ? words.map((word) => `%${word}%`) : null,
+    // Each word at the start of a word: "art" finds "Art Director", not "Partner".
+    p_words: words.length ? words.map((word) => `(^|\\W)${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`) : null,
     p_states: state.length ? [...new Set(state)].sort().map((code) => STATE_NAMES[code]) : null,
     p_modes: mode.length ? [...new Set(mode)].sort() : null,
     p_types: type.length ? [...new Set(type)].sort() : null,

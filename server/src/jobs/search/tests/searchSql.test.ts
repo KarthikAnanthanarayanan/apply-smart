@@ -89,29 +89,29 @@ describe("job search SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn'
 
   it("lists matching jobs newest posted first, jobs without a posting date last, and pages without repeats", async () => {
     const all = [jobs.welder, jobs.grad, jobs.loose, jobs.remote, jobs.part, jobs.freshGrad, jobs.agencyGrad, jobs.freshGrad2];
-    assert.deepEqual(await feed({ p_words: [`%${tag}%`] }), all);
+    assert.deepEqual(await feed({ p_words: [`(^|\\W)${tag}`] }), all);
     const paged: string[] = [];
     let cursor: { posted_at: string | null; last_updated: string; job_id: string } | null = null;
     for (let page = 0; page < 4; page++) {
       const sql = `select job_id, posted_at, last_updated from feed_jobs(2, p_after_posted => $1, p_after_updated => $2, p_after_id => $3, p_words => $4)`;
       const result: { job_id: string; posted_at: string | null; last_updated: string }[] = (
-        await client.query(sql, [cursor?.posted_at ?? null, cursor?.last_updated ?? null, cursor?.job_id ?? null, [`%${tag}%`]])
+        await client.query(sql, [cursor?.posted_at ?? null, cursor?.last_updated ?? null, cursor?.job_id ?? null, [`(^|\\W)${tag}`]])
       ).rows;
       paged.push(...result.map((r) => r.job_id));
       if (result.length === 0) break;
       cursor = result.at(-1)!;
     }
     assert.deepEqual(paged, all);
-    assert.equal(await count({ p_words: [`%${tag}%`] }), 8);
+    assert.equal(await count({ p_words: [`(^|\\W)${tag}`] }), 8);
   });
 
   it("shows a recruitment agency's job in every feed, the visitor's included, under the name it's attributed to", async () => {
     const card = async (sql: string, params: unknown[]) =>
       (await client.query<{ job_id: string; company: string }>(sql, params)).rows.find((r) => r.job_id === jobs.agencyGrad);
-    const words = [`%${tag}%`];
+    const words = [`(^|\\W)${tag}`];
     // The visitor feed, and its count, found by the agency's name as well as the title.
     assert.equal((await card("select * from feed_jobs(10, p_words => $1)", [words]))?.company, agency);
-    assert.equal(await count({ p_words: ["%pearl recruitment%", `%${tag}%`] }), 1);
+    assert.equal(await count({ p_words: ["(^|\\W)pearl recruitment", `(^|\\W)${tag}`] }), 1);
     // A signed-in user's More roles: the jobs not graded for them.
     assert.equal((await card("select * from feed_jobs(10, p_words => $1, p_exclude_user => $2)", [words, user]))?.company, agency);
     await client.query("savepoint agency");
@@ -144,19 +144,22 @@ describe("job search SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn'
   });
 
   it("needs every word in the title or company name", async () => {
-    assert.deepEqual(await feed({ p_words: ["%react%", `%${tag}%`] }), [jobs.remote, jobs.part]);
-    assert.deepEqual(await feed({ p_words: ["%acme%", "%welder%", `%${tag}%`] }), [jobs.welder, jobs.grad, jobs.loose]);
-    assert.equal(await count({ p_words: ["%tutor%", `%${tag}%`] }), 1);
+    assert.deepEqual(await feed({ p_words: ["(^|\\W)react", `(^|\\W)${tag}`] }), [jobs.remote, jobs.part]);
+    assert.deepEqual(await feed({ p_words: ["(^|\\W)acme", "(^|\\W)welder", `(^|\\W)${tag}`] }), [jobs.welder, jobs.grad, jobs.loose]);
+    // A word matches from the start of a word only: "elder" isn't in "Welder".
+    assert.deepEqual(await feed({ p_words: ["(^|\\W)weld", `(^|\\W)${tag}`] }), [jobs.welder, jobs.grad, jobs.loose]);
+    assert.deepEqual(await feed({ p_words: ["(^|\\W)elder", `(^|\\W)${tag}`] }), []);
+    assert.equal(await count({ p_words: ["(^|\\W)tutor", `(^|\\W)${tag}`] }), 1);
   });
 
   it("filters a user's matches the same way, best score first", async () => {
     assert.deepEqual(await list({}), [jobs.welder, jobs.remote, jobs.part]);
-    assert.deepEqual(await list({ p_words: ["%react%"] }), [jobs.remote, jobs.part]);
+    assert.deepEqual(await list({ p_words: ["(^|\\W)react"] }), [jobs.remote, jobs.part]);
   });
 
   it("filters by state, work mode and employment type: any value within one, every one across them, remote in every state", async () => {
     await client.query("update jobs set employment_type = 'internship' where id = any($1::uuid[])", [[jobs.loose, jobs.remote]]);
-    const words = [`%${tag}%`];
+    const words = [`(^|\\W)${tag}`];
     assert.deepEqual(await feed({ p_words: words, p_states: ["Victoria"] }), [jobs.welder, jobs.loose, jobs.remote, jobs.part]);
     assert.deepEqual(await feed({ p_words: words, p_states: ["Queensland", "Tasmania"] }), [jobs.grad, jobs.remote]);
     assert.deepEqual(await feed({ p_words: words, p_states: ["Victoria"], p_types: ["internship"] }), [jobs.loose, jobs.remote]);

@@ -48,12 +48,13 @@ describe("prosple fetchJobs", () => {
     assert.deepEqual(first, {
       siteID: "6",
       opportunityTypes: ["GRADUATE_JOB", "INTERNSHIP"],
-      expiredOnly: false,
-      range: { limit: 10, offset: 0 },
+      includeExpired: false,
+      locationFilter: { location: "Australia" },
+      range: { limit: 8, offset: 0 },
       sortBy: { criteria: "NEWEST_OPPORTUNITIES", direction: "DESC" },
     });
     const second = (asked[1]!.json as { variables: { parameters: { range: unknown } } }).variables.parameters;
-    assert.deepEqual(second.range, { limit: 10, searchAfter: ["1764806400000", "40211"] });
+    assert.deepEqual(second.range, { limit: 8, searchAfter: ["1764806400000", "40211"] });
     assert.deepEqual(asked[0]!.headers, { "x-prosple-client-id": "id-1", "x-prosple-client-secret": "secret-1" });
   });
 
@@ -148,6 +149,20 @@ describe("prosple toJob", () => {
     assert.equal(job.applyUrl, "https://au.prosple.com/graduate-employers/acme-bank/jobs-internships/2027-technology-graduate-program");
     assert.equal(job.raw.closes_at, "2027-03-01T12:59:00.000Z");
     assert.equal(job.raw.description, "<p>Rotate through three technology teams over two years.</p>");
+  });
+
+  it("adds its Australian salary to the ad as a line the pay reader understands, and says when it's unpaid", () => {
+    const salaried = (salary: object, more: object = {}) =>
+      toJob({ ...graduate, minSalary: 69761, maxSalary: 94270, salary, ...more }, ORIGIN, NOW)!.raw.description;
+    const ad = "<p>Rotate through three technology teams over two years.</p>";
+    const aud = { label: "AUD" };
+    assert.equal(salaried({ type: "range", rate: "annually", currency: aud }), `${ad}\n<p>Salary: $69,761 - $94,270 AUD per year</p>`);
+    const hourly = salaried({ type: "fixed", rate: "hourly", currency: aud }, { minSalary: 32, maxSalary: 32 });
+    assert.equal(hourly, `${ad}\n<p>Salary: $32 AUD per hour</p>`);
+    const unpaid = salaried({ type: "unpaid", rate: null, currency: { label: null } }, { minSalary: 0, maxSalary: 0 });
+    assert.equal(unpaid, `${ad}\n<p>Unpaid</p>`);
+    assert.equal(salaried({ type: "range", rate: "annually", currency: aud }, { hideSalary: true }), ad);
+    assert.equal(salaried({ type: "range", rate: "monthly", currency: { label: "MYR" } }), ad);
   });
 
   it("leaves a role whose page link is malformed without one, rather than failing the whole fetch", () => {

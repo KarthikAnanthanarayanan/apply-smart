@@ -29,10 +29,10 @@ describe("readJobFilters", () => {
     }
   });
 
-  it("turns the keywords into one pattern per distinct word, using the last q", () => {
-    const filters = readJobFilters({ q: ["ignored", "React  react 100%_off"] });
+  it("turns the keywords into one word-start pattern per distinct word, using the last q", () => {
+    const filters = readJobFilters({ q: ["ignored", "React  react 100%_off c++"] });
     assert.ok(filters.ok);
-    assert.deepEqual(filters.args.p_words, ["%react%", "%100%", "%off%"]);
+    assert.deepEqual(filters.args.p_words, ["(^|\\W)react", "(^|\\W)100", "(^|\\W)off", "(^|\\W)c\\+\\+"]);
   });
 
   it("keys the same keywords the same", () => {
@@ -48,10 +48,10 @@ describe("readJobFilters", () => {
     assert.match(filters.reason, /at most 300/);
   });
 
-  it("never passes a LIKE wildcard through, since words split on them", () => {
+  it("never passes a wildcard through, since words split on them", () => {
     const filters = readJobFilters({ q: ["%_\\ a%b"] });
     assert.ok(filters.ok);
-    assert.deepEqual(filters.args.p_words, ["%a%", "%b%"]);
+    assert.deepEqual(filters.args.p_words, ["(^|\\W)a", "(^|\\W)b"]);
   });
 
   it("keeps at most 8 distinct words", () => {

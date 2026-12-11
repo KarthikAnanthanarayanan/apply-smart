@@ -169,7 +169,7 @@ describe("matching SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn't 
     const feed = async (exclude: string | null) =>
       (
         await client.query<{ job_id: string }>("select job_id from feed_jobs(100000, p_words => $1, p_exclude_user => $2)", [
-          [`%${title}%`],
+          [`(^|\\W)${title}`],
           exclude,
         ])
       ).rows
