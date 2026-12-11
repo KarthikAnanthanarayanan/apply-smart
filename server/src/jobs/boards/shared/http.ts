@@ -48,23 +48,14 @@ export interface AtsJob {
 }
 
 export type FetchJobsResult =
-  // companyName: the company's name ("Bellroy"), when one was found, and which kind of source gave it.
-  | { ok: true; jobs: AtsJob[]; companyName?: string; companyNameSource?: NameKind }
+  // companyName: the company's name ("Bellroy"), when one was found (discovery only).
+  | { ok: true; jobs: AtsJob[]; companyName?: string }
   // skipped: the board wasn't read on purpose (Prosple without credentials): not a failure, and nothing is closed.
   | { ok: false; reason: string; status?: number; skipped?: true };
 
-// What the nightly sync already knows about the company being fetched, so a fetcher sends no request it doesn't need:
-// the ids of the jobs already stored, and whether its name is wanted (only a placeholder name is replaced). Discovery
-// fetches with none of it.
-export interface KnownBoard {
-  jobIds: Set<string>;
-  wantsName: boolean;
-}
-export const knownBoard = new AsyncLocalStorage<KnownBoard>();
-
-// Where a company's name came from: a job's schema.org hiring organisation, the board's own company or account name,
-// or the careers page's name or title.
-export type NameKind = "hiring organisation" | "board" | "page";
+// The ids of the jobs the nightly sync already stored for the company being fetched, so a fetcher sends no request it
+// doesn't need. Discovery fetches without it.
+export const knownBoard = new AsyncLocalStorage<Set<string>>();
 
 // A job's description HTML from its detail page, for boards whose listing has none. null when the page has none.
 export type FetchDescriptionResult = { ok: true; description: string | null } | { ok: false; reason: string; status?: number };

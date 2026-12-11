@@ -60,7 +60,7 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
       },
     ];
   });
-  return withCompanyName(jobs, [["board", boardName]]);
+  return withCompanyName(jobs, [boardName]);
 }
 
 // The list has no descriptions; a posting's detail has the ad in sections. The company's own blurb is left out.

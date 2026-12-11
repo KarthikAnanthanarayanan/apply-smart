@@ -70,7 +70,7 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
   // page is titled with it: <title>Megaport</title>.
   const jobPage = jobPageOn(jobs, jobsHost);
   return withCompanyName(jobs, [
-    ["hiring organisation", jobPage && nameOnPage(jobPage, hiringOrganization)],
-    ["page", nameOnPage(`https://${jobsHost}/${encodeURIComponent(slug)}`, pageName)],
+    jobPage && nameOnPage(jobPage, hiringOrganization),
+    nameOnPage(`https://${jobsHost}/${encodeURIComponent(slug)}`, pageName),
   ]);
 }

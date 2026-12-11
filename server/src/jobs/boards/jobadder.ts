@@ -28,7 +28,7 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
       raw: { id, title, date, details },
     };
   });
-  return withCompanyName(jobs, [["page", pageName(html)]]);
+  return withCompanyName(jobs, [pageName(html)]);
 }
 
 interface ListedJob {

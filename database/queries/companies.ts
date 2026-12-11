@@ -57,14 +57,6 @@ export async function updateCompany(companyId: string, update: Record<string, un
   return error ? error.message : null;
 }
 
-// Renames a company and the copy of its name on each of its jobs. The error's message, or null when it saved.
-export async function renameCompany(companyId: string, name: string): Promise<string | null> {
-  const company = await supabase.from("companies").update({ name }).eq("id", companyId);
-  if (company.error) return company.error.message;
-  const jobs = await supabase.from("jobs").update({ company_name: name }).eq("company_id", companyId);
-  return jobs.error ? jobs.error.message : null;
-}
-
 // The company's fetch_failures, or null when it's gone; error is the message when it couldn't be read.
 export async function loadFetchFailures(companyId: string): Promise<{ failures: number | null; error: string | null }> {
   const { data, error } = await supabase.from("companies").select("fetch_failures").eq("id", companyId).maybeSingle();

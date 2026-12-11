@@ -56,23 +56,17 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
   // Greenhouse's job pages have no JSON-LD. Each job gives the board's company_name; the board's info has it too
   // ({ name: "Bellroy" }), and its hosted page is titled "Jobs at Bellroy".
   return withCompanyName(jobs, [
-    [
-      "board",
-      records(res.body.jobs)
-        .map((job) => stringOrNull(job.company_name))
-        .find(Boolean),
-    ],
-    [
-      "board",
-      async () => {
-        const info = await request(boardUrl, { once: true });
-        return info.ok && isRecord(info.body) ? stringOrNull(info.body.name) : null;
-      },
-    ],
-    ["page", nameOnPage(`https://job-boards.greenhouse.io/${encodeURIComponent(companyBoardId)}`, pageName)],
+    records(res.body.jobs)
+      .map((job) => stringOrNull(job.company_name))
+      .find(Boolean),
+    async () => {
+      const info = await request(boardUrl, { once: true });
+      return info.ok && isRecord(info.body) ? stringOrNull(info.body.name) : null;
+    },
+    nameOnPage(`https://job-boards.greenhouse.io/${encodeURIComponent(companyBoardId)}`, pageName),
     // A board named for its use ("Teneo external feed for LinkedIn", "Third-Party Job Posts") still says the company
     // in its own text: the words of its name or a job's introduction that spell the start of its id.
-    ["board", boardIdIn(res.body.jobs, companyBoardId)],
+    boardIdIn(res.body.jobs, companyBoardId),
   ]);
 }
 

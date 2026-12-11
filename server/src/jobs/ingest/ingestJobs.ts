@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { loadFetchFailures, renameCompany, updateCompany } from "../../../../database/queries/companies.js";
+import { loadFetchFailures, updateCompany } from "../../../../database/queries/companies.js";
 import {
   deleteCompanyJobs,
   deleteCompanyJobsById,
@@ -14,7 +14,6 @@ import { knownBoard, webUrlOrNull, type AtsJob, type JobBoard } from "../boards/
 import { errorMessage } from "../../shared/errors.js";
 import { READ_VERSION, storedRaw, withReadFacts } from "./jobContent.js";
 import { repeatedParagraphs } from "./adSections.js";
-import { normaliseCompanyName, tidyName } from "../companyNames.js";
 import { saysApplicationsClosed } from "./notAnOpening.js";
 import { adMetadata } from "../metadata.js";
 import { settings } from "../../shared/env.js";
@@ -60,10 +59,7 @@ export async function ingestCompany(company: Company, lastAttempt: boolean): Pro
   }
 
   const ingestedAt = new Date().toISOString();
-  // A placeholder name: the board id, or its tidied form.
-  const placeholder = company.name === company.company_board_id || company.name === tidyName(company.job_board, company.company_board_id);
-  const known = { jobIds: new Set(stored.keys()), wantsName: placeholder };
-  const fetched = await knownBoard.run(known, () => fetchJobs(company.job_board, company.company_board_id));
+  const fetched = await knownBoard.run(new Set(stored.keys()), () => fetchJobs(company.job_board, company.company_board_id));
   if (!fetched.ok && fetched.skipped) return [];
   if (!fetched.ok) {
     const fetchError = `${label}: fetch failed: ${fetched.reason}`;
@@ -72,20 +68,10 @@ export async function ingestCompany(company: Company, lastAttempt: boolean): Pro
     return countError ? [fetchError, `${label}: counting the failure failed: ${countError}`] : [fetchError];
   }
 
-  // A company still named with a placeholder is renamed, with its jobs, to the name its board gives; any other name only
-  // loses a legal form or bracketed region: a name set by the backfill, the audit or by hand otherwise stays.
-  let name = company.name;
-  const renamed = (placeholder && fetched.companyName && normaliseCompanyName(fetched.companyName)) || normaliseCompanyName(company.name);
-  if (renamed !== company.name) {
-    const renameError = await renameCompany(company.id, renamed).catch(errorMessage);
-    if (renameError) errors.push(`${label}: renaming to "${renamed}" failed: ${renameError}`);
-    else name = renamed;
-  }
-
   let rows = filterJobs(company.id, fetched.jobs, Date.parse(ingestedAt), stored);
   // A Prosple role keeps the employer it names (none, for a role Prosple names none for); every other board's jobs are
   // the company's own.
-  for (const row of rows) if (row.company_name === undefined) row.company_name = name;
+  for (const row of rows) if (row.company_name === undefined) row.company_name = company.name;
 
   const statusError = await updateCompany(company.id, { fetch_failures: 0 }).catch(errorMessage);
   if (statusError) errors.push(`${label}: recording the fetch failed: ${statusError}`);
@@ -123,7 +109,7 @@ export async function ingestCompany(company: Company, lastAttempt: boolean): Pro
   // fetched now.
   const ads = new Map<string, JobRow[]>();
   for (const row of rows) {
-    const employer = (row.company_name ?? name).trim().toLowerCase();
+    const employer = (row.company_name ?? company.name).trim().toLowerCase();
     if (!ads.has(employer)) ads.set(employer, []);
     ads.get(employer)!.push(row);
   }

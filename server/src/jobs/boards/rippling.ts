@@ -84,14 +84,11 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
   // The list has no company name; a job's detail does.
   const australian = jobs.find((job) => job.country !== null);
   return withCompanyName(jobs, [
-    [
-      "board",
-      australian &&
-        (async () => {
-          const detail = await fetchDetail(companyBoardId, australian.boardJobId);
-          return detail.ok ? stringOrNull(detail.job.companyName) : null;
-        }),
-    ],
+    australian &&
+      (async () => {
+        const detail = await fetchDetail(companyBoardId, australian.boardJobId);
+        return detail.ok ? stringOrNull(detail.job.companyName) : null;
+      }),
   ]);
 }
 

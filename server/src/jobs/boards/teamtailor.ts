@@ -75,8 +75,8 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
     )
     .find((name) => stringOrNull(name));
   return withCompanyName(jobs, [
-    ["hiring organisation", stringOrNull(hiring)],
-    ["board", stringOrNull(feedTitle)],
-    ["page", nameOnPage(origin!, pageName)],
+    stringOrNull(hiring),
+    stringOrNull(feedTitle),
+    nameOnPage(origin!, pageName),
   ]);
 }

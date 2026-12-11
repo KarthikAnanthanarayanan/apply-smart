@@ -68,14 +68,11 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
   // BambooHR's job pages have no JSON-LD. The careers company info ({ result: { name: "Hapana" } }), then the careers
   // page's og:site_name.
   return withCompanyName(jobs, [
-    [
-      "board",
-      async () => {
-        const info = await request(`${base}/company-info`, { once: true });
-        return info.ok && isRecord(info.body) && isRecord(info.body.result) ? stringOrNull(info.body.result.name) : null;
-      },
-    ],
-    ["page", nameOnPage(base, pageName)],
+    async () => {
+      const info = await request(`${base}/company-info`, { once: true });
+      return info.ok && isRecord(info.body) && isRecord(info.body.result) ? stringOrNull(info.body.result.name) : null;
+    },
+    nameOnPage(base, pageName),
   ]);
 }
 

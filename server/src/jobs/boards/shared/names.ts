@@ -1,7 +1,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { elements } from "./html.js";
 import { decodeEntities } from "../../ingest/jobDescription.js";
-import { isRecord, knownBoard, request, stringOrNull, type AtsJob, type FetchJobsResult, type NameKind } from "./http.js";
+import { isRecord, knownBoard, request, stringOrNull, type AtsJob, type FetchJobsResult } from "./http.js";
 import { settings } from "../../../shared/env.js";
 
 // A request for the name read from url's page: pageName for a careers page, hiringOrganization for a job's. Tried once:
@@ -14,25 +14,17 @@ export function nameOnPage(url: string, read: (html: string) => string | null): 
 }
 
 type Found = string | null | undefined;
-// The kind of source, and a name the board already gave or a request for one. A request may say its own kind.
-type NameSource = [NameKind, Found | (() => Promise<Found | { name: Found; kind: NameKind }>)];
 
-// The jobs with the first acceptable name from sources, tried in order. A request waits BOARD_PAGE_INTERVAL_MS first, so the
-// host still gets at most one a second, and is only sent while no earlier source gave a name. Only for a board with an
-// Australian job: neither discovery nor the sync keeps the name of any other.
-export async function withCompanyName(jobs: AtsJob[], sources: NameSource[]): Promise<FetchJobsResult> {
-  if (!jobs.some((job) => job.country !== null)) return { ok: true, jobs };
-  for (const [kind, source] of sources) {
-    let found: Found | { name: Found; kind: NameKind };
-    if (typeof source === "function") {
-      // A source that sends a request is asked only when the name is wanted: the sync keeps any name but a placeholder.
-      if (knownBoard.getStore()?.wantsName === false) continue;
-      await sleep(settings.boardPageIntervalMs);
-      found = await source().catch(() => null);
-    } else found = source;
-    const [value, foundKind] = found && typeof found === "object" ? [found.name, found.kind] : [found, kind];
-    const companyName = acceptName(value);
-    if (companyName) return { ok: true, jobs, companyName, companyNameSource: foundKind };
+// The jobs with the first acceptable name from sources, tried in order: a name the board already gave, or a request for
+// one. A request waits BOARD_PAGE_INTERVAL_MS first, so the host still gets at most one a second, and is only sent while
+// no earlier source gave a name. Only for discovery, and a board with an Australian job: the nightly sync keeps the
+// name discovery gave.
+export async function withCompanyName(jobs: AtsJob[], sources: (Found | (() => Promise<Found>))[]): Promise<FetchJobsResult> {
+  if (knownBoard.getStore() || !jobs.some((job) => job.country !== null)) return { ok: true, jobs };
+  for (const source of sources) {
+    if (typeof source === "function") await sleep(settings.boardPageIntervalMs);
+    const companyName = acceptName(typeof source === "function" ? await source().catch(() => null) : source);
+    if (companyName) return { ok: true, jobs, companyName };
   }
   return { ok: true, jobs };
 }

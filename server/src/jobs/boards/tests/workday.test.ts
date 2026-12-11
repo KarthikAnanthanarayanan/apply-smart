@@ -177,9 +177,7 @@ describe("workday dates", () => {
       const fresh = await fetchJobs("acme.wd3/careers");
       assert.ok(fresh.ok);
       assert.equal(fresh.jobs[0]!.updatedAt, "2026-11-10T00:00:00.000Z");
-      const known = await knownBoard.run({ jobIds: new Set([fresh.jobs[0]!.boardJobId]), wantsName: false }, () =>
-        fetchJobs("acme.wd3/careers"),
-      );
+      const known = await knownBoard.run(new Set([fresh.jobs[0]!.boardJobId]), () => fetchJobs("acme.wd3/careers"));
       assert.ok(known.ok);
       assert.equal(known.jobs[0]!.updatedAt, null);
     } finally {
@@ -267,7 +265,7 @@ describe("workday jobs outside Australia under a look-alike location facet", () 
       [{ locationsText: "Melbourne", externalPath: "/job/Melbourne/Relationship-Banker_1" }],
       { "/job/Melbourne/Relationship-Banker_1": "Australia" },
     );
-    const known = { jobIds: new Set(["/job/Melbourne/Relationship-Banker_1"]), wantsName: false };
+    const known = new Set(["/job/Melbourne/Relationship-Banker_1"]);
     const res = await knownBoard.run(known, () => fetchJobs("ghr.wd1/us-emplsv"));
     assert.ok(res.ok);
     assert.deepEqual(details, []);

@@ -10,7 +10,6 @@ import {
   type AtsJob,
   type FetchDescriptionResult,
   type FetchJobsResult,
-  type NameKind,
 } from "./shared/http.js";
 import { postedDaysAgo, withMetadata } from "../metadata.js";
 import {
@@ -59,7 +58,7 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
   const all = await fetchAll(url, australia ?? {}, australia ? undefined : first);
   if (!all.ok) return all;
 
-  const stored = knownBoard.getStore()?.jobIds;
+  const stored = knownBoard.getStore();
   const jobs = all.postings.flatMap((posting): AtsJob[] => {
     const valid = validJob(posting.externalPath, posting.title);
     if (!valid) return [];
@@ -98,12 +97,12 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
     ];
   });
   const confirmed = facet && !facet.confirmed ? await confirmInAustralia(jobs, companyBoardId) : jobs;
-  return withCompanyName(confirmed, [["page", () => fetchCompanyName(confirmed, origin, host, site)]]);
+  return withCompanyName(confirmed, [() => fetchCompanyName(confirmed, origin, host, site)]);
 }
 
 async function confirmInAustralia(jobs: AtsJob[], companyBoardId: string): Promise<AtsJob[]> {
   // A job the sync already stored was confirmed when it was first seen, and keeps the ad it was stored with.
-  const stored = knownBoard.getStore()?.jobIds;
+  const stored = knownBoard.getStore();
   const confirmed: AtsJob[] = [];
   for (const job of jobs) {
     if (
@@ -137,7 +136,7 @@ async function fetchCompanyName(
   origin: string,
   host: string,
   site: string,
-): Promise<{ name: string; kind: NameKind } | null> {
+): Promise<string | null> {
   const jobPage = jobPageOn(jobs, new URL(origin).hostname);
   const job = jobPage ? await request(jobPage, { text: true, once: true }) : null;
   if (jobPage) await sleep(settings.boardPageIntervalMs);
@@ -166,7 +165,7 @@ export function workdayCompanyName(
   texts: (string | null)[],
   host: string,
   site: string,
-): { name: string; kind: NameKind } | null {
+): string | null {
   const keys = boardKeys(host, site);
   // From a description a spelled name needs a capital: "healthcare" for the host "healthcare" is a word in "A new
   // healthcare company". A title may name a lower-case brand: "Careers at dentsu".
@@ -181,7 +180,7 @@ export function workdayCompanyName(
   const confirmed = hiring ? acceptName(confirmedRun(hiring, texts, keys)) : null;
   if (!confirmed) {
     const name = pageNames[0] ?? pageNames[1];
-    return name ? { name, kind: "page" } : null;
+    return name ?? null;
   }
   // A fuller name on the page that contains the confirmed one ("Estia Health" over "Estia", "The Toro Company" over
   // "Toro") or that it abbreviates ("Morgan Stanley" for "MS").
@@ -191,7 +190,7 @@ export function workdayCompanyName(
       name.length > confirmed.length &&
       (name.toLowerCase().includes(confirmed.toLowerCase()) || initialsOf(name.split(" ")) === wordKey(confirmed)),
   );
-  return { name: fuller ?? confirmed, kind: "hiring organisation" };
+  return fuller ?? confirmed;
 }
 
 // "Royal Bank of Canada" -> "rbc"; a word in capitals gives all its letters: "VF Corporation" -> "vfc".

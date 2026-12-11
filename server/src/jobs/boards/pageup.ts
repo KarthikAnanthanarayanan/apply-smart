@@ -57,7 +57,7 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
       Object.assign(job, place.country ? place : { city: null, state: null, country: "Australia" });
     }
   }
-  return companyName ? { ok: true, jobs, companyName, companyNameSource: "page" } : { ok: true, jobs };
+  return companyName ? { ok: true, jobs, companyName } : { ok: true, jobs };
 }
 
 interface ListedJob {

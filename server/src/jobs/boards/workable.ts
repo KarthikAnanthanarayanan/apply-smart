@@ -51,7 +51,7 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
   // Workable's job pages have no JSON-LD. The account's name is in the same response ({ name: "Acme", jobs: [...] }),
   // and its careers page is titled "Acme - Current Openings".
   return withCompanyName(jobs, [
-    ["board", stringOrNull(res.body.name)],
-    ["page", nameOnPage(`https://apply.workable.com/${encodeURIComponent(companyBoardId)}/`, pageName)],
+    stringOrNull(res.body.name),
+    nameOnPage(`https://apply.workable.com/${encodeURIComponent(companyBoardId)}/`, pageName),
   ]);
 }
