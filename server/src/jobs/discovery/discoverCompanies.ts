@@ -1,10 +1,19 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { gunzipSync } from "node:zlib";
-import { loadSavedBoards, upsertCompanies } from "../../../../database/queries/companies.js";
-import { crawlSearched, saveCrawlRun } from "../../../../database/queries/crawlRuns.js";
+import {
+  loadSavedBoards,
+  upsertCompanies,
+} from "../../../../database/queries/companies.js";
+import {
+  crawlSearched,
+  saveCrawlRun,
+} from "../../../../database/queries/crawlRuns.js";
 import { fetchJobs } from "../boards/index.js";
 import type { JobBoard } from "../boards/shared/http.js";
-import { isTransientFailure, type FetchJobsResult } from "../boards/shared/http.js";
+import {
+  isTransientFailure,
+  type FetchJobsResult,
+} from "../boards/shared/http.js";
 import { companyHost, withHostLock } from "../ingest/ingestJobs.js";
 import { errorMessage } from "../../shared/errors.js";
 import { companyNameFor } from "../companyNames.js";
@@ -20,50 +29,26 @@ interface VerifiedCompany extends CompanyCandidate {
 
 const CC_INDEXES_URL = "https://data.commoncrawl.org/cc-index/collections";
 
-// What to ask Common Crawl for, and how to read the board id out of each captured URL.
-const SOURCES: {
-  query: string;
-  jobBoard: JobBoard;
-  extract: (url: URL) => string | null;
-}[] = [
-  {
-    query: "boards.greenhouse.io/*",
-    jobBoard: "greenhouse",
-    extract: firstPathSegment,
-  },
-  {
-    query: "job-boards.greenhouse.io/*",
-    jobBoard: "greenhouse",
-    extract: firstPathSegment,
-  },
-  {
-    query: "boards.eu.greenhouse.io/*",
-    jobBoard: "greenhouse",
-    extract: firstPathSegment,
-  },
-  {
-    query: "job-boards.eu.greenhouse.io/*",
-    jobBoard: "greenhouse",
-    extract: firstPathSegment,
-  },
-  { query: "jobs.lever.co/*", jobBoard: "lever", extract: firstPathSegment },
-  { query: "jobs.eu.lever.co/*", jobBoard: "lever", extract: euLeverBoard }, // jobs.eu.lever.co/{company} -> "eu/{company}"
-  { query: "jobs.ashbyhq.com/*", jobBoard: "ashby", extract: firstPathSegment },
-  {
-    query: "apply.workable.com/*",
-    jobBoard: "workable",
-    extract: firstPathSegment,
-  }, // apply.workable.com/{token}
-  { query: "*.teamtailor.com", jobBoard: "teamtailor", extract: subdomain }, // {token}.teamtailor.com
-  { query: "*.bamboohr.com", jobBoard: "bamboohr", extract: subdomain }, // {token}.bamboohr.com
-  { query: "jobs.smartrecruiters.com/*", jobBoard: "smartrecruiters", extract: firstPathSegment }, // jobs.smartrecruiters.com/{company}
-  { query: "careers.smartrecruiters.com/*", jobBoard: "smartrecruiters", extract: firstPathSegment }, // careers.smartrecruiters.com/{company}
-  { query: "ats.rippling.com/*", jobBoard: "rippling", extract: ripplingBoard }, // ats.rippling.com/{locale}/{board}/jobs
-  { query: "clientapps.jobadder.com/*", jobBoard: "jobadder", extract: jobAdderBoard }, // clientapps.jobadder.com/{client}/{name}
-  { query: "*.myworkdayjobs.com", jobBoard: "workday", extract: workdayBoard }, // {host}.wdN.myworkdayjobs.com/{site}
+// What to search in common crawl: hosts of company boards and careers pages, not of single job ads. A board's own job
+// pages sit under it, and boardIdFrom reads the company's board id out of each captured URL.
+const SOURCES: { query: string; jobBoard: JobBoard }[] = [
+  { query: "boards.greenhouse.io/*", jobBoard: "greenhouse" }, // company boards: boards.greenhouse.io/{company}
+  { query: "job-boards.greenhouse.io/*", jobBoard: "greenhouse" }, // company boards: job-boards.greenhouse.io/{company}
+  { query: "boards.eu.greenhouse.io/*", jobBoard: "greenhouse" }, // EU company boards: boards.eu.greenhouse.io/{company}
+  { query: "job-boards.eu.greenhouse.io/*", jobBoard: "greenhouse" }, // EU company boards: job-boards.eu.greenhouse.io/{company}
+  { query: "jobs.lever.co/*", jobBoard: "lever" }, // company boards: jobs.lever.co/{company}
+  { query: "jobs.eu.lever.co/*", jobBoard: "lever" }, // EU company boards: jobs.eu.lever.co/{company}
+  { query: "jobs.ashbyhq.com/*", jobBoard: "ashby" }, // company boards: jobs.ashbyhq.com/{company}
+  { query: "apply.workable.com/*", jobBoard: "workable" }, // company boards: apply.workable.com/{company}
+  { query: "*.teamtailor.com", jobBoard: "teamtailor" }, // company careers sites: {company}.teamtailor.com
+  { query: "*.bamboohr.com", jobBoard: "bamboohr" }, // company careers pages: {company}.bamboohr.com/careers
+  { query: "careers.smartrecruiters.com/*", jobBoard: "smartrecruiters" }, // company careers pages: careers.smartrecruiters.com/{company}
+  { query: "ats.rippling.com/*", jobBoard: "rippling" }, // company boards: ats.rippling.com/{locale}/{company}/jobs
+  { query: "clientapps.jobadder.com/*", jobBoard: "jobadder" }, // company boards: clientapps.jobadder.com/{client}/{company}
+  { query: "*.myworkdayjobs.com", jobBoard: "workday" }, // company careers sites: {tenant}.wdN.myworkdayjobs.com/{site}
 ];
 
-// Subdomains of the board domains that are the board company's own sites, not a customer's board.
+// Ensure that the links returned don't include these words (not for company)
 const NON_COMPANY_SUBDOMAINS = new Set([
   "www",
   "app",
@@ -74,7 +59,7 @@ const NON_COMPANY_SUBDOMAINS = new Set([
   "help",
   "docs",
   "career",
-  "careers",
+  "careers", // probably the vendor's own hiring board so don't include it
   "jobs",
   "marketplace",
   "partners",
@@ -115,21 +100,24 @@ const NON_COMPANY_SEGMENTS = new Set([
   "login",
   "privacy",
   "terms",
-  "oneclick-ui",
 ]);
 const PRIVATE_WORKDAY_SITE =
   /internal|private|confidential|referral|redeploy|displaced|employee|non-?compet|non-?public|hidden|link-?only/i;
-const PRIVATE_BOARD = /internal|confidential|referral|redeploy|displaced|employees-?only/i;
+const PRIVATE_BOARD =
+  /internal|confidential|referral|redeploy|displaced|employees-?only/i;
 const PUBLIC_DESPITE_NAME = new Set(["workday:cba.wd3/private_ad"]);
 
 export function isPrivateBoard(jobBoard: JobBoard, boardId: string): boolean {
-  if (PUBLIC_DESPITE_NAME.has(`${jobBoard}:${boardId.toLowerCase()}`)) return false;
-  if (jobBoard === "workday") return PRIVATE_WORKDAY_SITE.test(boardId.split("/")[1] ?? "");
+  if (PUBLIC_DESPITE_NAME.has(`${jobBoard}:${boardId.toLowerCase()}`))
+    return false;
+  if (jobBoard === "workday")
+    return PRIVATE_WORKDAY_SITE.test(boardId.split("/")[1] ?? "");
   return PRIVATE_BOARD.test(boardId);
 }
 
 const VALID_SEGMENT = /^[a-z0-9][a-z0-9 ._-]*$/;
-const FILE_EXTENSION = /\.(txt|xml|ico|js|css|map|png|jpe?g|gif|svg|webp|json|html?|php)$/;
+const FILE_EXTENSION =
+  /\.(txt|xml|ico|js|css|map|png|jpe?g|gif|svg|webp|json|html?|php)$/;
 
 const CC_DELAY_MS = 1_000;
 const CC_RETRY_DELAY_MS = 5_000;
@@ -138,7 +126,9 @@ const CC_TIMEOUT_MS = 120_000; // cluster.idx is about 100MB
 const VERIFY_DELAY_MS = 1_000;
 const VERIFY_RETRY_PAUSE_MS = 60_000; // before boards that failed for a passing reason are tried again
 
-type CcResult = { ok: true; body: Buffer } | { ok: false; status: number | null; reason: string };
+type CcResult =
+  | { ok: true; body: Buffer }
+  | { ok: false; status: number | null; reason: string };
 
 let lastCcRequestEndedAt = 0;
 
@@ -212,7 +202,8 @@ interface Block {
 
 async function loadBlocks(indexId: string): Promise<Block[]> {
   const res = await ccGet(`${CC_INDEXES_URL}/${indexId}/indexes/cluster.idx`);
-  if (!res.ok) throw new Error(`${indexId}: could not fetch cluster.idx: ${res.reason}`);
+  if (!res.ok)
+    throw new Error(`${indexId}: could not fetch cluster.idx: ${res.reason}`);
   return res.body
     .toString()
     .split("\n")
@@ -232,7 +223,9 @@ async function loadBlocks(indexId: string): Promise<Block[]> {
 // "apply.workable.com/*" -> "com,workable,apply)/", "*.teamtailor.com" -> "com,teamtailor," (subdomains only).
 function surtPrefix(query: string): string {
   const reverse = (host: string) => host.split(".").reverse().join(",");
-  return query.startsWith("*.") ? `${reverse(query.slice(2))},` : `${reverse(query.replace(/\/\*$/, ""))})/`;
+  return query.startsWith("*.")
+    ? `${reverse(query.slice(2))},`
+    : `${reverse(query.replace(/\/\*$/, ""))})/`;
 }
 
 // The blocks that can hold keys starting with prefix: the one the prefix starts in, then each block starting with it.
@@ -245,10 +238,19 @@ function blocksFor(blocks: Block[], prefix: string): Block[] {
 }
 
 // The captured URLs in a block whose keys start with prefix, or null when the block couldn't be read.
-export async function readBlock(indexId: string, block: Block, prefix: string): Promise<string[] | null> {
-  const res = await ccGet(`${CC_INDEXES_URL}/${indexId}/indexes/${block.file}`, `${block.offset}-${block.offset + block.length - 1}`);
+export async function readBlock(
+  indexId: string,
+  block: Block,
+  prefix: string,
+): Promise<string[] | null> {
+  const res = await ccGet(
+    `${CC_INDEXES_URL}/${indexId}/indexes/${block.file}`,
+    `${block.offset}-${block.offset + block.length - 1}`,
+  );
   if (!res.ok) {
-    console.warn(`${indexId} ${block.file}@${block.offset}: ${res.reason}, skipped`);
+    console.warn(
+      `${indexId} ${block.file}@${block.offset}: ${res.reason}, skipped`,
+    );
     return null;
   }
 
@@ -258,7 +260,9 @@ export async function readBlock(indexId: string, block: Block, prefix: string): 
   try {
     lines = gunzipSync(res.body).toString().split("\n");
   } catch (err) {
-    console.warn(`${indexId} ${block.file}@${block.offset}: ${errorMessage(err)}, skipped`);
+    console.warn(
+      `${indexId} ${block.file}@${block.offset}: ${errorMessage(err)}, skipped`,
+    );
     return null;
   }
 
@@ -276,73 +280,67 @@ export async function readBlock(indexId: string, block: Block, prefix: string): 
   return urls;
 }
 
-function firstPathSegment(url: URL): string | null {
-  let firstSegment = url.pathname.split("/").find((s) => s !== "");
-  if (!firstSegment) return null;
-  // Greenhouse embeds name the board in the query: /embed/job_board?for=acme
-  if (firstSegment === "embed") {
-    firstSegment = url.searchParams.get("for") ?? undefined;
-    if (!firstSegment) return null;
+// The board id in a URL captured from jobBoard's sources, or null when it isn't a company's board:
+//   boards.greenhouse.io/acme/jobs/1, boards.greenhouse.io/embed/job_board?for=acme -> "acme"
+//   jobs.eu.lever.co/acme -> "eu/acme" (the EU instance, from the hostname)
+//   acme.teamtailor.com, acme.bamboohr.com -> "acme"
+//   ats.rippling.com/en-AU/acme/jobs/123 -> "acme" (after any locale)
+//   clientapps.jobadder.com/10107/acme/1136391/nurse -> "10107/acme"
+//   nvidia.wd5.myworkdayjobs.com/en-US/NVIDIAExternalCareerSite/job/... -> "nvidia.wd5/NVIDIAExternalCareerSite"
+function boardIdFrom(jobBoard: JobBoard, url: URL): string | null {
+  const host = url.hostname.toLowerCase();
+  const segments = url.pathname.split("/").filter((s) => s !== "");
+
+  if (jobBoard === "teamtailor" || jobBoard === "bamboohr") {
+    const labels = host.split(".");
+    const id = labels[0]!;
+    return labels.length === 3 && /^[a-z0-9][a-z0-9-]*$/.test(id) && !NON_COMPANY_SUBDOMAINS.has(id) ? id : null;
   }
+
+  if (jobBoard === "workday") {
+    const [, tenant, dataCentre] = host.match(/^([a-z0-9-]+)\.(wd\d+)\.myworkdayjobs\.com$/) ?? [];
+    const site = /^[a-z]{2}(-[a-z]{2})?$/i.test(segments[0] ?? "") ? segments[1] : segments[0];
+    if (!tenant || !site || !/^[A-Za-z0-9_-]+$/.test(site) || site.toLowerCase() === "wday") return null;
+    return `${tenant}.${dataCentre}/${site}`;
+  }
+
+  let segment: string | undefined = segments[0];
+  let prefix = "";
+  if (jobBoard === "rippling") {
+    if (/^[a-z]{2}(-[a-z0-9]{2,3})?$/i.test(segment ?? "")) segment = segments[1];
+  } else if (jobBoard === "jobadder") {
+    if (!segment || !/^\d+$/.test(segment)) return null;
+    prefix = `${segment}/`;
+    segment = segments[1];
+  } else if (segment === "embed") {
+    segment = url.searchParams.get("for") ?? undefined;
+  }
+  if (jobBoard === "lever" && host.includes(".eu.")) prefix = "eu/";
+  if (!segment) return null;
 
   let id: string;
   try {
-    id = decodeURIComponent(firstSegment).trim().toLowerCase();
+    id = decodeURIComponent(segment).trim().toLowerCase();
   } catch {
     return null;
   }
-
-  if (!VALID_SEGMENT.test(id)) return null;
-  if (NON_COMPANY_SEGMENTS.has(id) || FILE_EXTENSION.test(id)) return null;
-  return id;
-}
-
-function euLeverBoard(url: URL): string | null {
-  const id = firstPathSegment(url);
-  return id && `eu/${id}`;
-}
-
-// acme.teamtailor.com -> "acme"
-function subdomain(url: URL): string | null {
-  const labels = url.hostname.toLowerCase().split(".");
-  if (labels.length !== 3) return null;
-  const id = labels[0]!;
-  return /^[a-z0-9][a-z0-9-]*$/.test(id) && !NON_COMPANY_SUBDOMAINS.has(id) ? id : null;
-}
-
-// ats.rippling.com/en-AU/acme/jobs/123 -> "acme": the first path segment after any locale.
-function ripplingBoard(url: URL): string | null {
-  const segments = url.pathname.split("/").filter((s) => s !== "");
-  const first = /^[a-z]{2}(-[a-z0-9]{2,3})?$/i.test(segments[0] ?? "") ? segments[1] : segments[0];
-  if (!first) return null;
-  return firstPathSegment(new URL(`https://ats.rippling.com/${first}`));
-}
-
-// clientapps.jobadder.com/10107/team-rehab-solutions/1136391/speech-pathologist -> "10107/team-rehab-solutions"
-function jobAdderBoard(url: URL): string | null {
-  const [client, name] = url.pathname.split("/").filter((s) => s !== "");
-  if (!client || !/^\d+$/.test(client) || !name) return null;
-  const id = firstPathSegment(new URL(`https://clientapps.jobadder.com/${name}`));
-  return id && !/^\d+$/.test(id) ? `${client}/${id}` : null;
-}
-
-// nvidia.wd5.myworkdayjobs.com/en-US/NVIDIAExternalCareerSite/job/... -> "nvidia.wd5/NVIDIAExternalCareerSite"
-function workdayBoard(url: URL): string | null {
-  const [, host, dataCentre] = url.hostname.toLowerCase().match(/^([a-z0-9-]+)\.(wd\d+)\.myworkdayjobs\.com$/) ?? [];
-  if (!host || !dataCentre) return null;
-  const segments = url.pathname.split("/").filter((s) => s !== "");
-  const site = /^[a-z]{2}(-[a-z]{2})?$/i.test(segments[0] ?? "") ? segments[1] : segments[0];
-  if (!site || !/^[A-Za-z0-9_-]+$/.test(site) || site.toLowerCase() === "wday") return null;
-  return `${host}.${dataCentre}/${site}`;
+  if (!VALID_SEGMENT.test(id) || NON_COMPANY_SEGMENTS.has(id) || FILE_EXTENSION.test(id)) return null;
+  if (jobBoard === "jobadder" && /^\d+$/.test(id)) return null;
+  return prefix + id;
 }
 
 // The boards captured in the snapshot, on every job board. verifyCandidates names the ones it keeps.
-async function discoverCandidates(indexId: string): Promise<CompanyCandidate[]> {
+async function discoverCandidates(
+  indexId: string,
+): Promise<CompanyCandidate[]> {
   const seen = new Set<string>();
   const candidates: CompanyCandidate[] = [];
   const failedBlocks: { source: (typeof SOURCES)[number]; block: Block }[] = [];
 
-  const addCandidates = (urls: string[], { jobBoard }: (typeof SOURCES)[number]) => {
+  const addCandidates = (
+    urls: string[],
+    { jobBoard }: (typeof SOURCES)[number],
+  ) => {
     for (const boardId of boardIdsIn(jobBoard, urls)) {
       const key = `${jobBoard}:${boardId.toLowerCase()}`;
       if (seen.has(key)) continue;
@@ -375,7 +373,9 @@ async function discoverCandidates(indexId: string): Promise<CompanyCandidate[]> 
   }
   // The snapshot isn't recorded as processed, so the queue's retry, or next week's run, searches it again.
   if (recovered < failedBlocks.length)
-    throw new Error(`${indexId}: ${failedBlocks.length - recovered} of ${failedBlocks.length} failed blocks still failed on retry`);
+    throw new Error(
+      `${indexId}: ${failedBlocks.length - recovered} of ${failedBlocks.length} failed blocks still failed on retry`,
+    );
 
   return candidates;
 }
@@ -393,7 +393,8 @@ export async function verifyCandidates(
   const retry: CompanyCandidate[] = [];
   let skipped = 0;
   const keep = (candidate: CompanyCandidate, result: FetchJobsResult) => {
-    if (!result.ok || !result.jobs.some((job) => job.country === "Australia")) return;
+    if (!result.ok || !result.jobs.some((job) => job.country === "Australia"))
+      return;
     kept.push({ ...candidate, name: companyNameFor(candidate, result) });
   };
 
@@ -404,7 +405,9 @@ export async function verifyCandidates(
   });
 
   if (retry.length > 0) {
-    console.log(`${retry.length} boards failed for a passing reason, trying them again`);
+    console.log(
+      `${retry.length} boards failed for a passing reason, trying them again`,
+    );
     await sleep(retryPauseMs);
     await verifyEach(retry, fetch, delayMs, (candidate, result) => {
       if (!result.ok) skipped++;
@@ -420,11 +423,17 @@ async function verifyEach(
   candidates: CompanyCandidate[],
   fetch: typeof fetchJobs,
   delayMs: number,
-  onResult: (candidate: CompanyCandidate, result: Awaited<ReturnType<typeof fetchJobs>>) => void,
+  onResult: (
+    candidate: CompanyCandidate,
+    result: Awaited<ReturnType<typeof fetchJobs>>,
+  ) => void,
 ) {
   const byBoard = new Map<JobBoard, CompanyCandidate[]>();
   for (const candidate of candidates) {
-    byBoard.set(candidate.job_board, [...(byBoard.get(candidate.job_board) ?? []), candidate]);
+    byBoard.set(candidate.job_board, [
+      ...(byBoard.get(candidate.job_board) ?? []),
+      candidate,
+    ]);
   }
 
   await Promise.all(
@@ -438,7 +447,12 @@ async function verifyEach(
 
         // Behind the nightly sync's requests to the same host, so the two together don't get rate limited.
         const { job_board, company_board_id } = candidate;
-        onResult(candidate, await withHostLock(companyHost(job_board, company_board_id), () => fetch(job_board, company_board_id)));
+        onResult(
+          candidate,
+          await withHostLock(companyHost(job_board, company_board_id), () =>
+            fetch(job_board, company_board_id),
+          ),
+        );
       }
     }),
   );
@@ -462,15 +476,34 @@ export async function discoverCompanies(): Promise<DiscoveryResult | null> {
     return null;
   }
   const saved = await loadSavedBoards();
-  const candidates = (await discoverCandidates(indexId)).filter((c) => !saved.has(`${c.job_board}:${c.company_board_id.toLowerCase()}`));
-  console.log(`${indexId}: ${candidates.length} boards not in companies yet, verifying`);
+  const candidates = (await discoverCandidates(indexId)).filter(
+    (c) => !saved.has(`${c.job_board}:${c.company_board_id.toLowerCase()}`),
+  );
+  console.log(
+    `${indexId}: ${candidates.length} boards not in companies yet, verifying`,
+  );
   const { kept, skipped } = await verifyCandidates(candidates);
   const { inserted, failedBatches, failedRows } = await upsertCompanies(kept);
-  if (failedBatches > 0) throw new Error(`${indexId}: ${failedRows} of ${kept.length} verified boards failed to save`);
+  if (failedBatches > 0)
+    throw new Error(
+      `${indexId}: ${failedRows} of ${kept.length} verified boards failed to save`,
+    );
 
-  await saveCrawlRun({ index_id: indexId, discovered: candidates.length, inserted });
-  console.log(`${indexId}: ${candidates.length} discovered, ${kept.length} with an Australian job, ${skipped} skipped, ${inserted} new`);
-  return { indexId, discovered: candidates.length, kept: kept.length, skipped, inserted };
+  await saveCrawlRun({
+    index_id: indexId,
+    discovered: candidates.length,
+    inserted,
+  });
+  console.log(
+    `${indexId}: ${candidates.length} discovered, ${kept.length} with an Australian job, ${skipped} skipped, ${inserted} new`,
+  );
+  return {
+    indexId,
+    discovered: candidates.length,
+    kept: kept.length,
+    skipped,
+    inserted,
+  };
 }
 
 // The board ids in urls captured from jobBoard's sources, as discovery reads them.
@@ -485,7 +518,7 @@ export function boardIdsIn(jobBoard: JobBoard, urls: string[]): string[] {
         continue;
       }
       if (!matchesQuery(parsed, source.query)) continue;
-      const id = source.extract(parsed);
+      const id = boardIdFrom(jobBoard, parsed);
       if (id && !isPrivateBoard(jobBoard, id)) ids.add(id);
     }
   }

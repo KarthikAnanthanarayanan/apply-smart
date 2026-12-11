@@ -141,17 +141,16 @@ describe("boardIdsIn", () => {
     assert.deepEqual(boardIdsIn("teamtailor", ["https://bellroy.teamtailor.com/jobs/1", "https://www.teamtailor.com/"]), ["bellroy"]);
   });
 
-  it("reads a SmartRecruiters company from either host's first path segment, leaving out site paths", () => {
+  it("reads a SmartRecruiters company from its careers page, not from job ads", () => {
     assert.deepEqual(
       boardIdsIn("smartrecruiters", [
-        "https://jobs.smartrecruiters.com/AuroraDairies/6000000001580775-farm-manager",
         "https://careers.smartrecruiters.com/AristaNetworks",
-        "https://jobs.smartrecruiters.com/oneclick-ui/company/x",
-        "https://jobs.smartrecruiters.com/external-referrals/1",
-        "https://jobs.smartrecruiters.com/robots.txt",
+        "https://jobs.smartrecruiters.com/AuroraDairies/6000000001580775-farm-manager",
+        "https://careers.smartrecruiters.com/external-referrals",
+        "https://careers.smartrecruiters.com/robots.txt",
         "https://c.smartrecruiters.com/about-us/",
       ]),
-      ["auroradairies", "aristanetworks"],
+      ["aristanetworks"],
     );
   });
 
