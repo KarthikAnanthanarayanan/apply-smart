@@ -121,8 +121,8 @@ async function loadBlocks(indexId: string): Promise<Block[]> {
 // "apply.workable.com/*" -> "com,workable,apply)/"
 // FOR VALIDATIOn purposes as CC returns links but searches using normal prefixes
 function surtPrefix(query: string): string {
-  const reverse = (host: string) => host.split(".").reverse().join(",");
-  return query.startsWith("*.") ? `${reverse(query.slice(2))},` : `${reverse(query.replace(/\/\*$/, ""))})/`;
+  const reversed = query.replace(/^\*\./, "").replace(/\/\*$/, "").split(".").reverse().join(",");
+  return query.startsWith("*.") ? `${reversed},` : `${reversed})/`;
 }
 
 // The blocks that can hold keys starting with prefix: the one the prefix starts in, then each block starting with it.
@@ -167,13 +167,10 @@ export async function readBlock(indexId: string, block: Block): Promise<{ jobBoa
   return found;
 }
 
-// The board id in a URL captured from jobBoard's sources, or null when it isn't a company's board:
+// The board_id (essentially the company name) in a URL captured from jobBoard's sources, or null when it isn't a company's board:
 //   boards.greenhouse.io/acme/jobs/1, boards.greenhouse.io/embed/job_board?for=acme -> "acme"
 //   jobs.eu.lever.co/acme -> "eu/acme" (the EU instance, from the hostname)
 //   acme.teamtailor.com, acme.bamboohr.com -> "acme"
-//   ats.rippling.com/en-AU/acme/jobs/123 -> "acme" (after any locale)
-//   clientapps.jobadder.com/10107/acme/1136391/nurse -> "10107/acme"
-//   nvidia.wd5.myworkdayjobs.com/en-US/NVIDIAExternalCareerSite/job/... -> "nvidia.wd5/NVIDIAExternalCareerSite"
 function boardIdFrom(jobBoard: JobBoard, url: URL): string | null {
   const host = url.hostname.toLowerCase();
   const segments = url.pathname.split("/").filter((s) => s !== "");
@@ -216,43 +213,41 @@ function boardIdFrom(jobBoard: JobBoard, url: URL): string | null {
   return prefix + id;
 }
 
-// The boards captured in the snapshot, on every job board. verifyCandidates names the ones it keeps.
+// verifyCandidates names the company boards it keeps
 async function discoverCandidates(indexId: string): Promise<CompanyCandidate[]> {
-  const seen = new Set<string>();
-  const candidates: CompanyCandidate[] = [];
+  const found: { jobBoard: JobBoard; url: string }[] = [];
   const failedBlocks: Block[] = [];
-
-  const addCandidates = (found: { jobBoard: JobBoard; url: string }[]) => {
-    for (const { jobBoard, url } of found) {
-      for (const boardId of boardIdsIn(jobBoard, [url])) {
-        const key = `${jobBoard}:${boardId.toLowerCase()}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        candidates.push({ job_board: jobBoard, company_board_id: boardId });
-      }
-    }
-  };
 
   // Each block any source needs, read once even when sources share it.
   const blocks = await loadBlocks(indexId);
   for (const block of new Set(SOURCES.flatMap((s) => blocksFor(blocks, surtPrefix(s.query))))) {
-    const found = await readBlock(indexId, block);
-    if (found === null) failedBlocks.push(block);
-    else addCandidates(found);
+    const urls = await readBlock(indexId, block);
+    if (urls === null) failedBlocks.push(block);
+    else found.push(...urls);
   }
 
   // Requests fail in bursts, so blocks that failed every attempt get one more go at the end.
   let recovered = 0;
   for (const block of failedBlocks) {
-    const found = await readBlock(indexId, block);
-    if (found === null) continue;
+    const urls = await readBlock(indexId, block);
+    if (urls === null) continue;
     recovered++;
-    addCandidates(found);
+    found.push(...urls);
   }
   // The snapshot isn't recorded as processed, so the queue's retry, or next week's run, searches it again.
   if (recovered < failedBlocks.length)
     throw new Error(`${indexId}: ${failedBlocks.length - recovered} of ${failedBlocks.length} failed blocks still failed on retry`);
 
+  const seen = new Set<string>();
+  const candidates: CompanyCandidate[] = [];
+  for (const { jobBoard, url } of found) {
+    for (const boardId of boardIdsIn(jobBoard, [url])) {
+      const key = `${jobBoard}:${boardId.toLowerCase()}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      candidates.push({ job_board: jobBoard, company_board_id: boardId });
+    }
+  }
   return candidates;
 }
 
@@ -265,29 +260,25 @@ export async function verifyCandidates(
   delayMs = VERIFY.delayMs,
   retryPauseMs = VERIFY.retryPauseMs,
 ) {
-  const kept: VerifiedCompany[] = [];
+  const results: { candidate: CompanyCandidate; result: FetchJobsResult }[] = [];
   const retry: CompanyCandidate[] = [];
-  let skipped = 0;
-  const keep = (candidate: CompanyCandidate, result: FetchJobsResult) => {
-    if (!result.ok || !result.jobs.some((job) => job.country === "Australia")) return;
-    kept.push({ ...candidate, name: companyNameFor(candidate, result) });
-  };
-
   await verifyEach(candidates, fetch, delayMs, (candidate, result) => {
-    if (result.ok) keep(candidate, result);
-    else if (isTransientFailure(result)) retry.push(candidate);
-    else skipped++;
+    if (!result.ok && isTransientFailure(result)) retry.push(candidate);
+    else results.push({ candidate, result });
   });
 
   if (retry.length > 0) {
     console.log(`${retry.length} boards failed for a passing reason, trying them again`);
     await sleep(retryPauseMs);
-    await verifyEach(retry, fetch, delayMs, (candidate, result) => {
-      if (!result.ok) skipped++;
-      else keep(candidate, result);
-    });
+    await verifyEach(retry, fetch, delayMs, (candidate, result) => results.push({ candidate, result }));
   }
 
+  const kept: VerifiedCompany[] = [];
+  let skipped = 0;
+  for (const { candidate, result } of results) {
+    if (!result.ok) skipped++;
+    else if (result.jobs.some((job) => job.country === "Australia")) kept.push({ ...candidate, name: companyNameFor(candidate, result) });
+  }
   return { kept, skipped };
 }
 
