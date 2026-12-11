@@ -1,8 +1,7 @@
 import type { JobBoard } from "../boards/shared/http.js";
 
 // For getting latest snapshot
-export const CC_INDEXES_URL =
-  "https://data.commoncrawl.org/cc-index/collections";
+export const CC_INDEXES_URL = "https://data.commoncrawl.org/cc-index/collections";
 
 // What to search in common crawl. boardIdFrom reads the board id out of each captured URL.
 export const SOURCES: { query: string; jobBoard: JobBoard }[] = [
@@ -79,11 +78,9 @@ export const NON_COMPANY_SEGMENTS = new Set([
   "terms",
 ]);
 export const VALID_SEGMENT = /^[a-z0-9][a-z0-9 ._-]*$/;
-export const FILE_EXTENSION =
-  /\.(txt|xml|ico|js|css|map|png|jpe?g|gif|svg|webp|json|html?|php)$/;
+export const FILE_EXTENSION = /\.(txt|xml|ico|js|css|map|png|jpe?g|gif|svg|webp|json|html?|php)$/;
 
-export const PRIVATE_BOARD =
-  /internal|confidential|referral|redeploy|displaced|employees-?only|non-?compet|non-?public|hidden|link-?only/i;
+export const PRIVATE_BOARD = /internal|confidential|referral|redeploy|displaced|employees-?only|non-?compet|non-?public|hidden|link-?only/i;
 
 // Rate limits for discovering companies from CC
 export const COMMON_CRAWL = {
