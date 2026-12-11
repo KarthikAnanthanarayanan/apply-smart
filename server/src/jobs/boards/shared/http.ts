@@ -61,8 +61,8 @@ export const knownBoard = new AsyncLocalStorage<Set<string>>();
 export type FetchDescriptionResult = { ok: true; description: string | null } | { ok: false; reason: string; status?: number };
 
 export const NOT_JSON = "response wasn't JSON";
-const TIMED_OUT = "timed out";
-const NETWORK_ERROR = "network error";
+export const TIMED_OUT = "timed out";
+export const NETWORK_ERROR = "network error";
 
 // One request, with every kind of failure returned as a reason instead of thrown, a 429 or 503 retried after 2s, 4s, 8s...
 // up to BOARD_REQUEST_RETRIES times unless once is set. Its body is read as JSON (POSTing post as JSON when it's given),

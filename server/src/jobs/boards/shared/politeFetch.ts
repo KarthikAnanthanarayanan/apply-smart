@@ -1,6 +1,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { retryAfterHeaderMs, retryWaitMs } from "../../../shared/retryAfter.js";
 import { errorMessage } from "../../../shared/errors.js";
+import { NETWORK_ERROR, TIMED_OUT } from "./http.js";
 
 // The requests PageUp, Oracle and Prosple send (the other boards use http.ts's request). It never goes to an address on a
 // private network, and it obeys each host's robots.txt (RFC 9309, and the Crawl-delay its "*" group asks for), sends at
@@ -233,7 +234,7 @@ async function send(
     const timedOut = err instanceof Error && err.name === "TimeoutError";
     return {
       ok: false,
-      reason: timedOut ? `timed out after ${timeoutMs / 1000}s` : `network error: ${errorMessage(err)}`,
+      reason: timedOut ? `${TIMED_OUT} after ${timeoutMs / 1000}s` : `${NETWORK_ERROR}: ${errorMessage(err)}`,
       transient: true,
     };
   }
