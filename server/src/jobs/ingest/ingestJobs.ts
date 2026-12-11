@@ -75,7 +75,7 @@ export async function ingestCompany(company: Company, lastAttempt: boolean): Pro
   const statusError = await updateCompany(company.id, { fetch_failures: 0 }).catch(errorMessage);
   if (statusError) errors.push(`${label}: recording the fetch failed: ${statusError}`);
 
-  // Fetch nested descritpions for any that don't have one yet. The fetcher read each job's metadata before its ad was
+  // Fetch nested descriptions for any that don't have one yet. The fetcher read each job's metadata before its ad was
   // fetched: what the ad says outright fills what the board's fields and title left empty.
   if (hasSeparateDescriptions(company.job_board)) {
     await fillDescriptions(company, company.job_board, rows);

@@ -30,7 +30,7 @@ export interface AtsJob {
   city: string | null;
   state: string | null;
   country: string | null; // "Australia", or null when the job is outside Australia
-  metadata: JobMetadata; // work mode, job type and posting date, from jobMetadata
+  metadata: JobMetadata; // work mode, job type and posting date, from withMetadata
   applyUrl: string | null;
   raw: Record<string, unknown>;
   // When the board says the job was last updated, else when it was posted, else null (see jobDate).
@@ -154,7 +154,7 @@ export function stringOrNull(value: unknown): string | null {
   return typeof value === "string" && value.trim() !== "" ? value : null;
 }
 
-// Every fetcher skips invalid records with this check and no other.
+// Every fetcher skips invalid records with this check.
 export function validJob(id: unknown, title: unknown, hidden = false): { id: string; title: string } | null {
   const validId = typeof id === "number" && Number.isFinite(id) ? String(id) : stringOrNull(id);
   // On one line, without the shouting and calls to action (tidyTitle.ts).

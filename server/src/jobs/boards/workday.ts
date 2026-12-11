@@ -438,7 +438,6 @@ export function pathPlace(externalPath: string): string | null {
 }
 
 async function fetchPage(url: string, appliedFacets: Facets, offset: number): Promise<Page | Failure> {
-  // A busy host on page 30 would otherwise lose the whole board for the night.
   const res = await request(url, { post: { limit: PAGE_SIZE, offset, searchText: "", appliedFacets } });
   if (!res.ok) return res;
   if (!isRecord(res.body) || !Array.isArray(res.body.jobPostings)) return unexpectedShape("{ jobPostings: [...] }");

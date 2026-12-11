@@ -162,7 +162,7 @@ export async function readBlock(
   return found;
 }
 
-// Verify all company/boardHost pairs
+// Verify every candidate board (job_board, company_board_id).
 export async function verifyCandidates(candidates: { job_board: JobBoard; company_board_id: string }[]) {
   const kept: { job_board: JobBoard; company_board_id: string; name: string }[] = [];
   let skipped = 0;

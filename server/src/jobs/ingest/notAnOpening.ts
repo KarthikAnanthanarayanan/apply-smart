@@ -1,3 +1,5 @@
+import { DAY_MS } from "../../shared/time.js";
+import { isRecord } from "../boards/shared/http.js";
 import { jobDescription } from "./jobDescription.js";
 
 // An ad that says it no longer takes applications, or whose board says its closing date has passed. "Evaluated until the position has been filled" and "not accepting
@@ -17,15 +19,15 @@ const MONTH = `(${MONTHS.join("|")})[a-z]*`;
 const DAY_MONTH_YEAR = new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+${MONTH},?\\s+(\\d{4})\\b`, "i");
 const MONTH_DAY_YEAR = new RegExp(`\\b${MONTH}\\s+(\\d{1,2})(?:st|nd|rd|th)?,?\\s+(\\d{4})\\b`, "i");
 const NUMERIC_DATE = /\b(\d{1,2})[/.](\d{1,2})[/.](\d{4})\b/;
-const CLOSED_AFTER_MS = 2 * 24 * 60 * 60_000;
+const CLOSED_AFTER_MS = 2 * DAY_MS;
 
 // The closing date a board gives in its own field: PageUp's closes, Prosple's closes_at.
 const CLOSING_FIELDS = ["closes", "closes_at"];
 
 export function saysApplicationsClosed(raw: unknown): boolean {
-  if (typeof raw === "object" && raw !== null) {
+  if (isRecord(raw)) {
     for (const field of CLOSING_FIELDS) {
-      const value = (raw as Record<string, unknown>)[field];
+      const value = raw[field];
       const closes = typeof value === "string" ? Date.parse(value) : NaN;
       if (Number.isFinite(closes) && Date.now() - closes > CLOSED_AFTER_MS) return true;
     }
