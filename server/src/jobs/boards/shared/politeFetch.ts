@@ -1,10 +1,11 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import { retryAfterHeaderMs, retryWaitMs } from "../../shared/retryAfter.js";
-import { errorMessage } from "../../shared/errors.js";
+import { retryAfterHeaderMs, retryWaitMs } from "../../../shared/retryAfter.js";
+import { errorMessage } from "../../../shared/errors.js";
 
-// Requests to the boards that are careers sites rather than APIs built for this (PageUp, Oracle, Prosple). It never goes to an address on a private network, and it obeys each host's robots.txt
-// (RFC 9309, and the Crawl-delay its "*" group asks for), sends at most MAX_PER_HOST requests to a host at once, times
-// out, and backs off and retries a 429 or 5xx. It sends the HTTP client's own User-Agent and claims to be nothing else.
+// The requests PageUp, Oracle and Prosple send (the other boards use http.ts's request). It never goes to an address on a
+// private network, and it obeys each host's robots.txt (RFC 9309, and the Crawl-delay its "*" group asks for), sends at
+// most MAX_PER_HOST requests to a host at once, times out, and backs off and retries a 429 or 5xx. It sends the HTTP
+// client's own User-Agent and claims to be nothing else.
 
 export const MAX_PER_HOST = 2;
 

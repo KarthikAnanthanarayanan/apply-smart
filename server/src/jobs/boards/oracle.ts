@@ -9,7 +9,7 @@ import {
 } from "./shared/http.js";
 import { withMetadata } from "../metadata.js";
 import { placeJob } from "../location/normalise.js";
-import { politeGet } from "../web/politeFetch.js";
+import { politeGet } from "./shared/politeFetch.js";
 
 // Oracle Recruiting Cloud career sites ({pod}.oraclecloud.com/hcmUI/CandidateExperience/en/sites/{site}): a JavaScript
 // page that reads the site's jobs from Oracle's public REST API, 100 at a time. The board id is "{pod}/{site}"

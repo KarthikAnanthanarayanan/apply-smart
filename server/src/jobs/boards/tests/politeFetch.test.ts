@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { isPublicHost, MAX_PER_HOST, politeGet } from "../politeFetch.js";
+import { isPublicHost, MAX_PER_HOST, politeGet } from "../shared/politeFetch.js";
 
 const realFetch = globalThis.fetch;
 afterEach(() => {

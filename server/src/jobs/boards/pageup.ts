@@ -4,7 +4,7 @@ import { cleanName, pageTitle } from "./shared/names.js";
 import { withMetadata } from "../metadata.js";
 import { placeJob, saysElsewhere } from "../location/normalise.js";
 import { htmlToText } from "../ingest/jobDescription.js";
-import { politeGet } from "../web/politeFetch.js";
+import { politeGet } from "./shared/politeFetch.js";
 
 // PageUp's public career sites (careers.pageuppeople.com/{client}/{site}/en/listing/): a table of jobs, 100 a page,
 // with a "More Jobs" button while there are more. The board id is "{client}/{site}" ("513/cw"). Every request goes

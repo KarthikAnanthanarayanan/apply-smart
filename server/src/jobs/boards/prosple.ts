@@ -3,7 +3,7 @@ import { isoDateOrNull, isRecord, records, stringOrNull, validJob, type AtsJob, 
 import { normaliseCompanyName } from "../companyNames.js";
 import { withMetadata } from "../metadata.js";
 import { placeJob } from "../location/normalise.js";
-import { politeGet } from "../web/politeFetch.js";
+import { politeGet } from "./shared/politeFetch.js";
 import { settings } from "../../shared/env.js";
 
 // Prosple's GraphQL API: the open graduate jobs and internships in Australia one of its sites lists, newest first,
