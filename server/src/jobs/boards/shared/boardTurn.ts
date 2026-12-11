@@ -5,7 +5,7 @@ import type { JobBoard } from "./http.js";
 const REQUEST_INTERVAL_MS = 1_000; // 1s gap b/w requests so we don't get rate-limited (but doesn't apply for the 5 at one concurrent ones)
 
 // Companies of a board fetched at once and support concurrency
-const BOARD_CONCURRENCY: Partial<Record<JobBoard, number>> = { workday: 5, bamboohr: 5, teamtailor: 5 };
+const BOARD_CONCURRENCY: Partial<Record<JobBoard, number>> = { workday: 5, bamboohr: 5, teamtailor: 5, oracle: 5 };
 
 // How many of a board's companies are fetched at once, at most SYNC_CONCURRENCY_MAX
 export function syncConcurrency(board: JobBoard, max: number | null = numberSettings.syncConcurrencyMax()): number {
