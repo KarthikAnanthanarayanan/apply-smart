@@ -14,7 +14,7 @@ import { knownBoard, webUrlOrNull, type AtsJob, type JobBoard } from "../boards/
 import { errorMessage } from "../../shared/errors.js";
 import { READ_VERSION, storedRaw, withReadFacts } from "./jobContent.js";
 import { repeatedParagraphs } from "./adSections.js";
-import { isPlaceholderName, renamedTo } from "../companyNames.js";
+import { normaliseCompanyName, tidyName } from "../companyNames.js";
 import { saysApplicationsClosed } from "./notAnOpening.js";
 import { adMetadata } from "../metadata.js";
 import { settings } from "../../shared/env.js";
@@ -43,13 +43,12 @@ export interface JobRow {
   content_hash?: string; // set by rowsToSave
 }
 
-// Syncs one company's jobs: the caller takes the board's turn (withBoardTurn).
+// worker function that runs for every board queue (the caller takes the board's turn, withBoardTurn)
 export async function ingestCompany(company: Company, lastAttempt: boolean): Promise<string[]> {
   const label = `${company.job_board}/${company.company_board_id}`;
   const errors: string[] = [];
 
-  // The jobs already stored, read first: the fetchers skip requests for what's known (KnownBoard), and a stored job
-  // keeps its date and ad.
+  // jobs already stored in the db
   let stored: StoredJobs = new Map();
   try {
     stored = await loadStoredJobs(company.id, hasSeparateDescriptions(company.job_board));
@@ -61,7 +60,9 @@ export async function ingestCompany(company: Company, lastAttempt: boolean): Pro
   }
 
   const ingestedAt = new Date().toISOString();
-  const known = { jobIds: new Set(stored.keys()), wantsName: isPlaceholderName(company) };
+  // A placeholder name: the board id, or its tidied form.
+  const placeholder = company.name === company.company_board_id || company.name === tidyName(company.job_board, company.company_board_id);
+  const known = { jobIds: new Set(stored.keys()), wantsName: placeholder };
   const fetched = await knownBoard.run(known, () => fetchJobs(company.job_board, company.company_board_id));
   if (!fetched.ok && fetched.skipped) return [];
   if (!fetched.ok) {
@@ -71,10 +72,11 @@ export async function ingestCompany(company: Company, lastAttempt: boolean): Pro
     return countError ? [fetchError, `${label}: counting the failure failed: ${countError}`] : [fetchError];
   }
 
-  // A company still named with a placeholder is renamed, with its jobs, to the name its board gives.
+  // A company still named with a placeholder is renamed, with its jobs, to the name its board gives; any other name only
+  // loses a legal form or bracketed region: a name set by the backfill, the audit or by hand otherwise stays.
   let name = company.name;
-  const renamed = renamedTo(company, fetched);
-  if (renamed) {
+  const renamed = (placeholder && fetched.companyName && normaliseCompanyName(fetched.companyName)) || normaliseCompanyName(company.name);
+  if (renamed !== company.name) {
     const renameError = await renameCompany(company.id, renamed).catch(errorMessage);
     if (renameError) errors.push(`${label}: renaming to "${renamed}" failed: ${renameError}`);
     else name = renamed;

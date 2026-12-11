@@ -1,9 +1,4 @@
-import type { FetchJobsResult, JobBoard } from "./boards/shared/http.js";
-
-interface NamedBoard {
-  job_board: JobBoard;
-  company_board_id: string;
-}
+import type { JobBoard } from "./boards/shared/http.js";
 
 // A legal form at the end of a name ("Pty Ltd", "Pty. Limited", "Ltd", "Inc.", "LLC", "P/L"), and a country or region
 // in brackets or after a dash ("(Australia)", "- ANZ"). "Australia" as a word of the name stays: Tennis Australia,
@@ -24,25 +19,6 @@ export function normaliseCompanyName(name: string): string {
       .replace(/[\s,]+$/, "");
   }
   return tidied || name.trim();
-}
-
-// A company's name: the name its board gives, else its board id tidied.
-export function companyNameFor(candidate: NamedBoard, result: FetchJobsResult): string {
-  const given = result.ok && result.companyName ? normaliseCompanyName(result.companyName) : "";
-  return given || tidyName(candidate.job_board, candidate.company_board_id);
-}
-
-// The name the sync should save, or null to keep the current one. A placeholder name (the board id, or its tidied form)
-// is replaced by the name the board gives; any other name only loses a legal form or bracketed region
-// (normaliseCompanyName): a name set by the backfill, the audit or by hand otherwise stays.
-export function renamedTo(company: NamedBoard & { name: string }, result: FetchJobsResult): string | null {
-  const given = result.ok && result.companyName ? normaliseCompanyName(result.companyName) : "";
-  const next = isPlaceholderName(company) && given ? given : normaliseCompanyName(company.name);
-  return next === company.name ? null : next;
-}
-
-export function isPlaceholderName(company: NamedBoard & { name: string }): boolean {
-  return company.name === company.company_board_id || company.name === tidyName(company.job_board, company.company_board_id);
 }
 
 // The board id as a name: "fulton_hogan" -> "Fulton Hogan", "nvidia.wd5/NVIDIAExternalCareerSite" -> "Nvidia".

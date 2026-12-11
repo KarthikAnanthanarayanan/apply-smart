@@ -6,7 +6,7 @@ import { fetchJobs } from "../boards/index.js";
 import { isTransientFailure, type JobBoard } from "../boards/shared/http.js";
 import { withBoardTurn } from "../boards/shared/boardTurn.js";
 import { errorMessage } from "../../shared/errors.js";
-import { companyNameFor } from "../companyNames.js";
+import { normaliseCompanyName, tidyName } from "../companyNames.js";
 
 // For getting latest snapshot
 const CC_INDEXES_URL = "https://data.commoncrawl.org/cc-index/collections";
@@ -190,8 +190,9 @@ export async function verifyCandidates(candidates: { job_board: JobBoard; compan
         const result = await withBoardTurn(job_board, () => fetchJobs(job_board, company_board_id));
         if (pass === 1 && !result.ok && isTransientFailure(result)) retry.push(candidate);
         else if (!result.ok) skipped++;
+        // Named by the board, else by its board id tidied.
         else if (result.jobs.some((job) => job.country === "Australia"))
-          kept.push({ ...candidate, name: companyNameFor(candidate, result) });
+          kept.push({ ...candidate, name: (result.companyName && normaliseCompanyName(result.companyName)) || tidyName(job_board, company_board_id) });
       }),
     );
     toFetch = retry;
