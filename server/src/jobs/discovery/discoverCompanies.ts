@@ -262,7 +262,7 @@ export function boardIdFrom(jobBoard: JobBoard, rawUrl: string): string | null {
   } else if (segment === "embed") {
     segment = url.searchParams.get("for") ?? undefined;
   }
-  if (jobBoard === "lever" && host.includes(".eu.")) prefix = "eu/";
+  if ((jobBoard === "lever" || jobBoard === "greenhouse") && host.includes(".eu.")) prefix = "eu/";
   if (!segment) return null;
 
   let id: string;
