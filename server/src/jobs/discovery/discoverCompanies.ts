@@ -251,10 +251,8 @@ async function discoverCandidates(indexId: string): Promise<CompanyCandidate[]> 
   return candidates;
 }
 
-// Verify all company/boardHost pairs: fetches each candidate's jobs, one board at a time per job board, VERIFY.delayMs
-// apart, and keeps those with an Australian job. Boards that failed for a passing reason, mostly rate limiting, get one
-// more pass after VERIFY.retryPauseMs: the snapshot isn't searched again.
-export async function verifyCandidates(candidates: CompanyCandidate[], fetch: typeof fetchJobs = fetchJobs) {
+// Verify all company/boardHost pairs
+export async function verifyCandidates(candidates: CompanyCandidate[]) {
   const results: { candidate: CompanyCandidate; result: FetchJobsResult }[] = [];
   let toFetch = candidates;
   for (let pass = 1; pass <= 2 && toFetch.length > 0; pass++) {
@@ -263,22 +261,24 @@ export async function verifyCandidates(candidates: CompanyCandidate[], fetch: ty
       await sleep(VERIFY.retryPauseMs);
     }
 
+    // lever: atlassian, canva...
     const byBoard = new Map<JobBoard, CompanyCandidate[]>();
     for (const candidate of toFetch) byBoard.set(candidate.job_board, [...(byBoard.get(candidate.job_board) ?? []), candidate]);
 
     const retry: CompanyCandidate[] = [];
     await Promise.all(
       [...byBoard.values()].map(async (boardCandidates) => {
+        // all jobBoards at one time but one company within at one time
         let lastStartedAt = 0;
         for (const candidate of boardCandidates) {
-          // VERIFY.delayMs from one request's start to the next, not on top of each request.
+          // Company delay
           const wait = lastStartedAt + VERIFY.delayMs - Date.now();
           if (wait > 0) await sleep(wait);
           lastStartedAt = Date.now();
 
           // Behind the nightly sync's requests to the same host, so the two together don't get rate limited.
           const { job_board, company_board_id } = candidate;
-          const result = await withHostLock(companyHost(job_board, company_board_id), () => fetch(job_board, company_board_id));
+          const result = await withHostLock(companyHost(job_board, company_board_id), () => fetchJobs(job_board, company_board_id));
           if (pass === 1 && !result.ok && isTransientFailure(result)) retry.push(candidate);
           else results.push({ candidate, result });
         }

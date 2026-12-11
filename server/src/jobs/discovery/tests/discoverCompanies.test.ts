@@ -1,51 +1,65 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { afterEach, describe, it } from "node:test";
 import { gzipSync } from "node:zlib";
 import { boardIdsIn, isPrivateBoard, readBlock, verifyCandidates } from "../discoverCompanies.js";
 import { withHostLock } from "../../ingest/ingestJobs.js";
 import { VERIFY } from "../discoverySettings.js";
 
+// Serves Workable's account API by the account in the URL, recording each account requested; anything else is a 404.
+function serveWorkable(respond: (account: string) => Response): string[] {
+  const requested: string[] = [];
+  globalThis.fetch = (async (url: string) => {
+    const account = /widget\/accounts\/([^?]+)/.exec(String(url))?.[1];
+    if (!account) return new Response("", { status: 404 });
+    requested.push(account);
+    return respond(account);
+  }) as typeof fetch;
+  return requested;
+}
+const sydneyJob = { shortcode: "E6B", title: "Nurse", city: "Sydney", country: "Australia" };
+const account = (name: string | null) => Response.json({ name, jobs: [sydneyJob] });
+
 describe("verifyCandidates", () => {
   VERIFY.delayMs = 0;
   VERIFY.retryPauseMs = 0;
-  const sydney = { ok: true as const, jobs: [{ country: "Australia" }] as never };
   const candidate = (id: string) => ({ job_board: "workable" as const, company_board_id: id });
+  const realFetch = globalThis.fetch;
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+  });
 
   it("saves the board's own name, else the tidied board id", async () => {
-    const { kept } = await verifyCandidates([candidate("acme-co"), candidate("bellroy")], async (_board: string, id: string) =>
-      id === "bellroy" ? { ...sydney, companyName: "Bellroy" } : sydney,
-    );
+    serveWorkable((id) => account(id === "bellroy" ? "Bellroy" : null));
+    const { kept } = await verifyCandidates([candidate("acme-co"), candidate("bellroy")]);
     assert.deepEqual(kept.map((c) => c.name).sort(), ["Acme Co", "Bellroy"]);
   });
 
   it("tries boards that failed for a passing reason again, and skips the rest", async () => {
-    const calls: string[] = [];
-    const fetch = async (_board: string, id: string) => {
-      calls.push(id);
-      if (id === "gone") return { ok: false as const, reason: "board not found (404)", status: 404 };
-      if (id === "busy" && calls.filter((c) => c === "busy").length === 1)
-        return { ok: false as const, reason: "HTTP 429 Too Many Requests", status: 429 };
-      if (id === "slow") return { ok: false as const, reason: "timed out after 15s" };
-      return sydney;
-    };
-    const { kept, skipped } = await verifyCandidates([candidate("busy"), candidate("gone"), candidate("slow"), candidate("fine")], fetch);
+    const requested = serveWorkable((id) => {
+      if (id === "gone") return new Response("", { status: 404 });
+      if (id === "busy" && requested.filter((r) => r === "busy").length === 1) return new Response("", { status: 500 });
+      if (id === "slow") throw new TypeError("fetch failed");
+      return account("Acme");
+    });
+    const { kept, skipped } = await verifyCandidates([candidate("busy"), candidate("gone"), candidate("slow"), candidate("fine")]);
     assert.deepEqual(kept.map((c) => c.company_board_id).sort(), ["busy", "fine"]);
     assert.equal(skipped, 2); // gone, and slow, which failed again
-    assert.deepEqual(calls, ["busy", "gone", "slow", "fine", "busy", "slow"]);
+    assert.deepEqual(requested, ["busy", "gone", "slow", "fine", "busy", "slow"]);
   });
 
   it("waits for a sync already fetching from the same host", async () => {
     const events: string[] = [];
+    serveWorkable(() => {
+      events.push("discovery fetched");
+      return account("Acme");
+    });
     let finishSync = () => {};
     const sync = withHostLock("workable", async () => {
       events.push("sync started");
       await new Promise<void>((resolve) => (finishSync = resolve));
       events.push("sync finished");
     });
-    const verifying = verifyCandidates([candidate("new-board")], async () => {
-      events.push("discovery fetched");
-      return sydney;
-    });
+    const verifying = verifyCandidates([candidate("new-board")]);
     await new Promise((resolve) => setImmediate(resolve));
     finishSync();
     await Promise.all([sync, verifying]);
