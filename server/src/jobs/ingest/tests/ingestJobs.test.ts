@@ -2,18 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { describe, it } from "node:test";
 import type { AtsJob } from "../../boards/shared/http.js";
-import {
-  companyHost,
-  fillDescriptions,
-  fillFromAd,
-  filterJobs,
-  rowsToSave,
-  syncCompanyName,
-  syncConcurrency,
-  withBoardTurn,
-  type Company,
-  type JobRow,
-} from "../ingestJobs.js";
+import { fillDescriptions, fillFromAd, filterJobs, rowsToSave, syncCompanyName, type Company, type JobRow } from "../ingestJobs.js";
 
 const NOW = Date.parse("2026-11-29T00:00:00Z");
 
@@ -323,69 +312,6 @@ describe("rowsToSave", () => {
       }),
     );
     assert.equal(rowsToSave(rows(), older as never).length, 2);
-  });
-});
-
-describe("companyHost", () => {
-  it("gives a Workday tenant's sites one host, and BambooHR and Teamtailor companies their own", () => {
-    assert.equal(companyHost("workday", "CBA.wd3/Private_Ad"), companyHost("workday", "cba.wd3/CommBank_Careers"));
-    assert.notEqual(companyHost("workday", "cba.wd3/a"), companyHost("workday", "uq.wd3/a"));
-    assert.notEqual(companyHost("bamboohr", "acme"), companyHost("bamboohr", "other"));
-    assert.equal(companyHost("smartrecruiters", "acme"), companyHost("smartrecruiters", "other"));
-    assert.equal(companyHost("rippling", "acme"), companyHost("rippling", "other"));
-    assert.equal(companyHost("jobadder", "1/acme"), companyHost("jobadder", "2/other"));
-    assert.equal(companyHost("greenhouse", "acme"), companyHost("greenhouse", "other"));
-    assert.equal(companyHost("lever", "eu/acme"), companyHost("lever", "eu/other"));
-    assert.notEqual(companyHost("lever", "eu/acme"), companyHost("lever", "acme"));
-  });
-});
-
-describe("syncConcurrency", () => {
-  it("syncs as many of a board's companies at once as BOARD_CONCURRENCY says, at most SYNC_CONCURRENCY_MAX", () => {
-    assert.equal(syncConcurrency("workday", null), 5);
-    assert.equal(syncConcurrency("greenhouse", null), 1);
-    assert.equal(syncConcurrency("workday", 2), 2);
-    assert.equal(syncConcurrency("greenhouse", 2), 1);
-  });
-});
-
-describe("withBoardTurn", () => {
-  it("runs one company per host at a time, in order, and other hosts alongside", async () => {
-    const events: string[] = [];
-    let releaseA1 = () => {};
-    await Promise.all([
-      withBoardTurn("workday", "a.wd3/1", async () => {
-        events.push("a1");
-        await new Promise<void>((resolve) => (releaseA1 = resolve));
-      }),
-      withBoardTurn("workday", "a.wd3/2", async () => events.push("a2")),
-      withBoardTurn("workday", "b.wd3/1", async () => (events.push("b1"), releaseA1())),
-    ]);
-    assert.deepEqual(events, ["a1", "b1", "a2"]);
-  });
-
-  it("runs no more of a board's companies at once than syncConcurrency, even on different hosts", async () => {
-    process.env.SYNC_CONCURRENCY_MAX = "1";
-    const events: string[] = [];
-    await Promise.all([
-      withBoardTurn("bamboohr", "acme", async () => {
-        events.push("acme start");
-        await new Promise((resolve) => setTimeout(resolve, 1_200)); // past the next start's 1s gap
-        events.push("acme end");
-      }),
-      withBoardTurn("bamboohr", "other", async () => events.push("other start")),
-    ]);
-    delete process.env.SYNC_CONCURRENCY_MAX;
-    assert.deepEqual(events, ["acme start", "acme end", "other start"]);
-  });
-
-  it("goes on to the next run on a host when one fails", async () => {
-    const failed = withBoardTurn("greenhouse", "acme", async () => {
-      throw new Error("boom");
-    });
-    const next = withBoardTurn("greenhouse", "other", async () => "ok");
-    await assert.rejects(failed, /boom/);
-    assert.equal(await next, "ok");
   });
 });
 

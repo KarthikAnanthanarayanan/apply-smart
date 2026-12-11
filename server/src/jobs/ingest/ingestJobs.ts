@@ -23,8 +23,8 @@ import { isPlaceholderName, renamedTo } from "../companyNames.js";
 import { saysApplicationsClosed } from "./notAnOpening.js";
 import { adMetadata } from "../metadata.js";
 import { numberSettings } from "../../shared/env.js";
+import { withBoardTurn } from "../boards/shared/boardTurn.js";
 
-const REQUEST_INTERVAL_MS = 1_000; // 1s gap b/w requests so we don't get rate-limited.
 const SAVE_BATCH_SIZE = 50; // how many jobs are saved at one time in the table.
 
 export interface Company {
@@ -53,63 +53,8 @@ export interface JobRow {
   content_hash?: string; // set by rowsToSave
 }
 
-// Companies of a board fetched at once: more where each company has its own host (companyHost)
-const BOARD_CONCURRENCY: Partial<Record<JobBoard, number>> = { workday: 5, bamboohr: 5, teamtailor: 5 };
-
-// How many of a board's companies are fetched at once, at most SYNC_CONCURRENCY_MAX
-export function syncConcurrency(board: JobBoard, max: number | null = numberSettings.syncConcurrencyMax()): number {
-  return Math.min(BOARD_CONCURRENCY[board] ?? 1, max ?? Infinity);
-}
-
-const OWN_HOST_BOARDS = new Set<JobBoard>(["bamboohr", "teamtailor"]);
-
-// The host a company's requests go to. A Workday tenant's sites share one ("cba.wd3"), and Greenhouse, Lever, Ashby and
-// Workable boards all share their board's API host; BambooHR and Teamtailor give each company its own.
-export function companyHost(jobBoard: JobBoard, companyBoardId: string): string {
-  if (jobBoard === "workday") return `workday:${companyBoardId.split("/")[0]!.toLowerCase()}`;
-  if (OWN_HOST_BOARDS.has(jobBoard)) return `${jobBoard}:${companyBoardId.toLowerCase()}`;
-  if (jobBoard === "lever" && companyBoardId.startsWith("eu/")) return "lever:eu";
-  return jobBoard;
-}
-
-// All in one process, so the sync's workers and discovery share them
-const boardRuns = new Map<JobBoard, { running: number; waiting: (() => void)[] }>();
-const hostRuns = new Map<string, Promise<void>>(); // host -> the last run queued on it
-const nextSlotAt = new Map<JobBoard, number>();
-
-// Runs fn for one of a board's companies, as the sync and discovery's verify both do: at most syncConcurrency of the
-// board's companies at once, one company per host at a time, and each start REQUEST_INTERVAL_MS after the board's last.
-export async function withBoardTurn<T>(jobBoard: JobBoard, companyBoardId: string, fn: () => Promise<T>): Promise<T> {
-  const board = boardRuns.get(jobBoard) ?? { running: 0, waiting: [] };
-  boardRuns.set(jobBoard, board);
-  if (board.running < syncConcurrency(jobBoard)) board.running++;
-  else await new Promise<void>((resolve) => board.waiting.push(resolve)); // the finishing run hands over its place
-
-  const host = companyHost(jobBoard, companyBoardId);
-  const run = (hostRuns.get(host) ?? Promise.resolve()).then(async () => {
-    const now = Date.now();
-    const slot = Math.max(nextSlotAt.get(jobBoard) ?? 0, now);
-    nextSlotAt.set(jobBoard, slot + REQUEST_INTERVAL_MS);
-    if (slot > now) await sleep(slot - now);
-    return fn();
-  });
-  const done = run.then(
-    () => {},
-    () => {},
-  );
-  hostRuns.set(host, done);
-  try {
-    return await run;
-  } finally {
-    if (hostRuns.get(host) === done) hostRuns.delete(host);
-    const next = board.waiting.shift();
-    if (next) next();
-    else board.running--;
-  }
-}
-
 export function ingestCompany(company: Company, lastAttempt = true): Promise<string[]> {
-  return withBoardTurn(company.job_board, company.company_board_id, () => ingestOneCompany(company, lastAttempt));
+  return withBoardTurn(company.job_board, () => ingestOneCompany(company, lastAttempt));
 }
 
 async function ingestOneCompany(company: Company, lastAttempt: boolean): Promise<string[]> {
@@ -325,7 +270,9 @@ function toJobRow(companyId: string, job: AtsJob, lastUpdated: string, storedDes
     company_id: companyId,
     ...(job.companyName !== undefined ? { company_name: job.companyName } : {}),
     board_job_id: job.boardJobId,
-    duplicate_key: createHash("sha256").update((job.sharedId ?? job.title.toLowerCase()) + companyId + place.toLowerCase()).digest("hex"),
+    duplicate_key: createHash("sha256")
+      .update((job.sharedId ?? job.title.toLowerCase()) + companyId + place.toLowerCase())
+      .digest("hex"),
     title: job.title,
     city: job.city,
     state: job.state,

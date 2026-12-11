@@ -1,4 +1,5 @@
-import { ingestCompany, loadCompanies, syncConcurrency, type Company } from "../jobs/ingest/ingestJobs.js";
+import { syncConcurrency } from "../jobs/boards/shared/boardTurn.js";
+import { ingestCompany, loadCompanies, type Company } from "../jobs/ingest/ingestJobs.js";
 import {
   embedJobContents,
   embedJobSummaries,

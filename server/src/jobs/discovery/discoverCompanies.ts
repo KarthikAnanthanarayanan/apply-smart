@@ -4,7 +4,7 @@ import { loadSavedBoards, upsertCompanies } from "../../../../database/queries/c
 import { crawlSearched, saveCrawlRun } from "../../../../database/queries/crawlRuns.js";
 import { fetchJobs } from "../boards/index.js";
 import { isTransientFailure, type JobBoard } from "../boards/shared/http.js";
-import { withBoardTurn } from "../ingest/ingestJobs.js";
+import { withBoardTurn } from "../boards/shared/boardTurn.js";
 import { errorMessage } from "../../shared/errors.js";
 import { companyNameFor } from "../companyNames.js";
 import {
@@ -200,7 +200,7 @@ export async function verifyCandidates(candidates: CompanyCandidate[]) {
     await Promise.all(
       toFetch.map(async (candidate) => {
         const { job_board, company_board_id } = candidate;
-        const result = await withBoardTurn(job_board, company_board_id, () => fetchJobs(job_board, company_board_id));
+        const result = await withBoardTurn(job_board, () => fetchJobs(job_board, company_board_id));
         if (pass === 1 && !result.ok && isTransientFailure(result)) retry.push(candidate);
         else if (!result.ok) skipped++;
         else if (result.jobs.some((job) => job.country === "Australia"))

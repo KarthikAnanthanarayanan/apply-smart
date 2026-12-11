@@ -1,0 +1,38 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { syncConcurrency, withBoardTurn } from "../shared/boardTurn.js";
+
+describe("syncConcurrency", () => {
+  it("syncs as many of a board's companies at once as BOARD_CONCURRENCY says, at most SYNC_CONCURRENCY_MAX", () => {
+    assert.equal(syncConcurrency("workday", null), 5);
+    assert.equal(syncConcurrency("greenhouse", null), 1);
+    assert.equal(syncConcurrency("workday", 2), 2);
+    assert.equal(syncConcurrency("greenhouse", 2), 1);
+  });
+});
+
+describe("withBoardTurn", () => {
+  it("runs no more of a board's companies at once than syncConcurrency", async () => {
+    process.env.SYNC_CONCURRENCY_MAX = "1";
+    const events: string[] = [];
+    await Promise.all([
+      withBoardTurn("bamboohr", async () => {
+        events.push("acme start");
+        await new Promise((resolve) => setTimeout(resolve, 1_200)); // past the next start's 1s gap
+        events.push("acme end");
+      }),
+      withBoardTurn("bamboohr", async () => events.push("other start")),
+    ]);
+    delete process.env.SYNC_CONCURRENCY_MAX;
+    assert.deepEqual(events, ["acme start", "acme end", "other start"]);
+  });
+
+  it("goes on to the next run on a board when one fails", async () => {
+    const failed = withBoardTurn("greenhouse", async () => {
+      throw new Error("boom");
+    });
+    const next = withBoardTurn("greenhouse", async () => "ok");
+    await assert.rejects(failed, /boom/);
+    assert.equal(await next, "ok");
+  });
+});
