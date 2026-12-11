@@ -81,8 +81,8 @@ export function ProfilePage({
   setDraft: (patch: Partial<Draft>) => void;
   name: string;
   initials: string;
-  hasResume: boolean; // a resume has been read for this account
-  resumeName: string | null; // its file name, when this device remembers it
+  hasResume: boolean; // a resume has been uploaded for this account (read, being read or failed)
+  resumeName: string | null; // its file name (ResumeStatus.fileName)
   barShown: boolean; // the review or save bar is up, so the page leaves room for it
   onFile: (event: ChangeEvent<HTMLInputElement>) => void;
 }) {

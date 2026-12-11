@@ -280,7 +280,7 @@ main::after{background:radial-gradient(30% 46% at 22% 24%, color-mix(in srgb, va
 .ring{position:relative;width:52px;height:52px}
 .ring svg{display:block;width:52px;height:52px}
 .ring circle{stroke-width:6px}
-/* the first time a job's score comes into view in a visit, its arc sweeps round from empty to the score (useRingSweep) */
+/* the first time a job's score comes into view in a visit, its arc sweeps round from empty to the score (JobCard's ScoreRing) */
 .tile .ring:not(.sweep) .arc{stroke-dashoffset:188.5}
 .tile .ring.sweep .arc{animation:arcSweep 1400ms var(--ease) 100ms both}
 .tile .ring.sweep.instant .arc{animation:none}
@@ -296,7 +296,6 @@ main::after{background:radial-gradient(30% 46% at 22% 24%, color-mix(in srgb, va
 /* employer logos: every logo sits in the same rounded frame, so rows stay even whatever the brand looks like.
    The logo always sits beside the company name. */
 .logo{display:inline-block;overflow:hidden;box-shadow:0 0 0 1px color-mix(in srgb, var(--navy) 7%, transparent)}
-.logo svg{display:block;width:100%;height:100%}
 .logo-none{display:inline-flex;align-items:center;justify-content:center;background:var(--wash);color:var(--slate);font:700 12px var(--display)}
 .co .logo{flex:none;width:32px;height:32px;border-radius:9px}
 .co .logo-none{font-size:14px}
@@ -330,7 +329,6 @@ main::after{background:radial-gradient(30% 46% at 22% 24%, color-mix(in srgb, va
 .mc[data-c="teal"]{background:var(--c-mode-bg);color:var(--c-mode-fg)}
 .mc[data-c="slate"]{background:var(--c-date-bg);color:var(--c-date-fg)}
 .mc[data-c="green"]{background:var(--c-new-bg);color:var(--c-new-fg)}
-.mc[data-c="block"]{padding-left:7px;background:var(--c-stop-bg);color:var(--c-stop-fg)}
 /* every row has two zones: what the job is on the left (with the pay leading its facts line); the action on the right */
 .pay-t{display:inline-flex;align-items:center;min-height:24px;margin-right:4px;padding-right:10px;border-right:1px solid var(--line-strong);font:600 14px/1 var(--body);color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
 .tab-n{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;margin-left:7px;padding:0 6px;border-radius:var(--r-full);background:var(--brand);color:var(--surface);font:600 11.5px/1 var(--body);font-variant-numeric:tabular-nums}

@@ -824,7 +824,7 @@ export default function App() {
       setScoringRunning(false);
       scoringEnds.current.done(counts);
     };
-    const timer = setInterval(tick, stillMotion() ? 16 : 90); // one card every 90ms, so they arrive one by one
+    const timer = setInterval(tick, stillMotion() ? 16 : 90); // a tick every 90ms, so the cards arrive a few at a time
     return () => clearInterval(timer);
   }, [scoringRunning]);
 
