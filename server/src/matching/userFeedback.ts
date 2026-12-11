@@ -1,3 +1,5 @@
+import { DAY_MS } from "../shared/time.js";
+
 // What real users did with the jobs they were shown, turned into lessons the match model can learn from.
 //
 // In: job_matches' feedback rows (one per user and job: the best place it reached in their Yours list, how many sessions
@@ -8,7 +10,7 @@
 // what each user's behaviour means (retrainFromUsers.ts decides whether there is enough of it, and runs the rest).
 
 // Feedback from an account younger than this is ignored: a throwaway account can't push the weights around.
-const MIN_ACCOUNT_AGE_MS = 24 * 60 * 60_000;
+const MIN_ACCOUNT_AGE_MS = DAY_MS;
 // More applies than BURST_APPLIES within BURST_MS is clicking, not choosing: those applies are ignored.
 const BURST_APPLIES = 3;
 const BURST_MS = 60_000;

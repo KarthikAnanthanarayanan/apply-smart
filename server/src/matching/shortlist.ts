@@ -354,7 +354,7 @@ select ${RUN_AT} as at, (select count(*) from graded)::int as scored,
   const row = rows[0]!;
   const kept: Kept[] = row.kept.map(([id, score, inYours]) => ({ id, score, inYours }));
   let saved = 0;
-  // In batches like a full run's, so each batch's event fits a notification (scoringEvents.ts MAX_PAYLOAD).
+  // In batches like a full run's, so each batch's event fits a notification (scoringEvents.ts sends at most 7,900 characters).
   for (let start = 0; start < kept.length; start += BATCH) {
     const batch = kept.slice(start, start + BATCH);
     saved += await saveMatches(db, args.userId, batch);

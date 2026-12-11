@@ -9,7 +9,7 @@ import {
 import { contentText } from "../../jobs/ingest/jobContent.js";
 import { embedBatchSize, embedByBatch, embedContent } from "../llm/client/embed.js";
 import { GeminiDailyQuotaError } from "../llm/client/errors.js";
-import { queryText, similarityText, toVector } from "./texts.js";
+import { similarityText, toVector } from "./texts.js";
 import { errorMessage } from "../../shared/errors.js";
 import { query } from "../../shared/database.js";
 

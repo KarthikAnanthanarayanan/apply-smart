@@ -75,7 +75,7 @@ const BY_TITLE = (over: Partial<Formula> = {}): Formula => ({
   ...over,
 });
 
-// Each role as scoringRoles would give it for these tests: a summary of its own (embedded in role_summaries by each test).
+// Each role with a summary of its own (embedded in role_summaries by each test).
 const roleOf = (role: string): Role => ({ title: role, summary: `Role: ${role}.` });
 
 // Runs the scoring SQL against temporary tables of the same names, which the session reads before the real ones, so the

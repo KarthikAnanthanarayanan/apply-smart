@@ -28,7 +28,8 @@ const [geminiApiKey, geminiModel] = requireEnv("GEMINI_API_KEY", "GEMINI_MODEL")
 // minimal included (gemini-3.8-flash and Gemini 4 refuse minimal). "none": no fallback.
 const fallback = process.env.GEMINI_FALLBACK_MODEL?.trim() || "gemini-3.6-flash";
 
-// Every setting, documented in project/config/env/server/.env.example. Read once when the process starts, so a missing
+// Every tuning setting, documented in project/config/env/server/.env.example (connection and deployment settings, such
+// as DATABASE_URL and CORS_ORIGINS, are read where they're used). Read once when the process starts, so a missing
 // or unusable one stops the API or worker straight away instead of failing a nightly step or a user's request later.
 // Plain values: a test changes one by assigning to it.
 export const settings = {

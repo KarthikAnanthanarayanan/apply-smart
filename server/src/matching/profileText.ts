@@ -29,10 +29,7 @@ export const ScoringProfileSchema = z.object({
 });
 export type ScoringProfile = z.infer<typeof ScoringProfileSchema>;
 
-export type ProfileDetails = Pick<
-  ResumeProfile,
-  "level" | "years_experience" | "summary" | "skills" | "experience" | "education" | "projects"
->;
+type ProfileDetails = Pick<ResumeProfile, "level" | "years_experience" | "summary" | "skills" | "experience" | "education" | "projects">;
 
 // The profile's confirmed details with the resume parse's summary and skills, which only a resume has.
 export function profileDetails(

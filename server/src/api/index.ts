@@ -24,6 +24,7 @@ import { loadProfile, matchesStale } from "../../../database/queries/profiles.js
 import { ConfirmedProfileSchema } from "../resumes/profile.js";
 import { addressReader } from "./clientAddress.js";
 import type { JobStats } from "./types.js";
+import { DAY_MS } from "../shared/time.js";
 import { ScoringRelay } from "./scoringStream.js";
 
 const corsOrigins = readCorsOrigins(process.env.CORS_ORIGINS);
@@ -87,7 +88,7 @@ const app = createApp(
     listFeed: (query) => (isFirstPage(query) ? cachedFirstPage() : listFeed(query)),
     listOtherJobs: (userId, query) => listFeed(query, userId),
     loadStats: () => {
-      if (!stats || Date.now() - stats.at > 24 * 60 * 60_000) {
+      if (!stats || Date.now() - stats.at > DAY_MS) {
         const counted = Promise.all([countJobs(), countActiveBoards(), loadJobKinds()]).then(([jobs, employers, kinds]) => ({
           jobs,
           employers,

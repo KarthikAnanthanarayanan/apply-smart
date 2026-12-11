@@ -9,12 +9,7 @@ import { scoreMatches, type RunEvent } from "./scoreMatches.js";
 // (its pg-boss job), so a retry or a new run starts afresh.
 const CHANNEL = "scoring";
 
-export type ScoringEvent = { userId: string; runId: string } & (
-  | { kind: "progress"; scored: number; total: number; found: number } // jobs scored, jobs the run scores, matches saved
-  | { kind: "saved"; jobIds: string[] } // matches just saved, best first
-  | { kind: "done" }
-  | { kind: "failed" }
-);
+export type ScoringEvent = { userId: string; runId: string } & (RunEvent | { kind: "done" } | { kind: "failed" });
 
 // Listens for scoring events on its own connection for as long as the process runs, connecting again (after a pause)
 // whenever the connection drops. Events sent while it's away are lost: the stream checks pg-boss as well

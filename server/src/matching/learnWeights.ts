@@ -2,8 +2,8 @@ import { FEATURES, type Feature, type MatchFormula } from "./matchFormula.js";
 
 // How the match model learns its weights from labelled jobs, and how a set of weights is judged.
 //
-// In: people, each with every open job's signals (signalsOf in retrainFromUsers.ts) and some of those jobs labelled GOOD,
-// OKAY or BAD (from real users' behaviour: userFeedback.ts).
+// In: people, each with every open job's signals (signalsOf in retrainFromUsers.ts) and some of those jobs labelled GOOD
+// or BAD (from real users' behaviour: userFeedback.ts), or OKAY as well in hand-labelled sets.
 // Out: a starting point and one weight per signal (matchFormula.ts's MODEL), and the "mistake score" of any set of
 // weights: the share of GOOD jobs a list ranks below a job that isn't GOOD.
 // Where it fits: signals -> score -> Yours -> learning from users. retrainFromUsers.ts calls learnWeights, then
@@ -19,9 +19,9 @@ import { FEATURES, type Feature, type MatchFormula } from "./matchFormula.js";
 //   5. Check the new weights on recent behaviour they never learned from (retrainFromUsers.ts), and keep them only if
 //      they make no more mistakes there than the weights in use now.
 //
-// A tiny worked example. One person, two jobs, one signal (titleWordOverlap) with weight 1 and a starting point of 0:
-//   job A (they applied: GOOD) has titleWordOverlap 0.5, so evidence 1 x 0.5 = 0.5
-//   job B (they took it back: BAD) has titleWordOverlap 1.0, so evidence 1 x 1.0 = 1.0
+// A tiny worked example. One person, two jobs, one signal (titleMatch) with weight 1 and a starting point of 0:
+//   job A (they applied: GOOD) has titleMatch 0.5, so evidence 1 x 0.5 = 0.5
+//   job B (they took it back: BAD) has titleMatch 1.0, so evidence 1 x 1.0 = 1.0
 // B ranks above A: one mistake. The nudge lowers the weight (say to 0.8: A 0.4, B 0.8, still a mistake but a smaller
 // one, as the mistake is smoothed: how far B is ahead matters), and steps repeat until other signals that tell A and B
 // apart carry them into the right order, or the weight-restraint (below) stops the weight moving further.

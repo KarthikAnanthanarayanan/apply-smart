@@ -114,7 +114,7 @@ function checked(vectors: number[][], texts: string[], source: string): number[]
 }
 
 // Texts per embedding request: on demand, all one request takes; in the background, no more than its share of a minute's
-// (we are capped by the free tier: 100 a minute and 1,000 a day, of which background work may use 800).
+// (usableLimit: 80% of geminiEmbedTextsPerMinute).
 export function embedBatchSize(): number {
   return isOnDemand() ? MAX_EMBED_TEXTS : Math.min(MAX_EMBED_TEXTS, usableLimit(settings.geminiEmbedTextsPerMinute, false));
 }

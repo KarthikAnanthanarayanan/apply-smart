@@ -2,8 +2,8 @@ import "../../../database/env.js";
 import pg from "pg";
 import { requireEnv } from "./env.js";
 
-// A direct connection to the database (DATABASE_URL), for the statements Supabase's API can't send: the shortlist
-// SQL. Opened on first use; idle connections don't keep a script running.
+// A direct connection to the database (DATABASE_URL), for the statements Supabase's API can't send: the
+// scoring SQL, NOTIFY and the saves that go with them. Opened on first use; idle connections don't keep a script running.
 let pool: pg.Pool | undefined;
 
 // Connections the worker's scoring runs share at most: up to four runs at once (worker/index.ts), each its statement
