@@ -56,15 +56,4 @@ describe("a sync that can't read the company's stored jobs", { skip: !DATABASE_U
     const { rows } = await client.query("select id from jobs where company_id = $1", [company.id]);
     assert.equal(rows.length, 0);
   });
-
-  it("counts a last attempt that couldn't read them as a failed night, so a company stuck this way is still cleansed", async () => {
-    const failures = async () =>
-      (await client.query<{ fetch_failures: number }>("select fetch_failures from companies where id = $1", [company.id])).rows[0]!
-        .fetch_failures;
-    const before = await failures();
-    await ingestCompany(company, false);
-    assert.equal(await failures(), before);
-    await ingestCompany(company, true);
-    assert.equal(await failures(), before + 1);
-  });
 });

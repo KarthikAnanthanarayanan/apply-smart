@@ -52,9 +52,8 @@ export async function ingestCompany(company: Company, lastAttempt: boolean): Pro
   try {
     stored = await loadStoredJobs(company.id, hasSeparateDescriptions(company.job_board));
   } catch (err) {
+    // a database failure says nothing about the board, so it doesn't count towards fetch_failures
     errors.push(`${label}: ${errorMessage(err)}`);
-    const countError = lastAttempt ? await countFailedNight(company.id) : null;
-    if (countError) errors.push(`${label}: counting the failure failed: ${countError}`);
     return errors;
   }
 
@@ -64,7 +63,7 @@ export async function ingestCompany(company: Company, lastAttempt: boolean): Pro
   if (!fetched.ok) {
     const fetchError = `${label}: fetch failed: ${fetched.reason}`;
     if (!lastAttempt) return [fetchError];
-    const countError = await countFailedNight(company.id);
+    const countError = await addFetchFailure(company.id);
     return countError ? [fetchError, `${label}: counting the failure failed: ${countError}`] : [fetchError];
   }
 
@@ -160,7 +159,8 @@ export async function ingestCompany(company: Company, lastAttempt: boolean): Pro
   return errors;
 }
 
-async function countFailedNight(companyId: string): Promise<string | null> {
+// fetch_failures counts nights, not attempts: only a night's last attempt adds one.
+async function addFetchFailure(companyId: string): Promise<string | null> {
   try {
     const { failures, error } = await loadFetchFailures(companyId);
     if (error) return error;

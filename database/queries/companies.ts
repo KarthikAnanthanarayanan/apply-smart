@@ -68,7 +68,7 @@ export async function loadFetchFailures(companyId: string): Promise<{ failures: 
 // fail on purpose when their format changes, closing nothing, and deleting one would take every job with it.
 const KEPT_WHEN_FAILING = ["prosple", "pageup", "oracle"];
 
-export async function deleteCompaniesFailingFetches(minFailures: number): Promise<{ job_board: string; company_board_id: string }[]> {
+export async function deleteCompaniesWithFetchFailures(minFailures: number): Promise<{ job_board: string; company_board_id: string }[]> {
   const { data, error } = await supabase
     .from("companies")
     .delete()
