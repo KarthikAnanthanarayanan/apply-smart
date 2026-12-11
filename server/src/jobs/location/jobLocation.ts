@@ -1,13 +1,15 @@
-const STATE_CODES: Record<string, string> = {
-  "New South Wales": "NSW",
-  Victoria: "VIC",
-  Queensland: "QLD",
-  "Western Australia": "WA",
-  "South Australia": "SA",
-  Tasmania: "TAS",
-  "Australian Capital Territory": "ACT",
-  "Northern Territory": "NT",
-};
+// Each state's code and its full name, as jobs.state holds it.
+export const STATE_NAMES = {
+  NSW: "New South Wales",
+  VIC: "Victoria",
+  QLD: "Queensland",
+  SA: "South Australia",
+  WA: "Western Australia",
+  TAS: "Tasmania",
+  ACT: "Australian Capital Territory",
+  NT: "Northern Territory",
+} as const;
+const STATE_CODES: Record<string, string> = Object.fromEntries(Object.entries(STATE_NAMES).map(([code, name]) => [name, code]));
 
 // Where a card says a job is: "Sydney NSW", "Queensland", "Remote (Australia)"
 // for a remote job with no place (a remote one with a place shows its place: the card's work mode says remote), or null

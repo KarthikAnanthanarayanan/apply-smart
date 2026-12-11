@@ -1,20 +1,11 @@
 import { z } from "zod";
 import type { JobFilterArgs } from "../../../../database/queries/feed.js";
 import { validationMessage } from "../../shared/errors.js";
+import { STATE_NAMES } from "../location/jobLocation.js";
 
 const MAX_WORDS = 8;
 
 // jobs.state holds full names; the page sends codes.
-const STATE_NAMES = {
-  NSW: "New South Wales",
-  VIC: "Victoria",
-  QLD: "Queensland",
-  SA: "South Australia",
-  WA: "Western Australia",
-  TAS: "Tasmania",
-  ACT: "Australian Capital Territory",
-  NT: "Northern Territory",
-} as const;
 const STATES = Object.keys(STATE_NAMES) as (keyof typeof STATE_NAMES)[];
 const MODES = ["on_site", "hybrid", "remote"] as const;
 const TYPES = ["internship", "graduate", "full_time", "part_time", "contract", "casual"] as const;
