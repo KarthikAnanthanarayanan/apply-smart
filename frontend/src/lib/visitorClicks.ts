@@ -37,7 +37,7 @@ export function visitorClicked(jobId: string): boolean {
   return jobId in read();
 }
 
-export function saveVisitorClick(job: Job, at: string = new Date().toISOString()): void {
+export function saveVisitorClick(job: Job, at: string): void {
   write({ ...read(), [job.jobId]: { at, job } });
 }
 

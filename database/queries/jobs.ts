@@ -1,7 +1,6 @@
 import { supabase } from "../client.js";
 import { inList, inListBatches } from "./inList.js";
-
-const PAGE_SIZE = 1_000;
+import { allPages } from "./pages.js";
 
 export type StoredJobs = Map<
   string,
@@ -15,28 +14,22 @@ export type StoredJobs = Map<
 >;
 
 export async function loadStoredJobs(companyId: string, withDescriptions = false): Promise<StoredJobs> {
-  const jobs: StoredJobs = new Map();
   const columns = `board_job_id, duplicate_key, last_updated, posted_at, content_hash${withDescriptions ? ", description:raw_data->>description" : ""}`;
-  for (let from = 0; ; from += PAGE_SIZE) {
-    const { data, error } = await supabase
-      .from("jobs")
-      .select(columns)
-      .eq("company_id", companyId)
-      .order("board_job_id")
-      .range(from, from + PAGE_SIZE - 1);
-    if (error) throw new Error(`Could not load stored jobs: ${error.message}`);
-
-    for (const row of data as unknown as Record<string, string | null>[])
-      jobs.set(row.board_job_id!, {
+  const rows = await allPages("stored jobs", (from, to) =>
+    supabase.from("jobs").select(columns).eq("company_id", companyId).order("board_job_id").range(from, to),
+  );
+  return new Map(
+    (rows as unknown as Record<string, string | null>[]).map((row) => [
+      row.board_job_id!,
+      {
         duplicateKey: row.duplicate_key!,
         lastUpdated: row.last_updated!,
         postedAt: row.posted_at ?? null,
         description: row.description,
         contentHash: row.content_hash,
-      });
-    if (data.length < PAGE_SIZE) break;
-  }
-  return jobs;
+      },
+    ]),
+  );
 }
 
 // The error's message, or null when it saved.

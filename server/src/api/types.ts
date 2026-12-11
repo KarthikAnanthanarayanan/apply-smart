@@ -24,14 +24,9 @@ export interface ApiDeps {
     seen: (userId: string, jobIds: string[]) => Promise<number>; // the number recorded: those in the top 20 of Yours
     applied: (userId: string, jobId: string) => Promise<void>; // the best place the job reached in Yours
   };
-  loadProfile: (userId: string) => Promise<SavedProfile>;
+  // matches: graded so far
+  loadProfile: (userId: string) => Promise<{ profile: ConfirmedProfile | null; matches: number; scoring: boolean }>;
   scoring: ScoringStreamDeps; // GET /matches/stream
-}
-
-interface SavedProfile {
-  profile: ConfirmedProfile | null;
-  matches: number; // graded so far
-  scoring: boolean;
 }
 
 export interface JobStats {

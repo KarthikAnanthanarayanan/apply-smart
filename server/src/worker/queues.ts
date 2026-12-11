@@ -1,7 +1,6 @@
 import "../../../database/env.js";
 import { PgBoss, type ConstructorOptions, type JobWithMetadata, type Queue } from "pg-boss";
 import type { JobBoard } from "../jobs/boards/shared/http.js";
-import type { ParseResumeData } from "../resumes/resumes.js";
 import { countUnfinishedJobs, countUnfinishedUserJobs, newestUserJobFailed, replaceQueuedData } from "../../../database/queries/pgboss.js";
 import { errorMessage } from "../shared/errors.js";
 import { requireEnv } from "../shared/env.js";
@@ -90,12 +89,9 @@ export const WORKER_BOSS_OPTIONS = { useListenNotify: true, max: 3 } as const;
 export const API_BOSS_OPTIONS = { max: 2, supervise: false, schedule: false } as const;
 export const NOTIFY_POLLING_SECONDS = 30;
 
-// Starts everything
 // options: e.g. a smaller pool and no maintenance for a process that only sends jobs.
-export async function startBoss(options: Omit<ConstructorOptions, "connectionString"> = {}): Promise<PgBoss> {
-  const [DATABASE_URL] = requireEnv("DATABASE_URL");
-
-  const boss = new PgBoss({ connectionString: DATABASE_URL, ...options });
+export async function startBoss(options: Omit<ConstructorOptions, "connectionString">): Promise<PgBoss> {
+  const boss = new PgBoss({ connectionString: requireEnv("DATABASE_URL")[0], ...options });
   boss.on("error", (err) => console.error("pg-boss error:", err));
   await boss.start();
 
@@ -121,18 +117,12 @@ export async function startBoss(options: Omit<ConstructorOptions, "connectionStr
   return boss;
 }
 
-// A user's resume is parsed one at a time, with at most one more waiting (stately, keyed by user), and the waiting one
-// is always their newest upload: an upload made while one waits takes its place.
-export async function queueResumeParse(boss: PgBoss, data: ParseResumeData, queue = PARSE_RESUME): Promise<void> {
+// Queues a user's resume parse, or a full scoring run after a profile change. Their jobs run one at a time with at most
+// one more waiting (stately, keyed by user), which takes the newest data: the newest upload, or a full run in place of
+// a waiting incremental one (below).
+export async function queueForUser<T extends { userId: string }>(boss: PgBoss, queue: string, data: T): Promise<void> {
   const id = await boss.send(queue, data, { singletonKey: userKey(data.userId) });
   if (id === null) await replaceQueuedData(boss.getDb(), queue, userKey(data.userId), data);
-}
-
-// A full scoring run for the user, after a profile change: a run already waiting (perhaps an incremental one, below)
-// scores in full instead.
-export async function queueMatchScoring(boss: PgBoss, userId: string, queue = SCORE_MATCHES): Promise<void> {
-  const id = await boss.send(queue, { userId }, { singletonKey: userKey(userId) });
-  if (id === null) await replaceQueuedData(boss.getDb(), queue, userKey(userId), { userId });
 }
 
 // Whether the user has a scoring run queued or going, queueing an incremental one first when their matches are stale

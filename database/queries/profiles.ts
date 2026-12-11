@@ -15,25 +15,15 @@ export async function matchesStale(userId: string): Promise<boolean> {
 
 // The user's roles: wanted_roles, in the order the user gave them, and role_summaries, each role's summary (null while
 // it isn't worked out).
-const ROLES = "wanted_roles, role_summaries";
-
-export async function loadProfile(userId: string): Promise<unknown> {
-  const { data, error } = await supabase
-    .from("profiles")
-    .select(`level, education, experience, projects, ${ROLES}`)
-    .eq("id", userId)
-    .maybeSingle();
-  if (error) throw new Error(`Could not load profile: ${error.message}`);
-  return data;
-}
+export const loadProfile = (userId: string) =>
+  selectProfile(userId, "level, education, experience, projects, wanted_roles, role_summaries");
 
 // The profile with the hash of the text its embedding was made from.
-export async function loadProfileForScoring(userId: string): Promise<unknown> {
-  const { data, error } = await supabase
-    .from("profiles")
-    .select(`level, education, experience, projects, profile_hash, ${ROLES}`)
-    .eq("id", userId)
-    .maybeSingle();
+export const loadProfileForScoring = (userId: string) =>
+  selectProfile(userId, "level, education, experience, projects, profile_hash, wanted_roles, role_summaries");
+
+async function selectProfile(userId: string, columns: string): Promise<unknown> {
+  const { data, error } = await supabase.from("profiles").select(columns).eq("id", userId).maybeSingle();
   if (error) throw new Error(`Could not load profile: ${error.message}`);
   return data;
 }

@@ -108,18 +108,11 @@ export async function withBoardTurn<T>(jobBoard: JobBoard, companyBoardId: strin
   }
 }
 
-// refetchAds: fetch again the ad of every job on a board whose ads are fetched one by one, instead of keeping the one
-// saved: for reading every ad afresh after a change to how ads are read.
-interface IngestOptions {
-  refetchAds?: boolean;
+export function ingestCompany(company: Company, lastAttempt = true): Promise<string[]> {
+  return withBoardTurn(company.job_board, company.company_board_id, () => ingestOneCompany(company, lastAttempt));
 }
 
-// ingests jobs for a company in a given job board
-export function ingestCompany(company: Company, lastAttempt = true, options: IngestOptions = {}): Promise<string[]> {
-  return withBoardTurn(company.job_board, company.company_board_id, () => ingestOneCompany(company, lastAttempt, options));
-}
-
-async function ingestOneCompany(company: Company, lastAttempt: boolean, { refetchAds = false }: IngestOptions): Promise<string[]> {
+async function ingestOneCompany(company: Company, lastAttempt: boolean): Promise<string[]> {
   const label = `${company.job_board}/${company.company_board_id}`;
   const errors: string[] = [];
 
@@ -152,17 +145,13 @@ async function ingestOneCompany(company: Company, lastAttempt: boolean, { refetc
   const storedDates = new Map([...stored].map(([id, job]) => [id, job.lastUpdated]));
   // A posting date read on an earlier night, for a board that no longer gives it exactly (Workday's "30+ Days Ago").
   const storedPostedAt = new Map([...stored].flatMap(([id, job]) => (job.postedAt ? [[id, job.postedAt] as const] : [])));
-  const storedDescriptions = new Map(
-    refetchAds ? [] : [...stored].flatMap(([id, job]) => (job.description ? [[id, job.description] as const] : [])),
-  );
+  const storedDescriptions = new Map([...stored].flatMap(([id, job]) => (job.description ? [[id, job.description] as const] : [])));
 
-  // Filter old jobs
   let rows = filterJobs(company.id, fetched.jobs, Date.parse(ingestedAt), storedDates, storedDescriptions, storedPostedAt);
   // A Prosple role keeps the employer it names (none, for a role Prosple names none for); every other board's jobs are
   // the company's own.
   for (const row of rows) if (row.company_name === undefined) row.company_name = name;
 
-  // Log per company health for loggin
   const statusError = await recordFetched(company.id);
   if (statusError) errors.push(`${label}: recording the fetch failed: ${statusError}`);
 
@@ -173,7 +162,6 @@ async function ingestOneCompany(company: Company, lastAttempt: boolean, { refetc
   }
   rows = rows.filter((row) => !saysApplicationsClosed(row.raw_data));
 
-  // Rekey jobs that changed time
   const storedError = await rekeyStoredJobs(company.id, rows, stored);
   if (storedError) errors.push(`${label}: matching stored jobs failed: ${storedError}`);
 
@@ -199,8 +187,6 @@ async function ingestOneCompany(company: Company, lastAttempt: boolean, { refetc
 
   return errors;
 }
-
-// HELPERS
 
 // Whose ad a job is, for the paragraphs an employer repeats across its ads: the employer a Prosple role names, else the
 // company's own.
@@ -334,11 +320,12 @@ export function filterJobs(
 }
 
 function toJobRow(companyId: string, job: AtsJob, lastUpdated: string, storedDescription?: string, storedPostedAt?: string): JobRow {
+  const place = job.locationText ?? (job.city ? `${job.city}, ${job.state}` : job.state) ?? "";
   return {
     company_id: companyId,
     ...(job.companyName !== undefined ? { company_name: job.companyName } : {}),
     board_job_id: job.boardJobId,
-    duplicate_key: duplicateKey(job.title, companyId, job.city, job.state, job.sharedId, job.locationText),
+    duplicate_key: createHash("sha256").update((job.sharedId ?? job.title.toLowerCase()) + companyId + place.toLowerCase()).digest("hex"),
     title: job.title,
     city: job.city,
     state: job.state,
@@ -350,19 +337,6 @@ function toJobRow(companyId: string, job: AtsJob, lastUpdated: string, storedDes
     employment_type: job.metadata.employmentType,
     posted_at: job.metadata.postedAt ?? storedPostedAt ?? null,
   };
-}
-
-function duplicateKey(
-  title: string,
-  companyId: string,
-  city: string | null,
-  state: string | null,
-  sharedId?: string | null,
-  locationText?: string | null,
-): string {
-  return createHash("sha256")
-    .update((sharedId ?? title.toLowerCase()) + companyId + (locationText ?? (city ? `${city}, ${state}` : state) ?? "").toLowerCase())
-    .digest("hex");
 }
 
 async function rekeyStoredJobs(companyId: string, rows: JobRow[], storedJobs: StoredJobs): Promise<string | null> {

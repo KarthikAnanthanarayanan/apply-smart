@@ -25,7 +25,6 @@ import { retrySave } from "../shared/retrySave.js";
 const MIN_TEXT_CHARS = 200; // less than this is a scanned or image-only resume
 const MAX_TEXT_CHARS = 30_000; // about 10 pages, keeps one Gemini request small
 
-// Sentinels!
 const SCANNED_FILE = "No text was found in the file. Upload a resume with selectable text, not a scan.";
 const GEMINI_FAILED = "We couldn't read your resume just now. Please upload it again.";
 const SUPERSEDED = "A newer resume was uploaded.";
@@ -35,8 +34,7 @@ class UnparseableResume extends Error {}
 
 // Files read at once, one per reader thread of up to 256 MB (extractTextIsolated): reading a file takes a few
 // milliseconds once its thread is up, so many uploads at once queue here briefly, the user's first upload first.
-const MAX_READING_AT_ONCE = READERS;
-const reading = new FairLine(() => ({ maxInFlight: MAX_READING_AT_ONCE, perWindow: Number.MAX_SAFE_INTEGER }));
+const reading = new FairLine(() => ({ maxInFlight: READERS, perWindow: Number.MAX_SAFE_INTEGER }));
 
 // Resumes this process has already asked Gemini to read: asking again (pg-boss retrying the job) is a retry, which
 // waits behind first uploads. Forgotten once the resume is parsed or has failed for good.
@@ -54,7 +52,6 @@ export const parseDeps = {
   readProfile: (contents: string, requester: Requester) => readProfile(contents, generateStructured, requester),
 };
 
-// Parses a resume and validates
 export async function parseResume(
   queueParse: (data: ParseResumeData) => Promise<void>,
   { userId, resumeId, reparse }: ParseResumeData,
@@ -66,7 +63,7 @@ export async function parseResume(
     console.log(`resume ${resumeId}: deleted or already parsed, skipping`);
     return;
   }
-  if (await supersede(queueParse, resume, deps)) return; // true is for concurrent cases where the current new resume has already been superseded with another one atm
+  if (await supersede(queueParse, resume, deps)) return;
 
   let profile;
   try {
@@ -206,11 +203,7 @@ async function supersede(
   console.log(`resume ${resume.id}: replaced by newer upload ${latest.id}, discarding`);
   await deps.markResumeFailed(resume.id, SUPERSEDED);
   await deleteFile(resume, deps);
-  if (latest.parse_status === "parsing")
-    await queueParse({
-      userId: resume.user_id,
-      resumeId: latest.id,
-    });
+  if (latest.parse_status === "parsing") await queueParse({ userId: resume.user_id, resumeId: latest.id });
   return true;
 }
 

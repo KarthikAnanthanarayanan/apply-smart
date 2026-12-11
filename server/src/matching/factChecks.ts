@@ -9,8 +9,7 @@ import type { ProfileDetails } from "./profileText.js";
 // Where the person is in their studies: early (a qualification in progress that they finish more than a year from
 // now), final-year (one they finish within a year) or graduated (none in progress). Students rank internships and
 // graduate programs differently (the match model's notYourLevel).
-const PERSON_STAGES = ["early", "final", "graduated"] as const;
-export type PersonStage = (typeof PERSON_STAGES)[number];
+export type PersonStage = "early" | "final" | "graduated";
 
 // What the profile shows, for comparing with jobs' facts.
 export interface CandidateFacts {
@@ -40,7 +39,7 @@ export function academicYear(now: Date): number {
 // A person's stage from their tertiary qualifications: early while one in progress ends after the current academic year
 // (or gives no year), final-year while it ends in it, graduated with none in progress. School, trade and short courses
 // don't count (NOT_STUDENT_STUDY), and nor does study beside a career: someone mid-level or senior is judged as working.
-export function personStage(education: Education[], now = new Date(), level?: Level): PersonStage {
+export function personStage(education: Education[], now: Date, level?: Level): PersonStage {
   if (level === "mid" || level === "senior") return "graduated";
   const studying = education.filter(
     (entry) => !entry.completed && !SCHOOL.test(entry.qualification) && !NOT_STUDENT_STUDY.test(entry.qualification),
@@ -50,7 +49,7 @@ export function personStage(education: Education[], now = new Date(), level?: Le
   return Math.min(...ends) <= academicYear(now) ? "final" : "early";
 }
 
-export function candidateFacts(details: ProfileDetails, now = new Date()): CandidateFacts {
+export function candidateFacts(details: ProfileDetails, now: Date): CandidateFacts {
   return {
     level: details.level,
     yearsExperience: details.years_experience,

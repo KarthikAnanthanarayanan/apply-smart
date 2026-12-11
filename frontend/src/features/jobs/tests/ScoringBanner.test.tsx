@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { percentScored, ScoringBanner, type ScoringRun } from "../ScoringBanner";
+import { ScoringBanner, type ScoringRun } from "../ScoringBanner";
 
 const running: ScoringRun = { running: true, scored: 0, total: 800, found: 0, finished: null };
 
@@ -62,12 +62,5 @@ describe("ScoringBanner", () => {
   it("says to widen the roles when nothing made Yours", () => {
     render(<ScoringBanner run={{ running: false, scored: 0, total: 0, found: 0, finished: 0 }} />);
     expect(screen.getByRole("status").textContent).toBe("Scoring finished. Widen the roles on your profile to see more matches.");
-  });
-
-  it("rounds the share as the contract says, never past 100", () => {
-    expect(percentScored(1, 3)).toBe(33);
-    expect(percentScored(2, 3)).toBe(67);
-    expect(percentScored(5, 4)).toBe(100);
-    expect(percentScored(3, 0)).toBe(0);
   });
 });

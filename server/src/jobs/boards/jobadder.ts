@@ -12,9 +12,9 @@ const MONTHS = ["january", "february", "march", "april", "may", "june", "july", 
 export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult> {
   const res = await getTextRetrying(`${HOST}/${companyBoardId}`);
   if (!res.ok) return res;
-  if (pageTitle(res.text)?.trim() === "clientapps.jobadder.com") return { ok: false, reason: "board not found (no careers page)" };
+  if (pageTitle(res.body)?.trim() === "clientapps.jobadder.com") return { ok: false, reason: "board not found (no careers page)" };
 
-  const jobs = readJobList(res.text, companyBoardId).map(({ id, title, date, details }): AtsJob => {
+  const jobs = readJobList(res.body, companyBoardId).map(({ id, title, date, details }): AtsJob => {
     // details: category, sometimes a sub-category, then the location, then the work type.
     const location = details.length >= 2 ? details[details.length - 2]! : null;
     return {
@@ -27,7 +27,7 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
       raw: { id, title, date, details },
     };
   });
-  return withCompanyName(jobs, [["page", pageName(res.text)]]);
+  return withCompanyName(jobs, [["page", pageName(res.body)]]);
 }
 
 interface ListedJob {
@@ -68,7 +68,7 @@ export function listedDate(text: string | null): string | null {
 export async function fetchDescription(companyBoardId: string, id: string): Promise<FetchDescriptionResult> {
   const res = await getTextRetrying(`${HOST}/${companyBoardId}/${encodeURIComponent(id)}`);
   if (!res.ok) return res.status === 404 ? { ok: false, reason: "job not found (404)", status: 404 } : res;
-  const [, description] = res.text.match(/<sub>[^<]*<\/sub><\/h3>\s*<p class="job_snippet">([\s\S]*?)<\/p>\s*<a href="[^"]*\/apply"/) ?? [];
+  const [, description] = res.body.match(/<sub>[^<]*<\/sub><\/h3>\s*<p class="job_snippet">([\s\S]*?)<\/p>\s*<a href="[^"]*\/apply"/) ?? [];
   return { ok: true, description: description?.trim() || null };
 }
 

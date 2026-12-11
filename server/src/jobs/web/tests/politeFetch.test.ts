@@ -215,10 +215,10 @@ describe("hosts never requested", () => {
             })
           : new Response("<h1>Forbidden</h1>", { status: 403, headers: { "content-type": "text/html" } }),
     );
-    const api = await politeGet("https://api.example.com/api", { json: { query: "{ x }" }, retries: 0 });
+    const api = await politeGet("https://api.example.com/api", { json: { query: "{ x }" } });
     assert.ok(!api.ok);
     assert.equal(api.errorBody, '{"errors":[{"message":"Invalid Client Credentials."}]}');
-    const page = await politeGet("https://api.example.com/page", { retries: 0 });
+    const page = await politeGet("https://api.example.com/page");
     assert.ok(!page.ok);
     assert.equal(page.errorBody, undefined);
   });
@@ -289,12 +289,10 @@ describe("from the security review", () => {
     assert.ok(pulled <= 7_000_000, `read ${pulled} bytes`);
   });
 
-  it("reads a sitemap up to the larger limit it asks for, and no further", async () => {
-    const body = (size: number) => new Response(new Uint8Array(size).fill(97), { headers: { "content-length": String(size) } });
-    serve((url) => (url.endsWith("/robots.txt") ? new Response("") : body(url.endsWith("/six") ? 6_000_000 : 60_000_000)));
+  it("refuses a body whose declared length is past the size limit", async () => {
+    const big = () => new Response(new Uint8Array(6_000_000).fill(97), { headers: { "content-length": "6000000" } });
+    serve((url) => (url.endsWith("/robots.txt") ? new Response("") : big()));
     assert.equal((await politeGet("https://acme.com.au/six")).ok, false);
-    assert.equal((await politeGet("https://acme.com.au/six", { maxBytes: 50_000_000 })).ok, true);
-    assert.equal((await politeGet("https://acme.com.au/sixty", { maxBytes: 50_000_000 })).ok, false);
   });
 
   it("refuses names with several trailing dots and cluster or reverse-DNS names", () => {

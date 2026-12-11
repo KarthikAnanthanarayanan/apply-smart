@@ -19,7 +19,7 @@ export function geminiClient(): GoogleGenAI {
 // Looked up on each request, so a test that swaps globalThis.fetch after the client exists still gets its stand-in.
 const globalFetch: typeof fetch = (input, init) => globalThis.fetch(input, init);
 
-// Every Gemini request goes through this: it times out a request Gemini never answers, and turns a 429 or 503 into a GeminiBusyError for withRetries.
+// Every Gemini request goes through this: it turns a 429 or 503 into a GeminiBusyError for the caller to retry.
 export const busyAwareFetch =
   (transport: typeof fetch): typeof fetch =>
   async (input, init) => {

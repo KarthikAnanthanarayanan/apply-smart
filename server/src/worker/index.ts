@@ -34,8 +34,8 @@ import {
   isLastAttempt,
   logFailure,
   queueEmbeddingIfSyncsDone,
+  queueForUser,
   queueNext,
-  queueResumeParse,
   runStep,
   startBoss,
 } from "./queues.js";
@@ -68,7 +68,6 @@ await boss.work(DISPATCH_JOB_SYNCS, () =>
       byBoard.set(company.job_board, boardCompanies);
     }
 
-    // Queues each company in the required board queue in batches.
     let queued = 0;
     for (const [board, boardCompanies] of byBoard) {
       for (let start = 0; start < boardCompanies.length; start += INSERT_BATCH_SIZE) {
@@ -153,7 +152,8 @@ const parseOptions = {
   notifyPollingIntervalSeconds: NOTIFY_POLLING_SECONDS,
 } as const;
 await boss.work<ParseResumeData, void, { includeMetadata: true }>(PARSE_RESUME, parseOptions, async ([job]) => {
-  await logFailure(job!.name, () => runOnDemand(() => parseResume((data) => queueResumeParse(boss, data), job!.data, isLastAttempt(job!))));
+  const queue = (data: ParseResumeData) => queueForUser(boss, PARSE_RESUME, data);
+  await logFailure(job!.name, () => runOnDemand(() => parseResume(queue, job!.data, isLastAttempt(job!))));
 });
 
 await boss.work(DISCOVER_COMPANIES, () => logFailure(DISCOVER_COMPANIES, discoverCompanies));
@@ -184,6 +184,5 @@ async function shutdown(signal: NodeJS.Signals): Promise<void> {
   await closeDatabasePool().catch((err) => console.error("The database pool did not close cleanly:", err));
 }
 
-// OS stops for quick shutdown.
 process.on("SIGINT", (signal) => void shutdown(signal));
 process.on("SIGTERM", (signal) => void shutdown(signal));

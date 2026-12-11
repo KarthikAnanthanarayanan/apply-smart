@@ -6,8 +6,6 @@ import {
   draftAfterFailedSave,
   draftChanged,
   draftFromProfile,
-  draftProblem,
-  graduationText,
   monthYear,
   profileFromDraft,
   readDates,
@@ -79,11 +77,6 @@ describe("profile draft", () => {
     expect(sent.projects).toHaveLength(1);
   });
 
-  it("needs a role", () => {
-    expect(draftProblem({ ...draftFromProfile(saved), roles: [] })).toBe("Add at least one role first");
-    expect(draftProblem(draftFromProfile(saved))).toBeNull();
-  });
-
   it("notices changes but not blank rows or spacing", () => {
     const draft = draftFromProfile(saved);
     expect(draftChanged(draft, draftFromProfile(saved))).toBe(false);
@@ -94,10 +87,7 @@ describe("profile draft", () => {
 });
 
 describe("education and dates", () => {
-  it("shows a year, or Expected and the year while still studying", () => {
-    expect(graduationText(2027, false)).toBe("Expected 2027");
-    expect(graduationText("2021", true)).toBe("2021");
-    expect(graduationText(null, false)).toBe("");
+  it("takes a year still to come as still studying", () => {
     expect(completedBy("2027", new Date("2026-12-05"))).toBe(false);
     expect(completedBy("2026", new Date("2026-12-05"))).toBe(true);
     expect(completedBy("", new Date("2026-12-05"))).toBe(true);

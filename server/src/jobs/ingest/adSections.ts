@@ -216,7 +216,7 @@ interface Line {
 // a section of its own under its heading: one whose heading says nothing is the job's.
 function adLines(raw: unknown): Line[] {
   const lines: Line[] = [];
-  const add = (text: string, start: Side | "opening", section = start) => {
+  const add = (text: string, section: Side | "opening") => {
     let side = section;
     for (const line of text.split("\n")) {
       const trimmed = line.trim();
@@ -232,7 +232,7 @@ function adLines(raw: unknown): Line[] {
       const heading = stringOrNull(list.text) ?? "";
       const side = headingSide(heading) ?? "involves";
       const content = stringOrNull(list.content);
-      add([heading, content ? htmlToText(content) : ""].filter(Boolean).join("\n"), side, side);
+      add([heading, content ? htmlToText(content) : ""].filter(Boolean).join("\n"), side);
     }
     add(stringOrNull(raw.additionalPlain) ?? "", "opening");
     return lines;

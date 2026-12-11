@@ -36,19 +36,20 @@ export class GeminiRefusedError extends Error {
 
 // Whether a 429 body names a per-day quota (rather than a per-minute one) in its quotaId.
 export function isDailyQuota(body: string): boolean {
-  let parsed: unknown;
+  let details: unknown;
   try {
-    parsed = JSON.parse(body);
+    details = JSON.parse(body)?.error?.details;
   } catch {
     return false;
   }
-  const details = (parsed as { error?: { details?: unknown } } | null)?.error?.details;
-  if (!Array.isArray(details)) return false;
-  return details.some(
-    (detail: { violations?: unknown }) =>
-      Array.isArray(detail?.violations) &&
-      detail.violations.some(
-        (violation: { quotaId?: unknown }) => typeof violation?.quotaId === "string" && violation.quotaId.includes("PerDay"),
-      ),
+  return (
+    Array.isArray(details) &&
+    details.some(
+      (detail: { violations?: unknown }) =>
+        Array.isArray(detail?.violations) &&
+        detail.violations.some(
+          (violation: { quotaId?: unknown }) => typeof violation?.quotaId === "string" && violation.quotaId.includes("PerDay"),
+        ),
+    )
   );
 }

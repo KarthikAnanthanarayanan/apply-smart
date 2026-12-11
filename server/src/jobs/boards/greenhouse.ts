@@ -11,7 +11,7 @@ import {
   type FetchJobsResult,
 } from "./shared/http.js";
 import { withMetadata } from "../metadata.js";
-import { cleanName, getText, pageName, spelledName, withCompanyName, wordKey } from "./shared/names.js";
+import { cleanName, nameOnPage, pageName, spelledName, withCompanyName, wordKey } from "./shared/names.js";
 import { placeJob } from "../location/normalise.js";
 
 export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult> {
@@ -70,13 +70,7 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
         return info.ok && isRecord(info.body) ? stringOrNull(info.body.name) : null;
       },
     ],
-    [
-      "page",
-      async () => {
-        const html = await getText(`https://job-boards.greenhouse.io/${encodeURIComponent(companyBoardId)}`);
-        return html && pageName(html);
-      },
-    ],
+    ["page", nameOnPage(`https://job-boards.greenhouse.io/${encodeURIComponent(companyBoardId)}`, pageName)],
     // A board named for its use ("Teneo external feed for LinkedIn", "Third-Party Job Posts") still says the company
     // in its own text: the words of its name or a job's introduction that spell the start of its id.
     ["board", boardIdIn(res.body.jobs, companyBoardId)],

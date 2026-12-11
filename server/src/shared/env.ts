@@ -37,32 +37,19 @@ export const numberSettings = {
   syncConcurrencyMax: () => readPositiveInt("SYNC_CONCURRENCY_MAX"),
 };
 
-const DEFAULT_EMBEDDING_MODEL = "gemini-embedding-2";
+let gemini: ReturnType<typeof readGeminiSettings> | undefined;
 
-interface GeminiSettings {
-  apiKey: string;
-  model: string;
-  embeddingModel: string;
+export function geminiSettings() {
+  return (gemini ??= readGeminiSettings());
 }
 
-let gemini: GeminiSettings | undefined;
-
-export function geminiSettings(): GeminiSettings {
-  gemini ??= readGeminiSettings();
-  return gemini;
-}
-
-export function readGeminiSettings(): GeminiSettings {
+export function readGeminiSettings() {
   // Mock runs never reach Google, so they need no key or model.
-  const offline = geminiMode() === "mock";
-  const [apiKey, model] = offline
-    ? [process.env.GEMINI_API_KEY?.trim() || "offline", process.env.GEMINI_MODEL?.trim() || "offline"]
-    : requireEnv("GEMINI_API_KEY", "GEMINI_MODEL");
-  return {
-    apiKey,
-    model,
-    embeddingModel: process.env.GEMINI_EMBEDDING_MODEL?.trim() || DEFAULT_EMBEDDING_MODEL,
-  };
+  const [apiKey, model] =
+    geminiMode() === "mock"
+      ? [process.env.GEMINI_API_KEY?.trim() || "offline", process.env.GEMINI_MODEL?.trim() || "offline"]
+      : requireEnv("GEMINI_API_KEY", "GEMINI_MODEL");
+  return { apiKey, model, embeddingModel: process.env.GEMINI_EMBEDDING_MODEL?.trim() || "gemini-embedding-2" };
 }
 
 // The worker and API call this at startup, so a missing or unusable setting stops them straight away instead of

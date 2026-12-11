@@ -8,17 +8,10 @@ const quotaResetsAt = new Map<string, number>();
 
 const quotaKey = (work: GeminiWork, model?: string) => (model ? `${work}:${model}` : work);
 
-// Throws GeminiDailyQuotaError while Google's daily quota for this work (and model) is used up.
+// Throws GeminiDailyQuotaError, without calling Gemini, while Google's daily quota for this work (and model) is used up.
 export function checkDailyQuota(work: GeminiWork, model?: string): void {
-  const resetsAt = dailyLimitResetsAt(work, model);
-  if (resetsAt !== null) throw new GeminiDailyQuotaError(work, resetsAt);
-}
-
-// When this work (on this model) would be refused without calling Gemini, until the time it's allowed again: Google's
-// daily quota is used up. Null while a request may go.
-export function dailyLimitResetsAt(work: GeminiWork, model?: string): number | null {
   const resetsAt = quotaResetsAt.get(quotaKey(work, model)) ?? 0;
-  return resetsAt > Date.now() ? resetsAt : null;
+  if (resetsAt > Date.now()) throw new GeminiDailyQuotaError(work, resetsAt);
 }
 
 // Records a daily 429: this work (on this model) is skipped until the quota resets (logged once).

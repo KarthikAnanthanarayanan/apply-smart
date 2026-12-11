@@ -11,7 +11,7 @@ import {
   type FetchJobsResult,
 } from "./shared/http.js";
 import { withMetadata } from "../metadata.js";
-import { getText, hiringOrganization, jobPageOn, pageName, withCompanyName } from "./shared/names.js";
+import { hiringOrganization, jobPageOn, nameOnPage, pageName, withCompanyName } from "./shared/names.js";
 import { joinAddress, placeJob } from "../location/normalise.js";
 
 export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult> {
@@ -49,14 +49,7 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
   // board's GraphQL API names the organisation, and the board's page is titled "Lorikeet Jobs".
   const jobPage = jobPageOn(jobs, "jobs.ashbyhq.com");
   return withCompanyName(jobs, [
-    [
-      "hiring organisation",
-      jobPage &&
-        (async () => {
-          const html = await getText(jobPage);
-          return html && hiringOrganization(html);
-        }),
-    ],
+    ["hiring organisation", jobPage && nameOnPage(jobPage, hiringOrganization)],
     [
       "board",
       async () => {
@@ -70,12 +63,6 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
         return isRecord(res.body.data.organization) ? stringOrNull(res.body.data.organization.name) : null;
       },
     ],
-    [
-      "page",
-      async () => {
-        const html = await getText(`https://jobs.ashbyhq.com/${encodeURIComponent(companyBoardId)}`);
-        return html && pageName(html);
-      },
-    ],
+    ["page", nameOnPage(`https://jobs.ashbyhq.com/${encodeURIComponent(companyBoardId)}`, pageName)],
   ]);
 }

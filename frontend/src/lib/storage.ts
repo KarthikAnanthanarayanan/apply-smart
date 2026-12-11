@@ -14,11 +14,7 @@ function storageFor(kind: Kind): Storage | null {
 }
 
 export function readStored(kind: Kind, key: string): string | null {
-  try {
-    return storageFor(kind)?.getItem(key) ?? null;
-  } catch {
-    return null;
-  }
+  return storageFor(kind)?.getItem(key) ?? null;
 }
 
 export function writeStored(kind: Kind, key: string, value: string | null): void {
@@ -26,7 +22,5 @@ export function writeStored(kind: Kind, key: string, value: string | null): void
     const storage = storageFor(kind);
     if (value === null) storage?.removeItem(key);
     else storage?.setItem(key, value);
-  } catch {
-    return;
-  }
+  } catch {}
 }

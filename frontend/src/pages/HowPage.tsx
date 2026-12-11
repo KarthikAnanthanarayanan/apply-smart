@@ -45,9 +45,7 @@ function dropBalls(step: Element, timers: ReturnType<typeof setTimeout>[]) {
       ball.querySelectorAll<SVGAnimationElement>("animateMotion, animate").forEach((animation) => {
         try {
           animation.beginElement();
-        } catch {
-          return;
-        }
+        } catch {}
       });
     timers.push(setTimeout(go, Number(ball.dataset.delay) || 0));
   });

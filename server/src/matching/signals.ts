@@ -41,8 +41,7 @@ function singular(word: string): string {
 
 // ---- Field ----
 
-const FIELDS = ["tech", "health", "trades", "business", "marketing", "education", "hospitality", "design", "engineering", "other"] as const;
-export type Field = (typeof FIELDS)[number];
+type Field = "tech" | "health" | "trades" | "business" | "marketing" | "education" | "hospitality" | "design" | "engineering" | "other";
 
 // Tried in order on a title: the first that matches gives its field.
 const FIELD_PATTERNS: [Field, RegExp][] = [
@@ -174,9 +173,4 @@ export function stageRoleTitle(normalised: string): string {
 // The same for one of a user's roles: the role, its field and the user's grade.
 export function roleSummaryText(normalisedRole: string, grade: number): string {
   return summary(normalisedRole, GRADE_WORDS[grade] ?? "any");
-}
-
-// The same title for one of a user's roles.
-export function roleTitleText(normalisedRole: string): string {
-  return cleanTitle(normalisedRole);
 }

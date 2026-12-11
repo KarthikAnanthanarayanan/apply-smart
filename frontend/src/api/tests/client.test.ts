@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { requestAt, respondWith } from "../../../project/tests/support/fetchMock";
+import { respondWith } from "../../../project/tests/support/fetchMock";
 import { ApiError, errorMessage, request } from "../client";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -8,9 +8,9 @@ describe("request", () => {
   it("sends the bearer token and returns the body", async () => {
     const fetchMock = respondWith(200, { ok: true });
     await expect(request("/profile", { token: "tok" })).resolves.toEqual({ ok: true });
-    const { url, headers } = requestAt(fetchMock);
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("/api/v1/profile");
-    expect(headers.authorization).toBe("Bearer tok");
+    expect((init.headers as Record<string, string>).authorization).toBe("Bearer tok");
   });
 
   it("raises the server's error message with its status", async () => {

@@ -16,13 +16,13 @@ function quote(value: string): string {
 
 // values split into batches small enough for one request's in.(...) list: at most MAX_VALUES values, and at most
 // MAX_ENCODED_CHARS once URL-encoded (a single longer value goes alone).
-export function inListBatches(values: readonly string[], maxValues = MAX_VALUES, maxChars = MAX_ENCODED_CHARS): string[][] {
+export function inListBatches(values: readonly string[]): string[][] {
   const batches: string[][] = [];
   let batch: string[] = [];
   let chars = 0;
   for (const value of values) {
     const size = encodeURIComponent(quote(value)).length + 3; // and its encoded comma
-    if (batch.length > 0 && (batch.length >= maxValues || chars + size > maxChars)) {
+    if (batch.length > 0 && (batch.length >= MAX_VALUES || chars + size > MAX_ENCODED_CHARS)) {
       batches.push(batch);
       batch = [];
       chars = 0;

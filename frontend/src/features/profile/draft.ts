@@ -86,13 +86,6 @@ export function readDates(dates: string): { start: string | null; end: string | 
   };
 }
 
-// "Expected 2027" while studying, else the year.
-export function graduationText(year: number | string | null, completed: boolean): string {
-  const y = String(year ?? "").trim();
-  if (!y) return "";
-  return completed ? y : `Expected ${y}`;
-}
-
 function roleDraft(role: ProfileRole): RoleDraft {
   return { title: role.title, company: role.company ?? "", dates: datesText(role.start, role.end), points: role.highlights };
 }
@@ -173,10 +166,6 @@ export function profileFromDraft(draft: Draft): ConfirmedProfile {
       })
       .filter((project) => project.description),
   };
-}
-
-export function draftProblem(draft: Draft): string | null {
-  return draft.roles.length === 0 ? "Add at least one role first" : null;
 }
 
 // What the profile would save, so blank rows and spacing don't count as a change.

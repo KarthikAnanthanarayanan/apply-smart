@@ -39,7 +39,6 @@ export async function queryInParallel<R extends object>(text: string, values: un
   }
 }
 
-// Runs one statement on the pool.
 export async function query<R extends object>(text: string, values: unknown[]): Promise<{ rows: R[] }> {
   return databasePool().query<R>(text, values);
 }

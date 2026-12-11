@@ -1,5 +1,4 @@
-import type { JobBoard } from "./boards/shared/http.js";
-import type { FetchJobsResult } from "./boards/shared/http.js";
+import type { FetchJobsResult, JobBoard } from "./boards/shared/http.js";
 
 interface NamedBoard {
   job_board: JobBoard;

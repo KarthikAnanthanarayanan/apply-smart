@@ -14,18 +14,17 @@ import { errorMessage } from "../../shared/errors.js";
 import { query } from "../../shared/database.js";
 
 interface EmbedResult {
-  embedded: number; // vector
+  embedded: number;
   errors: string[];
   quotaReached: boolean; // Gemini's daily quota ran out and the rest will be embedded tmrw (429)
 }
 
-// Generics function that can embed anything in batches (just gotto pass in items and function to save, convert ot right format and embed connection)
 async function embedInBatches<T>(
   items: T[],
   toText: (item: T) => string,
   save: (items: T[], vectors: number[][]) => Promise<void>,
   label: string,
-  embed: (texts: string[]) => Promise<number[][]> = embedContent,
+  embed: (texts: string[]) => Promise<number[][]>,
   size = embedBatchSize(),
 ): Promise<EmbedResult> {
   const result: EmbedResult = { embedded: 0, errors: [], quotaReached: false };
@@ -50,7 +49,7 @@ async function embedInBatches<T>(
 export const jobContentEmbeddingDeps = {
   loadUnembeddedJobContents,
   saveJobContentEmbeddings,
-  embed: embedContent as (texts: string[]) => Promise<number[][]>,
+  embed: embedContent,
 };
 
 // page: content keys loaded at once (each with its job's board data); pauseMs: the wait after each page; batch: embed
@@ -110,7 +109,7 @@ const summaryVector = (embedding: number[]) => toVector(embedding.slice(0, SUMMA
 export const roleSummaryEmbeddingDeps = {
   loadRoleSummaries,
   saveRoleSummaries,
-  embed: embedContent as (texts: string[]) => Promise<number[][]>,
+  embed: embedContent,
 };
 
 // Embeds the role summaries (signals.ts) role_summaries doesn't have yet, as job summaries are embedded, so the two
@@ -143,10 +142,10 @@ export const titleEmbeddingDeps = {
         [],
       )
     ).rows.map((row) => row.title),
-  embed: embedContent as (texts: string[]) => Promise<number[][]>,
+  embed: embedContent,
 };
 
-// Embeds the titles titleMatch compares (signals.ts: roleTitleText, jobTitleText) that title_embeddings doesn't have
+// Embeds the titles titleMatch compares (signals.ts: cleanTitle, jobTitleText) that title_embeddings doesn't have
 // yet, each once for every user and job with it, as summaries are, and says which of them it has now (stored). Null:
 // every job title without one, each request a batch of size (embedByBatch's, nightly).
 export async function embedTitles(
@@ -195,7 +194,7 @@ async function embedNew<Row>(
 export const jobSummaryEmbeddingDeps = {
   loadUnembeddedJobSummaries,
   saveJobSummaryEmbeddings,
-  embed: embedContent as (texts: string[]) => Promise<number[][]>,
+  embed: embedContent,
 };
 
 // Embeds the summaries (signals.ts) of jobs still without a summary embedding, of these summaries or of every job, once

@@ -34,9 +34,19 @@ export async function fetchJobs(companyBoardId: string, get: Get = politeGet): P
     for (const listed of readListing(res.text, companyBoardId)) {
       if (seen.has(listed.id)) continue;
       seen.add(listed.id);
-      jobs.push(toJob(listed, base));
+      const raw = { ...listed };
+      jobs.push({
+        boardJobId: listed.id,
+        title: listed.title,
+        ...placeJob({ locations: [{ text: listed.location }] }),
+        ...withMetadata("pageup", raw, listed.title),
+        applyUrl: `${base}/job/${listed.id}/${listed.slug}`,
+        updatedAt: null, // the listing gives when a job closes, not when it was posted: ingestion dates it when first seen
+        raw,
+      });
     }
-    if (!hasMorePages(res.text, page)) break;
+    // The page's "More Jobs" button offers the next page.
+    if (!new RegExp(`\\bmore-link\\b[^>]*\\bdata-page\\s*=\\s*["']${page + 1}["']`, "i").test(res.text)) break;
     if (page >= MAX_PAGES) return { ok: false, reason: `more than ${MAX_PAGES * PAGE_ITEMS} jobs` };
   }
   // PageUp clients name their own sites' places ("Clayton campus", "Parkville"): on a board with jobs placed in
@@ -97,24 +107,6 @@ function siteName(location: string | null): string | null {
       .replace(/\s+/g, " ")
       .trim() || null
   );
-}
-
-// Whether the page's "More Jobs" button offers the next page.
-function hasMorePages(html: string, page: number): boolean {
-  return new RegExp(`\\bmore-link\\b[^>]*\\bdata-page\\s*=\\s*["']${page + 1}["']`, "i").test(html);
-}
-
-function toJob(listed: ListedJob, base: string): AtsJob {
-  const raw = { ...listed };
-  return {
-    boardJobId: listed.id,
-    title: listed.title,
-    ...placeJob({ locations: [{ text: listed.location }] }),
-    ...withMetadata("pageup", raw, listed.title),
-    applyUrl: `${base}/job/${listed.id}/${listed.slug}`,
-    updatedAt: null, // the listing gives when a job closes, not when it was posted: ingestion dates it when first seen
-    raw,
-  };
 }
 
 // The ad on the job's own page: the content of <div id="job-content">, its nested blocks included.

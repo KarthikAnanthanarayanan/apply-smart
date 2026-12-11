@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { EMBEDDING_DIMENSIONS } from "./embed.js";
 import { readFileSync, writeFileSync } from "node:fs";
 import type { Level } from "../../../resumes/profile.js";
+import type { GeminiWork } from "./errors.js";
 
 // GEMINI_MODE=mock: answers Gemini's REST requests here, without the network. The same request always gets the same
 // answer. Generation answers are built from the request's responseJsonSchema, so they pass the same validation a
@@ -13,17 +14,16 @@ import type { Level } from "../../../resumes/profile.js";
 //   timeout: no answer until the request's own timeout aborts it
 //   malformed: text that isn't JSON
 //   empty: no candidates at all
-//   partial: a scoring or rewrite answer missing its last item
+//   partial: an embedding answer missing its first text's (a generation answer is whole)
 const MOCK_FAULTS = ["429", "429-daily", "500", "503", "timeout", "malformed", "empty", "partial"] as const;
 type MockFault = (typeof MOCK_FAULTS)[number];
-type Work = "generation" | "embedding";
 
 // Faults queued for the next requests, per kind of work, taken one per request. Tests in this process push them with
 // queueMockFaults; another process (the API or the worker under an e2e test) reads them from GEMINI_MOCK_FAULT_FILE,
 // a JSON file {"generation": ["429", ...], "embedding": [...]} rewritten as each is taken.
-const queued: Record<Work, MockFault[]> = { generation: [], embedding: [] };
+const queued: Record<GeminiWork, MockFault[]> = { generation: [], embedding: [] };
 
-export function queueMockFaults(work: Work, ...faults: MockFault[]): void {
+export function queueMockFaults(work: GeminiWork, ...faults: MockFault[]): void {
   queued[work].push(...faults);
 }
 
@@ -32,14 +32,14 @@ export function clearMockFaults(): void {
   queued.embedding.length = 0;
 }
 
-function nextFault(work: Work, requestText: string): MockFault | null {
+function nextFault(work: GeminiWork, requestText: string): MockFault | null {
   // A marker in the request itself, e.g. a resume containing [[gemini:500]], faults every request carrying it.
   const marked = requestText.match(/\[\[gemini:([a-z0-9-]+)\]\]/)?.[1];
   if (marked && (MOCK_FAULTS as readonly string[]).includes(marked)) return marked as MockFault;
   if (queued[work].length > 0) return queued[work].shift()!;
   const file = process.env.GEMINI_MOCK_FAULT_FILE?.trim();
   if (!file) return null;
-  let faults: Partial<Record<Work, string[]>>;
+  let faults: Partial<Record<GeminiWork, string[]>>;
   try {
     faults = JSON.parse(readFileSync(file, "utf8"));
   } catch {
@@ -52,52 +52,38 @@ function nextFault(work: Work, requestText: string): MockFault | null {
   return fault as MockFault;
 }
 
-// How long a generation answer takes in mock mode (GEMINI_MOCK_GENERATE_MS, default none), so an e2e test sees parses
-// queue as they would against the real API.
-function generateDelayMs(env: NodeJS.ProcessEnv = process.env): number {
-  const ms = Number(env.GEMINI_MOCK_GENERATE_MS?.trim() || 0);
-  return Number.isFinite(ms) && ms > 0 ? ms : 0;
-}
-
 // The fetch the Gemini SDK uses in mock mode.
 export const mockFetch: typeof fetch = async (input, init) => {
   const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
   const body = JSON.parse(typeof init?.body === "string" ? init.body : "{}") as GeminiRequestBody;
-  const work: Work = /:(batchEmbedContents|embedContent)\b/.test(url) ? "embedding" : "generation";
+  const work: GeminiWork = /:(batchEmbedContents|embedContent)\b/.test(url) ? "embedding" : "generation";
   const fault = nextFault(work, JSON.stringify(body));
   if (fault) return faultResponse(fault, init?.signal ?? undefined, work, body);
-  const delay = work === "generation" ? generateDelayMs() : 0;
-  if (delay) await sleep(delay, undefined, { signal: init?.signal ?? undefined });
+  // How long a generation answer takes (GEMINI_MOCK_GENERATE_MS, default none), so an e2e test sees parses queue as they
+  // would against the real API.
+  const delay = work === "generation" ? Number(process.env.GEMINI_MOCK_GENERATE_MS?.trim() || 0) : 0;
+  if (delay > 0 && Number.isFinite(delay)) await sleep(delay, undefined, { signal: init?.signal ?? undefined });
   if (work === "embedding") return json(200, { embeddings: embeddingTexts(body).map((text) => ({ values: mockEmbedding(text) })) });
   if (!/:generateContent\b/.test(url)) return json(404, { error: { code: 404, message: `mock Gemini has no ${url}` } });
   return json(200, generationResponse(JSON.stringify(mockAnswer(body)), body));
 };
 
-export interface GeminiRequestBody {
+interface GeminiRequestBody {
   contents?: { parts?: { text?: string }[] }[];
   systemInstruction?: { parts?: { text?: string }[] };
   generationConfig?: { responseJsonSchema?: JsonSchema };
   requests?: { content?: { parts?: { text?: string }[] } }[];
 }
 
-export function requestText(body: GeminiRequestBody): string {
+function requestText(body: GeminiRequestBody): string {
   return (body.contents ?? [])
     .flatMap((c) => c.parts ?? [])
     .map((p) => p.text ?? "")
     .join("\n");
 }
 
-export function embeddingTexts(body: GeminiRequestBody): string[] {
+function embeddingTexts(body: GeminiRequestBody): string[] {
   return (body.requests ?? []).map((r) => (r.content?.parts ?? []).map((p) => p.text ?? "").join("\n"));
-}
-
-// What a request is for, from the answer it asks for: for logs and the real-call ledger.
-export function requestPurpose(url: string, body: GeminiRequestBody): string {
-  if (/:(batchEmbedContents|embedContent)\b/.test(url)) return `embeddings (${embeddingTexts(body).length} texts)`;
-  const schema = body.generationConfig?.responseJsonSchema;
-  const props = schema?.properties ?? schema?.items?.properties ?? {};
-  if ("suggested_roles" in props) return "resume parse";
-  return "generation";
 }
 
 // A deterministic unit vector for a text: the normalised sum of one hash-seeded vector per word, so texts sharing
@@ -142,7 +128,12 @@ function generationResponse(text: string, body: GeminiRequestBody): Record<strin
   };
 }
 
-async function faultResponse(fault: MockFault, signal: AbortSignal | undefined, work: Work, body: GeminiRequestBody): Promise<Response> {
+async function faultResponse(
+  fault: MockFault,
+  signal: AbortSignal | undefined,
+  work: GeminiWork,
+  body: GeminiRequestBody,
+): Promise<Response> {
   switch (fault) {
     case "429":
       return json(429, { error: { code: 429, message: "mock: per-minute quota", details: [{ violations: [{ quotaId: "PerMinute" }] }] } });
@@ -164,16 +155,14 @@ async function faultResponse(fault: MockFault, signal: AbortSignal | undefined, 
       return json(200, generationResponse("{not json", body));
     case "empty":
       return json(200, work === "embedding" ? { embeddings: [] } : { candidates: [] });
-    case "partial": {
+    case "partial":
       if (work === "embedding")
         return json(200, {
           embeddings: embeddingTexts(body)
             .slice(1)
             .map((t) => ({ values: mockEmbedding(t) })),
         });
-      const answer = mockAnswer(body);
-      return json(200, generationResponse(JSON.stringify(Array.isArray(answer) ? answer.slice(0, -1) : answer), body));
-    }
+      return json(200, generationResponse(JSON.stringify(mockAnswer(body)), body));
   }
 }
 
@@ -182,7 +171,6 @@ async function faultResponse(fault: MockFault, signal: AbortSignal | undefined, 
 interface JsonSchema {
   type?: string | string[];
   properties?: Record<string, JsonSchema>;
-  required?: string[];
   items?: JsonSchema;
   enum?: unknown[];
   anyOf?: JsonSchema[];
@@ -190,34 +178,24 @@ interface JsonSchema {
   maxItems?: number;
   minimum?: number;
   maximum?: number;
-  minLength?: number;
-  default?: unknown;
 }
 
 function mockAnswer(body: GeminiRequestBody): unknown {
-  const schema = body.generationConfig?.responseJsonSchema ?? { type: "object", properties: {} };
-  const text = requestText(body);
-  const context: AnswerContext = { text, system: (body.systemInstruction?.parts ?? []).map((p) => p.text ?? "").join("\n") };
-  if (schema.type === "array") {
-    const count = Number(text.match(/return exactly (\d+)/i)?.[1] ?? 1);
-    return Array.from({ length: count }, (_, i) => valueFor(schema.items ?? {}, { ...context, index: i }, ""));
-  }
-  return valueFor(schema, context, "");
+  return valueFor(body.generationConfig?.responseJsonSchema ?? { type: "object", properties: {} }, { text: requestText(body) }, "");
 }
 
 interface AnswerContext {
   text: string;
-  system: string;
   index?: number;
 }
 
 function valueFor(schema: JsonSchema, context: AnswerContext, key: string): unknown {
-  if (schema.anyOf) {
-    const nonNull = schema.anyOf.find((option) => option.type !== "null");
-    return key === "candidate_name" || !nonNull ? null : valueFor(nonNull, context, key);
-  }
   // The name a resume gives is left out, so the summary check never asks again.
   if (key === "candidate_name") return null;
+  if (schema.anyOf) {
+    const nonNull = schema.anyOf.find((option) => option.type !== "null");
+    return nonNull ? valueFor(nonNull, context, key) : null;
+  }
   const special = semanticValue(schema, context, key);
   if (special !== undefined) return special;
   if (schema.enum) return schema.enum[hash(`${key}|${context.text}|${context.index}`) % schema.enum.length];

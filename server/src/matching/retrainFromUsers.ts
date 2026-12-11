@@ -104,14 +104,8 @@ function averageMistakes(users: UserForLearning[], formula: MatchFormula, includ
   const scores: number[] = [];
   for (const user of users) {
     const labelled = user.lessons.filter(include).map((lesson) => ({ id: lesson.jobId, label: lesson.label }));
-    const hasGood = labelled.some((job) => job.label === "GOOD");
-    const hasOther = labelled.some((job) => job.label !== "GOOD");
-    if (!hasGood || !hasOther) continue;
-    const list = yoursList(
-      user.jobs.map(signalsOf),
-      user.jobs.map((job) => job.job_id),
-      formula,
-    );
+    if (!labelled.some((job) => job.label === "GOOD") || labelled.every((job) => job.label === "GOOD")) continue;
+    const list = yoursList(user.jobs.map(signalsOf), user.jobs.map((job) => job.job_id), formula);
     scores.push(mistakeScore(labelled, placesInList(list)));
   }
   return scores.length === 0 ? NaN : scores.reduce((sum, score) => sum + score, 0) / scores.length;

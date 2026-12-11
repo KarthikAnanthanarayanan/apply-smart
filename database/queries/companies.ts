@@ -4,11 +4,6 @@ import { allPages } from "./pages.js";
 const PAGE_SIZE = 1_000;
 const UPSERT_BATCH_SIZE = 50;
 
-export interface DeletedCompany {
-  job_board: string;
-  company_board_id: string;
-}
-
 // Up to limit companies (all when null), by id.
 export async function loadCompanies<T>(limit: number | null): Promise<T[]> {
   const companies: T[] = [];
@@ -37,33 +32,22 @@ export async function loadSavedBoards(): Promise<Set<string>> {
   return new Set(rows.map((row) => `${row.job_board}:${String(row.company_board_id).toLowerCase()}`));
 }
 
-// Persist to the db in batches.
 export async function upsertCompanies(companies: object[]) {
   let inserted = 0;
   let failedBatches = 0;
   let failedRows = 0;
-
   for (let start = 0; start < companies.length; start += UPSERT_BATCH_SIZE) {
     const batch = companies.slice(start, start + UPSERT_BATCH_SIZE);
-    const batchLabel = `rows ${start + 1}-${start + batch.length}`;
-
     const { data, error } = await supabase
       .from("companies")
-      .upsert(batch, {
-        onConflict: "job_board,company_board_id",
-        ignoreDuplicates: true,
-      })
+      .upsert(batch, { onConflict: "job_board,company_board_id", ignoreDuplicates: true })
       .select("id");
-
     if (error) {
       failedBatches++;
       failedRows += batch.length;
-      console.error(`Upsert ${batchLabel} failed: ${error.message}`);
-      continue;
-    }
-    inserted += data.length;
+      console.error(`Upsert rows ${start + 1}-${start + batch.length} failed: ${error.message}`);
+    } else inserted += data.length;
   }
-
   return { inserted, failedBatches, failedRows };
 }
 
@@ -92,18 +76,13 @@ export async function loadFetchFailures(companyId: string): Promise<{ failures: 
 // fail on purpose when their format changes, closing nothing, and deleting one would take every job with it.
 const KEPT_WHEN_FAILING = ["prosple", "pageup", "oracle"];
 
-export async function deleteCompaniesFailingFetches(minFailures: number): Promise<DeletedCompany[]> {
-  return deleted(
-    supabase
-      .from("companies")
-      .delete()
-      .gte("fetch_failures", minFailures)
-      .not("job_board", "in", `(${KEPT_WHEN_FAILING.join(",")})`),
-  );
-}
-
-async function deleted(query: ReturnType<ReturnType<typeof supabase.from>["delete"]>): Promise<DeletedCompany[]> {
-  const { data, error } = await query.select("job_board, company_board_id");
+export async function deleteCompaniesFailingFetches(minFailures: number): Promise<{ job_board: string; company_board_id: string }[]> {
+  const { data, error } = await supabase
+    .from("companies")
+    .delete()
+    .gte("fetch_failures", minFailures)
+    .not("job_board", "in", `(${KEPT_WHEN_FAILING.join(",")})`)
+    .select("job_board, company_board_id");
   if (error) throw new Error(`Could not delete companies: ${error.message}`);
-  return data as DeletedCompany[];
+  return data;
 }

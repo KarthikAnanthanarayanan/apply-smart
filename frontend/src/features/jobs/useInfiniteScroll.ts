@@ -1,7 +1,5 @@
 import { useEffect, useRef } from "react";
 
-const LOOK_AHEAD = "600px 0px";
-
 export function useInfiniteScroll(canLoadMore: boolean, loadMore: () => void, resetKey: unknown) {
   const sentinel = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -11,7 +9,7 @@ export function useInfiniteScroll(canLoadMore: boolean, loadMore: () => void, re
       (entries) => {
         if (canLoadMore && entries.some((e) => e.isIntersecting)) loadMore();
       },
-      { rootMargin: LOOK_AHEAD },
+      { rootMargin: "600px 0px" },
     );
     observer.observe(el);
     return () => observer.disconnect();

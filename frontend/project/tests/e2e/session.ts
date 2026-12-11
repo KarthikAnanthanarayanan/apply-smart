@@ -7,20 +7,15 @@ import { frontendEnv, serverEnv } from "./env";
 // through Google, Microsoft or email. Local only: env.ts refuses a non-local URL before Playwright starts, and this
 // checks again before the service-role key is used.
 const supabaseUrl = serverEnv.SUPABASE_URL ?? "";
-function assertLocal(): void {
-  if (!isLocalUrl(supabaseUrl) || serverEnv.APP_ENV === "production") {
-    throw new Error(`Refusing to create an e2e session against ${supabaseUrl || "an unset SUPABASE_URL"}: local Supabase only.`);
-  }
+if (!isLocalUrl(supabaseUrl) || serverEnv.APP_ENV === "production") {
+  throw new Error(`Refusing to create an e2e session against ${supabaseUrl || "an unset SUPABASE_URL"}: local Supabase only.`);
 }
-
-assertLocal();
 const options = { auth: { autoRefreshToken: false, persistSession: false } };
 export const admin = createClient(supabaseUrl, serverEnv.SUPABASE_SERVICE_ROLE_KEY!, options);
 const anon = createClient(supabaseUrl, frontendEnv.VITE_SUPABASE_ANON_KEY!, options);
 
 // The admin API mints a one-time token for the user (nothing is sent to them), exchanged straight away for a session.
 export async function createSession(email: string): Promise<Session> {
-  assertLocal();
   const link = await admin.auth.admin.generateLink({ type: "magiclink", email });
   if (link.error) throw link.error;
   const { data, error } = await anon.auth.verifyOtp({ token_hash: link.data.properties.hashed_token, type: "magiclink" });

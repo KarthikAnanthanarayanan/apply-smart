@@ -1,5 +1,9 @@
 import type { Page, Route } from "@playwright/test";
+import type { Job } from "../../../src/api/jobs";
 import { passesFilters, type Filters } from "../../../src/features/jobs/filters";
+import { wait } from "../../../src/lib/motion";
+import { isLocalUrl } from "../../../src/site/localOnly";
+import { sse } from "../support/stream";
 
 // An in-memory stand-in for the API and Supabase auth, so every screen can be clicked through without the database or
 // Gemini. Its responses have the API's shapes. A scoring run is followed live on GET /matches/stream: the page's fetch
@@ -9,23 +13,6 @@ import { passesFilters, type Filters } from "../../../src/features/jobs/filters"
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.now();
 const ago = (days: number) => new Date(NOW - days * DAY).toISOString();
-
-interface Job {
-  jobId: string;
-  title: string;
-  company: string | null;
-  city: string | null;
-  state: string | null;
-  location: string | null;
-  pay: string | null;
-  logoUrl: string | null;
-  applyUrl: string | null;
-  workMode: "on_site" | "hybrid" | "remote" | null;
-  employmentType: "internship" | "graduate" | "full_time" | "part_time" | "contract" | "casual" | null;
-  postedAt: string | null;
-  isFresh: boolean;
-  listing: boolean;
-}
 
 // Logos are served by this mock: "logo" a small image, "broken" a 404 (the card falls back to the initial), null none.
 export const LOGO_HOST = "https://logos.mock.test";
@@ -258,7 +245,6 @@ const job = (j: MockJob): Job => {
   const { score: _score, ...rest } = j;
   return rest;
 };
-const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1"]);
 
 const PARSED = {
   summary: "Computer science student.",
@@ -289,7 +275,7 @@ const PARSED = {
 
 // What failNext can make fail, once: Apply's save, Undo's or Move back's, a profile save, and the scoring stream (its
 // connection dropping mid-run, the run failing, or the stream refused).
-export type Failure = "apply" | "unapply" | "confirm" | "stream-drop" | "stream-failed" | "stream-refused";
+type Failure = "apply" | "unapply" | "confirm" | "stream-drop" | "stream-failed" | "stream-refused";
 const FAILED_SENTENCES: Record<Failure, string> = {
   apply: "That job is no longer open.",
   unapply: "That job is no longer open.",
@@ -353,8 +339,6 @@ const SESSION = {
   user: { ...USER, user_metadata: { full_name: "Liam Nguyen" }, app_metadata: {} },
 };
 
-const sse = (event: string, data: unknown) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const DROP = Symbol("drop");
 
 // The page's fetch of the stream returns a Response whose body pulls each chunk from mockStreamNext, so events arrive
@@ -461,7 +445,7 @@ export async function mockApi(p: Page, batch = 3, extra = 0, options: MockOption
     yield sse("progress", progress());
     if (state.scored) yield sse("matches", { matches: scored() }); // picked up mid-run: the matches saved so far
     while (state.scoring) {
-      await sleep(stepMs);
+      await wait(stepMs);
       if (conn.closed) return;
       if (failing("stream-drop") !== null) {
         yield DROP;
@@ -510,7 +494,7 @@ export async function mockApi(p: Page, batch = 3, extra = 0, options: MockOption
 
   // Nothing leaves the machine: the employers' pages Apply opens get an empty page instead, and logos come from here.
   await p.context().route(
-    (url) => !LOCAL_HOSTS.has(url.hostname),
+    (url) => !isLocalUrl(url.href),
     (r) => r.fulfill({ status: 200, contentType: "text/html", body: "" }),
   );
   await p.context().route(`${LOGO_HOST}/**`, (r) => {
@@ -559,7 +543,7 @@ export async function mockApi(p: Page, batch = 3, extra = 0, options: MockOption
     if (path === "/profile/confirm" && method === "POST") {
       const delay = failing("confirm");
       if (delay !== null) {
-        await sleep(delay);
+        await wait(delay);
         return json(route, { error: FAILED_SENTENCES.confirm }, 503);
       }
       const body = req.postDataJSON() as Record<string, unknown>;
@@ -605,7 +589,7 @@ export async function mockApi(p: Page, batch = 3, extra = 0, options: MockOption
       state.appliedCalls.push(`${method} ${id}`);
       const delay = failing(method === "POST" ? "apply" : "unapply");
       if (delay !== null) {
-        await sleep(delay);
+        await wait(delay);
         return json(route, { error: FAILED_SENTENCES[method === "POST" ? "apply" : "unapply"] }, 404);
       }
       if (!jobs.some((j) => j.jobId === id)) return json(route, { error: "That job is no longer open." }, 404);

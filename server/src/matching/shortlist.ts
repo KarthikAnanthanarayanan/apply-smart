@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { FEATURES, SCORE_CURVE, SCORE_PIECES, type Feature, type MatchFormula } from "./matchFormula.js";
 import type { PersonStage } from "./factChecks.js";
-import { roleTitleText } from "./signals.js";
+import { cleanTitle } from "./signals.js";
 
 // Every open job scored for one user in one statement against the database, and their matches saved: no vector leaves
 // it. Each open job is read once, its summary and title compared with each of the user's roles' and its ad with their
@@ -205,6 +205,11 @@ const SAVE_SQL = `insert into job_matches as m (user_id, job_id, match_score)
     set match_score = excluded.match_score
     where m.match_score is distinct from excluded.match_score`;
 
+async function saveMatches(db: Queryable, userId: string, batch: Kept[]): Promise<number> {
+  const result = (await db.query(SAVE_SQL, [userId, batch.map((k) => k.id), batch.map((k) => k.score)])) as { rowCount?: number | null };
+  return result.rowCount ?? 0;
+}
+
 // Takes the user's matches not applied to that this run doesn't keep out of Yours: a row with feedback keeps it and loses
 // its score, any other is deleted. How many left Yours.
 const REMOVE_SQL = `with gone as (
@@ -232,7 +237,7 @@ function values(args: ScoringArgs): unknown[] {
     ...FIXED.map((name) => fixed[name]),
     ...FEATURES.map((feature) => args.formula.weights[feature]),
     ...args.roles.map((role) => role.summary),
-    ...args.roles.map((role) => roleTitleText(role.title)),
+    ...args.roles.map((role) => cleanTitle(role.title)),
   ];
 }
 
@@ -273,12 +278,6 @@ export async function scoreAndSave(
   }>(scoringSql(args.roles.length), values(args));
   const { stats, kept: keptRows } = rows[0]!;
   const kept: Kept[] = keptRows.map(([id, score, inYours]) => ({ id, score, inYours }));
-  const save = async (batch: Kept[]) => {
-    const result = (await db.query(SAVE_SQL, [args.userId, batch.map((k) => k.id), batch.map((k) => k.score)])) as {
-      rowCount?: number | null;
-    };
-    return result.rowCount ?? 0;
-  };
 
   const yours = kept.filter((k) => k.inYours).length;
   const batches = [kept.slice(0, Math.min(FIRST_SAVED, yours))];
@@ -290,7 +289,7 @@ export async function scoreAndSave(
     await onSaved({ scored: stats.scored, saved: batch, found });
   };
 
-  saved += await save(batches[0]!);
+  saved += await saveMatches(db, args.userId, batches[0]!);
   await tell(batches[0]!);
   // The rest, and the deletion, share the pool: up to concurrency statements at once, each batch told as it's saved.
   let removed = 0;
@@ -300,24 +299,14 @@ export async function scoreAndSave(
       removed = rows[0]?.removed ?? 0;
     },
     ...batches.slice(1).map((batch) => async () => {
-      const written = await save(batch); // not saved += await: the batches run at once
+      const written = await saveMatches(db, args.userId, batch); // not saved += await: the batches run at once
       saved += written;
       await tell(batch);
     }),
   ];
   await inParallel(tasks, concurrency);
-  return {
-    best: stats.best,
-    ads: stats.ads,
-    resumeMean: stats.resumeMean,
-    resumeSd: stats.resumeSd,
-    overCutoff: stats.overCutoff,
-    yours,
-    applied: kept.length - yours,
-    saved,
-    removed,
-    at: stats.at,
-  };
+  const { scored: _scored, ...fromStatement } = stats;
+  return { ...fromStatement, yours, applied: kept.length - yours, saved, removed };
 }
 
 // Runs the tasks in order, up to limit at once. After a failure no more start, and it throws the first failure once the
@@ -399,10 +388,7 @@ export async function scoreChanged(
   // In batches like a full run's, so each batch's event fits a notification (scoringEvents.ts MAX_PAYLOAD).
   for (let start = 0; start < kept.length; start += BATCH) {
     const batch = kept.slice(start, start + BATCH);
-    const result = (await db.query(SAVE_SQL, [args.userId, batch.map((k) => k.id), batch.map((k) => k.score)])) as {
-      rowCount?: number | null;
-    };
-    saved += result.rowCount ?? 0;
+    saved += await saveMatches(db, args.userId, batch);
     await onSaved({ scored: row.scored, saved: batch, found: start + batch.length });
   }
   const yours = kept.filter((k) => k.inYours).length;

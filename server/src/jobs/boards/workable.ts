@@ -10,7 +10,7 @@ import {
   type FetchJobsResult,
 } from "./shared/http.js";
 import { withMetadata } from "../metadata.js";
-import { getText, pageName, withCompanyName } from "./shared/names.js";
+import { nameOnPage, pageName, withCompanyName } from "./shared/names.js";
 import { joinAddress, placeJob } from "../location/normalise.js";
 
 export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult> {
@@ -52,12 +52,6 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
   // and its careers page is titled "Acme - Current Openings".
   return withCompanyName(jobs, [
     ["board", stringOrNull(res.body.name)],
-    [
-      "page",
-      async () => {
-        const html = await getText(`https://apply.workable.com/${encodeURIComponent(companyBoardId)}/`);
-        return html && pageName(html);
-      },
-    ],
+    ["page", nameOnPage(`https://apply.workable.com/${encodeURIComponent(companyBoardId)}/`, pageName)],
   ]);
 }

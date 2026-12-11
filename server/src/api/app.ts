@@ -11,9 +11,6 @@ import { rateLimit } from "./middleware/rateLimit.js";
 import type { ApiDeps, ApiEnv, PublicDeps } from "./types.js";
 
 export const API_PREFIX = "/api/v1";
-const DEFAULT_PORT = 3001;
-
-// Helper functions used to start the app.
 
 // The browser origins allowed to call the API from another origin, from CORS_ORIGINS: a comma-separated list such as
 // "https://applyahead.com.au,https://www.applyahead.com.au". None when unset, so only same-origin pages can call it.
@@ -23,13 +20,9 @@ export function readCorsOrigins(raw: string | undefined): string[] {
     .map((origin) => origin.trim().replace(/\/+$/, ""))
     .filter(Boolean);
   for (const origin of origins) {
-    let url: URL;
-    try {
-      url = new URL(origin);
-    } catch {
+    if (URL.parse(origin)?.origin !== origin) {
       throw new Error(`CORS_ORIGINS must list origins such as https://example.com, got "${origin}"`);
     }
-    if (url.origin !== origin) throw new Error(`CORS_ORIGINS must list origins such as https://example.com, got "${origin}"`);
   }
   return origins;
 }
@@ -45,7 +38,7 @@ export function readProxyHops(raw: string | undefined): number {
 }
 
 export function readApiPort(raw: string | undefined): number {
-  if (!raw?.trim()) return DEFAULT_PORT;
+  if (!raw?.trim()) return 3001;
   const port = Number(raw);
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
     throw new Error(`API_PORT must be a port number from 1 to 65535, got "${raw}"`);
@@ -53,14 +46,7 @@ export function readApiPort(raw: string | undefined): number {
   return port;
 }
 
-// Constructor to create app
-
-interface AppOptions {
-  corsOrigins?: string[];
-}
-
-export function createApp(deps: ApiDeps & PublicDeps, { corsOrigins = [] }: AppOptions = {}): Hono<ApiEnv> {
-  // Hono is a library for defining a router with middleware (app just holds v1 whcih holds API)
+export function createApp(deps: ApiDeps & PublicDeps, { corsOrigins = [] }: { corsOrigins?: string[] } = {}): Hono<ApiEnv> {
   const app = new Hono<ApiEnv>();
   const v1 = new Hono<ApiEnv>();
 
@@ -91,20 +77,16 @@ export function createApp(deps: ApiDeps & PublicDeps, { corsOrigins = [] }: AppO
   // Every signed-in route checks its token with Supabase, so cap requests per address before that, valid token or not.
   v1.use("*", rateLimit({ name: "API", limit: 600, windowMs: 60_000, key: (c) => deps.clientAddress(c) }));
   v1.use("*", async (c, next) => {
-    // * says that for all route URLs coming in, run this auth middleware
-    const [scheme, token] = (c.req.header("authorization") ?? "").split(" "); // scheme = type of auth (bearer = who holds the token), token = code used to see which user
-    const userId =
-      scheme?.toLowerCase() === "bearer" && token
-        ? await deps.userIdFromToken(token) // check whether userId is valid (not nessasarily whether it belongs to this user or not)
-        : null;
+    const [scheme, token] = (c.req.header("authorization") ?? "").split(" ");
+    const userId = scheme?.toLowerCase() === "bearer" && token ? await deps.userIdFromToken(token) : null;
     if (!userId) return c.json({ error: "Sign in to continue." }, 401);
-    c.set("userId", userId); // store userId
-    // Stamp this on the localStorage of the initial API process which will pass in 10 and therefore kickstart stamping on other processes it fans out
+    c.set("userId", userId);
+    // The request's Gemini embedding calls wait in the users' line, ahead of nightly work (gate.ts).
     await runOnDemand(() => next());
   });
 
   for (const routes of [resumeRoutes, profileRoutes, matchesRoutes]) v1.route("/", routes(deps));
-  app.route(API_PREFIX, v1); // register the route
+  app.route(API_PREFIX, v1);
 
   app.notFound((c) => c.json({ error: "Not found." }, 404));
   app.onError((err, c) => {

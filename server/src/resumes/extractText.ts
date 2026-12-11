@@ -23,7 +23,12 @@ export function detectFormat(bytes: Uint8Array): ResumeFormat | null {
 
 export async function extractText(bytes: Uint8Array, format: ResumeFormat): Promise<string> {
   const text = format.extension === "pdf" ? await extractPdf(bytes) : await extractDocx(bytes);
-  return normaliseWhitespace(text);
+  return text
+    .replace(/\r\n?/g, "\n")
+    .replace(/[ \t\f\v ]+/g, " ")
+    .replace(/ *\n */g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 }
 
 const MAX_PDF_PAGES = 20; // a resume is a few pages; parseResume reads about 10 pages of text
@@ -203,13 +208,4 @@ export function extractTextIsolated(
   { timeoutMs = ISOLATED_TIMEOUT_MS, heapMb = ISOLATED_HEAP_MB } = {},
 ): Promise<string> {
   return poolFor(heapMb).read(bytes, format, timeoutMs);
-}
-
-function normaliseWhitespace(text: string): string {
-  return text
-    .replace(/\r\n?/g, "\n")
-    .replace(/[ \t\f\v ]+/g, " ")
-    .replace(/ *\n */g, "\n")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
 }

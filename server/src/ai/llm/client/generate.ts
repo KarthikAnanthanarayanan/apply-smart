@@ -29,7 +29,7 @@ export async function generateContent(
     try {
       return await generateWith(model, params, index === 0 ? requester : { ...requester, again: true });
     } catch (err) {
-      if (!isRefusal(err)) throw err;
+      if (!(err instanceof GeminiDailyQuotaError || (err instanceof GeminiBusyError && err.status === 429))) throw err;
       refusals.push(err);
       const next = models[index + 1];
       // A daily quota is logged once, when it's used up (dailyQuota.ts).
@@ -40,10 +40,6 @@ export async function generateContent(
     throw new GeminiDailyQuotaError("generation", Math.min(...refusals.map((err) => (err as GeminiDailyQuotaError).resetsAt)));
   }
   throw new GeminiRefusedError(models, refusals.at(-1)!);
-}
-
-function isRefusal(err: unknown): err is GeminiDailyQuotaError | GeminiBusyError {
-  return err instanceof GeminiDailyQuotaError || (err instanceof GeminiBusyError && err.status === 429);
 }
 
 // One model: a 429 is retried once after a short wait, then thrown for the next model; a daily 429 is thrown at once

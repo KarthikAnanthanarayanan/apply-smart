@@ -25,14 +25,11 @@ export async function loadResumeStatus(
   if (!latest) return null;
   // Every attempt at a parse is over well within this. One still parsing after it lost its queued parse (the worker
   // stopped during its last attempt), and would otherwise be polled forever; uploading the file again queues it again.
-  if (latest.parse_status === "parsing" && now - Date.parse(latest.uploaded_at) > STALE_PARSE_MS) {
-    return { resumeId: latest.id, status: "failed", profile: null, fileName: fileNameOf(latest.file_path) };
-  }
-  const profile = latest.parse_status === "ready" ? asProfile(await loadParsedProfile(latest.id)) : null;
+  const stale = latest.parse_status === "parsing" && now - Date.parse(latest.uploaded_at) > STALE_PARSE_MS;
   return {
     resumeId: latest.id,
-    status: latest.parse_status,
-    profile,
+    status: stale ? "failed" : latest.parse_status,
+    profile: latest.parse_status === "ready" ? asProfile(await loadParsedProfile(latest.id)) : null,
     fileName: fileNameOf(latest.file_path),
   };
 }

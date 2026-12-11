@@ -20,8 +20,8 @@ import {
   type ScoringStats,
 } from "./shortlist.js";
 
-// Database calls, passed in so tests can run without them. A scoring run is SQL with the trained weights (weights.ts)
-// and calls no AI: confirming the profile embedded what it compares (userRoles.ts).
+// Database calls, passed in so tests can run without them. A scoring run is SQL with the trained weights and calls no
+// AI: confirming the profile embedded what it compares (userRoles.ts).
 export const scoringDeps = {
   // The model in use, read once a run (modelInUse.ts).
   loadFormula: async (): Promise<MatchFormula> => (await modelInUse()).formula,
@@ -32,14 +32,9 @@ export const scoringDeps = {
   // The scoring statement may use parallel workers; the saves after it share the pool, one less than its connections
   // at once so another run can still score.
   scoreAndSave: (args: ScoringArgs, onSaved: (progress: SavingProgress) => unknown) =>
-    scoreAndSave({ queryAll: queryInParallel, query }, args, {
-      onSaved,
-      concurrency: Math.max(1, SCORING_CONNECTIONS - 1),
-    }),
+    scoreAndSave({ queryAll: queryInParallel, query }, args, { onSaved, concurrency: Math.max(1, SCORING_CONNECTIONS - 1) }),
   scoreChanged: (args: ScoringArgs, state: ScoredState, onSaved: (progress: SavingProgress) => unknown) =>
-    scoreChanged({ queryAll: queryInParallel, query }, args, state, {
-      onSaved,
-    }),
+    scoreChanged({ queryAll: queryInParallel, query }, args, state, { onSaved }),
   loadScoredState: async (userId: string): Promise<ScoredState | null> =>
     (await query<{ s: ScoredState | null }>("select scored_state as s from profiles where id = $1", [userId])).rows[0]?.s ?? null,
   saveScoredState: async (userId: string, state: ScoredState | null) => {
@@ -51,11 +46,8 @@ export const scoringDeps = {
 // Yours matches saved), from 0 at its start, and the Yours matches each save saved, best first; the best 30 first.
 export type RunEvent = { kind: "progress"; scored: number; total: number; found: number } | { kind: "saved"; jobIds: string[] };
 
-// How a run ended, for the log: "nothing to score" is a user without a confirmed profile.
-type ScoringOutcome = "scored" | "nothing to score";
-
 export interface ScoringResult {
-  outcome: ScoringOutcome;
+  outcome: "scored" | "nothing to score"; // for the log: "nothing to score" is a user without a confirmed profile
   stats: ScoringStats | null;
   errors: string[];
 }
@@ -73,11 +65,10 @@ export function scoringInputs(loaded: unknown, parsed: ResumeProfile | null, now
   const profile = ScoringProfileSchema.safeParse(loaded);
   if (!profile.success) return null;
   const details = profileDetails(profile.data, parsed);
-  const candidate = candidateFacts(details, now);
   const saved = profile.data.profile_hash;
   return {
     roles: scoringRoles(profile.data.wanted_roles, profile.data.role_summaries),
-    candidate,
+    candidate: candidateFacts(details, now),
     // The embedding of the text the profile had when it was last confirmed; without one no job's ad counts
     // (resumeFitVsYourAverage 0).
     useProfile: saved !== null,
@@ -127,12 +118,7 @@ export async function scoreMatches(
       const yours = progress.saved.filter((match) => match.inYours).map((match) => match.id);
       found += yours.length;
       if (yours.length > 0) await onEvent({ kind: "saved", jobIds: yours });
-      await onEvent({
-        kind: "progress",
-        scored: progress.scored,
-        total: progress.scored,
-        found,
-      });
+      await onEvent({ kind: "progress", scored: progress.scored, total: progress.scored, found });
     };
     const args = scoringArgs(userId, inputs, formula ?? (await deps.loadFormula()), now);
     // An incremental run (a stale user opening the app) whose inputs and model are those of the last full run grades
@@ -161,10 +147,7 @@ export function scoringArgs(userId: string, inputs: ScoringInputs, formula: Matc
     userId,
     roles,
     useProfile,
-    grade: personGrade(
-      candidate,
-      roles.map((role) => role.title),
-    ),
+    grade: personGrade(candidate, roles.map((role) => role.title)),
     stage: candidate.stage,
     formula,
   };

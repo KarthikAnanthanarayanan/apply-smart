@@ -25,18 +25,7 @@ export const DAILY_LIMIT = "You've uploaded 5 resumes in the last 24 hours. Uplo
 export type UploadResult = { ok: true; resumeId: string; status: "parsing" | "ready" } | { ok: false; reason: string };
 
 // Database and storage calls, passed in so tests can run without them.
-export interface ResumeStore {
-  loadUploads: typeof loadUploads;
-  loadLatestResume: typeof loadLatestResume;
-  createProfileIfMissing: typeof createProfileIfMissing;
-  addResume: typeof addResume;
-  deleteResume: typeof deleteResume;
-  uploadResumeFile: typeof uploadResumeFile;
-  updateResume: typeof updateResume;
-  deleteOlderResumes: typeof deleteOlderResumes;
-}
-
-const resumeStore: ResumeStore = {
+const resumeStore = {
   loadUploads,
   loadLatestResume,
   createProfileIfMissing,
@@ -46,6 +35,7 @@ const resumeStore: ResumeStore = {
   updateResume,
   deleteOlderResumes,
 };
+export type ResumeStore = typeof resumeStore;
 
 // Stores a resume and queues it for parseResume. A file the user uploaded before (the same bytes) reuses its parse; a new
 // one is a new row of theirs in resumes, and they may add DAILY_PARSES in 24 hours. Its file is stored under the name
@@ -62,7 +52,7 @@ export async function uploadResume(
   const format = detectFormat(bytes);
   if (!format) return { ok: false, reason: UNSUPPORTED_FILE };
 
-  const fileHash = createHash("sha256").update(bytes).digest("hex"); // based on bytes (content)
+  const fileHash = createHash("sha256").update(bytes).digest("hex");
   const uploads = await store.loadUploads(userId, fileHash);
   const existing = uploads.find((row) => row.parse_status !== "failed");
   if (existing) return reuploaded(queueParse, existing, store, bytes, format.mime);
@@ -84,7 +74,6 @@ export async function uploadResume(
     throw err;
   }
 
-  // Queue for parsing!
   await queueParse({ userId, resumeId: row.id, ...(reparse && { reparse }) });
   return { ok: true, resumeId: row.id, status: "parsing" };
 }
@@ -98,10 +87,7 @@ async function reuploaded(
   mime: string,
 ): Promise<UploadResult> {
   const latest = await store.loadLatestResume(existing.user_id);
-  const isLatest = latest?.id === existing.id;
-  // existing comes from current fileHash which is built using its contents
-  // so if the current file has already been stored and is latest, just return as no parsing etc. is needed
-  if (existing.parse_status === "ready" && isLatest) return { ok: true, resumeId: existing.id, status: "ready" };
+  if (existing.parse_status === "ready" && latest?.id === existing.id) return { ok: true, resumeId: existing.id, status: "ready" };
 
   // It's the newest upload now, and a parse queued again below is timed from now (loadResumeStatus reports one still
   // parsing an hour after upload as failed). There's always a column to update: an empty update matched no row, which

@@ -2,7 +2,6 @@ import { setTimeout as sleep } from "node:timers/promises";
 import {
   getJsonRetrying,
   isRecord,
-  jobDate,
   NOT_JSON,
   PAGE_INTERVAL_MS,
   records,
@@ -53,19 +52,19 @@ export async function fetchJobs(companyBoardId: string, wait: (ms: number) => Pr
     if (page + 1 >= totalPages || res.body.items.length === 0) break;
   }
 
-  const byId = new Map<string, { item: Record<string, unknown>; places: Record<string, unknown>[] }>();
+  const byId = new Map<string, { title: string; item: Record<string, unknown>; places: Record<string, unknown>[] }>();
   for (const item of items) {
     const valid = validJob(item.id, item.name);
     if (!valid) continue;
-    const entry = byId.get(valid.id) ?? { item, places: [] };
+    const entry = byId.get(valid.id) ?? { title: valid.title, item, places: [] };
     entry.places.push(...records(item.locations));
     byId.set(valid.id, entry);
   }
 
   const jobs = [...byId.entries()].map(
-    ([id, { item, places }]): AtsJob => ({
+    ([id, { title, item, places }]): AtsJob => ({
       boardJobId: id,
-      title: validJob(item.id, item.name)!.title,
+      title,
       ...placeJob(
         {
           locations: places.map((place) => ({
@@ -75,10 +74,10 @@ export async function fetchJobs(companyBoardId: string, wait: (ms: number) => Pr
         },
         companyBoardId,
       ),
-      ...withMetadata("rippling", { locations: places }, validJob(item.id, item.name)!.title),
+      ...withMetadata("rippling", { locations: places }, title),
       applyUrl: webUrlOrNull(item.url),
       // The list gives no dates: a job is dated when first stored.
-      updatedAt: jobDate(null),
+      updatedAt: null,
       raw: { ...item, locations: places },
     }),
   );

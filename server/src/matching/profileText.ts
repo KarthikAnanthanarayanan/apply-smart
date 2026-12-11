@@ -7,16 +7,14 @@ import { GRADE_WORDS } from "./signals.js";
 
 // A saved profile as scoring and the matches list read it. The education, experience and projects are the ones the user
 // confirmed or edited, used instead of the resume parse's; a profile saved before it had them has them null.
+const orNull = <T extends z.ZodType>(schema: T) => schema.nullish().transform((value) => value ?? null);
 export const ScoringProfileSchema = z.object({
   wanted_roles: z.array(z.string()).min(1), // the user's roles, in their order
   role_summaries: z.array(z.string().nullable()).default([]), // each role's summary, null while it isn't worked out
   level: z.preprocess(readLevel, z.enum(LEVELS)),
-  education: z
-    .array(EducationSchema)
-    .nullish()
-    .transform((value) => value ?? null),
-  experience: z
-    .array(
+  education: orNull(z.array(EducationSchema)),
+  experience: orNull(
+    z.array(
       z.object({
         title: z.string(),
         company: z.string().nullable(),
@@ -24,17 +22,10 @@ export const ScoringProfileSchema = z.object({
         end: z.string().nullable(),
         highlights: z.array(z.string()),
       }),
-    )
-    .nullish()
-    .transform((value) => value ?? null),
-  projects: z
-    .array(z.object({ name: z.string(), description: z.string(), tools: z.array(z.string()) }))
-    .nullish()
-    .transform((value) => value ?? null),
-  profile_hash: z
-    .string()
-    .nullish()
-    .transform((value) => value ?? null),
+    ),
+  ),
+  projects: orNull(z.array(z.object({ name: z.string(), description: z.string(), tools: z.array(z.string()) }))),
+  profile_hash: orNull(z.string()),
 });
 export type ScoringProfile = z.infer<typeof ScoringProfileSchema>;
 

@@ -121,7 +121,7 @@ export function Header({ view, signedIn, initials, go, onLogIn, onSignOut }: Pro
               onClick={() => go("how")}
             >
               <StarIcon />
-              <span className="lbl">Why you’re ahead</span>
+              <span>Why you’re ahead</span>
             </button>
           </nav>
           <div className="pmenu-wrap">

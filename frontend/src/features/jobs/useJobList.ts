@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { errorMessage } from "../../api/client";
-import { fetchJobs, listParams, type Job } from "../../api/jobs";
+import { fetchJobs, type Job } from "../../api/jobs";
 import { fetchMatches, fetchOtherJobs, type Match, type MatchCounts } from "../../api/matches";
 import { visitorClicked, visitorClicks } from "../../lib/visitorClicks";
 import { addFilterParams, filterKey, NO_FILTERS, passesFilters, type Filters } from "./filters";
@@ -62,7 +62,10 @@ export function wordsMatch(job: Job, query: string): boolean {
 // A visitor's More roles is the public feed, newest first, without the jobs they've applied to; their Applied is kept on
 // their device; Yours needs a profile, so it has nothing to load. A user's tabs are their matches.
 async function fetchPage(token: string | null, tab: Tab, q: string, filters: Filters, cursor: string | null): Promise<Page> {
-  const params = listParams(q, PAGE_SIZE, cursor);
+  const params = new URLSearchParams();
+  if (q) params.set("q", q);
+  params.set("limit", String(PAGE_SIZE));
+  if (cursor) params.set("cursor", cursor);
   addFilterParams(params, filters);
   if (token && tab === "more") {
     const page = await fetchOtherJobs(token, params);
@@ -120,7 +123,7 @@ export function useJobList({ enabled, ready, token, userId, tab, query, q, filte
     setMatchCounts({});
   }
 
-  const keyOf = useCallback((t: Tab, words = "") => `${live.current.who}|${t}|${live.current.fkey}|${words}`, []);
+  const keyOf = useCallback((t: Tab) => `${live.current.who}|${t}|${live.current.fkey}|`, []);
 
   // keep: the rows already shown stay up until the new ones are in
   const load = useCallback(async (t: Tab, words: string, cursor: string | null, keep = false) => {

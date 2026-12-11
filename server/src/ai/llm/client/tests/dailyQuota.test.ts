@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { checkDailyQuota, dailyLimitResetsAt, nextQuotaReset, useUpDailyQuota } from "../dailyQuota.js";
+import { checkDailyQuota, nextQuotaReset, useUpDailyQuota } from "../dailyQuota.js";
 import { GeminiDailyQuotaError } from "../errors.js";
 
 describe("nextQuotaReset", () => {
@@ -19,13 +19,12 @@ describe("nextQuotaReset", () => {
   });
 });
 
-describe("dailyLimitResetsAt", () => {
-  it("is null until Google says the daily quota is used up: no budget of our own holds work back", () => {
-    assert.equal(dailyLimitResetsAt("generation"), null);
+describe("checkDailyQuota", () => {
+  it("lets work go until Google says the daily quota is used up: no budget of our own holds work back", () => {
     assert.doesNotThrow(() => checkDailyQuota("generation"));
   });
 
-  it("is the reset for all generation once Google says the daily quota is used up", () => {
+  it("refuses all generation until the reset once Google says the daily quota is used up", () => {
     const warn = console.warn;
     console.warn = () => {};
     try {
@@ -33,8 +32,10 @@ describe("dailyLimitResetsAt", () => {
     } finally {
       console.warn = warn;
     }
-    assert.equal(dailyLimitResetsAt("generation"), nextQuotaReset(Date.now()));
-    assert.throws(() => checkDailyQuota("generation"), GeminiDailyQuotaError);
-    assert.equal(dailyLimitResetsAt("embedding"), null); // embedding has its own
+    assert.throws(
+      () => checkDailyQuota("generation"),
+      (err) => err instanceof GeminiDailyQuotaError && err.resetsAt === nextQuotaReset(Date.now()),
+    );
+    assert.doesNotThrow(() => checkDailyQuota("embedding")); // embedding has its own
   });
 });

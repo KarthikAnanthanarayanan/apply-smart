@@ -3,7 +3,7 @@ import type { GoogleGenAI } from "@google/genai";
 import { retryAfterHeaderMs } from "../../../shared/retryAfter.js";
 import { geminiClient } from "./client.js";
 import { checkDailyQuota, useUpDailyQuota } from "./dailyQuota.js";
-import { GeminiBusyError, type GeminiWork } from "./errors.js";
+import { GeminiBusyError } from "./errors.js";
 import { isOnDemand, withGeminiSlot } from "./gate.js";
 import { fillWindow, usableLimit, waitForRoom } from "./pacing.js";
 
@@ -11,32 +11,21 @@ const MAX_ATTEMPTS = 4;
 const BASE_DELAY_MS = 2_000; // expo backoff, doubled after each failed attempt: 2s, 4s, 8s
 const MAX_DELAY_MS = 5 * 60_000;
 
-export interface WorkLimits {
-  perMinute: number; // Google's per-minute limit; background work leaves a share of it for users
-  fillWindowOnBusy?: boolean; // a rejected request counts against the per-minute limit too, so leave the window to clear
-}
-
-// Just 2 main things: pace (per min requests using sliding window) -> gate (concurrent atmost 3)
-export async function withRetries<T>(
-  work: GeminiWork,
-  count: number,
-  limits: WorkLimits,
-  call: (ai: GoogleGenAI) => Promise<T>,
-): Promise<T> {
+// An embedding request of count texts: paced under perMinute (Google's per-minute limit, of which background work leaves
+// a share for users: pacing.ts), then sent holding a slot (gate.ts), and retried with backoff while Gemini is busy.
+export async function withRetries<T>(count: number, perMinute: number, call: (ai: GoogleGenAI) => Promise<T>): Promise<T> {
   const ai = geminiClient();
   const onDemand = isOnDemand();
   for (let attempt = 1; ; attempt++) {
-    checkDailyQuota(work);
+    checkDailyQuota("embedding");
     try {
-      await waitForRoom(work, count, usableLimit(limits.perMinute, onDemand));
+      await waitForRoom(count, usableLimit(perMinute, onDemand));
       // The slot is held for the request only, not the backoff, so a waiting request doesn't block others.
-      return await withGeminiSlot(() => {
-        return call(ai); // ai has the busyAware fetch error handling embedded so catch can be triggered !
-      });
+      return await withGeminiSlot(() => call(ai));
     } catch (err) {
       if (!(err instanceof GeminiBusyError)) throw err;
-      if (limits.fillWindowOnBusy) fillWindow(work, limits.perMinute);
-      if (err.daily) throw useUpDailyQuota(work);
+      fillWindow(perMinute); // a rejected request counts against the per-minute limit too, so leave the window to clear
+      if (err.daily) throw useUpDailyQuota("embedding");
       if (attempt === MAX_ATTEMPTS) throw err;
       await sleep(retryDelayMs(attempt, retryAfterMs(err.retryAfter, err.body)));
     }

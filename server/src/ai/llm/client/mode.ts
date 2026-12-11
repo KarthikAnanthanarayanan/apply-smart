@@ -2,7 +2,7 @@
 //   live (the default): the real API
 //   mock: answered here, deterministically and without the network (fakeGemini.ts)
 const GEMINI_MODES = ["live", "mock"] as const;
-export type GeminiMode = (typeof GEMINI_MODES)[number];
+type GeminiMode = (typeof GEMINI_MODES)[number];
 
 export function geminiMode(env: NodeJS.ProcessEnv = process.env): GeminiMode {
   const raw = env.GEMINI_MODE?.trim().toLowerCase() || "live";

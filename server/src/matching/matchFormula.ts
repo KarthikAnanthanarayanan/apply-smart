@@ -12,7 +12,7 @@
 //                 user's role summaries (the role, its field and their level: roleSummaryText) are: the cosine
 //                 similarity of their embeddings
 //   titleMatch    the same for the role its title names (jobTitleText) and the nearest of the user's roles
-//                 (roleTitleText), without field or level
+//                 (cleanTitle), without field or level
 //   resumeFitVsYourAverage  how much more its ad resembles the user's resume than the average open job's ad does: 0
 //                 for an average ad, 1 for one a typical spread above it (standard deviations); 0 when it has no ad
 //   notYourLevel  1 when the job isn't at the user's level or stage, any of: two or more grades above or below theirs

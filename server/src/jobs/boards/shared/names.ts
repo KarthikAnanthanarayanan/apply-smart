@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import { jsonLdNodes } from "./jsonLd.js";
+import { elements } from "./html.js";
 import { decodeEntities } from "../../ingest/jobDescription.js";
 import {
   isRecord,
@@ -15,7 +15,15 @@ import {
 // Fetches a page's text, or null when it can't. For a board's name, which no fetch fails over.
 export async function getText(url: string): Promise<string | null> {
   const res = await getTextRetrying(url, 0);
-  return res.ok ? res.text : null;
+  return res.ok ? res.body : null;
+}
+
+// A request for the name read from url's page: pageName for a careers page, hiringOrganization for a job's.
+export function nameOnPage(url: string, read: (html: string) => string | null): () => Promise<string | null> {
+  return async () => {
+    const html = await getText(url);
+    return html && read(html);
+  };
 }
 
 // The pause before each of a board's extra requests for its name, replaceable in tests.
@@ -112,13 +120,22 @@ export function pageName(html: string): string | null {
   return null;
 }
 
-// The hiring organisation's name in a job page's schema.org JobPosting (JSON-LD), or null.
+// The hiring organisation's name in a job page's schema.org JSON-LD (one node, a list or an @graph), or null.
 export function hiringOrganization(html: string): string | null {
-  for (const node of jsonLdNodes(html)) {
-    if (!isRecord(node)) continue;
-    const org = node.hiringOrganization;
-    const name = isRecord(org) ? stringOrNull(org.name) : stringOrNull(org);
-    if (name) return name;
+  for (const { open, inner } of elements(html, "script")) {
+    if (inner === null || !/application\/ld\+json/i.test(open)) continue;
+    let data: unknown;
+    try {
+      data = JSON.parse(inner);
+    } catch {
+      continue;
+    }
+    for (const node of Array.isArray(data) ? data : isRecord(data) && Array.isArray(data["@graph"]) ? data["@graph"] : [data]) {
+      if (!isRecord(node)) continue;
+      const org = node.hiringOrganization;
+      const name = isRecord(org) ? stringOrNull(org.name) : stringOrNull(org);
+      if (name) return name;
+    }
   }
   return null;
 }
@@ -154,7 +171,7 @@ export function pageTitle(html: string): string | null {
   return html.match(/<title[^>]*>([^<]*)<\/title>/i)?.[1] ?? null;
 }
 
-const MAX_NAME_WORDS = 6;
+export const MAX_NAME_WORDS = 6;
 
 // The first run of words in texts that spells key ("Shell Energy" for "shellenergy"), or with prefix, the longest that
 // spells at least MIN_PREFIX characters of its start ("Teneo" for "teneolinkedin"). Null when none does.

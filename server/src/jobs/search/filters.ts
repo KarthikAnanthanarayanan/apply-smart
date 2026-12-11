@@ -26,11 +26,11 @@ const FiltersSchema = z.object({
   type: z.array(z.enum(TYPES, { message: `type must be one of ${TYPES.join(", ")}.` })).max(TYPES.length),
 });
 
-type JobFilters = { ok: true; args: JobFilterArgs; key: string } | { ok: false; reason: string };
-
 // The keyword filter in ?q= (every word must appear in the job's title or company name), and the job filters in ?state=,
 // ?mode= and ?type=, each repeated for each value on: any value of one passes, and every filter given must pass.
-export function readJobFilters(query: Record<string, string[] | undefined>): JobFilters {
+export function readJobFilters(
+  query: Record<string, string[] | undefined>,
+): { ok: true; args: JobFilterArgs; key: string } | { ok: false; reason: string } {
   const parsed = FiltersSchema.safeParse({ q: query.q?.at(-1), state: query.state ?? [], mode: query.mode ?? [], type: query.type ?? [] });
   if (!parsed.success) return { ok: false, reason: validationMessage(parsed.error) };
   const words = [...new Set(searchWords(parsed.data.q ?? ""))].slice(0, MAX_WORDS);

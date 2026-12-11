@@ -11,7 +11,6 @@ import { ScoringBanner, type ScoringRun } from "../features/jobs/ScoringBanner";
 import { Tabs } from "../features/jobs/Tabs";
 import { TABS, type Counts, type Tab } from "../features/jobs/useJobList";
 import { dayMonth } from "../lib/format";
-import { firstName } from "../lib/jobText";
 import { stillMotion } from "../lib/motion";
 
 const FEED_HEADING: Record<Tab, string> = { yours: "Your jobs", more: "More roles", clicked: "Applied jobs" };
@@ -337,7 +336,7 @@ export function JobsPage(props: Props) {
   const { ready, name, search, tab, onTab, counts, items, clickedAt, scoring, arriving, leaving, loading, error, sentinel } = props;
   const panel = useRef<HTMLDivElement>(null);
   const narrow = useNarrow();
-  const prompt = narrow ? "Search roles" : ready && firstName(name) ? "What’s your next move?" : "What’s your dream role?";
+  const prompt = narrow ? "Search roles" : ready && name.trim() ? "What’s your next move?" : "What’s your dream role?";
 
   // Once a filter has changed, a polite live region says how many jobs the tab now shows.
   const filterButton = useRef<HTMLButtonElement>(null);

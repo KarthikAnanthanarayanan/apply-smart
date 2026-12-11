@@ -83,7 +83,7 @@ describe("keeping learning safe", () => {
 describe("learning", () => {
   it("nudges towards the lowest point of a simple bowl", () => {
     const bowl = (w: number[]) => ({ value: (w[0]! - 3) ** 2 + 2 * (w[1]! + 1) ** 2, slope: [2 * (w[0]! - 3), 4 * (w[1]! + 1)] });
-    const { weights } = nudgeWeightsTowardsWhatUsersDid(bowl, [0, 0]);
+    const weights = nudgeWeightsTowardsWhatUsersDid(bowl, [0, 0]);
     assert.ok(Math.abs(weights[0]! - 3) < 1e-4 && Math.abs(weights[1]! + 1) < 1e-4);
   });
 

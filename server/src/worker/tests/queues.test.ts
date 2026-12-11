@@ -18,8 +18,7 @@ import {
   WORKER_BOSS_OPTIONS,
   isScoring,
   lastScoringFailed,
-  queueMatchScoring,
-  queueResumeParse,
+  queueForUser,
   queueEmbeddingIfSyncsDone,
   runStep,
   scoreIfStale,
@@ -166,7 +165,7 @@ describe("a parse queued", { skip: !process.env.DATABASE_URL && "DATABASE_URL is
   });
 });
 
-describe("queueMatchScoring", { skip: !process.env.DATABASE_URL && "DATABASE_URL isn't set" }, () => {
+describe("queueForUser, scoring", { skip: !process.env.DATABASE_URL && "DATABASE_URL isn't set" }, () => {
   const queue = `test-score-${randomUUID().slice(0, 8)}`;
   let boss: PgBoss;
 
@@ -184,14 +183,14 @@ describe("queueMatchScoring", { skip: !process.env.DATABASE_URL && "DATABASE_URL
 
   it("turns a waiting incremental run into a full one when the user confirms", async () => {
     await boss.send(queue, { userId: "u1", incremental: true }, { singletonKey: "user:u1" });
-    await queueMatchScoring(boss, "u1", queue);
+    await queueForUser(boss, queue, { userId: "u1" });
     const { rows } = await boss.getDb().executeSql("select data from pgboss.job where name = $1 and data->>'userId' = 'u1'", [queue]);
     assert.deepEqual(rows, [{ data: { userId: "u1" } }]);
   });
 
   it("starts a run straight away, and keeps one waiting run when the user saves again", async () => {
-    await queueMatchScoring(boss, "u4", queue);
-    await queueMatchScoring(boss, "u4", queue);
+    await queueForUser(boss, queue, { userId: "u4" });
+    await queueForUser(boss, queue, { userId: "u4" });
     const { rows } = await boss
       .getDb()
       .executeSql("select start_after <= now() as now from pgboss.job where name = $1 and data->>'userId' = 'u4'", [queue]);
@@ -368,7 +367,7 @@ describe("one job a user at a time", { skip: !process.env.DATABASE_URL && "DATAB
   }
 });
 
-describe("queueResumeParse", { skip: !process.env.DATABASE_URL && "DATABASE_URL isn't set" }, () => {
+describe("queueForUser, parsing", { skip: !process.env.DATABASE_URL && "DATABASE_URL isn't set" }, () => {
   it("runs only the user's newest upload next: one sent while another waits takes its place", async () => {
     const queue = `test-parse-newest-${randomUUID().slice(0, 8)}`;
     const boss = new PgBoss({ connectionString: process.env.DATABASE_URL!, max: 2, supervise: false, schedule: false });
@@ -377,9 +376,9 @@ describe("queueResumeParse", { skip: !process.env.DATABASE_URL && "DATABASE_URL 
     const { policy } = QUEUE_SETTINGS[PARSE_RESUME]!;
     await boss.createQueue(queue, { policy });
     try {
-      await queueResumeParse(boss, { userId: "u1", resumeId: "first" }, queue);
+      await queueForUser(boss, queue, { userId: "u1", resumeId: "first" });
       await boss.fetch(queue);
-      for (const resumeId of ["second", "third", "fourth"]) await queueResumeParse(boss, { userId: "u1", resumeId }, queue);
+      for (const resumeId of ["second", "third", "fourth"]) await queueForUser(boss, queue, { userId: "u1", resumeId });
       const { rows } = await boss
         .getDb()
         .executeSql("select data->>'resumeId' as resume from pgboss.job where name = $1 and state = 'created'", [queue]);

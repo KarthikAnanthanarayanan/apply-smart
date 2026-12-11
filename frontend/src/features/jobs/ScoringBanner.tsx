@@ -12,22 +12,13 @@ export interface ScoringRun {
   finished: number | null; // just finished: the jobs now in Yours
 }
 
-export function percentScored(scored: number, total: number): number {
-  return total ? Math.min(100, Math.round((scored / total) * 100)) : 0;
-}
-
-function doneText(found: boolean, inYours: number): { msg: string; num: string | null } {
-  if (!found) return { msg: "Scoring finished. Widen the roles on your profile to see more matches.", num: null };
-  return { msg: "Your shortlist is ready, best match first", num: `${number(inYours)} in Yours` };
-}
-
 // The status card under the signed-in headline while a scoring run goes: a pulsing dot, the share scored and the
 // count, and a thick bar that grows from where it was with a soft light sweeping along it. When the run finishes it
 // turns green with the jobs in Yours, then fades. Screen readers hear the count every 10%, not on every event.
 export function ScoringBanner({ run }: { run: ScoringRun }) {
   const { running, scored, total, finished } = run;
   const share = total ? Math.min(1, scored / total) : 0;
-  const pct = percentScored(scored, total);
+  const pct = Math.round(share * 100);
   const [bar, setBar] = useState({ from: share, to: share });
   if (share !== bar.to) setBar({ from: Math.min(bar.to, share), to: share });
   const bucket = Math.floor(pct / SAY_EVERY_PCT);
@@ -37,7 +28,11 @@ export function ScoringBanner({ run }: { run: ScoringRun }) {
   }
 
   if (!running && finished === null) return null;
-  const done = running ? null : doneText(!!finished, finished ?? 0);
+  const done = running
+    ? null
+    : finished
+      ? { msg: "Your shortlist is ready, best match first", num: `${number(finished)} in Yours` }
+      : { msg: "Scoring finished. Widen the roles on your profile to see more matches.", num: null };
   // One element from start to finish, so its status region is in place before the totals are announced.
   return (
     <div className="scan" data-state={done ? "done" : "busy"}>

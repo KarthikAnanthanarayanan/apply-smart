@@ -8,8 +8,8 @@ import {
   API_BOSS_OPTIONS,
   isScoring,
   lastScoringFailed,
-  queueMatchScoring,
-  queueResumeParse,
+  PARSE_RESUME,
+  queueForUser,
   SCORE_MATCHES,
   scoreIfStale,
   startBoss,
@@ -18,7 +18,7 @@ import { API_PREFIX, createApp, readApiPort, readCorsOrigins, readProxyHops } fr
 import { readJwks, userIdFromToken } from "./middleware/auth.js";
 import { checkSettings } from "../shared/env.js";
 import { cachedFirstPage, isFirstPage, listFeed } from "../jobs/search/listFeed.js";
-import { countActiveBoards, countRows, loadJobKinds } from "../../../database/queries/feed.js";
+import { countActiveBoards, countJobs, loadJobKinds } from "../../../database/queries/feed.js";
 import { countMatches, countMatchViews, setApplied } from "../../../database/queries/matches.js";
 import { recordApply, recordJobsSeen } from "../../../database/queries/feedback.js";
 import { loadProfile, matchesStale } from "../../../database/queries/profiles.js";
@@ -26,8 +26,6 @@ import { ConfirmedProfileSchema } from "../resumes/profile.js";
 import { addressReader } from "./clientAddress.js";
 import type { JobStats } from "./types.js";
 import { ScoringRelay } from "./scoringStream.js";
-
-// This connects boss to API
 
 checkSettings();
 const corsOrigins = readCorsOrigins(process.env.CORS_ORIGINS);
@@ -42,24 +40,22 @@ const scoringEvents = listenForScoring((event) => scoringRuns.handle(event));
 const firstPage = cachedFirstPage(() => listFeed({}));
 firstPage().catch((err: unknown) => console.warn("Building the feed's first page failed:", err));
 
-// This creates the whole app for the user by registering the functions API calls (app.userIdFromToken(...))
-
 // Read at startup, so a missing or unusable SUPABASE_JWT_KEYS stops the API straight away.
 const jwtKeys = readJwks();
 const app = createApp(
   {
     userIdFromToken: (token) => userIdFromToken(token, jwtKeys),
     loadResumeStatus,
-    uploadResume: (userId, bytes, fileName) => uploadResume((data) => queueResumeParse(boss, data), userId, bytes, fileName),
+    uploadResume: (userId, bytes, fileName) => uploadResume((data) => queueForUser(boss, PARSE_RESUME, data), userId, bytes, fileName),
     confirmProfile: (userId, body) =>
       confirmProfile(
-        { queue: (id) => queueMatchScoring(boss, id, SCORE_MATCHES), lastRunFailed: (id) => lastScoringFailed(boss, id) },
+        { queue: (id) => queueForUser(boss, SCORE_MATCHES, { userId: id }), lastRunFailed: (id) => lastScoringFailed(boss, id) },
         userId,
         body,
       ),
     listMatches: (userId, query, filterQuery) => listMatches(userId, query, undefined, filterQuery),
     setApplied: (userId, jobId, applied) => setApplied(userId, jobId, applied ? new Date().toISOString() : null),
-    topUpYours: (userId) => queueMatchScoring(boss, userId, SCORE_MATCHES),
+    topUpYours: (userId) => queueForUser(boss, SCORE_MATCHES, { userId }),
     feedback: { seen: recordJobsSeen, applied: recordApply },
     // Opening the app: a user whose matches are stale gets a scoring run, which the page follows (GET /matches/stream).
     loadProfile: async (userId) => {
@@ -75,7 +71,7 @@ const app = createApp(
       runs: scoringRuns,
       isScoring: (userId) => isScoring(boss, userId),
       lastRunFailed: (userId) => lastScoringFailed(boss, userId),
-      matchCards: (userId, jobIds) => matchCards(userId, jobIds),
+      matchCards,
       countMatchViews,
     },
     listFeed: (query) => (isFirstPage(query) ? firstPage() : listFeed(query)),
@@ -92,7 +88,7 @@ function cachedStats(): () => Promise<JobStats> {
   let cached: { at: number; stats: Promise<JobStats> } | null = null;
   return () => {
     if (!cached || Date.now() - cached.at > 24 * 60 * 60_000) {
-      const stats = Promise.all([countRows("jobs"), countActiveBoards(), loadJobKinds()]).then(([jobs, employers, kinds]) => ({
+      const stats = Promise.all([countJobs(), countActiveBoards(), loadJobKinds()]).then(([jobs, employers, kinds]) => ({
         jobs,
         employers,
         ...kinds,
@@ -108,7 +104,6 @@ function cachedStats(): () => Promise<JobStats> {
 
 const server = serve({ fetch: app.fetch, port }, () => console.log(`API listening on http://localhost:${port}${API_PREFIX}`));
 
-// Graceful shutdown
 let stopping = false;
 async function shutdown(signal: NodeJS.Signals): Promise<void> {
   if (stopping) return;

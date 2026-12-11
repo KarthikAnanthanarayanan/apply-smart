@@ -2,7 +2,6 @@ import { setTimeout as sleep } from "node:timers/promises";
 import {
   getJsonRetrying,
   isRecord,
-  jobDate,
   knownBoard,
   PAGE_INTERVAL_MS,
   postJsonRetrying,
@@ -22,6 +21,7 @@ import {
   getText,
   hiringOrganization,
   jobPageOn,
+  MAX_NAME_WORDS,
   metaContent,
   pacing,
   pageTitle,
@@ -68,6 +68,8 @@ export async function fetchJobs(companyBoardId: string, wait: (ms: number) => Pr
     const valid = validJob(posting.externalPath, posting.title);
     if (!valid) return [];
     const listedPlaces = Number(/^(\d+) Locations$/i.exec(stringOrNull(posting.locationsText) ?? "")?.[1] ?? 1);
+    // Without postedOn ("Posted 3 Days Ago"), which changes every night, so an unchanged job isn't saved again.
+    const { postedOn: _, ...raw } = posting;
     return [
       {
         boardJobId: valid.id,
@@ -94,10 +96,9 @@ export async function fetchJobs(companyBoardId: string, wait: (ms: number) => Pr
         applyUrl: `${origin}/${site}${valid.id}`,
         // Workday gives only the posting date, as text relative to now. "30+ Days Ago" is only a bound, which moves on
         // every night: a job already stored keeps its stored date (null), so it isn't saved again as changed.
-        updatedAt: jobDate(null, postedOnToDate(stringOrNull(posting.postedOn), Date.now(), stored?.has(valid.id) ?? false)),
+        updatedAt: postedOnToDate(stringOrNull(posting.postedOn), stored?.has(valid.id) ?? false),
         sharedId: requisitionId(host, valid.id),
-        // Without postedOn ("Posted 3 Days Ago"), which changes every night, so an unchanged job isn't saved again.
-        raw: withoutPostedOn(posting),
+        raw,
       },
     ];
   });
@@ -341,7 +342,6 @@ function withoutSiteWords(key: string): string {
   const stripped = key.replace(SITE_SUFFIX, "");
   return stripped.length >= 2 ? stripped : key;
 }
-const MAX_NAME_WORDS = 6;
 
 // The words in the site's title or description that spell its host or site id ("Shell Energy" for "shellenergy",
 // "Estia Health" for "Estia_Health_Careers"), else null. Workday has no site title of its own: its page's og:title is
@@ -487,13 +487,8 @@ function australianFacets(facets: Record<string, unknown>[]): { facets: Facets; 
 // "Posted Today" -> now, "Posted Yesterday" -> 1 day ago, "Posted 3 Days Ago" -> 3 days ago,
 // "Posted 30+ Days Ago" -> 31 days ago (it's at least that old) for a job not stored yet, else null. Unknown text -> null.
 // To the day, as Workday gives it, so a job's date is the same on every night's fetch.
-function postedOnToDate(text: string | null, now: number, stored: boolean): string | null {
+function postedOnToDate(text: string | null, stored: boolean): string | null {
   const plus = text?.match(/(\d+)\s*\+\s+days?\s+ago/i);
-  if (!plus) return postedDaysAgo(text, now);
-  return stored ? null : postedDaysAgo(`${Number(plus[1]) + 1} days ago`, now);
-}
-
-function withoutPostedOn(posting: Record<string, unknown>): Record<string, unknown> {
-  const { postedOn: _, ...rest } = posting;
-  return rest;
+  if (!plus) return postedDaysAgo(text, Date.now());
+  return stored ? null : postedDaysAgo(`${Number(plus[1]) + 1} days ago`, Date.now());
 }

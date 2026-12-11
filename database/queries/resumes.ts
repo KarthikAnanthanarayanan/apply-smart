@@ -119,10 +119,7 @@ export async function updateResume(resumeId: string, update: Partial<ResumeRow>)
 export async function saveParsedProfile(resumeId: string, profile: unknown): Promise<boolean> {
   const { data, error } = await supabase
     .from("resumes")
-    .update({
-      gemini_profile: profile,
-      parse_status: "ready",
-    })
+    .update({ gemini_profile: profile, parse_status: "ready" })
     .eq("id", resumeId)
     .eq("parse_status", "parsing")
     .select("id");

@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { CrossIcon } from "../../components/Icons";
-import { completedBy, graduationText, LEVEL_CHOICES, withRole, type Draft } from "./draft";
+import { completedBy, LEVEL_CHOICES, withRole, type Draft } from "./draft";
 
 type SetDraft = (patch: Partial<Draft>) => void;
 const CLOSE_AFTER_BLUR_MS = 120;
@@ -67,7 +67,7 @@ export function RolesField({ id, draft, setDraft, placeholder, onProfile = false
             ref={input}
             id={id}
             value={text}
-            placeholder={onProfile ? "Role title" : draft.roles.length ? "+ Add a role" : placeholder}
+            placeholder={onProfile || !draft.roles.length ? placeholder : "+ Add a role"}
             autoComplete="off"
             onChange={(e) => setText(e.target.value)}
             onBlur={() => {
@@ -185,7 +185,7 @@ export function EducationField({ prefix, draft, setDraft, label }: { prefix: str
           />
           {!draft.completed && draft.gradYear && (
             <span className="muted small" id={`${prefix}-yr-note`}>
-              {graduationText(draft.gradYear, false)}
+              Expected {draft.gradYear}
             </span>
           )}
         </div>

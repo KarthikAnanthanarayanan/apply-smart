@@ -14,14 +14,6 @@ const UNKNOWN_ERROR = "Something went wrong. Please try again.";
 
 type RequestOptions = RequestInit & { token?: string | null };
 
-async function readJson(res: Response): Promise<unknown> {
-  try {
-    return await res.json();
-  } catch {
-    return null;
-  }
-}
-
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { token, headers, ...rest } = options;
   const auth: Record<string, string> = token ? { authorization: `Bearer ${token}` } : {};
@@ -31,7 +23,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   } catch {
     throw new ApiError(NETWORK_ERROR, 0);
   }
-  const body = await readJson(res);
+  const body: unknown = await res.json().catch(() => null);
   if (!res.ok) {
     const message = (body as { error?: unknown } | null)?.error;
     throw new ApiError(typeof message === "string" ? message : UNKNOWN_ERROR, res.status);
@@ -44,6 +36,5 @@ export function jsonBody(body: unknown) {
 }
 
 export function errorMessage(err: unknown): string {
-  if (err instanceof Error) return err.message;
-  return UNKNOWN_ERROR;
+  return err instanceof Error ? err.message : UNKNOWN_ERROR;
 }

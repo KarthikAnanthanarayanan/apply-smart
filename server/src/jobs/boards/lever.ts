@@ -12,7 +12,7 @@ import {
   type FetchJobsResult,
 } from "./shared/http.js";
 import { withMetadata } from "../metadata.js";
-import { getText, hiringOrganization, jobPageOn, pageName, withCompanyName } from "./shared/names.js";
+import { hiringOrganization, jobPageOn, nameOnPage, pageName, withCompanyName } from "./shared/names.js";
 import { joinAddress, placeJob } from "../location/normalise.js";
 
 // A page of postings: the whole list of a big board (Jobgether's is 55MB) took longer than the request timeout.
@@ -40,7 +40,6 @@ export async function fetchJobs(companyBoardId: string, wait: (ms: number) => Pr
     if (page > 0) await wait(PAGE_INTERVAL_MS);
     const res = await getJsonRetrying(
       `https://${api}/v0/postings/${encodeURIComponent(slug)}?mode=json&skip=${page * PAGE_SIZE}&limit=${PAGE_SIZE}`,
-      undefined,
       TIMEOUT_MS,
     );
     if (!res.ok) return res;
@@ -80,20 +79,7 @@ export async function fetchJobs(companyBoardId: string, wait: (ms: number) => Pr
   // page is titled with it: <title>Megaport</title>.
   const jobPage = jobPageOn(jobs, jobsHost);
   return withCompanyName(jobs, [
-    [
-      "hiring organisation",
-      jobPage &&
-        (async () => {
-          const html = await getText(jobPage);
-          return html && hiringOrganization(html);
-        }),
-    ],
-    [
-      "page",
-      async () => {
-        const html = await getText(`https://${jobsHost}/${encodeURIComponent(slug)}`);
-        return html && pageName(html);
-      },
-    ],
+    ["hiring organisation", jobPage && nameOnPage(jobPage, hiringOrganization)],
+    ["page", nameOnPage(`https://${jobsHost}/${encodeURIComponent(slug)}`, pageName)],
   ]);
 }

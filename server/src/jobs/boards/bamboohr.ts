@@ -3,7 +3,6 @@ import {
   getJson,
   getJsonRetrying,
   isRecord,
-  jobDate,
   NOT_JSON,
   PAGE_INTERVAL_MS,
   records,
@@ -15,7 +14,7 @@ import {
   type FetchJobsResult,
 } from "./shared/http.js";
 import { withMetadata } from "../metadata.js";
-import { getText, pageName, withCompanyName } from "./shared/names.js";
+import { nameOnPage, pageName, withCompanyName } from "./shared/names.js";
 import { joinAddress, placeJob } from "../location/normalise.js";
 
 const careersUrl = (companyBoardId: string) => `https://${encodeURIComponent(companyBoardId)}.bamboohr.com/careers`;
@@ -63,7 +62,7 @@ export async function fetchJobs(companyBoardId: string, wait: (ms: number) => Pr
       ...withMetadata("bamboohr", raw, valid.title),
       applyUrl: `${base}/${encodeURIComponent(valid.id)}`,
       // BambooHR's list gives no dates.
-      updatedAt: jobDate(null),
+      updatedAt: null,
       raw,
     });
   }
@@ -77,13 +76,7 @@ export async function fetchJobs(companyBoardId: string, wait: (ms: number) => Pr
         return info.ok && isRecord(info.body) && isRecord(info.body.result) ? stringOrNull(info.body.result.name) : null;
       },
     ],
-    [
-      "page",
-      async () => {
-        const html = await getText(base);
-        return html && pageName(html);
-      },
-    ],
+    ["page", nameOnPage(base, pageName)],
   ]);
 }
 

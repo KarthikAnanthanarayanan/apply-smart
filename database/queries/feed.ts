@@ -48,7 +48,7 @@ export async function loadFeedRows(
 }
 
 export async function countFeed(filters: JobFilterArgs): Promise<number> {
-  const { data, error } = await supabase.rpc("feed_count", { ...filters });
+  const { data, error } = await supabase.rpc("feed_count", filters);
   if (error) throw new Error(`Could not count jobs: ${error.message}`);
   return Number(data);
 }
@@ -61,9 +61,9 @@ export async function loadJobKinds(): Promise<{ workModes: string[]; employmentT
   return { workModes: kinds.work_modes, employmentTypes: kinds.employment_types };
 }
 
-export async function countRows(table: "jobs"): Promise<number> {
-  const { count, error } = await supabase.from(table).select("id", { count: "exact", head: true });
-  if (error) throw new Error(`Could not count ${table}: ${error.message}`);
+export async function countJobs(): Promise<number> {
+  const { count, error } = await supabase.from("jobs").select("id", { count: "exact", head: true });
+  if (error) throw new Error(`Could not count jobs: ${error.message}`);
   return count ?? 0;
 }
 

@@ -53,7 +53,7 @@ export function adMetadata(raw: unknown): Pick<JobMetadata, "workMode" | "employ
 
 // What a fetcher puts on its job: the metadata.
 export function withMetadata(board: JobBoard, raw: unknown, title: string, postedOnText?: string | null): { metadata: JobMetadata } {
-  return { metadata: jobMetadata(board, raw, postedOnText === undefined ? { title } : { title, postedOnText }) };
+  return { metadata: jobMetadata(board, raw, { title, postedOnText }) };
 }
 
 function boardFields(board: JobBoard, raw: Record<string, unknown>, context: MetadataContext, now: number): BoardFields {

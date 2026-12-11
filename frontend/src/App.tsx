@@ -7,7 +7,7 @@ import { confirmProfile, fetchProfile, type SavedProfile } from "./api/profile";
 import { fetchLatestResume, type ResumeStatus } from "./api/resume";
 import { FloatingBar } from "./components/FloatingBar";
 import { Header } from "./components/Header";
-import { climbTarget, Hero } from "./components/Hero";
+import { Hero } from "./components/Hero";
 import { Modal } from "./components/Modal";
 import { SiteFooter } from "./components/SiteFooter";
 import { Toast } from "./components/Toast";
@@ -29,7 +29,6 @@ import {
   draftChanged,
   draftFromProfile,
   draftFromResume,
-  draftProblem,
   profileFromDraft,
   type Draft,
 } from "./features/profile/draft";
@@ -39,7 +38,7 @@ import { fileProblem } from "./features/upload/resumeFile";
 import { loadSupabase, signInCallback } from "./lib/auth";
 import { initialsOf } from "./lib/format";
 import { stillMotion } from "./lib/motion";
-import { useRoute, type View } from "./lib/router";
+import { useRoute } from "./lib/router";
 import { useToast } from "./lib/useToast";
 import { JobsPage } from "./pages/JobsPage";
 
@@ -56,15 +55,6 @@ const AddProfilePage = lazy(() => pages.add().then((m) => ({ default: m.AddProfi
 const ProfilePage = lazy(() => pages.profile().then((m) => ({ default: m.ProfilePage })));
 const PREFETCH_AFTER_MS = 4000;
 
-function prefetchPages(): () => void {
-  const timer = setTimeout(() => {
-    const run = () => Object.values(pages).forEach((load) => void load());
-    if ("requestIdleCallback" in window) requestIdleCallback(run);
-    else run();
-  }, PREFETCH_AFTER_MS);
-  return () => clearTimeout(timer);
-}
-
 type Dialog = ParsingState | SignInState;
 // What a visitor was doing when they were asked to sign in, carried on once they have.
 type Pending = { kind: "file"; file: File } | { kind: "basics" } | null;
@@ -74,21 +64,6 @@ const SEARCH_DELAY_MS = 300; // the rows already shown are filtered at once; the
 const DIALOG_CLOSE_MS = 180;
 const FINISHED_SHOWN_MS = 5200; // the banner's fade (app.css) takes 5s
 const signInStart: SignInState = { kind: "signin", busy: null, error: "" };
-
-function pageTitle(view: View, hasProfile: boolean): string {
-  const page = {
-    jobs: "Jobs",
-    how: "Why you’re ahead",
-    profile: hasProfile ? "Your profile" : "Add your profile",
-    privacy: "Privacy Policy",
-  }[view];
-  return `${page} · ApplyAhead`;
-}
-
-function userName(session: Session | null): string {
-  const meta = session?.user.user_metadata;
-  return (meta?.full_name as string | undefined) ?? (meta?.name as string | undefined) ?? "";
-}
 
 export default function App() {
   const { view, go } = useRoute();
@@ -123,16 +98,30 @@ export default function App() {
   const userId = session?.user.id ?? null;
   const ready = !!session && !!saved?.profile && !reviewing;
   const hasProfile = !!session && (!!saved?.profile || reviewing);
-  const name = userName(session);
+  const meta = session?.user.user_metadata;
+  const name = (meta?.full_name as string | undefined) ?? (meta?.name as string | undefined) ?? "";
 
   useEffect(() => {
     fetchStats().then(setStats, () => setStats(null));
   }, []);
 
-  useEffect(prefetchPages, []);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const run = () => Object.values(pages).forEach((load) => void load());
+      if ("requestIdleCallback" in window) requestIdleCallback(run);
+      else run();
+    }, PREFETCH_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, []);
 
   useEffect(() => {
-    document.title = pageTitle(view, hasProfile);
+    const page = {
+      jobs: "Jobs",
+      how: "Why you’re ahead",
+      profile: hasProfile ? "Your profile" : "Add your profile",
+      privacy: "Privacy Policy",
+    }[view];
+    document.title = `${page} · ApplyAhead`;
   }, [view, hasProfile]);
 
   useEffect(() => setTab(ready ? "yours" : "more"), [ready]);
@@ -155,7 +144,6 @@ export default function App() {
   );
 
   const jobs = useJobList({ enabled: loaded, ready, token, userId, tab, query, q, filters });
-  const kinds = useMemo(() => stats && { workModes: stats.workModes, employmentTypes: stats.employmentTypes }, [stats]);
   const { reload, refresh } = jobs;
   const [settling, setSettling] = useState(false); // a run has ended: its rows stay up until Yours has loaded again
   // A run has ended: every tab loads again, its rows staying up meanwhile.
@@ -344,8 +332,8 @@ export default function App() {
   // starts showing the run, which follows the stream once the save is in. If the save fails, everything goes back as it
   // was (a new profile returns to the page it was confirmed on, with its draft) and the toast says why.
   const submitProfile = async (kind: "create" | "confirm" | "save", accessToken: string | null = token, toSave: Draft = draft) => {
-    const problem = draftProblem(toSave);
-    if (problem) {
+    if (toSave.roles.length === 0) {
+      const problem = "Add at least one role first";
       if (kind === "create") {
         setFormError(problem);
         document.getElementById("b-role")?.focus();
@@ -498,15 +486,11 @@ export default function App() {
 
   // --- account
 
-  const signOutLocally = async () => {
+  const signOut = async () => {
     const supabase = await loadSupabase();
     await supabase.auth.signOut();
     resetSignedOut();
     setSession(null);
-  };
-
-  const signOut = async () => {
-    await signOutLocally();
     go("jobs");
     showToast("Signed out.");
   };
@@ -562,7 +546,7 @@ export default function App() {
         onSignOut={() => void signOut()}
       />
       <main>
-        <Hero view={view} climb={climbTarget(ready, hasProfile)} />
+        <Hero view={view} climb={ready ? 0.78 : hasProfile ? 0.6 : 0.42} />
         <div id="view">
           <Suspense fallback={null}>
             {view === "jobs" && (
@@ -572,7 +556,7 @@ export default function App() {
                 search={search}
                 filters={filters}
                 onFilters={setFilters}
-                kinds={kinds}
+                kinds={stats}
                 tab={tab}
                 onTab={setTab}
                 counts={jobs.counts}
@@ -584,7 +568,7 @@ export default function App() {
                 arriving={arriving}
                 leaving={clicked.leaving}
                 loading={!scoringHere && list.loading}
-                error={!scoringHere ? list.error || null : null}
+                error={(!scoringHere && list.error) || null}
                 retry={jobs.retry}
                 sentinel={sentinel}
                 onApply={clicked.apply}

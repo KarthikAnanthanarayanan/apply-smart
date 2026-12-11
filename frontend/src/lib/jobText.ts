@@ -46,7 +46,3 @@ export function ringStyle(score: number): { colour: string; opacity: number } {
     opacity: score < 50 ? 0.4 : 1,
   };
 }
-
-export function firstName(name: string): string {
-  return name.trim().split(/\s+/)[0] ?? "";
-}

@@ -17,11 +17,7 @@ export function cardDetails(row: CardRow): { location: string | null; pay: strin
   return {
     location: jobLocation(row.city, row.state, row.work_mode === "remote", row.more_places),
     pay: payLabel(readJobFacts({ pay: row.pay }).pay),
-    logoUrl: row.logo ? logoUrl(row.logo) : null,
+    // The logo's address in the public logos bucket.
+    logoUrl: row.logo ? `${process.env.SUPABASE_URL?.replace(/\/+$/, "")}/storage/v1/object/public/logos/${encodeURI(row.logo)}` : null,
   };
-}
-
-// A logo's address in the public logos bucket.
-function logoUrl(path: string): string {
-  return `${process.env.SUPABASE_URL?.replace(/\/+$/, "")}/storage/v1/object/public/logos/${encodeURI(path)}`;
 }

@@ -30,7 +30,6 @@ export class FairLine {
   constructor(
     private readonly limits: () => LineLimits,
     private readonly windowMs = 60_000,
-    private readonly now: () => number = Date.now,
   ) {}
 
   async run<T>(requester: Requester, request: () => Promise<T>): Promise<T> {
@@ -72,7 +71,7 @@ export class FairLine {
       const waiter = this.take(next);
       this.inFlight++;
       this.busyKeys.add(waiter.key);
-      this.sent.push(this.now());
+      this.sent.push(Date.now());
       waiter.start();
     }
   }
@@ -97,13 +96,13 @@ export class FairLine {
   }
 
   private forgetOld(): void {
-    const cutoff = this.now() - this.windowMs;
+    const cutoff = Date.now() - this.windowMs;
     while (this.sent.length > 0 && this.sent[0]! <= cutoff) this.sent.shift();
   }
 
   private wakeWhenWindowMoves(): void {
     if (this.timer) return;
-    const wait = Math.max(0, this.sent[0]! + this.windowMs - this.now() + 1);
+    const wait = Math.max(0, this.sent[0]! + this.windowMs - Date.now() + 1);
     this.timer = setTimeout(() => {
       this.timer = undefined;
       this.pump();

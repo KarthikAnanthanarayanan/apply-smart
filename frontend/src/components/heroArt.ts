@@ -125,7 +125,7 @@ export const HERO_ART = `
         </g></g>
         <path d="M500 52V18" stroke-width="2" stroke-linecap="round" style="stroke:var(--navy)"/>
         <path class="flag" d="M500 18h24l-6 7 6 7H500z" style="fill:var(--brand)"/>
-        <g class="rocket">
+        <g>
           <mask id="rk-mask" maskUnits="userSpaceOnUse" x="600" y="100" width="360" height="300"><path class="rk-reveal" d="M781 241C800 222 820 202 842 182" fill="none" stroke="#fff" stroke-width="10" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1"/></mask>
           <path class="rk-trail" mask="url(#rk-mask)" d="M781 241C800 222 820 202 842 182" fill="none" stroke-width="1.2" stroke-linecap="round" stroke-dasharray="1 7" opacity=".5" style="stroke:var(--navy)"/>
           <g class="rk-launch"><g class="rk-hover"><g transform="translate(856 166) rotate(45)">

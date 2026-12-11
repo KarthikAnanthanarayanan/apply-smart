@@ -85,11 +85,8 @@ export async function listMatches(
   const filters = readJobFilters(filterQuery);
   if (!filters.ok) return filters;
 
-  let after: MatchCursor | null = null;
-  if (cursor !== undefined) {
-    after = decodeCursor(cursor, view);
-    if (!after) return { ok: false, reason: "cursor isn't valid." };
-  }
+  const after = cursor === undefined ? null : decodeCursor(cursor, view);
+  if (cursor !== undefined && !after) return { ok: false, reason: "cursor isn't valid." };
 
   // One more than the page, to know whether another page follows. The counts take the filters but not the words, so the
   // tabs' counts hold still while the user types.

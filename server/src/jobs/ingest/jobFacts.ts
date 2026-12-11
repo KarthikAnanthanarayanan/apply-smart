@@ -258,7 +258,7 @@ function textSeniority(statements: Statement[], graduation: GraduationWindow | u
     if (!match || OBTAINABLE.test(clauseAt(statement.text, match.index))) continue;
     if (OURS.test(statement.text.slice(Math.max(0, match.index - 40), match.index))) continue;
     if (statement.side === "opening" && !ABOUT_THEM.test(statement.text)) continue;
-    const least = NUMBER_WORDS[match[1]!.toLowerCase()] ?? Number(match[1]);
+    const least = wordNumber(match[1]!);
     if (least <= 20) years = Math.max(years ?? 0, least);
   }
   if (years === null) return undefined;

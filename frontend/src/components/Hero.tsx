@@ -9,12 +9,6 @@ const PROFILE_INTRO_MS = 1700; // the climber's walk and the rocket's launch
 const JOBS_INTRO_MS = 3200; // in case the badge's pop never ends
 const PLAY_AFTER_MS = 120;
 
-// How far up the trail the climber stands: further once there's a profile, further again once it's confirmed.
-export function climbTarget(ready: boolean, hasProfile: boolean): number {
-  if (ready) return 0.78;
-  return hasProfile ? 0.6 : 0.42;
-}
-
 function placeClimber(root: HTMLElement, target: number, animate: boolean, raf: { current: number }) {
   const path = root.querySelector<SVGPathElement>("#ptrail");
   const climber = root.querySelector<SVGGElement>("#pclimber");

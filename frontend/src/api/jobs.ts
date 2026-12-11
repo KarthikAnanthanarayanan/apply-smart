@@ -34,15 +34,6 @@ interface JobPage {
   total: number;
 }
 
-// The job list's query string: the search keywords, if any, and paging.
-export function listParams(q: string, limit: number, cursor: string | null = null): URLSearchParams {
-  const params = new URLSearchParams();
-  if (q) params.set("q", q);
-  params.set("limit", String(limit));
-  if (cursor) params.set("cursor", cursor);
-  return params;
-}
-
 export function fetchJobs(params: URLSearchParams) {
   return request<JobPage>(`/jobs?${params}`);
 }

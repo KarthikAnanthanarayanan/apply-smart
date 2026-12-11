@@ -15,10 +15,8 @@ export function Modal({ closing, closable, focusKey, onClose, children }: Props)
   const dialog = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const root = dialog.current;
-    if (!root) return;
-    const first = root.querySelector<HTMLElement>("[data-autofocus]") ?? root;
-    first.focus({ preventScroll: true });
+    const root = dialog.current!;
+    (root.querySelector<HTMLElement>("[data-autofocus]") ?? root).focus({ preventScroll: true });
   }, [focusKey]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -27,12 +25,12 @@ export function Modal({ closing, closable, focusKey, onClose, children }: Props)
       onClose();
       return;
     }
-    if (event.key !== "Tab" || !dialog.current) return;
-    const items = [...dialog.current.querySelectorAll<HTMLElement>(FOCUSABLE)];
+    if (event.key !== "Tab") return;
+    const items = [...event.currentTarget.querySelectorAll<HTMLElement>(FOCUSABLE)];
     if (items.length === 0) return;
     const first = items[0]!;
     const last = items[items.length - 1]!;
-    if (event.shiftKey && (document.activeElement === first || document.activeElement === dialog.current)) {
+    if (event.shiftKey && (document.activeElement === first || document.activeElement === event.currentTarget)) {
       event.preventDefault();
       last.focus();
     } else if (!event.shiftKey && document.activeElement === last) {

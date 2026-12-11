@@ -64,8 +64,7 @@ export function lessonFromRow(row: FeedbackRow): Lesson | null {
   if (row.outcome === 1) return { ...lesson, label: "GOOD", weight: weightByPlace(row.best_pos) };
   const seenOftenNearTop =
     row.seen_count >= SEEN_WITHOUT_APPLYING_SESSIONS && row.best_pos !== null && row.best_pos <= SEEN_NEAR_TOP_PLACES;
-  if (row.outcome === 0 && seenOftenNearTop) return { ...lesson, label: "BAD", weight: SEEN_WITHOUT_APPLYING_WEIGHT };
-  return null;
+  return seenOftenNearTop ? { ...lesson, label: "BAD", weight: SEEN_WITHOUT_APPLYING_WEIGHT } : null;
 }
 
 // The jobs one user applied to in a burst: more than BURST_APPLIES applies within BURST_MS of each other.
@@ -76,10 +75,7 @@ export function appliesInABurst(rows: FeedbackRow[]): Set<string> {
   for (let windowEnd = 0; windowEnd < applies.length; windowEnd++) {
     const endTime = applies[windowEnd]!.updated_at.getTime();
     while (endTime - applies[windowStart]!.updated_at.getTime() > BURST_MS) windowStart++;
-    const appliesInWindow = windowEnd - windowStart + 1;
-    if (appliesInWindow > BURST_APPLIES) {
-      for (let i = windowStart; i <= windowEnd; i++) inBurst.add(applies[i]!.job_id);
-    }
+    if (windowEnd - windowStart + 1 > BURST_APPLIES) for (let i = windowStart; i <= windowEnd; i++) inBurst.add(applies[i]!.job_id);
   }
   return inBurst;
 }
@@ -91,8 +87,7 @@ export function lessonsByUser(rows: FeedbackRow[], now: Date): Map<string, Lesso
   for (const row of rows) rowsByUser.set(row.user_id, [...(rowsByUser.get(row.user_id) ?? []), row]);
   const result = new Map<string, Lesson[]>();
   for (const [userId, theirRows] of rowsByUser) {
-    const accountAge = now.getTime() - theirRows[0]!.account_created.getTime();
-    if (accountAge < MIN_ACCOUNT_AGE_MS) continue;
+    if (now.getTime() - theirRows[0]!.account_created.getTime() < MIN_ACCOUNT_AGE_MS) continue;
     const burst = appliesInABurst(theirRows);
     const lessons: Lesson[] = [];
     for (const row of theirRows) {

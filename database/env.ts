@@ -3,14 +3,8 @@ import dotenv from "dotenv";
 
 // Which project/config/env/server/.env.<name> the server, worker, scripts and tests load: local (the Docker Supabase) unless
 // APP_ENV names production. Imported for its side effect before anything reads process.env or connects.
-const ENVIRONMENTS = ["local", "production"] as const;
-type AppEnv = (typeof ENVIRONMENTS)[number];
-
-const named = process.env.APP_ENV?.trim() || "local";
-if (!(ENVIRONMENTS as readonly string[]).includes(named)) {
-  throw new Error(`APP_ENV must be local or production, got "${named}"`);
-}
-export const appEnv = named as AppEnv;
+export const appEnv = process.env.APP_ENV?.trim() || "local";
+if (appEnv !== "local" && appEnv !== "production") throw new Error(`APP_ENV must be local or production, got "${appEnv}"`);
 export const envFile = path.resolve(import.meta.dirname, `../project/config/env/server/.env.${appEnv}`);
 
 dotenv.config({ path: envFile, quiet: true });
@@ -20,12 +14,8 @@ const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost"]);
 // True when every host the URL can send pg or fetch to is 127.0.0.1 or localhost. A postgres URL's ?host= overrides
 // the authority, and one without a host falls back to PGHOST, so both count; an unparsable URL isn't local.
 export function isLocalUrl(value: string): boolean {
-  let url: URL;
-  try {
-    url = new URL(value.trim());
-  } catch {
-    return false;
-  }
+  const url = URL.parse(value.trim());
+  if (!url) return false;
   const hosts = [url.hostname, ...url.searchParams.getAll("host")];
   if (!url.hostname) hosts.push(process.env.PGHOST ?? "");
   return hosts.every((host) => LOCAL_HOSTS.has(host.toLowerCase()));

@@ -81,7 +81,7 @@ describe("prepareScoring", () => {
 
   it("saves the roles as the user wrote them, in their order, each with its summary, embedding what's new", async () => {
     const { deps, calls } = fakes();
-    const result = await prepareScoring("u1", PROFILE, null, deps, NOW);
+    const result = await prepareScoring("u1", PROFILE, null, deps);
     assert.deepEqual(result, { changed: true, errors: [] });
     assert.deepEqual(calls.summaries, [[NURSE, MIDWIFE, NURSE]]);
     assert.deepEqual(calls.titles, [["registered nurse", "midwife", "registered nurse"]]);
@@ -99,7 +99,7 @@ describe("prepareScoring", () => {
   it("changes nothing a run sees when the summaries and the profile's text are as saved", async () => {
     const { deps, calls } = fakes();
     const saved = { wanted_roles: PROFILE.wanted_roles, role_summaries: [NURSE, MIDWIFE, NURSE], profile_hash: HASH };
-    assert.deepEqual(await prepareScoring("u1", PROFILE, saved, deps, NOW), { changed: false, errors: [] });
+    assert.deepEqual(await prepareScoring("u1", PROFILE, saved, deps), { changed: false, errors: [] });
     assert.deepEqual(calls.profiles, []);
   });
 
@@ -107,7 +107,7 @@ describe("prepareScoring", () => {
     const { deps, calls } = fakes([NURSE], {
       embedRoleSummaries: async () => ({ embedded: 0, errors: ["quota"], quotaReached: true, stored: new Set([NURSE]) }),
     });
-    const result = await prepareScoring("u1", PROFILE, null, deps, NOW);
+    const result = await prepareScoring("u1", PROFILE, null, deps);
     assert.deepEqual(result.errors, ["embedding their role summaries failed: quota"]);
     assert.deepEqual(
       calls.saved[0]!.map((role) => role.summary),
@@ -119,7 +119,7 @@ describe("prepareScoring", () => {
     const { deps, calls } = fakes([], {
       embedTitles: async () => ({ embedded: 0, errors: ["quota"], quotaReached: true, stored: new Set(["midwife"]) }),
     });
-    const result = await prepareScoring("u1", PROFILE, null, deps, NOW);
+    const result = await prepareScoring("u1", PROFILE, null, deps);
     assert.deepEqual(result.errors, ["embedding their role titles failed: quota"]);
     assert.deepEqual(
       calls.saved[0]!.map((role) => role.summary),
@@ -134,7 +134,7 @@ describe("prepareScoring", () => {
       },
     });
     const saved = { wanted_roles: PROFILE.wanted_roles, role_summaries: [NURSE, MIDWIFE, NURSE], profile_hash: "older" };
-    const result = await prepareScoring("u1", PROFILE, saved, deps, NOW);
+    const result = await prepareScoring("u1", PROFILE, saved, deps);
     assert.deepEqual(result, { changed: false, errors: ["embedding their profile failed: Gemini is down"] });
     assert.deepEqual(calls.hashes, []);
   });

@@ -158,7 +158,7 @@ export function useClicked({ token, tab, lists, showToast, onGone }: Options) {
 
   // Move back: the card slides out of Applied and the job is back in its tab straight away.
   const moveBack = useCallback(
-    async (job: Job | Match, appliedAt: string | null = null) => {
+    async (job: Job | Match, appliedAt: string | null) => {
       if (tab !== "clicked" || leaving.has(job.jobId) || moving.current.has(job.jobId)) return;
       const to: Tab = isMatch(job) ? "yours" : "more";
       const version = nextVersion(job.jobId);

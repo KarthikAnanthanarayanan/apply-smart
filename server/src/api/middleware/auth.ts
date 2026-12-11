@@ -23,7 +23,7 @@ const decode = (part: string): Record<string, unknown> | null => {
 };
 
 // The user a signed-in Supabase access token is for; null when it isn't one, isn't signed by a key of ours or has expired.
-export async function userIdFromToken(token: string, keys: Jwks, now = Date.now()): Promise<string | null> {
+export async function userIdFromToken(token: string, keys: Jwks): Promise<string | null> {
   const [header, payload, signature] = token.split(".");
   if (!header || !payload || !signature) return null;
   const head = decode(header);
@@ -37,7 +37,7 @@ export async function userIdFromToken(token: string, keys: Jwks, now = Date.now(
     Buffer.from(signature, "base64url"),
   );
   if (!signed) return null;
-  if (typeof claims.exp !== "number" || claims.exp * 1000 <= now) return null;
+  if (typeof claims.exp !== "number" || claims.exp * 1000 <= Date.now()) return null;
   if (claims.role !== "authenticated" || typeof claims.sub !== "string" || !claims.sub) return null;
   return claims.sub;
 }

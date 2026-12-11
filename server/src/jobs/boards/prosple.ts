@@ -69,9 +69,10 @@ export interface ProspleDeps {
   now: () => number;
 }
 
-const defaultDeps = (): ProspleDeps => ({ post: politeGet, credentials: prospleCredentials(), pause: sleep, now: Date.now });
-
-export async function fetchJobs(siteId: string, deps: ProspleDeps = defaultDeps()): Promise<FetchJobsResult> {
+export async function fetchJobs(
+  siteId: string,
+  deps: ProspleDeps = { post: politeGet, credentials: prospleCredentials(), pause: sleep, now: Date.now },
+): Promise<FetchJobsResult> {
   if (!deps.credentials) {
     console.log("prosple: no credentials, skipped");
     return { ok: false, reason: "no credentials, skipped", skipped: true };

@@ -30,16 +30,11 @@ export type PoliteResult =
   | { ok: false; status?: number; reason: string; transient: boolean; errorBody?: string };
 
 export interface PoliteOptions {
-  timeoutMs?: number;
-  retries?: number;
   accept?: string;
   // A POST sends this JSON body (a careers site's own search API). Its redirects aren't followed.
   json?: unknown;
   headers?: Record<string, string>; // what a site's own API asks for ("website-path"); never a User-Agent
-  maxBytes?: number; // a sitemap may be bigger than a page
 }
-
-// ---- robots.txt ----
 
 interface Rule {
   allow: boolean;
@@ -50,8 +45,6 @@ type Robots = Rule[] | "all" | "none";
 interface RobotsFile {
   rules: Robots;
   crawlDelayMs: number; // the gap the "*" group asks for between requests, 0 when none
-  status: number | null; // the robots.txt request's status, null when it got no answer
-  text: string;
   at: number;
 }
 const ROBOTS_TTL_MS = 12 * 60 * 60_000;
@@ -160,42 +153,26 @@ async function robotsFile(origin: string): Promise<RobotsFile> {
   const file = (async (): Promise<RobotsFile> => {
     // RFC 9309: up to five redirects are followed for robots.txt itself, one host's slot at a time.
     // Each hop must be a web link to a public site, as in politeGet; one that isn't is no answer.
-    let res = await limited(hostKey(new URL(origin)), () => send(`${origin}/robots.txt`, { timeoutMs: 10_000 }));
+    let res = await limited(hostKey(new URL(origin)), () => send(`${origin}/robots.txt`, {}, 10_000));
     for (let hops = 0; "redirect" in res && hops < MAX_REDIRECTS; hops++) {
       const next = res.redirect;
-      if (!isWebLinkToPublicSite(next)) {
-        res = { ok: false, reason: `robots.txt redirects to ${next.href}`, transient: false };
-        break;
-      }
-      res = await limited(hostKey(next), () => send(next.href, { timeoutMs: 10_000 }));
+      if (!/^https?:$/.test(next.protocol) || !isPublicHost(next.hostname)) break;
+      res = await limited(hostKey(next), () => send(next.href, {}, 10_000));
     }
-    if ("redirect" in res) res = { ok: false, status: res.status, reason: "too many redirects", transient: true };
     const at = Date.now();
-    if (res.ok) return { rules: parseRobots(res.text), crawlDelayMs: parseCrawlDelay(res.text), status: res.status, text: res.text, at };
+    if (!("redirect" in res) && res.ok) return { rules: parseRobots(res.text), crawlDelayMs: parseCrawlDelay(res.text), at };
     // RFC 9309: a 4xx means there are no rules; a 5xx or no answer means assume everything is disallowed. A 429 asks us
     // to slow down rather than saying there are no rules, so it disallows everything too.
-    const status = res.status ?? null;
-    return {
-      rules: status !== null && status >= 400 && status < 500 && status !== 429 ? "all" : "none",
-      crawlDelayMs: 0,
-      status,
-      text: "",
-      at,
-    };
+    const status = "redirect" in res ? 0 : (res.status ?? 0);
+    return { rules: status >= 400 && status < 500 && status !== 429 ? "all" : "none", crawlDelayMs: 0, at };
   })();
   robotsCache.set(origin, file);
   return file;
 }
 
-// ---- per-host limit ----
-
 // One host however it's written: "Acme.com." and "acme.com:443" share acme.com's slots.
 function hostKey(url: URL): string {
   return url.hostname.toLowerCase().replace(/\.+$/, "");
-}
-
-function isWebLinkToPublicSite(url: URL): boolean {
-  return (url.protocol === "https:" || url.protocol === "http:") && isPublicHost(url.hostname);
 }
 
 const active = new Map<string, number>();
@@ -228,8 +205,6 @@ async function limited<T>(host: string, fn: () => Promise<T>, crawlDelayMs = 0):
   }
 }
 
-// ---- requests ----
-
 // A GET (or, given json, a POST) that robots.txt allows, retried on 429 and 5xx. Redirects are followed, each hop checked against its own
 // host's robots.txt. Each request holds its host's slot only while it's sent: a redirect to another host waits for that
 // host's slot with nothing held, so two hosts redirecting to each other can't wait on each other forever.
@@ -241,8 +216,8 @@ export async function politeGet(url: string, options: PoliteOptions = {}): Promi
     return { ok: false, reason: `not a URL: ${url}`, transient: false };
   }
   for (let hops = 0; ; hops++) {
-    if (current.protocol !== "https:" && current.protocol !== "http:") return { ok: false, reason: "not a web link", transient: false };
-    if (!isWebLinkToPublicSite(current)) return { ok: false, reason: `not a public site: ${current.hostname}`, transient: false };
+    if (!/^https?:$/.test(current.protocol)) return { ok: false, reason: "not a web link", transient: false };
+    if (!isPublicHost(current.hostname)) return { ok: false, reason: `not a public site: ${current.hostname}`, transient: false };
     const robots = await robotsFile(current.origin);
     if (!robotsAllow(robots.rules, current.pathname + current.search)) {
       const what = hops === 0 ? current.host + current.pathname : `the redirect to ${current.href}`;
@@ -260,11 +235,10 @@ export async function politeGet(url: string, options: PoliteOptions = {}): Promi
 
 // One URL, retried on 429 and 5xx, without following a redirect.
 async function getOnce(url: URL, options: PoliteOptions, crawlDelayMs: number): Promise<PoliteResult | { redirect: URL; status: number }> {
-  const retries = options.retries ?? RETRIES;
   for (let attempt = 0; ; attempt++) {
     const res = await limited(hostKey(url), () => send(url.href, options), crawlDelayMs);
     const wait = "redirect" in res ? null : retryWaitMs(attempt, res.retryAfterMs ?? null);
-    if ("redirect" in res || res.ok || !res.transient || res.status === undefined || attempt >= retries || wait === null) return res;
+    if ("redirect" in res || res.ok || !res.transient || res.status === undefined || attempt >= RETRIES || wait === null) return res;
     await sleep(wait);
   }
 }
@@ -272,13 +246,11 @@ async function getOnce(url: URL, options: PoliteOptions, crawlDelayMs: number): 
 async function send(
   url: string,
   options: PoliteOptions,
+  timeoutMs = TIMEOUT_MS,
 ): Promise<(PoliteResult & { retryAfterMs?: number }) | { redirect: URL; status: number }> {
-  const timeoutMs = options.timeoutMs ?? TIMEOUT_MS;
   let res: Response;
   try {
-    const headers: Record<string, string> = Object.fromEntries(
-      Object.entries(options.headers ?? {}).filter(([name]) => name.toLowerCase() !== "user-agent"),
-    );
+    const headers: Record<string, string> = { ...options.headers };
     if (options.accept) headers.Accept = options.accept;
     if (options.json !== undefined) headers["Content-Type"] = "application/json";
     res = await fetch(url, {
@@ -318,35 +290,22 @@ async function send(
     };
   }
   const declared = Number(res.headers.get("content-length") ?? 0);
-  const maxBytes = options.maxBytes ?? MAX_BODY_BYTES;
-  if (declared > maxBytes) {
+  if (declared > MAX_BODY_BYTES) {
     await res.body?.cancel();
     return { ok: false, status: res.status, reason: `response too large (${declared} bytes)`, transient: false };
   }
   try {
     // Read as it arrives and stop at the limit: a body without a declared length could otherwise be any size.
-    const text = await readUpTo(res, maxBytes);
-    if (text === null) return { ok: false, status: res.status, reason: "response too large", transient: false };
-    return { ok: true, status: res.status, url, text: text.replaceAll("\0", ""), contentType: res.headers.get("content-type") ?? "" };
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    for await (const chunk of res.body ?? []) {
+      size += chunk.byteLength;
+      if (size > MAX_BODY_BYTES) return { ok: false, status: res.status, reason: "response too large", transient: false };
+      chunks.push(chunk);
+    }
+    const text = new TextDecoder().decode(Buffer.concat(chunks)).replaceAll("\0", "");
+    return { ok: true, status: res.status, url, text, contentType: res.headers.get("content-type") ?? "" };
   } catch (err) {
     return { ok: false, reason: `reading the response failed: ${errorMessage(err)}`, transient: true };
   }
-}
-
-async function readUpTo(res: Response, maxBytes: number): Promise<string | null> {
-  if (!res.body) return "";
-  const reader = res.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > maxBytes) {
-      await reader.cancel();
-      return null;
-    }
-    chunks.push(value);
-  }
-  return new TextDecoder().decode(Buffer.concat(chunks));
 }

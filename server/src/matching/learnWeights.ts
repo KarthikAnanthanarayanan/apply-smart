@@ -122,15 +122,14 @@ export function mistakeScore(labelled: { id: string; label: Label }[], places: M
 
 // ---- Keeping learning safe
 
-// The new weights with each number kept within maxMove (0.2: 20%) of the weights in use now, so one retrain can only
-// change the ranking a little. A weight in use now of 0 can't move. A sign-limited weight keeps its sign.
+// The new weights with each number kept within 20% of the weights in use now, so one retrain can only change the
+// ranking a little. A weight in use now of 0 can't move. A sign-limited weight keeps its sign.
 export function limitEachMove<T extends Pick<MatchFormula, "startingPoint" | "weights">>(
   next: T,
   now: Pick<MatchFormula, "startingPoint" | "weights">,
-  maxMove = 0.2,
 ): T {
   const withinReach = (value: number, current: number) => {
-    const reach = Math.abs(current) * maxMove;
+    const reach = Math.abs(current) * 0.2;
     return Math.min(current + reach, Math.max(current - reach, value));
   };
   const weights = { ...next.weights };
@@ -292,25 +291,15 @@ function smoothedMistakes(
 const dot = (a: number[], b: number[]) => a.reduce((sum, v, i) => sum + v * b[i]!, 0);
 
 // Steps 3 and 4: nudges the weights again and again in the direction that lowers f, until a nudge no longer helps
-// (every slope is nearly flat, or a step improves things by almost nothing) or after maxSteps. Each nudge's direction
+// (every slope is nearly flat, or a step improves things by almost nothing) or after 300 nudges. Each nudge's direction
 // remembers the last 10 nudges, so it bends towards the bottom faster than plain downhill steps would (the method is
 // known as L-BFGS), and its length is tried and halved until it really lowers f (a "line search").
-export function nudgeWeightsTowardsWhatUsersDid(
-  f: (weights: number[]) => { value: number; slope: number[] },
-  start: number[],
-  {
-    maxSteps = 300,
-    flatEnough = 1e-5,
-    tooSmallToMatter = 2.2e-9,
-  }: { maxSteps?: number; flatEnough?: number; tooSmallToMatter?: number } = {},
-): { weights: number[]; value: number; steps: number } {
-  const REMEMBERED_NUDGES = 10;
+export function nudgeWeightsTowardsWhatUsersDid(f: (weights: number[]) => { value: number; slope: number[] }, start: number[]): number[] {
   let weights = [...start];
   let { value, slope } = f(weights);
   const history: { moved: number[]; slopeChange: number[]; scale: number }[] = [];
-  let steps = 0;
-  for (; steps < maxSteps; steps++) {
-    if (Math.max(...slope.map(Math.abs)) < flatEnough) break;
+  for (let step = 0; step < 300; step++) {
+    if (Math.max(...slope.map(Math.abs)) < 1e-5) break;
     let direction = directionFromHistory(slope, history);
     let downhill = dot(slope, direction);
     if (!(downhill < 0)) {
@@ -326,18 +315,15 @@ export function nudgeWeightsTowardsWhatUsersDid(
     const curvature = dot(moved, slopeChange);
     if (curvature > 1e-12) {
       history.push({ moved, slopeChange, scale: 1 / curvature });
-      if (history.length > REMEMBERED_NUDGES) history.shift();
+      if (history.length > 10) history.shift();
     }
     const improvement = value - next.value;
     weights = next.weights;
     value = next.value;
     slope = next.slope;
-    if (improvement <= tooSmallToMatter * Math.max(Math.abs(value), Math.abs(value + improvement), 1)) {
-      steps++;
-      break;
-    }
+    if (improvement <= 2.2e-9 * Math.max(Math.abs(value), Math.abs(value + improvement), 1)) break;
   }
-  return { weights, value, steps };
+  return weights;
 }
 
 // The direction of the next nudge: downhill, bent by how the slope changed over the remembered nudges.
@@ -491,7 +477,7 @@ export function learnWeights(people: Person[], settings: LearningSettings): Pick
   const firstGuess = guess.weights.map((w, j) => w * spread[j]!);
 
   // 1-4. Nudge.
-  const nudged = nudgeWeightsTowardsWhatUsersDid((w) => smoothedMistakes(w, prepared, firstGuess, limits, settings), firstGuess).weights;
+  const nudged = nudgeWeightsTowardsWhatUsersDid((w) => smoothedMistakes(w, prepared, firstGuess, limits, settings), firstGuess);
   const direction = nudged.map((w, j) => w / spread[j]!);
 
   // Size: one number scales every weight and the starting point is refitted, so the evidence's size gives a fair chance.

@@ -140,7 +140,7 @@ function bounded(first: number, second: number | null, unit: PayUnit, before: st
   const within = (value: number) => value >= low && value <= high;
   if (second !== null) {
     if (!within(first) || !within(second) || second < first || second > first * MAX_SPREAD) return null;
-    return first === second ? { min: first, max: first, unit } : { min: first, max: second, unit };
+    return { min: first, max: second, unit };
   }
   if (!within(first)) return null;
   if (/\bup to\s*$/i.test(before.slice(-12))) return { max: first, unit };

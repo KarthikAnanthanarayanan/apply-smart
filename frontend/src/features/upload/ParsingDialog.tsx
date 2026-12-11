@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { StarIcon, TickIcon } from "../../components/Icons";
+import { number } from "../../lib/format";
 
 export interface ParsingState {
   kind: "parsing";
@@ -24,7 +25,7 @@ export function hypeLines(employers: number | null): string[] {
     "Finding the best jobs you’d never have seen.",
     "Pulled from startups, big companies and everyone in between.",
   ];
-  if (employers) lines.push(`Reading ${employers.toLocaleString("en-AU")} career sites so you don’t have to.`);
+  if (employers) lines.push(`Reading ${number(employers)} career sites so you don’t have to.`);
   return lines;
 }
 

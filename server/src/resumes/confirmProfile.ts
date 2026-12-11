@@ -34,11 +34,7 @@ export async function confirmProfile(
   store: ProfileStore = profileStore,
 ): Promise<ConfirmResult> {
   const parsed = ConfirmedProfileSchema.safeParse(input); // checks user input (mostly Gemini suggestions + their edits)
-  if (!parsed.success)
-    return {
-      ok: false,
-      reason: validationMessage(parsed.error),
-    };
+  if (!parsed.success) return { ok: false, reason: validationMessage(parsed.error) };
   const confirmed = parsed.data;
   // A client that leaves out the details confirms what their newest resume parse found.
   if (!confirmed.education || !confirmed.experience || !confirmed.projects) {
@@ -49,18 +45,13 @@ export async function confirmProfile(
   }
 
   const previous = (await store.loadMatchedFields(userId)) as SavedProfile | null;
-  const changed = !previous || !previous.level || (previous.wanted_roles ?? []).length === 0 || matchedFieldsChanged(previous, confirmed);
+  const changed = !previous || (previous.wanted_roles ?? []).length === 0 || matchedFieldsChanged(previous, confirmed);
   await store.saveProfile(userId, confirmed);
   const prepared = await store.prepareScoring(userId, confirmed, previous);
 
   // Any change rescores the user's whole list. A run that last failed is tried again on any save.
   if (changed || prepared.changed || (await scoring.lastRunFailed(userId))) await scoring.queue(userId);
   return { ok: true, unmappedRoles: [], errors: prepared.errors };
-}
-
-// The user's roles normalised, without blanks or repeats.
-function roleTitles(roles: string[] | null | undefined): string[] {
-  return [...new Set((roles ?? []).map(normaliseTitle).filter(Boolean))];
 }
 
 // Every text in the value trimmed, with runs of whitespace as one space, so an edit that only moves spaces is none.
@@ -70,10 +61,6 @@ function normalisedContent(value: unknown): unknown {
   if (value && typeof value === "object")
     return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, normalisedContent(item)]));
   return value;
-}
-
-function detailsContent(profile: MatchedFields): string {
-  return JSON.stringify(normalisedContent([profile.education, profile.experience, profile.projects]));
 }
 
 // Database calls, and the role mapping, passed in so tests can run without them.
@@ -92,15 +79,16 @@ const profileStore: ProfileStore = {
   loadMatchedFields: loadProfileForScoring,
   loadParsedResume: loadLatestResumeProfile,
   saveProfile,
-  prepareScoring: (userId, profile, saved) => prepareScoring(userId, profile, saved),
+  prepareScoring,
 };
 
-// Whether the roles (in any order), level or details changed (spacing alone isn't a change). A profile stored before it had details
-// (null) only changes when the roles or level do.
+// Whether the roles (normalised, in any order, without blanks or repeats), level or details changed (spacing alone isn't
+// a change). A profile stored before it had details (null) only changes when the roles or level do. A profile never
+// confirmed (no level or roles) has changed: a confirmed one always has both.
 export function matchedFieldsChanged(previous: MatchedFields, next: MatchedFields): boolean {
   const hadDetails = previous.education != null && previous.experience != null && previous.projects != null;
-  const roles = (profile: MatchedFields) => JSON.stringify(roleTitles(profile.wanted_roles).sort());
-  return (
-    roles(previous) !== roles(next) || previous.level !== next.level || (hadDetails && detailsContent(previous) !== detailsContent(next))
-  );
+  const roles = (profile: MatchedFields) =>
+    JSON.stringify([...new Set((profile.wanted_roles ?? []).map(normaliseTitle).filter(Boolean))].sort());
+  const details = (profile: MatchedFields) => JSON.stringify(normalisedContent([profile.education, profile.experience, profile.projects]));
+  return roles(previous) !== roles(next) || previous.level !== next.level || (hadDetails && details(previous) !== details(next));
 }

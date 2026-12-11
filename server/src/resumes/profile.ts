@@ -33,19 +33,19 @@ const roleSchema = (maxHighlights: number) =>
     end: optionalText, // null when it's the current role
     highlights: textList(maxHighlights),
   });
+// Entries that say nothing (a role with neither a title nor a highlight) are dropped before the limit is checked.
+const listOf = <T extends z.ZodType>(entry: T, max: number, what: string, saysSomething: (entry: z.output<T>) => unknown) =>
+  withMax(z.array(entry), max)
+    .transform((entries) => entries.filter(saysSomething))
+    .refine((entries) => entries.length <= max, `at most ${max} ${what}`);
 const experienceList = (maxHighlights: number) =>
-  withMax(z.array(roleSchema(maxHighlights)), 8)
-    // A role with neither a title nor a highlight says nothing, so it's dropped.
-    .transform((roles) => roles.filter((role) => role.title || role.highlights.length > 0))
-    .refine((roles) => roles.length <= 8, "at most 8 roles");
+  listOf(roleSchema(maxHighlights), 8, "roles", (role) => role.title || role.highlights.length > 0);
 const projectSchema = z.object({
   name: text,
   description: text,
   tools: textList(),
 });
-const projectList = withMax(z.array(projectSchema), 6)
-  .transform((projects) => projects.filter((project) => project.name || project.description))
-  .refine((projects) => projects.length <= 6, "at most 6 projects");
+const projectList = listOf(projectSchema, 6, "projects", (project) => project.name || project.description);
 
 // One qualification, in the parts the profile shows: completed is false while they're still studying for it, and
 // graduation_year is then the year they expect to finish.
@@ -56,9 +56,7 @@ export const EducationSchema = z.object({
   completed: z.boolean(),
 });
 export type Education = z.infer<typeof EducationSchema>;
-const educationList = withMax(z.array(EducationSchema), 4)
-  .transform((entries) => entries.filter((entry) => entry.qualification || entry.institution))
-  .refine((entries) => entries.length <= 4, "at most 4 education entries");
+const educationList = listOf(EducationSchema, 4, "education entries", (entry) => entry.qualification || entry.institution);
 
 // Gemini's reading of a resume, as it's asked for it and saved to resumes.gemini_profile. The user confirms its roles,
 // level, education, experience and projects. candidate_name is only used to check the summary leaves it out, and isn't

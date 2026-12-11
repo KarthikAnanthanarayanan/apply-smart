@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { sendSeen } from "../../api/matches";
+import { readStored, writeStored } from "../../lib/storage";
 import { cardOf } from "./flyToTab";
 
 export const TOP = 20; // only the top of Yours counts
@@ -10,16 +11,9 @@ const SESSION_KEY = "applyahead.seen";
 // The jobs seen this session (this tab, until it closes), so each one is sent once.
 function seenThisSession(): Set<string> {
   try {
-    return new Set(JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? "[]") as string[]);
+    return new Set(JSON.parse(readStored("session", SESSION_KEY) ?? "[]") as string[]);
   } catch {
     return new Set();
-  }
-}
-function remember(seen: Set<string>): void {
-  try {
-    sessionStorage.setItem(SESSION_KEY, JSON.stringify([...seen]));
-  } catch {
-    // storage full or blocked: the server's counting is only a little off
   }
 }
 
@@ -84,7 +78,7 @@ export function useSeenJobs({ token, watching, jobIds }: { token: string | null;
               timers.delete(entry.target);
               if (seen.has(id)) return;
               seen.add(id);
-              remember(seen);
+              writeStored("session", SESSION_KEY, JSON.stringify([...seen])); // storage full or blocked: the count is only a little off
               buffer.current.push(id);
               observer.unobserve(entry.target);
             }, SEEN_MS),

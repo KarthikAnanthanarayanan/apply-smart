@@ -6,9 +6,6 @@ import { rateLimit } from "../middleware/rateLimit.js";
 import { streamScoring } from "../scoringStream.js";
 import type { ApiDeps, ApiEnv } from "../types.js";
 
-// Gets job matches per resume
-
-const NO_JOB = "That job is no longer open.";
 const MAX_SEEN = 50; // job ids in one POST /matches/seen
 
 const SeenSchema = z.object({ jobIds: z.array(z.uuid()).min(1).max(MAX_SEEN) });
@@ -41,7 +38,7 @@ export function matchesRoutes(deps: ApiDeps): Hono<ApiEnv> {
     if (!jobId.success) return c.json({ error: "jobId must be a job's id." }, 400);
     const userId = c.get("userId");
     const appliedAt = await deps.setApplied(userId, jobId.data, applied);
-    if (appliedAt === undefined) return c.json({ error: NO_JOB }, 404);
+    if (appliedAt === undefined) return c.json({ error: "That job is no longer open." }, 404);
     // Apply takes a job out of Yours and Undo or Move back puts one in: a scoring run tops Yours back up to its size
     // rule (or trims it) at once. A failure to queue it is logged.
     await deps.topUpYours(userId).catch((err: unknown) => console.error("Queueing a top-up of Yours failed:", err));

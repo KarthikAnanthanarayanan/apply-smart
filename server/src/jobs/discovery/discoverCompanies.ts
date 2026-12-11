@@ -3,8 +3,7 @@ import { gunzipSync } from "node:zlib";
 import { loadSavedBoards, upsertCompanies } from "../../../../database/queries/companies.js";
 import { crawlSearched, saveCrawlRun } from "../../../../database/queries/crawlRuns.js";
 import { fetchJobs } from "../boards/index.js";
-import type { JobBoard } from "../boards/shared/http.js";
-import { isTransientFailure, type FetchJobsResult } from "../boards/shared/http.js";
+import { isTransientFailure, type JobBoard } from "../boards/shared/http.js";
 import { withBoardTurn } from "../ingest/ingestJobs.js";
 import { errorMessage } from "../../shared/errors.js";
 import { companyNameFor } from "../companyNames.js";
@@ -26,31 +25,19 @@ interface CompanyCandidate {
   company_board_id: string;
 }
 
-// Only after result is Aus do we extract the name and populate this
-interface VerifiedCompany extends CompanyCandidate {
-  name: string;
-}
-
 // Check whether its private board (e.g. jobs for workday themselves)
 export function isPrivateBoard(boardId: string): boolean {
   return PRIVATE_BOARD.test(boardId.split("/").pop()!);
 }
 
-// Type of what ccGet returns
-type CcResult = { ok: true; body: Buffer } | { ok: false; status: number | null; reason: string };
-
 let lastCcRequestEndedAt = 0; // global variable for timing for rate-limits
 
 // Sends a GET request to CC with ratelimits
-async function ccGet(url: string, range?: string): Promise<CcResult> {
-  let failure = {
-    ok: false as const,
-    status: null as number | null,
-    reason: "not tried",
-  };
+async function ccGet(url: string, range?: string): Promise<{ ok: true; body: Buffer } | { ok: false; reason: string }> {
+  let reason = "not tried";
   for (let attempt = 1; attempt <= COMMON_CRAWL.maxAttempts; attempt++) {
     if (attempt > 1) {
-      console.warn(`Common Crawl ${failure.reason}, retrying: ${url}`);
+      console.warn(`Common Crawl ${reason}, retrying: ${url}`);
       await sleep(COMMON_CRAWL.retryDelayMs * 2 ** (attempt - 2)); // expo backoff in case it takes too long (latency not an issue here)
     }
     const wait = lastCcRequestEndedAt + COMMON_CRAWL.delayMs - Date.now();
@@ -63,20 +50,16 @@ async function ccGet(url: string, range?: string): Promise<CcResult> {
       });
       if (res.ok) return { ok: true, body: Buffer.from(await res.arrayBuffer()) };
       await res.body?.cancel();
-      failure = {
-        ok: false,
-        status: res.status,
-        reason: `HTTP ${res.status} ${res.statusText}`,
-      };
+      reason = `HTTP ${res.status} ${res.statusText}`;
       // Only for non-busy / rate-limit errors do u return error
-      if (res.status !== 429 && res.status < 500) return failure;
+      if (res.status !== 429 && res.status < 500) return { ok: false, reason };
     } catch (err) {
-      failure = { ok: false, status: null, reason: errorMessage(err) };
+      reason = errorMessage(err);
     } finally {
       lastCcRequestEndedAt = Date.now();
     }
   }
-  return failure;
+  return { ok: false, reason };
 }
 
 // The id of Common Crawl's newest snapshot (e.g. last time the bot had scraped the web)
@@ -181,33 +164,29 @@ async function discoverCandidates(indexId: string): Promise<CompanyCandidate[]> 
   }
 
   // Retry reading blocks that fail one time (2 sets of expo backoff because ccGet already has it)
-  let recovered = 0;
+  let stillFailed = 0;
   for (const block of failedBlocks) {
     const urls = await readBlock(indexId, block); // readBlock reads the pointer btw (loadBlocks just gets a list of pointers)
-    if (urls === null) continue;
-    recovered++;
-    found.push(...urls);
+    if (urls === null) stillFailed++;
+    else found.push(...urls);
   }
   // The snapshot isn't recorded as processed, so the queue's retry, or next week's run, searches it again.
-  if (recovered < failedBlocks.length)
-    throw new Error(`${indexId}: ${failedBlocks.length - recovered} of ${failedBlocks.length} failed blocks still failed on retry`);
+  if (stillFailed > 0) throw new Error(`${indexId}: ${stillFailed} of ${failedBlocks.length} failed blocks still failed on retry`);
 
-  const seen = new Set<string>();
-  const candidates: CompanyCandidate[] = [];
+  const candidates = new Map<string, CompanyCandidate>();
   for (const { jobBoard, url } of found) {
     const boardId = boardIdFrom(jobBoard, url);
     if (!boardId || isPrivateBoard(boardId)) continue;
     const key = `${jobBoard}:${boardId.toLowerCase()}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    candidates.push({ job_board: jobBoard, company_board_id: boardId });
+    if (!candidates.has(key)) candidates.set(key, { job_board: jobBoard, company_board_id: boardId });
   }
-  return candidates;
+  return [...candidates.values()];
 }
 
 // Verify all company/boardHost pairs
 export async function verifyCandidates(candidates: CompanyCandidate[]) {
-  const results: { candidate: CompanyCandidate; result: FetchJobsResult }[] = [];
+  const kept: (CompanyCandidate & { name: string })[] = [];
+  let skipped = 0;
   let toFetch = candidates;
   for (let pass = 1; pass <= 2 && toFetch.length > 0; pass++) {
     if (pass === 2) {
@@ -221,17 +200,12 @@ export async function verifyCandidates(candidates: CompanyCandidate[]) {
         const { job_board, company_board_id } = candidate;
         const result = await withBoardTurn(job_board, company_board_id, () => fetchJobs(job_board, company_board_id));
         if (pass === 1 && !result.ok && isTransientFailure(result)) retry.push(candidate);
-        else results.push({ candidate, result });
+        else if (!result.ok) skipped++;
+        else if (result.jobs.some((job) => job.country === "Australia"))
+          kept.push({ ...candidate, name: companyNameFor(candidate, result) });
       }),
     );
     toFetch = retry;
-  }
-
-  const kept: VerifiedCompany[] = [];
-  let skipped = 0;
-  for (const { candidate, result } of results) {
-    if (!result.ok) skipped++;
-    else if (result.jobs.some((job) => job.country === "Australia")) kept.push({ ...candidate, name: companyNameFor(candidate, result) });
   }
   return { kept, skipped };
 }

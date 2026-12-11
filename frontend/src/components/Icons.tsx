@@ -1,4 +1,3 @@
-// The app's icon set.
 const line = { fill: "none", stroke: "currentColor", strokeLinecap: "round", strokeLinejoin: "round" } as const;
 
 export const ArrowIcon = () => (
@@ -47,8 +46,8 @@ export const UploadIcon = () => (
   </svg>
 );
 
-export const StarIcon = ({ size = 16 }: { size?: number }) => (
-  <svg className="star" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+export const StarIcon = () => (
+  <svg className="star" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
     <path className="tw1" d="M12 2.5l1.9 5.6 5.6 1.9-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.9z" fill="currentColor" />
     <path className="tw2" d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" fill="currentColor" />
   </svg>

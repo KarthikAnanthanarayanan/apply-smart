@@ -12,7 +12,7 @@ import {
   type FetchJobsResult,
 } from "./shared/http.js";
 import { withMetadata } from "../metadata.js";
-import { getText, pageName, withCompanyName } from "./shared/names.js";
+import { nameOnPage, pageName, withCompanyName } from "./shared/names.js";
 import { joinAddress, placeJob } from "../location/normalise.js";
 
 const MAX_PAGES = 100; // 100 jobs a page, so 10,000 jobs; stops a feed whose next_url never ends.
@@ -22,11 +22,12 @@ export async function fetchJobs(companyBoardId: string, wait: (ms: number) => Pr
   const items: Record<string, unknown>[] = [];
   let feedTitle: unknown = null; // the feed's title is the company's name: { title: "Bluprintx", items: [...] }
   const first = `https://${encodeURIComponent(companyBoardId)}.teamtailor.com/jobs.json`;
+  const origin = URL.parse(first)?.origin;
   let next: string | null = first;
   for (let page = 0; next && page < MAX_PAGES; page++) {
     if (page > 0) await wait(PAGE_INTERVAL_MS);
     // next_url comes from the feed, so it's only followed on the board's own host, over https.
-    if (!sameOrigin(next, first)) return { ok: false, reason: `next_url leaves the board: ${next}` };
+    if (!origin || URL.parse(next)?.origin !== origin) return { ok: false, reason: `next_url leaves the board: ${next}` };
     const res = await getJsonRetrying(next);
     if (!res.ok) return res;
     if (!isRecord(res.body) || !Array.isArray(res.body.items)) return unexpectedShape("{ items: [...] }");
@@ -76,20 +77,6 @@ export async function fetchJobs(companyBoardId: string, wait: (ms: number) => Pr
   return withCompanyName(jobs, [
     ["hiring organisation", stringOrNull(hiring)],
     ["board", stringOrNull(feedTitle)],
-    [
-      "page",
-      async () => {
-        const html = await getText(new URL(first).origin);
-        return html && pageName(html);
-      },
-    ],
+    ["page", nameOnPage(origin!, pageName)],
   ]);
-}
-
-function sameOrigin(url: string, base: string): boolean {
-  try {
-    return new URL(url).origin === new URL(base).origin;
-  } catch {
-    return false;
-  }
 }
