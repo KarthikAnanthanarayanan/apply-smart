@@ -309,13 +309,13 @@ describe("fillDescriptions", () => {
   const rowsOf = (n: number) => Array.from({ length: n }, (_, i) => ({ board_job_id: `/job/j${i}`, raw_data: {} }) as unknown as JobRow);
   const realFetch = globalThis.fetch;
   const quiet = [console.log, console.warn];
-  const saved = [settings.boardPageIntervalMs, settings.boardRequestRetries];
+  const saved = [settings.syncStartIntervalMs, settings.boardRequestRetries];
   before(() => {
-    [settings.boardPageIntervalMs, settings.boardRequestRetries] = [0, 0];
+    [settings.syncStartIntervalMs, settings.boardRequestRetries] = [0, 0];
     console.log = console.warn = () => {};
   });
   after(() => {
-    [settings.boardPageIntervalMs, settings.boardRequestRetries] = saved as [number, number];
+    [settings.syncStartIntervalMs, settings.boardRequestRetries] = saved as [number, number];
     [console.log, console.warn] = quiet;
   });
   afterEach(() => {

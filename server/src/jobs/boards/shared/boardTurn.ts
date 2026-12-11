@@ -14,6 +14,15 @@ export function syncConcurrency(board: JobBoard): number {
 const boardRuns = new Map<JobBoard, { running: number; waiting: (() => void)[] }>();
 const nextSlotAt = new Map<JobBoard, number>();
 
+// Waits for the board's next slot: its company starts and description requests go SYNC_START_INTERVAL_MS apart, across every
+// company of the board.
+export async function waitForBoardSlot(jobBoard: JobBoard): Promise<void> {
+  const now = Date.now();
+  const slot = Math.max(nextSlotAt.get(jobBoard) ?? now, now);
+  nextSlotAt.set(jobBoard, slot + settings.syncStartIntervalMs);
+  if (slot > now) await sleep(slot - now);
+}
+
 // Runs fn for a board and constraints to max concurrent workers
 export async function withBoardTurn<T>(jobBoard: JobBoard, fn: () => Promise<T>): Promise<T> {
   const board = boardRuns.get(jobBoard) ?? { running: 0, waiting: [] };
@@ -22,10 +31,7 @@ export async function withBoardTurn<T>(jobBoard: JobBoard, fn: () => Promise<T>)
   else await new Promise<void>((resolve) => board.waiting.push(resolve)); // the finishing run hands over its place below in next() and --
 
   try {
-    const now = Date.now();
-    const slot = nextSlotAt.get(jobBoard) ?? now;
-    nextSlotAt.set(jobBoard, slot + settings.syncStartIntervalMs); // starts SYNC_START_INTERVAL_MS apart
-    if (slot > now) await sleep(slot - now);
+    await waitForBoardSlot(jobBoard);
     return await fn();
   } finally {
     const next = board.waiting.shift();

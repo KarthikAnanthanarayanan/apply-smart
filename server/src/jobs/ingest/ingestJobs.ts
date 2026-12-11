@@ -11,6 +11,7 @@ import {
 } from "../../../../database/queries/jobs.js";
 import { DESCRIPTION_FETCHERS, fetchJobs, hasSeparateDescriptions, type DescriptionBoard } from "../boards/index.js";
 import { webUrlOrNull, type AtsJob, type JobBoard } from "../boards/shared/http.js";
+import { waitForBoardSlot } from "../boards/shared/boardTurn.js";
 import { errorMessage } from "../../shared/errors.js";
 import { READ_VERSION, storedRaw, withReadFacts } from "./jobContent.js";
 import { repeatedParagraphs } from "./adSections.js";
@@ -181,7 +182,7 @@ export async function fillDescriptions(company: Company, board: DescriptionBoard
   let limitedInARow = 0;
   const failures: string[] = [];
   for (const [i, row] of missing.entries()) {
-    await sleep(settings.boardPageIntervalMs);
+    await waitForBoardSlot(board);
     const res = await DESCRIPTION_FETCHERS[board](company.company_board_id, row.board_job_id);
     // A host still refusing after each request's own retries won't let the rest through tonight either, and each
     // refusal costs a minute of backoff: the sync would outlast its queue's expiry.
