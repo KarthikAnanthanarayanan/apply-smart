@@ -62,7 +62,7 @@ async function ccGet(url: string, range?: string): Promise<CcResult> {
   for (let attempt = 1; attempt <= COMMON_CRAWL.maxAttempts; attempt++) {
     if (attempt > 1) {
       console.warn(`Common Crawl ${failure.reason}, retrying: ${url}`);
-      await sleep(COMMON_CRAWL.retryDelayMs * 2 ** (attempt - 2)); // doubling: 5s, 10s, 20s, 40s
+      await sleep(COMMON_CRAWL.retryDelayMs * 2 ** (attempt - 2)); // expo backoff in case it takes too long (latency not an issue here)
     }
     const wait = lastCcRequestEndedAt + COMMON_CRAWL.delayMs - Date.now();
     if (wait > 0) await sleep(wait);
@@ -91,7 +91,7 @@ async function ccGet(url: string, range?: string): Promise<CcResult> {
   return failure;
 }
 
-// The id of Common Crawl's newest snapshot of the web: "CC-MAIN-2026-44".
+// The id of Common Crawl's newest snapshot (e.g. last time the bot had scraped the web)
 async function getNewestIndexId(): Promise<string> {
   const url = `${CC_INDEXES_URL}/index.html`;
   const res = await ccGet(url);
@@ -103,14 +103,15 @@ async function getNewestIndexId(): Promise<string> {
   return newest;
 }
 
-// A snapshot's URL info to be saved
+// A snapshot's metadata / info to be saved a chunk of data containing multiple jobs
 interface Block {
-  key: string;
+  key: string; // where the chunk starts
   file: string;
   offset: number;
   length: number;
 }
 
+// For downloading every single piece of data across the web, not just job boards
 async function loadBlocks(indexId: string): Promise<Block[]> {
   const res = await ccGet(`${CC_INDEXES_URL}/${indexId}/indexes/cluster.idx`);
   if (!res.ok)
@@ -120,18 +121,18 @@ async function loadBlocks(indexId: string): Promise<Block[]> {
     .split("\n")
     .filter((line) => line !== "")
     .map((line) => {
-      // "com,workable,apply)/acme 20261005124020\tcdx-00187.gz\t123456\t250267\t187"
       const [keyAndTime, file, offset, length] = line.split("\t");
       return {
-        key: keyAndTime!.split(" ")[0]!,
-        file: file!,
-        offset: Number(offset),
-        length: Number(length),
+        key: keyAndTime!.split(" ")[0]!, // first URL in the chunk, reversed host: "com,workable,apply)/acme"
+        file: file!, // index file the chunk lives in: "cdx-00187.gz"
+        offset: Number(offset), // byte position the chunk starts at in that file: 123456
+        length: Number(length), // how many bytes the chunk is: 250267
       };
     });
 }
 
-// "apply.workable.com/*" -> "com,workable,apply)/", "*.teamtailor.com" -> "com,teamtailor," (subdomains only).
+// "apply.workable.com/*" -> "com,workable,apply)/"
+// FOR VALIDATIOn purposes as CC returns links but searches using normal prefixes
 function surtPrefix(query: string): string {
   const reverse = (host: string) => host.split(".").reverse().join(",");
   return query.startsWith("*.")
@@ -139,21 +140,20 @@ function surtPrefix(query: string): string {
     : `${reverse(query.replace(/\/\*$/, ""))})/`;
 }
 
+// Every source's prefix with its job board, so a block's lines are checked against all of them at once.
+const PREFIXES = SOURCES.map((s) => ({ prefix: surtPrefix(s.query), jobBoard: s.jobBoard }));
+
 // The blocks that can hold keys starting with prefix: the one the prefix starts in, then each block starting with it.
 function blocksFor(blocks: Block[], prefix: string): Block[] {
   const first = blocks.findIndex((block) => block.key >= prefix);
-  if (first === -1) return blocks.slice(-1);
+  if (first === -1) return blocks.slice(-1); // slice the last page (blocks is already sorted by SURT key)
   let end = first;
   while (end < blocks.length && blocks[end]!.key.startsWith(prefix)) end++;
-  return blocks.slice(Math.max(first - 1, 0), end);
+  return blocks.slice(Math.max(first - 1, 0), end); // include prevous block as well for spillover URLs
 }
 
-// The captured URLs in a block whose keys start with prefix, or null when the block couldn't be read.
-export async function readBlock(
-  indexId: string,
-  block: Block,
-  prefix: string,
-): Promise<string[] | null> {
+// Returns URls from each block that start with any source's prefix, with that source's job board
+export async function readBlock(indexId: string, block: Block): Promise<{ jobBoard: JobBoard; url: string }[] | null> {
   const res = await ccGet(
     `${CC_INDEXES_URL}/${indexId}/indexes/${block.file}`,
     `${block.offset}-${block.offset + block.length - 1}`,
@@ -165,8 +165,7 @@ export async function readBlock(
     return null;
   }
 
-  // A cut-short or garbled block fails like an unreachable one, and is tried again at the end, instead of failing the
-  // whole run.
+  // Converts URLs from bytes to strings
   let lines: string[];
   try {
     lines = gunzipSync(res.body).toString().split("\n");
@@ -177,18 +176,20 @@ export async function readBlock(
     return null;
   }
 
-  // Each line: "<key> <timestamp> {json with url}"
-  const urls: string[] = [];
+  // Each line: <key> <timestamp> {json with url}
+  // Keeps only job board URLs and parses using JSON
+  const found: { jobBoard: JobBoard; url: string }[] = [];
   for (const line of lines) {
-    if (!line.startsWith(prefix)) continue;
+    const source = PREFIXES.find((p) => line.startsWith(p.prefix));
+    if (!source) continue;
     try {
       const url: unknown = JSON.parse(line.slice(line.indexOf("{"))).url;
-      if (typeof url === "string") urls.push(url);
+      if (typeof url === "string") found.push({ jobBoard: source.jobBoard, url });
     } catch {
       continue;
     }
   }
-  return urls;
+  return found;
 }
 
 // The board id in a URL captured from jobBoard's sources, or null when it isn't a company's board:
@@ -265,41 +266,34 @@ async function discoverCandidates(
 ): Promise<CompanyCandidate[]> {
   const seen = new Set<string>();
   const candidates: CompanyCandidate[] = [];
-  const failedBlocks: { source: (typeof SOURCES)[number]; block: Block }[] = [];
+  const failedBlocks: Block[] = [];
 
-  const addCandidates = (
-    urls: string[],
-    { jobBoard }: (typeof SOURCES)[number],
-  ) => {
-    for (const boardId of boardIdsIn(jobBoard, urls)) {
-      const key = `${jobBoard}:${boardId.toLowerCase()}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-
-      candidates.push({
-        job_board: jobBoard,
-        company_board_id: boardId,
-      });
+  const addCandidates = (found: { jobBoard: JobBoard; url: string }[]) => {
+    for (const { jobBoard, url } of found) {
+      for (const boardId of boardIdsIn(jobBoard, [url])) {
+        const key = `${jobBoard}:${boardId.toLowerCase()}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        candidates.push({ job_board: jobBoard, company_board_id: boardId });
+      }
     }
   };
 
+  // Each block any source needs, read once even when sources share it.
   const blocks = await loadBlocks(indexId);
-  for (const source of SOURCES) {
-    const prefix = surtPrefix(source.query);
-    for (const block of blocksFor(blocks, prefix)) {
-      const urls = await readBlock(indexId, block, prefix);
-      if (urls === null) failedBlocks.push({ source, block });
-      else addCandidates(urls, source);
-    }
+  for (const block of new Set(PREFIXES.flatMap((p) => blocksFor(blocks, p.prefix)))) {
+    const found = await readBlock(indexId, block);
+    if (found === null) failedBlocks.push(block);
+    else addCandidates(found);
   }
 
   // Requests fail in bursts, so blocks that failed every attempt get one more go at the end.
   let recovered = 0;
-  for (const { source, block } of failedBlocks) {
-    const urls = await readBlock(indexId, block, surtPrefix(source.query));
-    if (urls === null) continue;
+  for (const block of failedBlocks) {
+    const found = await readBlock(indexId, block);
+    if (found === null) continue;
     recovered++;
-    addCandidates(urls, source);
+    addCandidates(found);
   }
   // The snapshot isn't recorded as processed, so the queue's retry, or next week's run, searches it again.
   if (recovered < failedBlocks.length)

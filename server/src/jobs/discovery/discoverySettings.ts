@@ -1,5 +1,6 @@
 import type { JobBoard } from "../boards/shared/http.js";
 
+// For getting latest snapshot
 export const CC_INDEXES_URL =
   "https://data.commoncrawl.org/cc-index/collections";
 
