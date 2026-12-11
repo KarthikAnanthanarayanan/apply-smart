@@ -10,7 +10,6 @@ import { retrainFromUsers } from "../matching/retrainFromUsers.js";
 import { parseResume } from "../resumes/parseResume.js";
 import { readers } from "../resumes/extractText.js";
 import type { ParseResumeData } from "../resumes/resumes.js";
-import { runOnDemand } from "../ai/llm/client/gate.js";
 import {
   CLEANSE_DATA,
   DISCOVER_COMPANIES,
@@ -143,7 +142,7 @@ const parseOptions = {
 } as const;
 await boss.work<ParseResumeData, void, { includeMetadata: true }>(PARSE_RESUME, parseOptions, async ([job]) => {
   const queue = (data: ParseResumeData) => queueForUser(boss, PARSE_RESUME, data);
-  await logFailure(job!.name, () => runOnDemand(() => parseResume(queue, job!.data, isLastAttempt(job!))));
+  await logFailure(job!.name, () => parseResume(queue, job!.data, isLastAttempt(job!)));
 });
 
 await boss.work(DISCOVER_COMPANIES, () => logFailure(DISCOVER_COMPANIES, discoverCompanies));

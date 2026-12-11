@@ -118,14 +118,14 @@ describe("embedding", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () =>
     const [chef, nurse, midwife] = [`Role: chef ${run}.`, `Role: nurse ${run}.`, `Role: midwife ${run}.`];
     await client.query("insert into role_summaries (summary, embedding) values ($1, $2)", [chef, `[${Array(SUMMARY_DIMENSIONS).fill(1)}]`]);
     geminiEmbeds();
-    const result = await embedNew([nurse, chef, nurse, midwife], "role_summaries", "summary", "role summaries", null);
+    const result = await embedNew([nurse, chef, nurse, midwife], "role_summaries", "summary", "role summaries", null, false);
     assert.deepEqual(asked, [[`task: sentence similarity | query: ${nurse}`, `task: sentence similarity | query: ${midwife}`]]);
     assert.equal(result.embedded, 2);
     assert.deepEqual([...result.stored].sort(), [chef, midwife, nurse].sort());
     const { rows } = await client.query<{ e: string }>("select embedding::text as e from role_summaries where summary = $1", [nurse]);
     assert.equal(rows[0]!.e, kept);
-    await embedNew([chef], "role_summaries", "summary", "role summaries", null);
-    await embedNew([], "role_summaries", "summary", "role summaries", null);
+    await embedNew([chef], "role_summaries", "summary", "role summaries", null, false);
+    await embedNew([], "role_summaries", "summary", "role summaries", null, false);
     assert.equal(asked.length, 1);
   });
 
@@ -159,7 +159,7 @@ describe("embedding", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () =>
     const { rows } = await client.query("select id from jobs where id = any($1) and content_embedding is not null", [ids]);
     assert.equal(rows.length, 0);
     const chef = `Role: chef ${run}.`; // stored by the role summaries test
-    const roles = await embedNew([chef, `Role: baker ${run}.`], "role_summaries", "summary", "role summaries", null);
+    const roles = await embedNew([chef, `Role: baker ${run}.`], "role_summaries", "summary", "role summaries", null, false);
     assert.equal(roles.quotaReached, true);
     assert.deepEqual([...roles.stored], [chef]);
   });

@@ -2,7 +2,6 @@ import { Hono } from "hono";
 import { compress } from "hono/compress";
 import { cors } from "hono/cors";
 import { secureHeaders } from "hono/secure-headers";
-import { runOnDemand } from "../ai/llm/client/gate.js";
 import { matchesRoutes } from "./routes/matches.js";
 import { profileRoutes } from "./routes/profile.js";
 import { resumeRoutes } from "./routes/resume.js";
@@ -62,8 +61,7 @@ export function createApp(deps: ApiDeps & PublicDeps, { corsOrigins = [] }: { co
     const userId = scheme?.toLowerCase() === "bearer" && token ? await deps.userIdFromToken(token) : null;
     if (!userId) return c.json({ error: "Sign in to continue." }, 401);
     c.set("userId", userId);
-    // The request's Gemini embedding calls wait in the users' line, ahead of nightly work (gate.ts).
-    await runOnDemand(() => next());
+    await next();
   });
 
   for (const routes of [resumeRoutes, profileRoutes, matchesRoutes]) v1.route("/", routes(deps));

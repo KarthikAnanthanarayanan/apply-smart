@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { runOnDemand } from "../gate.js";
 import { generateContent } from "../generate.js";
 import { GeminiDailyQuotaError, GeminiRefusedError } from "../errors.js";
 import { settings } from "../../../../shared/env.js";
@@ -55,13 +54,13 @@ describe("generateContent", () => {
       globalThis.fetch = ((_input: unknown, init?: RequestInit) =>
         new Promise((_resolve, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal!.reason)))) as typeof fetch;
       // More than every slot at once: each must give up rather than wait forever.
-      const results = await Promise.allSettled([1, 2, 3, 4].map(() => runOnDemand(() => generateContent({ contents: "hi" }))));
+      const results = await Promise.allSettled([1, 2, 3, 4].map(() => generateContent({ contents: "hi" })));
       assert.deepEqual(
         results.map((r) => r.status),
         ["rejected", "rejected", "rejected", "rejected"],
       );
       globalThis.fetch = (async () => answer()) as typeof fetch;
-      assert.equal((await runOnDemand(() => generateContent({ contents: "hi" }))).text, "[]");
+      assert.equal((await generateContent({ contents: "hi" })).text, "[]");
     } finally {
       settings.geminiRequestTimeoutMs = timeoutMs;
     }
@@ -169,7 +168,7 @@ describe("daily quota", () => {
     );
     assert.deepEqual(models, ["fallback-model"]);
     await assert.rejects(
-      runOnDemand(() => quietly(() => generateContent({ contents: "on demand" }))),
+      quietly(() => generateContent({ contents: "on demand" })),
       GeminiDailyQuotaError,
     );
   });

@@ -20,11 +20,12 @@ import { cleanTitle, GRADE_WORDS, summaryText } from "./signals.js";
 // doesn't have, a title title_embeddings doesn't, and the profile's text when its embedding is of other text. A role
 // whose summary or title couldn't be embedded is saved without a summary, and the next confirm tries again. changed: a
 // role's summary or the profile's embedding is new, so the user's matches change with it.
-// saved: the roles' summaries and the profile embedding's hash saved before.
+// saved: the roles' summaries and the profile embedding's hash saved before. onDemand: the user is waiting on it.
 export async function prepareScoring(
   userId: string,
   profile: Pick<ScoringProfile, "wanted_roles" | "level"> & Partial<Pick<ScoringProfile, "education" | "experience" | "projects">>,
   saved: { wanted_roles?: string[] | null; role_summaries?: (string | null)[] | null; profile_hash?: string | null } | null,
+  onDemand: boolean,
 ): Promise<{ changed: boolean; errors: string[] }> {
   const errors: string[] = [];
   const parsed: ResumeProfile | null = await loadLatestResumeProfile(userId).catch((err) => {
@@ -64,12 +65,12 @@ export async function prepareScoring(
   const [stored, storedTitles, embeddedProfile] = await Promise.all([
     // A summary is embedded only when it's new: the first user with it confirming their profile embeds it, once, as job
     // summaries are, so the two compare.
-    storedAfter("role summaries", embedNew(summaries, "role_summaries", "summary", "role summaries", null)),
-    storedAfter("role titles", embedTitles(titles)),
+    storedAfter("role summaries", embedNew(summaries, "role_summaries", "summary", "role summaries", null, onDemand)),
+    storedAfter("role titles", embedTitles(titles, null, onDemand)),
     hash === saved?.profile_hash
       ? false
       : // The query job contents are compared with.
-        embedContent([queryText(text)])
+        embedContent([queryText(text)], onDemand)
           .then(([vector]) =>
             query("update profiles set profile_embedding = $2, profile_hash = $3 where id = $1", [userId, toVector(vector!), hash]),
           )
@@ -106,7 +107,7 @@ export async function fillMissingSummaries(): Promise<{ users: number; errors: s
   for (const userId of users) {
     const profile = ScoringProfileSchema.safeParse(await loadProfileForScoring(userId));
     if (!profile.success) continue;
-    const prepared = await prepareScoring(userId, profile.data, profile.data);
+    const prepared = await prepareScoring(userId, profile.data, profile.data, false);
     errors.push(...prepared.errors.map((error) => `user ${userId}: ${error}`));
   }
   return { users: users.length, errors };

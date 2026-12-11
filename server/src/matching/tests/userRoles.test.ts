@@ -65,7 +65,7 @@ describe("prepareScoring", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, 
 
   it("saves the roles as the user wrote them, in their order, each with its summary at their level, embedding what's new", async () => {
     gemini();
-    assert.deepEqual(await prepareScoring(user, profile, null), { changed: true, errors: [] });
+    assert.deepEqual(await prepareScoring(user, profile, null, false), { changed: true, errors: [] });
     const { wanted_roles, role_summaries, profile_hash } = await saved();
     assert.deepEqual(wanted_roles, profile.wanted_roles);
     const [nurse, midwife] = role_summaries;
@@ -78,14 +78,19 @@ describe("prepareScoring", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, 
 
   it("changes nothing a run sees when the summaries and the profile's text are as saved", async () => {
     gemini();
-    assert.deepEqual(await prepareScoring(user, profile, await saved()), { changed: false, errors: [] });
+    assert.deepEqual(await prepareScoring(user, profile, await saved(), false), { changed: false, errors: [] });
     assert.deepEqual(asked, []);
   });
 
   it("saves a role whose summary or title couldn't be embedded without one, keeps the profile's embedding, and says so", async () => {
     gemini(true);
     const roles = { ...profile, wanted_roles: [`Astronaut ${run}`] };
-    const result = await prepareScoring(user, roles, { wanted_roles: roles.wanted_roles, role_summaries: [null], profile_hash: "older" });
+    const result = await prepareScoring(
+      user,
+      roles,
+      { wanted_roles: roles.wanted_roles, role_summaries: [null], profile_hash: "older" },
+      false,
+    );
     assert.equal(result.changed, false);
     assert.deepEqual(
       result.errors.map((error) => error.split(" failed")[0]).sort(),

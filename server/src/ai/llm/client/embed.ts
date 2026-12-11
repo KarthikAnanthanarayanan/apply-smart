@@ -3,7 +3,7 @@ import { JobState } from "@google/genai";
 import { geminiClient } from "./client.js";
 import { checkDailyQuota, useUpDailyQuota } from "./dailyQuota.js";
 import { GeminiBusyError } from "./errors.js";
-import { isOnDemand, withGeminiSlot } from "./gate.js";
+import { withGeminiSlot } from "./gate.js";
 import { settings } from "../../../shared/env.js";
 import { retryAfterMs, retryDelayMs } from "./retries.js";
 import { errorMessage } from "../../../shared/errors.js";
@@ -66,11 +66,11 @@ const usableLimit = (limit: number, onDemand: boolean) => (onDemand ? limit : Ma
 // One embedding per text, in one request: paced under GEMINI_EMBED_TEXTS_PER_MINUTE (Google's per-minute limit, of which
 // background work leaves a share for users), then sent holding a slot (gate.ts), and retried with backoff while Gemini
 // is busy.
-export async function embedContent(texts: string[]): Promise<number[][]> {
+export async function embedContent(texts: string[], onDemand: boolean): Promise<number[][]> {
   if (texts.length > MAX_EMBED_TEXTS) throw new Error(`At most ${MAX_EMBED_TEXTS} texts per embedding request`);
   const ai = geminiClient();
   const perMinute = settings.geminiEmbedTextsPerMinute;
-  const limit = usableLimit(perMinute, isOnDemand());
+  const limit = usableLimit(perMinute, onDemand);
   for (let attempt = 1; ; attempt++) {
     checkDailyQuota("embedding");
     try {
@@ -87,12 +87,14 @@ export async function embedContent(texts: string[]): Promise<number[][]> {
         await sleep(sent[0]!.at + RATE_WINDOW_MS - now + 100);
       }
       // The slot is held for the request only, not the backoff, so a waiting request doesn't block others.
-      const response = await withGeminiSlot(() =>
-        ai.models.embedContent({
-          model: settings.geminiEmbeddingModel,
-          contents: texts.map((text) => ({ role: "user", parts: [{ text }] })),
-          config: { outputDimensionality: EMBEDDING_DIMENSIONS },
-        }),
+      const response = await withGeminiSlot(
+        () =>
+          ai.models.embedContent({
+            model: settings.geminiEmbeddingModel,
+            contents: texts.map((text) => ({ role: "user", parts: [{ text }] })),
+            config: { outputDimensionality: EMBEDDING_DIMENSIONS },
+          }),
+        onDemand,
       );
       return checked((response.embeddings ?? []).map((e) => e.values ?? []), texts, "Gemini");
     } catch (err) {
@@ -115,6 +117,6 @@ function checked(vectors: number[][], texts: string[], source: string): number[]
 
 // Texts per embedding request: on demand, all one request takes; in the background, no more than its share of a minute's
 // (usableLimit: 80% of geminiEmbedTextsPerMinute).
-export function embedBatchSize(): number {
-  return isOnDemand() ? MAX_EMBED_TEXTS : Math.min(MAX_EMBED_TEXTS, usableLimit(settings.geminiEmbedTextsPerMinute, false));
+export function embedBatchSize(onDemand: boolean): number {
+  return onDemand ? MAX_EMBED_TEXTS : Math.min(MAX_EMBED_TEXTS, usableLimit(settings.geminiEmbedTextsPerMinute, false));
 }

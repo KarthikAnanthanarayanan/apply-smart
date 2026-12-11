@@ -3,7 +3,6 @@ import { describe, it } from "node:test";
 import { listMatches, type LoadMatchRows } from "../../matching/listMatches.js";
 import type { ResumeStatus } from "../../resumes/resumes.js";
 import { uploadResume } from "../../resumes/uploadResume.js";
-import { isOnDemand } from "../../ai/llm/client/gate.js";
 import { createApp, readCorsOrigins } from "../app.js";
 import type { ApiDeps, PublicDeps } from "../types.js";
 import { addressReader } from "../clientAddress.js";
@@ -516,30 +515,6 @@ describe("GET /api/v1/matches", () => {
       assert.ok(((await res.json()) as { error: string }).error);
     });
   }
-});
-
-describe("on-demand Gemini", () => {
-  it("runs every API request's work on demand", async () => {
-    const seen: boolean[] = [];
-    const deps: Partial<ApiDeps> = {
-      loadResumeStatus: async () => (seen.push(isOnDemand()), null),
-      listMatches: async () => (
-        seen.push(isOnDemand()),
-        { ok: true, matches: [], nextCursor: null, counts: { yours: 0, more: 0, applied: 0 } }
-      ),
-      confirmProfile: async () => (seen.push(isOnDemand()), { ok: true, unmappedRoles: [], errors: [] }),
-    };
-    const a = app(deps);
-    await a.request("/api/v1/resume", { headers: auth("alice-token") });
-    await a.request("/api/v1/matches", { headers: auth("alice-token") });
-    await a.request("/api/v1/profile/confirm", {
-      method: "POST",
-      headers: { ...auth("alice-token"), "content-type": "application/json" },
-      body: "{}",
-    });
-    assert.deepEqual(seen, [true, true, true]);
-    assert.equal(isOnDemand(), false);
-  });
 });
 
 describe("public routes", () => {

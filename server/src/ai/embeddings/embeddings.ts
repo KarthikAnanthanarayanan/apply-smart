@@ -27,14 +27,15 @@ async function embedInBatches<T>(
   save: (items: T[], vectors: number[][]) => Promise<void>,
   label: string,
   batchSize: number | null,
+  onDemand: boolean,
 ): Promise<EmbedResult> {
   const result: EmbedResult = { embedded: 0, errors: [], quotaReached: false };
-  const size = batchSize ?? embedBatchSize();
+  const size = batchSize ?? embedBatchSize(onDemand);
   for (let start = 0; start < items.length; start += size) {
     const batch = items.slice(start, start + size);
     try {
       const texts = batch.map(toText);
-      await save(batch, await (batchSize === null ? embedContent(texts) : embedByBatch(texts)));
+      await save(batch, await (batchSize === null ? embedContent(texts, onDemand) : embedByBatch(texts)));
       result.embedded += batch.length;
     } catch (err) {
       // avoids error being saved over and over again to errors across batches
@@ -76,6 +77,7 @@ export async function embedJobContents(
       },
       "job contents",
       batch ? page : null,
+      false,
     );
     result.embedded += done.embedded;
     result.errors.push(...done.errors);
@@ -96,6 +98,7 @@ const summaryVector = (embedding: number[]) => toVector(embedding.slice(0, SUMMA
 export async function embedTitles(
   titles: string[] | null,
   batchSize: number | null = null,
+  onDemand = false,
 ): Promise<EmbedResult & { stored: Set<string> }> {
   const all =
     titles ??
@@ -106,7 +109,7 @@ export async function embedTitles(
         [],
       )
     ).rows.map((row) => row.title);
-  return embedNew(all, "title_embeddings", "title", "titles", batchSize);
+  return embedNew(all, "title_embeddings", "title", "titles", batchSize, onDemand);
 }
 
 // Embeds the texts a table keyed by text (role_summaries by summary, title_embeddings by title) doesn't have yet, once
@@ -118,6 +121,7 @@ export async function embedNew(
   key: string,
   label: string,
   batchSize: number | null,
+  onDemand: boolean,
 ): Promise<EmbedResult & { stored: Set<string> }> {
   const distinct = [...new Set(texts)];
   const stored = new Set<string>();
@@ -137,6 +141,7 @@ export async function embedNew(
     },
     label,
     batchSize,
+    onDemand,
   );
   return { ...result, stored };
 }
@@ -164,6 +169,7 @@ export async function embedJobSummaries(
       },
       "job summaries",
       batch ? page : null,
+      false,
     );
     result.embedded += done.embedded;
     result.errors.push(...done.errors);

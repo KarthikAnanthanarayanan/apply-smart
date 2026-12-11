@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { runOnDemand } from "../gate.js";
 import { embedBatchSize, embedContent } from "../embed.js";
 import { generateContent } from "../generate.js";
 import { GeminiDailyQuotaError } from "../errors.js";
@@ -26,8 +25,8 @@ afterEach(() => {
 
 describe("embedBatchSize", () => {
   it("sends embeddings in Gemini's largest batch, 100, in the background too", async () => {
-    assert.equal(embedBatchSize(), 100);
-    assert.equal(await runOnDemand(async () => embedBatchSize()), 100);
+    assert.equal(embedBatchSize(false), 100);
+    assert.equal(embedBatchSize(true), 100);
   });
 });
 
@@ -40,9 +39,9 @@ describe("daily quota", () => {
       embedCalls++;
       return tooMany("EmbedContentRequestsPerDayPerUserPerProjectPerModel-FreeTier");
     }) as typeof fetch;
-    await assert.rejects(embedContent(["nurse"]), (err) => err instanceof GeminiDailyQuotaError && err.work === "embedding");
+    await assert.rejects(embedContent(["nurse"], false), (err) => err instanceof GeminiDailyQuotaError && err.work === "embedding");
     assert.equal(embedCalls, 1);
-    await assert.rejects(embedContent(["doctor"]), GeminiDailyQuotaError);
+    await assert.rejects(embedContent(["doctor"], false), GeminiDailyQuotaError);
     assert.equal(embedCalls, 1); // the second call never reached Gemini
     assert.equal((await generateContent({ contents: "hi" })).text, "[]");
   });
