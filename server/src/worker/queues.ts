@@ -1,7 +1,7 @@
 import "../../../database/env.js";
 import { PgBoss, type ConstructorOptions, type JobWithMetadata, type Queue } from "pg-boss";
 import type { JobBoard } from "../jobs/boards/shared/http.js";
-import { countUnfinishedJobs, countUnfinishedUserJobs, newestUserJobFailed, replaceQueuedData } from "../../../database/queries/pgboss.js";
+import { countUnfinishedJobs, countUnfinishedUserJobs, replaceQueuedData } from "../../../database/queries/pgboss.js";
 import { errorMessage } from "../shared/errors.js";
 import { settings, requireEnv } from "../shared/env.js";
 
@@ -152,11 +152,6 @@ const userKey = (userId: string) => `user:${userId}`;
 
 export async function isScoring(boss: Pick<PgBoss, "getDb">, userId: string, queue = SCORE_MATCHES): Promise<boolean> {
   return (await countUnfinishedUserJobs(boss.getDb(), [queue], userId)) > 0;
-}
-
-// Whether the user's last scoring run failed: it threw on its last attempt, as a run that hit any error does.
-export async function lastScoringFailed(boss: Pick<PgBoss, "getDb">, userId: string, queue = SCORE_MATCHES): Promise<boolean> {
-  return newestUserJobFailed(boss.getDb(), queue, userId);
 }
 
 // Settles a sync job that has run its last attempt, then queues embed-jobs once no sync job is left unfinished. The job

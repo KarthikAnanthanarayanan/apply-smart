@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, afterEach, before, describe, it } from "node:test";
 import { knownBoard } from "../shared/http.js";
-import { fetchJobs, pathPlace, requisitionId } from "../workday.js";
+import { fetchJobs, pathPlace } from "../workday.js";
 import { settings } from "../../../shared/env.js";
 
 const realFetch = globalThis.fetch;
@@ -36,28 +36,36 @@ function serve(stateFacets: string[], filtered: { locationsText: string }[]): Re
   return applied;
 }
 
-describe("workday requisitionId", () => {
-  it("reads a long, hostile path quickly", () => {
-    for (const path of [`/job/x_${"1-".repeat(50_000)}!`, `/job/x_${"a1".repeat(50_000)}-!`]) {
-      const started = performance.now();
-      assert.equal(requisitionId("h", path), null);
-      assert.ok(performance.now() - started < 100, `took ${performance.now() - started}ms`);
-    }
-    assert.equal(requisitionId("h", `/job/${"Sydney-".repeat(5_000)}/Nurse_JR-123`), "workday:h:JR-123");
+// The sharedId fetchJobs gives a posting at each path.
+async function sharedIds(host: string, paths: string[]): Promise<(string | null | undefined)[]> {
+  globalThis.fetch = (async (_: string, init?: RequestInit) => {
+    if (init?.method !== "POST") return new Response("", { status: 404 }); // the site page, for its name
+    return json({ total: paths.length, facets: [], jobPostings: paths.map((externalPath) => ({ title: "Nurse", externalPath })) });
+  }) as typeof fetch;
+  const res = await fetchJobs(`${host}.wd3/careers`);
+  assert.ok(res.ok);
+  return res.jobs.map((job) => job.sharedId);
+}
+
+describe("workday requisition ids", () => {
+  it("reads a long, hostile path quickly", async () => {
+    const started = performance.now();
+    const ids = await sharedIds("h", [`/job/x_${"1-".repeat(50_000)}!`, `/job/x_${"a1".repeat(50_000)}-!`]);
+    assert.deepEqual(ids, [null, null]);
+    assert.ok(performance.now() - started < 1_000, `took ${performance.now() - started}ms`);
+    assert.deepEqual(await sharedIds("h", [`/job/${"Sydney-".repeat(5_000)}/Nurse_JR-123`]), ["workday:h:JR-123"]);
   });
 
-  it("gives copies of one requisition the same id", () => {
-    assert.equal(requisitionId("kiongroup", "/job/Belrose/Trade-Assistant_JR-0099033"), "workday:kiongroup:JR-0099033");
-    assert.equal(requisitionId("kiongroup", "/job/Belrose/Trade-Assistant_JR-0099033-1"), "workday:kiongroup:JR-0099033");
-    assert.equal(requisitionId("anglicare", "/job/Minto/Carer_JR8747"), "workday:anglicare:JR8747");
-  });
-
-  it("keeps a requisition id that is only a prefix and a number", () => {
-    assert.equal(requisitionId("acme", "/job/Sydney/Engineer_R-12"), "workday:acme:R-12");
-  });
-
-  it("gives no id when the path doesn't end in one", () => {
-    assert.equal(requisitionId("acme", "/job/Sydney/Engineer"), null);
+  it("gives copies of one requisition the same id, keeps one that is only a prefix and a number, and gives none without one", async () => {
+    assert.deepEqual(
+      await sharedIds("kiongroup", ["/job/Belrose/Trade-Assistant_JR-0099033", "/job/Belrose/Trade-Assistant_JR-0099033-1"]),
+      ["workday:kiongroup:JR-0099033", "workday:kiongroup:JR-0099033"],
+    );
+    assert.deepEqual(await sharedIds("acme", ["/job/Minto/Carer_JR8747", "/job/Sydney/Engineer_R-12", "/job/Sydney/Engineer"]), [
+      "workday:acme:JR8747",
+      "workday:acme:R-12",
+      null,
+    ]);
   });
 });
 

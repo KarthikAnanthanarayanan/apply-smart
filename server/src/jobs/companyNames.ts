@@ -1,5 +1,3 @@
-import type { JobBoard } from "./boards/shared/http.js";
-
 // A legal form at the end of a name ("Pty Ltd", "Pty. Limited", "Ltd", "Inc.", "LLC", "P/L"), and a country or region
 // in brackets or after a dash ("(Australia)", "- ANZ"). "Australia" as a word of the name stays: Tennis Australia,
 // Commonwealth Bank of Australia, Bellroy Australia.
@@ -19,15 +17,4 @@ export function normaliseCompanyName(name: string): string {
       .replace(/[\s,]+$/, "");
   }
   return tidied || name.trim();
-}
-
-// The board id as a name: "fulton_hogan" -> "Fulton Hogan", "nvidia.wd5/NVIDIAExternalCareerSite" -> "Nvidia".
-export function tidyName(jobBoard: JobBoard, companyBoardId: string): string {
-  const id = jobBoard === "workday" ? companyBoardId.split(".")[0]! : companyBoardId;
-  return id
-    .replace(/[-_]+/g, " ")
-    .trim()
-    .split(/\s+/)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
-    .join(" ");
 }

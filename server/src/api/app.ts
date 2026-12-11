@@ -27,25 +27,6 @@ export function readCorsOrigins(raw: string | undefined): string[] {
   return origins;
 }
 
-// How many proxies in front of the API append to X-Forwarded-For, from TRUSTED_PROXY_HOPS (default 0, none).
-export function readProxyHops(raw: string | undefined): number {
-  if (!raw?.trim()) return 0;
-  const hops = Number(raw);
-  if (!Number.isInteger(hops) || hops < 0 || hops > 10) {
-    throw new Error(`TRUSTED_PROXY_HOPS must be a whole number from 0 to 10, got "${raw}"`);
-  }
-  return hops;
-}
-
-export function readApiPort(raw: string | undefined): number {
-  if (!raw?.trim()) return 3001;
-  const port = Number(raw);
-  if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    throw new Error(`API_PORT must be a port number from 1 to 65535, got "${raw}"`);
-  }
-  return port;
-}
-
 export function createApp(deps: ApiDeps & PublicDeps, { corsOrigins = [] }: { corsOrigins?: string[] } = {}): Hono<ApiEnv> {
   const app = new Hono<ApiEnv>();
   const v1 = new Hono<ApiEnv>();

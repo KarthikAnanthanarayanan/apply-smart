@@ -17,13 +17,13 @@ import {
   SESSION_POOLER_CLIENTS,
   WORKER_BOSS_OPTIONS,
   isScoring,
-  lastScoringFailed,
   queueForUser,
   queueEmbeddingIfSyncsDone,
   runStep,
   scoreIfStale,
 } from "../queues.js";
 import type { JobWithMetadata } from "pg-boss";
+import { newestUserJobFailed } from "../../../../database/queries/pgboss.js";
 
 describe("Gemini steps' expiry", () => {
   it("outlasts a step's worst case, so pg-boss never starts it again while it's still running", () => {
@@ -210,15 +210,15 @@ describe("queueForUser, scoring", { skip: !process.env.DATABASE_URL && "DATABASE
   it("says a user's last run failed only while their newest job is the failed one", async () => {
     const setState = (jobId: string | null, state: string) =>
       boss.getDb().executeSql("update pgboss.job set state = $2::pgboss.job_state where id = $1", [jobId, state]);
-    assert.equal(await lastScoringFailed(boss, "u5", queue), false, "no run yet");
+    assert.equal(await newestUserJobFailed(boss.getDb(), queue, "u5"), false, "no run yet");
     const first = await boss.send(queue, { userId: "u5" }, { singletonKey: "user:u5" });
     await setState(first, "failed");
-    assert.equal(await lastScoringFailed(boss, "u5", queue), true);
-    assert.equal(await lastScoringFailed(boss, "u6", queue), false, "another user's failure");
+    assert.equal(await newestUserJobFailed(boss.getDb(), queue, "u5"), true);
+    assert.equal(await newestUserJobFailed(boss.getDb(), queue, "u6"), false, "another user's failure");
     const second = await boss.send(queue, { userId: "u5" }, { singletonKey: "user:u5" });
-    assert.equal(await lastScoringFailed(boss, "u5", queue), false, "a run queued after it");
+    assert.equal(await newestUserJobFailed(boss.getDb(), queue, "u5"), false, "a run queued after it");
     await setState(second, "completed");
-    assert.equal(await lastScoringFailed(boss, "u5", queue), false, "a run that finished after it");
+    assert.equal(await newestUserJobFailed(boss.getDb(), queue, "u5"), false, "a run that finished after it");
   });
 });
 

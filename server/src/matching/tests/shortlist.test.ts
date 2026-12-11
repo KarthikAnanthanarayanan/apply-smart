@@ -3,9 +3,8 @@ import { randomUUID } from "node:crypto";
 import { after, before, beforeEach, describe, it } from "node:test";
 import "../../../../database/env.js";
 import pg from "pg";
-import { MATCH_FORMULA, FEATURES, matchScore, chanceOfGoodMatch, evidenceTotal, type Feature } from "../matchFormula.js";
+import { MATCH_FORMULA, FEATURES, matchScore, evidenceTotal, type Feature } from "../matchFormula.js";
 import {
-  featuresOf,
   inParallel,
   loadFeatures,
   scoreAndSave,
@@ -43,6 +42,14 @@ function vec(parts: Record<number, number>, dimensions = 768): string {
 function title({ nurse = 0, midwife = 0.6 * nurse, astronaut = 0 }: { nurse?: number; midwife?: number; astronaut?: number }) {
   return { [NURSE]: nurse, [MIDWIFE_AXIS]: (midwife - 0.6 * nurse) / 0.8, [ASTRONAUT]: astronaut };
 }
+
+// The model's features for a job, as the SQL works them out.
+const featuresOf = (job: ScoredJob): Record<Feature, number> => ({
+  roleMatch: job.role_match,
+  titleMatch: job.title_match,
+  resumeFitVsYourAverage: job.resume_fit_vs_your_average,
+  notYourLevel: job.not_your_level ? 1 : 0,
+});
 
 const close = (actual: number | null | undefined, expected: number, message?: string, within = 1e-4) =>
   assert.ok(actual !== null && actual !== undefined && Math.abs(actual - expected) < within, `${message ?? ""} ${actual} ≈ ${expected}`);
@@ -201,7 +208,7 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
       assert.equal(jobs.size, 6);
       for (const [name, j] of jobs) {
         close(j.evidence, evidenceTotal(MODEL, featuresOf(j)), `${name} evidence at ${grade}`, 1e-9);
-        close(j.chance, chanceOfGoodMatch(MODEL, featuresOf(j)), `${name} at ${grade}`, 1e-12);
+        close(j.chance, 1 / (1 + Math.exp(-evidenceTotal(MODEL, featuresOf(j)))), `${name} at ${grade}`, 1e-12);
       }
       await score(["nurse", "midwife"], { ...over, formula: { ...MODEL, minYours: 6 } });
       for (const [name, saved] of await matches())

@@ -28,12 +28,6 @@ async function selectProfile(userId: string, columns: string): Promise<unknown> 
   return data;
 }
 
-// Saves the profile's embedding with the hash of the text it was made from.
-export async function saveProfileEmbedding(userId: string, embedding: string, hash: string): Promise<void> {
-  const { error } = await supabase.from("profiles").update({ profile_embedding: embedding, profile_hash: hash }).eq("id", userId);
-  if (error) throw new Error(`Could not save the profile's embedding: ${error.message}`);
-}
-
 // Saves the profile's level and details. The user's roles are saved with their summaries by
 // server/src/matching/userRoles.ts.
 export async function saveProfile(

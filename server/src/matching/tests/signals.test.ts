@@ -1,28 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { cleanTitle, jobSummaryText, jobTitleText, roleSummaryText, stageRoleTitle, titleField, titleWords } from "../signals.js";
-
-describe("titleWords", () => {
-  it("keeps a title's meaningful words without its stage and seniority words, places and work terms, singular", () => {
-    assert.deepEqual(titleWords("graduate software engineers - sydney"), ["software", "engineer"]);
-    assert.deepEqual(titleWords("senior accountant"), ["accountant"]);
-    assert.deepEqual(titleWords("part time casual barista"), ["barista"]);
-    assert.deepEqual(titleWords("registered nurse (rn) - aged care"), ["registered", "nurse", "rn", "aged", "care"]);
-  });
-
-  it("makes plurals singular, except words that only look plural", () => {
-    assert.deepEqual(titleWords("facilities officer"), ["facility", "officer"]);
-    assert.deepEqual(titleWords("nurses"), ["nurse"]);
-    assert.deepEqual(titleWords("business analysis logistics"), ["business", "analysis", "logistics"]);
-  });
-
-  it("drops numbers, single letters and repeats, and gives [] for a title of nothing but noise", () => {
-    assert.deepEqual(titleWords("nurse nurses 2 x"), ["nurse"]);
-    assert.deepEqual(titleWords("full time position"), []);
-    // A title that is only a stage word keeps it, as baseTitle keeps a title it would leave empty.
-    assert.deepEqual(titleWords("graduate"), ["graduate"]);
-  });
-});
+import { cleanTitle, jobSummaryText, jobTitleText, stageRoleTitle, summaryText, titleField } from "../signals.js";
 
 describe("titleField", () => {
   it("gives the field of a title's words, the first pattern that matches winning", () => {
@@ -88,8 +66,7 @@ describe("summaries", () => {
   });
 
   it("give a role at the user's level, as a job like it would read", () => {
-    assert.equal(roleSummaryText("registered nurse", 0), jobSummaryText("registered nurse", { level: "entry" }));
-    assert.match(roleSummaryText("registered nurse", 1), /Level: junior\./);
+    assert.equal(summaryText("registered nurse", "entry"), jobSummaryText("registered nurse", { level: "entry" }));
   });
 });
 

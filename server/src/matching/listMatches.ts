@@ -85,8 +85,20 @@ export async function listMatches(
   const filters = readJobFilters(filterQuery);
   if (!filters.ok) return filters;
 
-  const after = cursor === undefined ? null : decodeCursor(cursor, view);
-  if (cursor !== undefined && !after) return { ok: false, reason: "cursor isn't valid." };
+  let after: MatchCursor | null = null;
+  if (cursor !== undefined) {
+    let value: unknown;
+    try {
+      value = JSON.parse(Buffer.from(cursor, "base64url").toString());
+    } catch {
+      return { ok: false, reason: "cursor isn't valid." };
+    }
+    const applied = AppliedCursorSchema.safeParse(value);
+    const open = OpenCursorSchema.safeParse(value);
+    if (view === "applied" && applied.success) after = { appliedAt: applied.data[1], jobId: applied.data[2] };
+    else if (view !== "applied" && open.success) after = { score: open.data[0], jobId: open.data[1] };
+    else return { ok: false, reason: "cursor isn't valid." };
+  }
 
   // One more than the page, to know whether another page follows. The counts take the filters but not the words, so the
   // tabs' counts hold still while the user types.
@@ -98,10 +110,15 @@ export async function listMatches(
   const page = rows.slice(0, limit);
   const last = page.at(-1);
   const listed = await loadListed(page.map((row) => row.job_id));
+  let nextCursor: string | null = null;
+  if (rows.length > limit && last) {
+    const next = view === "applied" ? ["applied", last.applied_at, last.job_id] : [last.match_score, last.job_id];
+    nextCursor = Buffer.from(JSON.stringify(next)).toString("base64url");
+  }
   return {
     ok: true,
     matches: page.map((row) => toMatch(row, listed.has(row.job_id))),
-    nextCursor: rows.length > limit && last ? encodeCursor(view, last) : null,
+    nextCursor,
     counts,
   };
 }
@@ -135,24 +152,4 @@ function toMatch(row: MatchRow, listing: boolean): Match {
     isFresh: row.is_fresh,
     listing,
   };
-}
-
-function encodeCursor(view: MatchView, last: MatchRow): string {
-  const cursor = view === "applied" ? ["applied", last.applied_at, last.job_id] : [last.match_score, last.job_id];
-  return Buffer.from(JSON.stringify(cursor)).toString("base64url");
-}
-
-function decodeCursor(cursor: string, view: MatchView): MatchCursor | null {
-  let value: unknown;
-  try {
-    value = JSON.parse(Buffer.from(cursor, "base64url").toString());
-  } catch {
-    return null;
-  }
-  if (view === "applied") {
-    const parsed = AppliedCursorSchema.safeParse(value);
-    return parsed.success ? { appliedAt: parsed.data[1], jobId: parsed.data[2] } : null;
-  }
-  const parsed = OpenCursorSchema.safeParse(value);
-  return parsed.success ? { score: parsed.data[0], jobId: parsed.data[1] } : null;
 }

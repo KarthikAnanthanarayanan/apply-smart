@@ -9,7 +9,7 @@
 // learnWeights.ts) and adds them up: the job's evidence total. That gives its chance of being a good match, and its
 // score. Every user's jobs are scored with the same weights; only their signals differ. The signals, for one user:
 //   roleMatch     how alike its summary (its cleaned title, field and level: jobSummaryText) and the nearest of the
-//                 user's role summaries (the role, its field and their level: roleSummaryText) are: the cosine
+//                 user's role summaries (the role, its field and their level: summaryText) are: the cosine
 //                 similarity of their embeddings
 //   titleMatch    the same for the role its title names (jobTitleText) and the nearest of the user's roles
 //                 (cleanTitle), without field or level
@@ -109,22 +109,12 @@ export function evidenceTotal(formula: Pick<MatchFormula, "startingPoint" | "wei
   return total;
 }
 
-// The chance a job with these features is a good match.
-export function chanceOfGoodMatch(formula: Pick<MatchFormula, "startingPoint" | "weights">, features: Record<Feature, number>): number {
-  return 1 / (1 + Math.exp(-evidenceTotal(formula, features)));
-}
-
 // A job's score from its evidence total: SCORE_CURVE, rounded. The scoring SQL works out the same (shortlist.ts); the tests check it against this.
 export function matchScore(evidence: number): number {
-  return Math.round(curveScore(evidence));
-}
-
-// SCORE_CURVE at an evidence total, unrounded.
-export function curveScore(evidence: number): number {
   const [first, last] = [SCORE_CURVE[0]!, SCORE_CURVE.at(-1)!];
   if (evidence <= first[0]) return first[1];
   if (evidence >= last[0]) return last[1];
   const { from, a, b, c, d } = SCORE_PIECES.findLast((piece) => evidence >= piece.from)!;
   const t = evidence - from;
-  return a + t * (b + t * (c + t * d));
+  return Math.round(a + t * (b + t * (c + t * d)));
 }

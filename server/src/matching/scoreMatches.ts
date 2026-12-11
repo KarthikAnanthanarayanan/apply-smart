@@ -4,15 +4,14 @@ import type { ResumeProfile } from "../resumes/profile.js";
 import { loadLatestResumeProfile } from "../resumes/resumes.js";
 import { query, queryInParallel, SCORING_CONNECTIONS } from "../shared/database.js";
 import { errorMessage } from "../shared/errors.js";
-import { candidateFacts, personGrade, type CandidateFacts } from "./factChecks.js";
+import { personGrade, personStage, type CandidateFacts } from "./factChecks.js";
 import { type MatchFormula } from "./matchFormula.js";
 import { modelInUse } from "./modelInUse.js";
-import { profileDetails, profileHash, profileText, ScoringProfileSchema, type ScoringProfile } from "./profileText.js";
+import { profileDetails, profileHash, profileText, ScoringProfileSchema } from "./profileText.js";
 import {
   scoreAndSave,
   scoreChanged,
   scoringKey,
-  stateOf,
   type Role,
   type ScoredState,
   type SavingProgress,
@@ -20,37 +19,9 @@ import {
   type ScoringStats,
 } from "./shortlist.js";
 
-// Database calls, passed in so tests can run without them. A scoring run is SQL with the trained weights and calls no
-// AI: confirming the profile embedded what it compares (userRoles.ts).
-export const scoringDeps = {
-  // The model in use, read once a run (modelInUse.ts).
-  loadFormula: async (): Promise<MatchFormula> => (await modelInUse()).formula,
-  loadProfile: loadProfileForScoring,
-  loadLatestResumeProfile,
-  countScorable: async () =>
-    (await query<{ n: number }>("select count(*)::int as n from jobs where summary_embedding is not null", [])).rows[0]!.n,
-  // The scoring statement may use parallel workers; the saves after it share the pool, one less than its connections
-  // at once so another run can still score.
-  scoreAndSave: (args: ScoringArgs, onSaved: (progress: SavingProgress) => unknown) =>
-    scoreAndSave({ queryAll: queryInParallel, query }, args, { onSaved, concurrency: Math.max(1, SCORING_CONNECTIONS - 1) }),
-  scoreChanged: (args: ScoringArgs, state: ScoredState, onSaved: (progress: SavingProgress) => unknown) =>
-    scoreChanged({ queryAll: queryInParallel, query }, args, state, { onSaved }),
-  loadScoredState: async (userId: string): Promise<ScoredState | null> =>
-    (await query<{ s: ScoredState | null }>("select scored_state as s from profiles where id = $1", [userId])).rows[0]?.s ?? null,
-  saveScoredState: async (userId: string, state: ScoredState | null) => {
-    await query("update profiles set scored_state = $2 where id = $1", [userId, state]);
-  },
-};
-
 // What a run tells as it goes (scoringEvents.ts sends it on to the API): progress (jobs scored of the open jobs, and
 // Yours matches saved), from 0 at its start, and the Yours matches each save saved, best first; the best 30 first.
 export type RunEvent = { kind: "progress"; scored: number; total: number; found: number } | { kind: "saved"; jobIds: string[] };
-
-export interface ScoringResult {
-  outcome: "scored" | "nothing to score"; // for the log: "nothing to score" is a user without a confirmed profile
-  stats: ScoringStats | null;
-  errors: string[];
-}
 
 // What a run scores the user with: their roles, what their profile shows, and whether their profile has an embedding.
 interface ScoringInputs {
@@ -66,9 +37,20 @@ export function scoringInputs(loaded: unknown, parsed: ResumeProfile | null, now
   if (!profile.success) return null;
   const details = profileDetails(profile.data, parsed);
   const saved = profile.data.profile_hash;
+  // The user's roles as scoring compares them: normalised, without blanks or repeats (the first wording of a role kept),
+  // each with its saved summary (role_summaries[i] is wanted_roles[i]'s, null while it isn't worked out).
+  const summaryOf = new Map<string, string | null>(); // normalised title -> its first wording's summary
+  profile.data.wanted_roles.forEach((role, i) => {
+    const title = normaliseTitle(role);
+    if (title && !summaryOf.has(title)) summaryOf.set(title, profile.data.role_summaries[i] ?? null);
+  });
   return {
-    roles: scoringRoles(profile.data.wanted_roles, profile.data.role_summaries),
-    candidate: candidateFacts(details, now),
+    roles: [...summaryOf].map(([title, summary]) => ({ title, summary })),
+    candidate: {
+      level: details.level,
+      yearsExperience: details.years_experience,
+      stage: personStage(details.education, now, details.level),
+    },
     // The embedding of the text the profile had when it was last confirmed; without one no job's ad counts
     // (resumeFitVsYourAverage 0).
     useProfile: saved !== null,
@@ -79,32 +61,24 @@ export function scoringInputs(loaded: unknown, parsed: ResumeProfile | null, now
 // Scores every open job for the user and saves their matches (shortlist.ts: Yours and the jobs they applied to; the
 // API tells their feed of each). Every profile change runs it again over the whole list. A run with
 // errors fails its queue job (worker/index.ts), so pg-boss tries it again.
-// formula: the model in use (modelInUse.ts) unless a test gives another.
+// A scoring run is SQL with the trained weights and calls no AI: confirming the profile embedded what it compares
+// (userRoles.ts). outcome, for the log: "nothing to score" is a user without a confirmed profile.
 export async function scoreMatches(
   userId: string,
-  deps = scoringDeps,
-  {
-    now = new Date(),
-    formula,
-    onEvent = async () => {},
-    incremental = false,
-  }: {
-    now?: Date;
-    formula?: MatchFormula;
-    onEvent?: (event: RunEvent) => unknown;
-    incremental?: boolean;
-  } = {},
-): Promise<ScoringResult> {
+  { onEvent = async () => {}, incremental = false }: { onEvent?: (event: RunEvent) => unknown; incremental?: boolean } = {},
+): Promise<{ outcome: "scored" | "nothing to score"; stats: ScoringStats | null; errors: string[] }> {
   const errors: string[] = [];
   const [loaded, parsed, total] = await Promise.all([
-    deps.loadProfile(userId),
-    deps.loadLatestResumeProfile(userId).catch((err) => {
+    loadProfileForScoring(userId),
+    loadLatestResumeProfile(userId).catch((err) => {
       errors.push(`loading their resume failed: ${errorMessage(err)}`);
       return null;
     }),
-    deps.countScorable().catch(() => 0),
+    query<{ n: number }>("select count(*)::int as n from jobs where summary_embedding is not null", [])
+      .then(({ rows }) => rows[0]!.n)
+      .catch(() => 0),
   ]);
-  const inputs = scoringInputs(loaded, parsed, now);
+  const inputs = scoringInputs(loaded, parsed, new Date());
   if (!inputs) {
     console.log(`user ${userId}: no confirmed profile, nothing to score`);
     return { outcome: "nothing to score", stats: null, errors };
@@ -120,20 +94,33 @@ export async function scoreMatches(
       if (yours.length > 0) await onEvent({ kind: "saved", jobIds: yours });
       await onEvent({ kind: "progress", scored: progress.scored, total: progress.scored, found });
     };
-    const args = scoringArgs(userId, inputs, formula ?? (await deps.loadFormula()), now);
+    // The model in use, read once a run (modelInUse.ts), so every job in it is graded by one version.
+    const args = scoringArgs(userId, inputs, (await modelInUse()).formula);
+    // The scoring statement may use parallel workers; the saves after it share the pool.
+    const db = { queryAll: queryInParallel, query };
+    const saveState = (state: ScoredState | null) => query("update profiles set scored_state = $2 where id = $1", [userId, state]);
     // An incremental run (a stale user opening the app) whose inputs and model are those of the last full run grades
     // only the jobs changed since; any other run scores every job and leaves its state for the incremental runs after it.
-    const state = incremental ? await deps.loadScoredState(userId) : null;
+    const state = incremental
+      ? ((await query<{ s: ScoredState | null }>("select scored_state as s from profiles where id = $1", [userId])).rows[0]?.s ?? null)
+      : null;
     if (state && state.key === scoringKey(args)) {
-      const stats = await deps.scoreChanged(args, state, onSaved);
-      await deps.saveScoredState(userId, { ...state, at: stats.at! });
+      const stats = await scoreChanged(db, args, state, { onSaved });
+      await saveState({ ...state, at: stats.at! });
       console.log(`user ${userId}: changed jobs only, ${stats.saved} matches saved`);
       return { outcome: "scored", stats, errors };
     }
-    await deps.saveScoredState(userId, null); // a run that fails part way leaves no state to build on
-    const stats = await deps.scoreAndSave(args, onSaved);
-    if (stats.at) await deps.saveScoredState(userId, stateOf(args, stats, stats.at));
-    console.log(`user ${userId}: ${describe(stats, inputs.roles)}`);
+    await saveState(null); // a run that fails part way leaves no state to build on
+    // One save fewer than the statement's connections at once, so another run can still score.
+    const stats = await scoreAndSave(db, args, { onSaved, concurrency: Math.max(1, SCORING_CONNECTIONS - 1) });
+    if (stats.at) await saveState({ key: scoringKey(args), at: stats.at, resumeMean: stats.resumeMean, resumeSd: stats.resumeSd });
+    const n = (value: number | null) => (value === null ? "none" : value.toFixed(3));
+    const best = inputs.roles.map((role, i) => `"${role.title}" best ${n(stats.best[i] ?? null)}`).join(", ");
+    console.log(
+      `user ${userId}: ${stats.yours} in Yours (${stats.overCutoff} at the cutoff or more), ${stats.applied} applied to; ` +
+        `${stats.saved} saved, ${stats.removed} removed; ${best}; ${stats.ads} ads, resume similarity mean ` +
+        `${n(stats.resumeMean)} sd ${n(stats.resumeSd)}`,
+    );
     return { outcome: "scored", stats, errors };
   } catch (err) {
     errors.push(`scoring failed: ${errorMessage(err)}`);
@@ -141,7 +128,7 @@ export async function scoreMatches(
   }
 }
 
-export function scoringArgs(userId: string, inputs: ScoringInputs, formula: MatchFormula, now: Date): ScoringArgs {
+export function scoringArgs(userId: string, inputs: ScoringInputs, formula: MatchFormula): ScoringArgs {
   const { roles, candidate, useProfile } = inputs;
   return {
     userId,
@@ -151,26 +138,4 @@ export function scoringArgs(userId: string, inputs: ScoringInputs, formula: Matc
     stage: candidate.stage,
     formula,
   };
-}
-
-// The user's roles as scoring compares them: normalised, without blanks or repeats (the first wording of a role kept),
-// each with its saved summary (summaries[i] is wanted[i]'s, null while it isn't worked out).
-export function scoringRoles(wanted: ScoringProfile["wanted_roles"], summaries: (string | null)[]): Role[] {
-  const summaryOf = new Map<string, string | null>(); // normalised title -> its first wording's summary
-  wanted.forEach((role, i) => {
-    const title = normaliseTitle(role);
-    if (title && !summaryOf.has(title)) summaryOf.set(title, summaries[i] ?? null);
-  });
-  return [...summaryOf].map(([title, summary]) => ({ title, summary }));
-}
-
-// One line for a run's log.
-export function describe(stats: ScoringStats, roles: Role[]): string {
-  const n = (value: number | null) => (value === null ? "none" : value.toFixed(3));
-  const best = roles.map((role, i) => `"${role.title}" best ${n(stats.best[i] ?? null)}`).join(", ");
-  return (
-    `${stats.yours} in Yours (${stats.overCutoff} at the cutoff or more), ${stats.applied} applied to; ` +
-    `${stats.saved} saved, ${stats.removed} removed; ${best}; ${stats.ads} ads, resume similarity mean ` +
-    `${n(stats.resumeMean)} sd ${n(stats.resumeSd)}`
-  );
 }

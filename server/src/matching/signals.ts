@@ -7,7 +7,7 @@ import type { JobFacts } from "../jobs/ingest/jobFacts.js";
 // was fitted on these as they are: a change to them means retraining and, for a job's, saving every job again (bump
 // READ_VERSION in jobContent.ts).
 
-// ---- Title words ----
+// ---- Noise ----
 
 // Words that say nothing about the occupation: joining words, places, and how or where the work is done.
 const NOISE = new Set(
@@ -21,23 +21,6 @@ const NOISE = new Set(
     "apac anz emea apj zealand nz ft pt ftc fte mon fri"
   ).split(" "),
 );
-
-// The meaningful words of a normalised title without its stage and seniority words (baseTitle), each in a singular
-// form: "graduate software engineers - sydney" is ["software", "engineer"]. A title of nothing but noise gives [].
-export function titleWords(normalised: string): string[] {
-  const words = baseTitle(normalised)
-    .toLowerCase()
-    .split(/[^a-z0-9+#]+/)
-    .filter((word) => word.length > 1 && !NOISE.has(word) && !/^\d+$/.test(word))
-    .map(singular);
-  return [...new Set(words)];
-}
-
-function singular(word: string): string {
-  if (word.length > 4 && word.endsWith("ies")) return `${word.slice(0, -3)}y`;
-  if (word.length > 3 && word.endsWith("s") && !/(ss|us|is|ics)$/.test(word)) return word.slice(0, -1);
-  return word;
-}
 
 // ---- Field ----
 
@@ -115,7 +98,9 @@ function onlyWhereOrHow(part: string): boolean {
     .every((rest) => rest === "" || (isTownName(rest) && titleField(rest) === "other"));
 }
 
-function summary(title: string, level: string): string {
+// What a summary embedding is made from: a job's (jobSummaryText), or one of a user's roles at the user's grade
+// (GRADE_WORDS).
+export function summaryText(title: string, level: string): string {
   return `Role: ${cleanTitle(title)}. Field: ${titleField(title)}. Level: ${level}.`;
 }
 
@@ -129,7 +114,7 @@ export const GRADE_WORDS = ["entry", "junior", "mid", "senior", "lead", "executi
 // (stageRoleTitle), so it reads as near the role a student wants as that role's plain job does.
 export function jobSummaryText(normalisedTitle: string, facts: JobFacts): string {
   const level = facts.leads === "exec" ? "executive" : (facts.leads ?? facts.level ?? "any");
-  return summary(roleNamed(normalisedTitle, facts), level);
+  return summaryText(roleNamed(normalisedTitle, facts), level);
 }
 
 // The title titleMatch compares (matchFormula.ts): the role a job's title names, as its summary reads it (cleanTitle).
@@ -164,13 +149,19 @@ export function stageRoleTitle(normalised: string): string {
     .filter(Boolean);
   for (const part of parts) {
     const role = baseTitle(part).replace(LEAD_IN, "").replace(PLACE_BASED, "").trim();
-    const named = titleWords(role).filter((word) => !PROGRAM_FILLER.has(word));
+    // Its meaningful words without stage and seniority words (baseTitle) or noise, each in a singular form ("facilities"
+    // is "facility"), naming more than the program.
+    const named = baseTitle(role)
+      .toLowerCase()
+      .split(/[^a-z0-9+#]+/)
+      .filter((word) => word.length > 1 && !NOISE.has(word) && !/^\d+$/.test(word))
+      .map((word) => {
+        if (word.length > 4 && word.endsWith("ies")) return `${word.slice(0, -3)}y`;
+        if (word.length > 3 && word.endsWith("s") && !/(ss|us|is|ics)$/.test(word)) return word.slice(0, -1);
+        return word;
+      })
+      .filter((word) => !PROGRAM_FILLER.has(word));
     if (named.length > 0) return role;
   }
   return baseTitle(normalised);
-}
-
-// The same for one of a user's roles: the role, its field and the user's grade.
-export function roleSummaryText(normalisedRole: string, grade: number): string {
-  return summary(normalisedRole, GRADE_WORDS[grade] ?? "any");
 }

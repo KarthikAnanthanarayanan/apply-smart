@@ -1,6 +1,6 @@
 import { loadProfileForScoring, saveProfile } from "../../../database/queries/profiles.js";
 import { prepareScoring } from "../matching/userRoles.js";
-import { ConfirmedProfileSchema, type ConfirmedProfile, type ResumeProfile } from "./profile.js";
+import { ConfirmedProfileSchema, type ConfirmedProfile } from "./profile.js";
 import { normaliseTitle } from "../../../database/queries/titles.js";
 import { validationMessage } from "../shared/errors.js";
 import { loadLatestResumeProfile } from "./resumes.js";
@@ -27,27 +27,34 @@ export interface ScoringQueue {
 // The run is SQL alone, so it starts at once. errors: what couldn't be embedded (the run scores without it, and the
 // next confirm tries again). unmappedRoles stays in the answer for the API's shape, always empty: every role is matched
 // by its summary.
-export async function confirmProfile(
-  scoring: ScoringQueue,
-  userId: string,
-  input: unknown,
-  store: ProfileStore = profileStore,
-): Promise<ConfirmResult> {
+export async function confirmProfile(scoring: ScoringQueue, userId: string, input: unknown): Promise<ConfirmResult> {
   const parsed = ConfirmedProfileSchema.safeParse(input); // checks user input (mostly Gemini suggestions + their edits)
   if (!parsed.success) return { ok: false, reason: validationMessage(parsed.error) };
   const confirmed = parsed.data;
   // A client that leaves out the details confirms what their newest resume parse found.
   if (!confirmed.education || !confirmed.experience || !confirmed.projects) {
-    const resume = await store.loadParsedResume(userId);
+    const resume = await loadLatestResumeProfile(userId);
     confirmed.education ??= resume?.education ?? [];
     confirmed.experience ??= resume?.experience ?? [];
     confirmed.projects ??= resume?.projects ?? [];
   }
 
-  const previous = (await store.loadMatchedFields(userId)) as SavedProfile | null;
-  const changed = !previous || (previous.wanted_roles ?? []).length === 0 || matchedFieldsChanged(previous, confirmed);
-  await store.saveProfile(userId, confirmed);
-  const prepared = await store.prepareScoring(userId, confirmed, previous);
+  const previous = (await loadProfileForScoring(userId)) as SavedProfile | null;
+  // Whether the roles (normalised, in any order, without blanks or repeats), level or details changed (spacing alone
+  // isn't a change). A profile stored before it had details (null) only changes when the roles or level do. A profile
+  // never confirmed (no level or roles) has changed: a confirmed one always has both.
+  const roles = (profile: MatchedFields) =>
+    JSON.stringify([...new Set((profile.wanted_roles ?? []).map(normaliseTitle).filter(Boolean))].sort());
+  const details = (profile: MatchedFields) => JSON.stringify(normalisedContent([profile.education, profile.experience, profile.projects]));
+  const hadDetails = previous?.education != null && previous.experience != null && previous.projects != null;
+  const changed =
+    !previous ||
+    (previous.wanted_roles ?? []).length === 0 ||
+    roles(previous) !== roles(confirmed) ||
+    previous.level !== confirmed.level ||
+    (hadDetails && details(previous) !== details(confirmed));
+  await saveProfile(userId, confirmed);
+  const prepared = await prepareScoring(userId, confirmed, previous);
 
   // Any change rescores the user's whole list. A run that last failed is tried again on any save.
   if (changed || prepared.changed || (await scoring.lastRunFailed(userId))) await scoring.queue(userId);
@@ -61,34 +68,4 @@ function normalisedContent(value: unknown): unknown {
   if (value && typeof value === "object")
     return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, normalisedContent(item)]));
   return value;
-}
-
-// Database calls, and the role mapping, passed in so tests can run without them.
-export interface ProfileStore {
-  loadMatchedFields: (userId: string) => Promise<unknown>;
-  loadParsedResume: (userId: string) => Promise<Pick<ResumeProfile, "education" | "experience" | "projects"> | null>;
-  saveProfile: (userId: string, profile: ConfirmedProfile) => Promise<void>;
-  prepareScoring: (
-    userId: string,
-    profile: ConfirmedProfile,
-    saved: SavedProfile | null,
-  ) => Promise<{ changed: boolean; errors: string[] }>;
-}
-
-const profileStore: ProfileStore = {
-  loadMatchedFields: loadProfileForScoring,
-  loadParsedResume: loadLatestResumeProfile,
-  saveProfile,
-  prepareScoring,
-};
-
-// Whether the roles (normalised, in any order, without blanks or repeats), level or details changed (spacing alone isn't
-// a change). A profile stored before it had details (null) only changes when the roles or level do. A profile never
-// confirmed (no level or roles) has changed: a confirmed one always has both.
-export function matchedFieldsChanged(previous: MatchedFields, next: MatchedFields): boolean {
-  const hadDetails = previous.education != null && previous.experience != null && previous.projects != null;
-  const roles = (profile: MatchedFields) =>
-    JSON.stringify([...new Set((profile.wanted_roles ?? []).map(normaliseTitle).filter(Boolean))].sort());
-  const details = (profile: MatchedFields) => JSON.stringify(normalisedContent([profile.education, profile.experience, profile.projects]));
-  return roles(previous) !== roles(next) || previous.level !== next.level || (hadDetails && details(previous) !== details(next));
 }

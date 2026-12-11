@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { blockContent, fetchDescription, fetchJobs, readListing } from "../pageup.js";
+import { fetchDescription, fetchJobs, readListing } from "../pageup.js";
 
 const realFetch = globalThis.fetch;
 afterEach(() => {
@@ -110,6 +110,7 @@ describe("pageup fetchDescription", () => {
       ok: true,
       description: `<div class="jobdets"><h3>Programs Manager</h3><p>Lead our programs.</p></div><p>Apply by 3 January.</p>`,
     });
-    assert.equal(blockContent("<div id='x'>", /<div id='job-content'>/), null);
+    serve(() => new Response("<div id='x'>"));
+    assert.deepEqual(await fetchDescription("513/cw", "699913"), { ok: true, description: null });
   });
 });

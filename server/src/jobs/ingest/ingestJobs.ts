@@ -9,7 +9,7 @@ import {
   upsertJobRows,
   type StoredJobs,
 } from "../../../../database/queries/jobs.js";
-import { fetchDescription, fetchJobs, hasSeparateDescriptions, type DescriptionBoard } from "../boards/index.js";
+import { DESCRIPTION_FETCHERS, fetchJobs, hasSeparateDescriptions, type DescriptionBoard } from "../boards/index.js";
 import { knownBoard, webUrlOrNull, type AtsJob, type JobBoard } from "../boards/shared/http.js";
 import { errorMessage } from "../../shared/errors.js";
 import { READ_VERSION, storedRaw, withReadFacts } from "./jobContent.js";
@@ -183,7 +183,7 @@ export async function fillDescriptions(company: Company, board: DescriptionBoard
   const failures: string[] = [];
   for (const [i, row] of missing.entries()) {
     await sleep(settings.boardPageIntervalMs);
-    const res = await fetchDescription(board, company.company_board_id, row.board_job_id);
+    const res = await DESCRIPTION_FETCHERS[board](company.company_board_id, row.board_job_id);
     // A host still refusing after each request's own retries won't let the rest through tonight either, and each
     // refusal costs a minute of backoff: the sync would outlast its queue's expiry.
     limitedInARow = !res.ok && (res.status === 429 || res.status === 503) ? limitedInARow + 1 : 0;

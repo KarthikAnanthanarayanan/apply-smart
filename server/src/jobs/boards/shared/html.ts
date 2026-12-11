@@ -34,7 +34,13 @@ export function* elements(html: string, tag: string): Generator<Element> {
       continue;
     }
     const open = html.slice(at, gt + 1);
-    if (closeAt !== -1 && closeAt < gt) closeAt = closingTag(lower, close, gt);
+    // The first "</tag" that ends the tag's name ("</a>", not "</abbr>") after the opening tag, or -1.
+    if (closeAt !== -1 && closeAt < gt) {
+      closeAt = lower.indexOf(close, gt);
+      while (closeAt !== -1 && !/^([>/\s]|$)/.test(lower.charAt(closeAt + close.length))) {
+        closeAt = lower.indexOf(close, closeAt + close.length);
+      }
+    }
     if (closeAt === -1) {
       yield { open, inner: null, start: at, end: gt + 1 };
       at = gt + 1;
@@ -45,13 +51,4 @@ export function* elements(html: string, tag: string): Generator<Element> {
     yield { open, inner: html.slice(gt + 1, closeAt), start: at, end };
     at = closeAt + close.length;
   }
-}
-
-// Where the first "</tag" that ends the tag's name ("</a>", not "</abbr>") starts at or after from, or -1.
-function closingTag(lower: string, close: string, from: number): number {
-  for (let at = lower.indexOf(close, from); at !== -1; at = lower.indexOf(close, at + close.length)) {
-    const next = lower.charAt(at + close.length);
-    if (next === ">" || next === "/" || /\s/.test(next) || next === "") return at;
-  }
-  return -1;
 }

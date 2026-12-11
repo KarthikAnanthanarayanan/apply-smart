@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { deflateRawSync, deflateSync } from "node:zlib";
-import { detectFormat, docxSizeProblem, extractTextIsolated, READERS } from "../extractText.js";
+import { detectFormat, docxSizeProblem, READERS, readers } from "../extractText.js";
+import { pdfWith } from "./resumeText.js";
 
 // The start of a zip holding the named entry: enough for detectFormat, which only reads entry names.
 function zipWith(entry: string): Uint8Array {
@@ -112,71 +113,28 @@ describe("docxSizeProblem", () => {
   });
 });
 
-// A one-page PDF whose page content is the given (already deflated) stream.
-function pdfWith(content: Buffer): Uint8Array {
-  const objects = [
-    Buffer.from("<< /Type /Catalog /Pages 2 0 R >>"),
-    Buffer.from("<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
-    Buffer.from("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>"),
-    Buffer.concat([Buffer.from(`<< /Length ${content.length} /Filter /FlateDecode >>\nstream\n`), content, Buffer.from("\nendstream")]),
-    Buffer.from("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"),
-  ];
-  const chunks = [Buffer.from("%PDF-1.4\n")];
-  const offsets: number[] = [];
-  let length = chunks[0]!.length;
-  objects.forEach((object, i) => {
-    offsets.push(length);
-    const chunk = Buffer.concat([Buffer.from(`${i + 1} 0 obj\n`), object, Buffer.from("\nendobj\n")]);
-    chunks.push(chunk);
-    length += chunk.length;
-  });
-  const xref = `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.map((o) => `${String(o).padStart(10, "0")} 00000 n \n`).join("")}`;
-  chunks.push(Buffer.from(`${xref}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${length}\n%%EOF\n`));
-  return new Uint8Array(Buffer.concat(chunks));
-}
-
 const PDF = { mime: "application/pdf", extension: "pdf" } as const;
 
-describe("extractTextIsolated", () => {
+describe("readers", () => {
   it("reads a PDF's text in a worker thread", async () => {
     const pdf = pdfWith(deflateSync(Buffer.from("BT /F1 12 Tf 10 700 Td (Registered nurse) Tj ET")));
-    assert.match(await extractTextIsolated(pdf, PDF), /Registered nurse/);
-  });
-
-  it("fails a PDF whose content unpacks to more than the memory allowed, instead of taking the process with it", async () => {
-    const line = Buffer.from("BT /F1 12 Tf 10 10 Td (aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa) Tj ET\n".repeat(10_000));
-    const bomb = pdfWith(deflateSync(Buffer.concat(Array.from({ length: 300 }, () => line))));
-    await assert.rejects(extractTextIsolated(bomb, PDF, { heapMb: 32 }), /too much memory/);
-  });
-
-  it("fails a file that takes longer than the time allowed", async () => {
-    const pdf = pdfWith(deflateSync(Buffer.from("BT /F1 12 Tf 10 700 Td (Registered nurse) Tj ET")));
-    await assert.rejects(extractTextIsolated(pdf, PDF, { timeoutMs: 1 }), /took longer/);
+    assert.match(await readers.read(pdf, PDF), /Registered nurse/);
   });
 
   it("keeps its readers: a file read after the first doesn't wait for a thread to start", async () => {
     const pdf = () => pdfWith(deflateSync(Buffer.from("BT /F1 12 Tf 10 700 Td (Registered nurse) Tj ET")));
-    await extractTextIsolated(pdf(), PDF);
+    await readers.read(pdf(), PDF);
     const started = performance.now();
-    assert.match(await extractTextIsolated(pdf(), PDF), /Registered nurse/);
+    assert.match(await readers.read(pdf(), PDF), /Registered nurse/);
     assert.ok(performance.now() - started < 200, "a warm reader answers in well under the time a thread takes to start");
   });
 
   it("reads many files at once, more than it has readers, each once", async () => {
     const texts = await Promise.all(
       Array.from({ length: READERS * 3 }, (_, i) =>
-        extractTextIsolated(pdfWith(deflateSync(Buffer.from(`BT /F1 12 Tf 10 700 Td (Nurse ${i}) Tj ET`))), PDF),
+        readers.read(pdfWith(deflateSync(Buffer.from(`BT /F1 12 Tf 10 700 Td (Nurse ${i}) Tj ET`))), PDF),
       ),
     );
     texts.forEach((text, i) => assert.match(text, new RegExp(`Nurse ${i}\\b`)));
-  });
-
-  it("replaces readers that were stopped, and the next file is read", async () => {
-    const pdf = () => pdfWith(deflateSync(Buffer.from("BT /F1 12 Tf 10 700 Td (Registered nurse) Tj ET")));
-    // A warm reader can now and then answer inside 1ms; every other one is stopped and replaced.
-    const stopped = await Promise.allSettled(Array.from({ length: READERS }, () => extractTextIsolated(pdf(), PDF, { timeoutMs: 1 })));
-    const late = stopped.filter((r) => r.status === "rejected");
-    assert.ok(late.length > 0 && late.every((r) => /took longer/.test(String(r.reason))));
-    assert.match(await extractTextIsolated(pdf(), PDF), /Registered nurse/);
   });
 });

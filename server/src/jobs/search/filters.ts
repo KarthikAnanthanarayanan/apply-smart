@@ -33,7 +33,16 @@ export function readJobFilters(
 ): { ok: true; args: JobFilterArgs; key: string } | { ok: false; reason: string } {
   const parsed = FiltersSchema.safeParse({ q: query.q?.at(-1), state: query.state ?? [], mode: query.mode ?? [], type: query.type ?? [] });
   if (!parsed.success) return { ok: false, reason: validationMessage(parsed.error) };
-  const words = [...new Set(searchWords(parsed.data.q ?? ""))].slice(0, MAX_WORDS);
+  // Split on spaces and punctuation, keeping words like C#, C++, .NET and Node.js.
+  const words = [
+    ...new Set(
+      (parsed.data.q ?? "")
+        .toLowerCase()
+        .split(/[^\p{L}\p{N}+#.&'-]+/u)
+        .map((word) => word.replace(/^[.'-]+|[.'-]+$/g, ""))
+        .filter((word) => word.length > 0),
+    ),
+  ].slice(0, MAX_WORDS);
   const { state, mode, type } = parsed.data;
   const args: JobFilterArgs = {
     // Each word at the start of a word: "art" finds "Art Director", not "Partner".
@@ -43,12 +52,4 @@ export function readJobFilters(
     p_types: type.length ? [...new Set(type)].sort() : null,
   };
   return { ok: true, args, key: JSON.stringify(args) };
-}
-
-export function searchWords(text: string): string[] {
-  return text
-    .toLowerCase()
-    .split(/[^\p{L}\p{N}+#.&'-]+/u)
-    .map((word) => word.replace(/^[.'-]+|[.'-]+$/g, ""))
-    .filter((word) => word.length > 0);
 }

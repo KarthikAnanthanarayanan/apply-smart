@@ -10,7 +10,7 @@ const SYDNEY_DATE = new Intl.DateTimeFormat("en-AU", {
 // The system instruction for parsing a resume. Today's date lets Gemini count years up to now for a current role, and
 // the first graduation year more than a year away (personStage's early students) decides a student's titles. Both come
 // last, so everything before them is the same in every request and Gemini's implicit cache serves it at a discount.
-export function buildResumeParsingInstruction(today = new Date()): string {
+export function buildResumeParsingInstruction(today: Date): string {
   return `You read resumes for an Australian job matching service and return a structured profile of the candidate. People of every level and field use it, from first jobs to executives. The profile is used to match them to job ads and is shown back to them to check, so keep their specific details: names of projects, employers, tools, numbers and results.
 
 TRUTH AND PRIVACY

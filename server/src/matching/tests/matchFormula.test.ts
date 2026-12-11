@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { MATCH_FORMULA, FEATURES, MODEL, SCORE_CURVE, curveScore, matchScore, chanceOfGoodMatch, type Feature } from "../matchFormula.js";
+import { MATCH_FORMULA, FEATURES, MODEL, SCORE_CURVE, evidenceTotal, matchScore, type Feature } from "../matchFormula.js";
 
 const zero = Object.fromEntries(FEATURES.map((feature) => [feature, 0])) as Record<Feature, number>;
 const EVIDENCE = Array.from({ length: 201 }, (_, i) => -10 + i / 10);
@@ -17,20 +17,13 @@ describe("the trained model", () => {
   });
 });
 
-describe("chanceOfGoodMatch", () => {
+describe("evidenceTotal", () => {
   const formula = { startingPoint: -2, weights: { ...zero, roleMatch: 4, resumeFitVsYourAverage: 1, notYourLevel: -3 } };
 
-  it("is the logistic of the startingPoint plus each weight times its feature", () => {
-    assert.equal(chanceOfGoodMatch(formula, zero), 1 / (1 + Math.exp(2)));
-    assert.equal(chanceOfGoodMatch(formula, { ...zero, roleMatch: 0.5 }), 0.5);
-    const p = chanceOfGoodMatch(formula, { ...zero, roleMatch: 1, resumeFitVsYourAverage: 0.5, notYourLevel: 1 });
-    assert.ok(Math.abs(p - 1 / (1 + Math.exp(-(-2 + 4 + 0.5 - 3)))) < 1e-12);
-  });
-
-  it("rises with a feature whose weight is positive and falls with one whose weight is negative", () => {
-    const at = (features: Partial<Record<Feature, number>>) => chanceOfGoodMatch(formula, { ...zero, ...features });
-    assert.ok(at({ roleMatch: 0.9 }) > at({ roleMatch: 0.8 }));
-    assert.ok(at({ roleMatch: 0.9, notYourLevel: 1 }) < at({ roleMatch: 0.9 }));
+  it("is the startingPoint plus each weight times its feature", () => {
+    assert.equal(evidenceTotal(formula, zero), -2);
+    assert.equal(evidenceTotal(formula, { ...zero, roleMatch: 0.5 }), 0);
+    assert.equal(evidenceTotal(formula, { ...zero, roleMatch: 1, resumeFitVsYourAverage: 0.5, notYourLevel: 1 }), -2 + 4 + 0.5 - 3);
   });
 });
 
@@ -41,12 +34,12 @@ describe("matchScore", () => {
     assert.equal(matchScore(20), 100);
   });
 
-  it("climbs smoothly: no step of a hundredth of evidence moves it more than half a point", () => {
+  it("climbs smoothly: no step of a hundredth of evidence moves it more than a point", () => {
     const fine = Array.from({ length: 1201 }, (_, i) => -9 + i / 100);
-    const exact = fine.map(curveScore);
+    const exact = fine.map(matchScore);
     for (let i = 1; i < exact.length; i++) {
       const step = exact[i]! - exact[i - 1]!;
-      assert.ok(step >= 0 && step <= 0.5, `${fine[i]}: ${step}`);
+      assert.ok(step >= 0 && step <= 1, `${fine[i]}: ${step}`);
     }
   });
 

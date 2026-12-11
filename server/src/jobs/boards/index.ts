@@ -11,7 +11,7 @@ import * as smartrecruiters from "./smartrecruiters.js";
 import * as teamtailor from "./teamtailor.js";
 import * as workable from "./workable.js";
 import * as workday from "./workday.js";
-import type { FetchDescriptionResult, FetchJobsResult, JobBoard } from "./shared/http.js";
+import type { FetchJobsResult, JobBoard } from "./shared/http.js";
 import { errorMessage } from "../../shared/errors.js";
 
 const FETCHERS: Record<JobBoard, (companyBoardId: string) => Promise<FetchJobsResult>> = {
@@ -41,7 +41,7 @@ export async function fetchJobs(jobBoard: JobBoard, companyBoardId: string): Pro
 }
 
 // Boards whose listing has no descriptions, so each job's is fetched from its own page and kept in raw_data.description.
-const DESCRIPTION_FETCHERS = {
+export const DESCRIPTION_FETCHERS = {
   workday: workday.fetchDescription,
   bamboohr: bamboohr.fetchDescription,
   jobadder: jobadder.fetchDescription,
@@ -54,8 +54,4 @@ export type DescriptionBoard = keyof typeof DESCRIPTION_FETCHERS;
 
 export function hasSeparateDescriptions(jobBoard: JobBoard): jobBoard is DescriptionBoard {
   return Object.hasOwn(DESCRIPTION_FETCHERS, jobBoard);
-}
-
-export function fetchDescription(jobBoard: DescriptionBoard, companyBoardId: string, boardJobId: string): Promise<FetchDescriptionResult> {
-  return DESCRIPTION_FETCHERS[jobBoard](companyBoardId, boardJobId);
 }

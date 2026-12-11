@@ -1,22 +1,14 @@
 import { syncConcurrency, withBoardTurn } from "../jobs/boards/shared/boardTurn.js";
 import { ingestCompany, type Company } from "../jobs/ingest/ingestJobs.js";
 import { loadCompanies } from "../../../database/queries/companies.js";
-import {
-  embedJobContents,
-  embedJobSummaries,
-  embedTitles,
-  jobContentEmbeddingDeps,
-  jobSummaryEmbeddingDeps,
-  titleEmbeddingDeps,
-} from "../ai/embeddings/embeddings.js";
-import { embedByBatch } from "../ai/llm/client/embed.js";
+import { embedJobContents, embedJobSummaries, embedTitles } from "../ai/embeddings/embeddings.js";
 import { cleanseData } from "../maintenance/cleanseData.js";
 import { discoverCompanies } from "../jobs/discovery/discoverCompanies.js";
 import { scoreAndTell } from "../matching/scoringEvents.js";
 import { fillMissingSummaries } from "../matching/userRoles.js";
 import { retrainFromUsers } from "../matching/retrainFromUsers.js";
 import { parseResume } from "../resumes/parseResume.js";
-import { warmReaders } from "../resumes/extractText.js";
+import { readers } from "../resumes/extractText.js";
 import type { ParseResumeData } from "../resumes/resumes.js";
 import { runOnDemand } from "../ai/llm/client/gate.js";
 import {
@@ -106,11 +98,11 @@ await boss.work(EMBED_JOBS, { includeMetadata: true }, async ([job]) => {
     job!,
     async () => {
       // Nightly, everything ingest saved is embedded through the Batch API at half the price (embedByBatch).
-      const contents = await embedJobContents(null, { ...jobContentEmbeddingDeps, embed: embedByBatch }, { page: 2000, batch: true });
+      const contents = await embedJobContents(null, { page: 2000, batch: true });
       console.log(`Embedded ${contents.embedded}/${contents.missing} job contents ingest left without one, for ${contents.jobs} jobs`);
-      const summaries = await embedJobSummaries(null, { ...jobSummaryEmbeddingDeps, embed: embedByBatch }, { page: 5000, batch: true });
+      const summaries = await embedJobSummaries(null, { page: 5000, batch: true });
       console.log(`Embedded ${summaries.embedded}/${summaries.missing} job summaries ingest left without one, for ${summaries.jobs} jobs`);
-      const titles = await embedTitles(null, { ...titleEmbeddingDeps, embed: embedByBatch }, 5000);
+      const titles = await embedTitles(null, 5000);
       console.log(`Embedded ${titles.embedded} job titles ingest left without one`);
       const errors = [...contents.errors, ...summaries.errors, ...titles.errors];
       if (errors.length > 0) throw new Error(errors.join("\n"));
@@ -143,7 +135,7 @@ await boss.work<{ userId: string; incremental?: boolean }, void, { includeMetada
 
 // A user is waiting on every parse, so its Gemini request goes ahead of nightly work; the resume readers start now, so
 // the first uploads don't wait for one.
-warmReaders();
+readers.warm();
 const parseOptions = {
   includeMetadata: true,
   localConcurrency: settings.resumeParseConcurrency,

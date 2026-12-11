@@ -6,23 +6,19 @@ export function rateLimit({
   name,
   limit,
   windowMs,
-  now = Date.now,
-  pruneAt = 10_000,
-  store: requests = new Map(), // userId -> request times in a window, oldest to newest reqs
   key = (c) => c.get("userId"),
 }: {
   key?: (c: Context<ApiEnv>) => string;
   name: string;
   limit: number;
   windowMs: number;
-  now?: () => number;
-  pruneAt?: number;
-  store?: Map<string, number[]>;
 }): MiddlewareHandler<ApiEnv> {
+  const requests = new Map<string, number[]>(); // userId -> request times in a window, oldest to newest reqs
   return async (c, next) => {
     const userId = key(c);
-    const time = now();
-    if (requests.size >= pruneAt && !requests.has(userId)) {
+    const time = Date.now();
+    // Users whose requests have all left the window are forgotten once 10,000 are remembered.
+    if (requests.size >= 10_000 && !requests.has(userId)) {
       for (const [user, times] of requests) if (times.at(-1)! <= time - windowMs) requests.delete(user);
     }
     const recent = (requests.get(userId) ?? []).filter((at) => at > time - windowMs);

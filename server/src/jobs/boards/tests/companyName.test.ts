@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, afterEach, before, describe, it } from "node:test";
 import { fetchJobs } from "../index.js";
 import { knownBoard } from "../shared/http.js";
-import { acceptName, cleanName, hiringOrganization, pageName, withoutPageAffixes } from "../shared/names.js";
+import { acceptName, cleanName, hiringOrganization, pageName } from "../shared/names.js";
 import { nameMatchingBoard, workdayCompanyName } from "../workday.js";
 import { settings } from "../../../shared/env.js";
 
@@ -400,17 +400,17 @@ describe("acceptName", () => {
   });
 });
 
-describe("withoutPageAffixes", () => {
-  it("drops careers words and the board's name from a page title", () => {
-    assert.equal(withoutPageAffixes("Careers at Habitat"), "Habitat");
-    assert.equal(withoutPageAffixes("Lorikeet Jobs"), "Lorikeet");
-    assert.equal(withoutPageAffixes("Acme | Workday"), "Acme");
-    assert.equal(withoutPageAffixes("ApexFocusGroup - Current Openings"), "ApexFocusGroup");
-    assert.equal(withoutPageAffixes("Join the ALS Team!"), "ALS");
-    assert.equal(withoutPageAffixes("Jobs bei 1KOMMA5°"), "1KOMMA5°");
-    assert.equal(withoutPageAffixes("Trabajos en Aciturri Aeroengines"), "Aciturri Aeroengines");
-    assert.equal(withoutPageAffixes("Vacatures bij Acme"), "Acme");
-    assert.equal(withoutPageAffixes("Jobs bei"), "");
+describe("acceptName on a page title", () => {
+  it("drops careers words and the board's name", () => {
+    assert.equal(acceptName("Careers at Habitat"), "Habitat");
+    assert.equal(acceptName("Lorikeet Jobs"), "Lorikeet");
+    assert.equal(acceptName("Acme | Workday"), "Acme");
+    assert.equal(acceptName("ApexFocusGroup - Current Openings"), "ApexFocusGroup");
+    assert.equal(acceptName("Join the ALS Team!"), "ALS");
+    assert.equal(acceptName("Jobs bei 1KOMMA5°"), "1KOMMA5°");
+    assert.equal(acceptName("Trabajos en Aciturri Aeroengines"), "Aciturri Aeroengines");
+    assert.equal(acceptName("Vacatures bij Acme"), "Acme");
+    assert.equal(acceptName("Jobs bei"), null);
   });
 });
 

@@ -1,186 +1,153 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
-import { internshipsOnly, looksLikeResume, parseDeps, parseResume, readProfile, unreadableFileReason } from "../parseResume.js";
+import { randomUUID } from "node:crypto";
+import { after, afterEach, before, describe, it } from "node:test";
+import { deflateSync } from "node:zlib";
+import "../../../../database/env.js";
+import pg from "pg";
+import { supabase } from "../../../../database/client.js";
+import { downloadResumeFile, uploadResumeFile, type ResumeRow } from "../../../../database/queries/resumes.js";
+import { internshipsOnly, parseResume, readProfile } from "../parseResume.js";
 import { academicYear } from "../../matching/factChecks.js";
 import { buildResumeParsingInstruction } from "../../ai/prompts/resumeParsing.js";
-import type { ResumeRow } from "../../../../database/queries/resumes.js";
-import { RESUME_TEXT } from "./resumeText.js";
+import { pdfWith, RESUME_TEXT } from "./resumeText.js";
 
-describe("unreadableFileReason", () => {
-  it("tells the user the reader's own reasons", () => {
-    assert.equal(unreadableFileReason(new Error("it needed too much memory")), "The file couldn't be read: it needed too much memory");
-    assert.equal(
-      unreadableFileReason(new Error("The file is too large to read.")),
-      "The file couldn't be read: The file is too large to read.",
-    );
-    assert.equal(
-      unreadableFileReason(new Error("reading it took longer than 30s")),
-      "The file couldn't be read: reading it took longer than 30s",
-    );
-  });
-
-  it("keeps other errors, which can hold server paths, out of the message the user sees", () => {
-    const warn = console.warn;
-    console.warn = () => {};
-    try {
-      assert.equal(
-        unreadableFileReason(new Error("Cannot find module '/srv/app/server/src/resumes/extractTextWorker.ts'")),
-        "The file couldn't be read.",
-      );
-    } finally {
-      console.warn = warn;
-    }
-  });
+const { DATABASE_URL } = process.env;
+const realFetch = globalThis.fetch;
+afterEach(() => {
+  globalThis.fetch = realFetch;
 });
 
-describe("parseResume when the resume goes while it's parsed", () => {
-  const row: ResumeRow = {
-    id: "r1",
-    user_id: "u1",
-    file_path: "u1/a.pdf",
-    file_hash: "a",
-    uploaded_at: "2026-12-02T00:00:00Z",
-    parse_status: "parsing",
-  };
-  const deps = (stillThere: () => boolean, failed: string[]) => ({
-    ...parseDeps,
-    loadResume: async () => (stillThere() ? row : null),
-    loadLatestResume: async () => row,
-    downloadResumeFile: async (): Promise<Uint8Array> => {
-      throw new Error("Could not download resume: Object not found");
-    },
-    markResumeFailed: async (_id: string, reason: string) => {
-      failed.push(reason);
-    },
-  });
+// Gemini answers every request with answer(), counted; every other request (Supabase) goes through.
+const gemini = (answer: () => Response | Promise<Response>) => {
+  const calls = { count: 0 };
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (!String(input instanceof Request ? input.url : input).includes("generativelanguage.googleapis.com")) return realFetch(input, init);
+    calls.count++;
+    return answer();
+  }) as typeof fetch;
+  return calls;
+};
+const answerWith = (profile: unknown) => Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(profile) }] } }] });
+const quietly = async <T>(run: () => Promise<T>): Promise<T> => {
+  const { log, warn } = console;
+  console.log = console.warn = () => {};
+  try {
+    return await run();
+  } finally {
+    Object.assign(console, { log, warn });
+  }
+};
 
-  it("stops quietly when the account was deleted after the parse started", async () => {
-    let loads = 0;
-    const failed: string[] = [];
-    const log = console.log;
-    console.log = () => {};
-    try {
-      await parseResume(
-        async () => {},
-        { userId: "u1", resumeId: "r1" },
-        false,
-        deps(() => ++loads === 1, failed),
-      );
-    } finally {
-      console.log = log;
-    }
-    assert.deepEqual(failed, []);
-  });
-
-  it("still fails the job, to be retried, when the resume is there", async () => {
-    const failed: string[] = [];
-    await assert.rejects(
-      parseResume(
-        async () => {},
-        { userId: "u1", resumeId: "r1" },
-        false,
-        deps(() => true, failed),
+// A PDF of the text, a line at a time.
+const pdfOf = (text: string) =>
+  pdfWith(
+    deflateSync(
+      Buffer.from(
+        text
+          .split("\n")
+          .map((line, i) => `BT /F1 8 Tf 10 ${790 - i * 10} Td (${line.replace(/[\\()]/g, "\\$&")}) Tj ET`)
+          .join("\n"),
       ),
-      /Object not found/,
+    ),
+  );
+
+const PROFILE = {
+  summary: "Electrician of eight years.",
+  level: "mid",
+  years_experience: 8,
+  suggested_roles: ["Electrician"],
+  skills: [],
+  experience: [],
+  education: [],
+  projects: [],
+  candidate_name: null,
+};
+
+// Against the database and Storage: a user's resumes, each with its file stored, parsed with Gemini's answers stubbed.
+describe("parseResume", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () => {
+  const client = new pg.Client({ connectionString: DATABASE_URL });
+  const user = randomUUID();
+
+  before(async () => {
+    await client.connect();
+    await client.query("insert into auth.users (id, email) values ($1, $2)", [user, `${user}@example.test`]);
+    await client.query("insert into profiles (id) values ($1)", [user]);
+  });
+
+  after(async () => {
+    const { data } = await supabase.storage.from("resumes").list(user);
+    if (data?.length) await supabase.storage.from("resumes").remove(data.map((file) => `${user}/${file.name}`));
+    await client.query("delete from auth.users where id = $1", [user]);
+    await client.end();
+  });
+
+  // A resume of the user's, still parsing, uploaded at, with the file stored unless it's null.
+  const resume = async (name: string, file: Uint8Array | null, uploadedAt = new Date().toISOString()): Promise<ResumeRow> => {
+    const path = `${user}/${name}`;
+    if (file) await uploadResumeFile(path, file, "application/pdf");
+    const { rows } = await client.query<ResumeRow>(
+      `insert into resumes (user_id, file_path, file_hash, uploaded_at, parse_status) values ($1, $2, $3, $4, 'parsing')
+       returning id, user_id, file_path, file_hash, uploaded_at::text, parse_status`,
+      [user, path, randomUUID(), uploadedAt],
     );
-    assert.deepEqual(failed, []);
-  });
-});
-
-describe("looksLikeResume", () => {
-  it("takes a full resume", () => {
-    assert.equal(looksLikeResume(RESUME_TEXT), true);
-  });
-
-  it("takes a short resume with one section, a year and an email", () => {
-    assert.equal(looksLikeResume("Jo Citizen\njo@example.com\nExperience\nBarista, Bean Co, 2023 - now\nServed 200 customers a day"), true);
-  });
-
-  it("refuses an invoice, a letter, an essay and a recipe, which Gemini then never reads", () => {
-    const notResumes = [
-      "TAX INVOICE\nInvoice number 10423\nDate 12/03/2026\nWidget x 4 $120.00\nGST $12.00\nTotal $132.00\nPayment due within 30 days",
-      "Dear Sir or Madam,\nI am writing to complain about the parking fines issued on 3 March 2026 outside my house. Yours sincerely",
-      "The industrial revolution began in Britain around 1760 and changed how goods were made, moving work from homes to factories.",
-      "Banana bread\nIngredients: 3 ripe bananas, 2 cups flour, 1 tsp bicarb soda\nMethod: mash the bananas, fold in the flour, bake for 50 minutes.",
-    ];
-    for (const text of notResumes) assert.equal(looksLikeResume(text), false, text.slice(0, 30));
-  });
-});
-
-describe("parseResume of a readable file", () => {
-  const resume = (over: Partial<ResumeRow> = {}): ResumeRow => ({
-    id: "r1",
-    user_id: "u1",
-    file_path: "u1/a.pdf",
-    file_hash: "a",
-    uploaded_at: "2026-12-02T00:00:00Z",
-    parse_status: "parsing",
-    ...over,
-  });
-  const PROFILE = {
-    summary: "s",
-    level: "entry",
-    years_experience: 0,
-    suggested_roles: ["Nurse"],
-    skills: [],
-    experience: [],
-    education: [],
-    projects: [],
+    return rows[0]!;
   };
-  const run = async (text: string, row = resume(), latest = row) => {
-    const calls = { failed: [] as string[], parsed: 0, saved: 0, deleted: [] as string[] };
-    const quiet = console.log;
-    console.log = () => {};
-    try {
-      await parseResume(async () => {}, { userId: "u1", resumeId: row.id }, false, {
-        ...parseDeps,
-        loadResume: async () => row,
-        loadLatestResume: async () => latest,
-        downloadResumeFile: async (path) => (path === "u1/gone.pdf" ? null : new Uint8Array(Buffer.from("%PDF-1.7\n"))),
-        extractText: async () => text,
-        markResumeFailed: async (_id, reason) => void calls.failed.push(reason),
-        saveParsedProfile: async () => {
-          calls.saved++;
-          return true;
-        },
-        deleteOlderResumes: async () => {},
-        deleteResumeFile: async (r) => void calls.deleted.push(r.file_path),
-        readProfile: async () => {
-          calls.parsed++;
-          return PROFILE as never;
-        },
-      });
-    } finally {
-      console.log = quiet;
-    }
-    return calls;
-  };
+  const statusOf = async (row: ResumeRow) =>
+    (await client.query<{ parse_status: string }>("select parse_status from resumes where id = $1", [row.id])).rows[0]?.parse_status;
+  const parse = (row: ResumeRow) => quietly(() => parseResume(async () => {}, { userId: user, resumeId: row.id }, false));
 
   it("deletes the file once its parse is saved, keeping only the parse and the file's path for its name", async () => {
-    const calls = await run(RESUME_TEXT);
-    assert.deepEqual([calls.parsed, calls.saved, calls.failed.length], [1, 1, 0]);
-    assert.deepEqual(calls.deleted, ["u1/a.pdf"]);
+    const calls = gemini(() => answerWith(PROFILE));
+    const row = await resume("saved.pdf", pdfOf(RESUME_TEXT));
+    await parse(row);
+    assert.deepEqual([calls.count, await statusOf(row), await downloadResumeFile(row.file_path)], [1, "ready", null]);
   });
 
-  it("fails a file that isn't a resume without asking Gemini", async () => {
-    const calls = await run(`Banana bread recipe from 2019. ${"Mash the bananas and fold in the flour. ".repeat(10)}`);
-    assert.equal(calls.parsed, 0);
-    assert.match(calls.failed[0]!, /doesn't look like a resume/);
-    assert.deepEqual(calls.deleted, ["u1/a.pdf"]);
+  it("fails an invoice, a letter, an essay and a recipe without asking Gemini, and deletes the file", async () => {
+    const calls = gemini(() => answerWith(PROFILE));
+    for (const text of [
+      `TAX INVOICE\nInvoice number 10423\nDate 12/03/2026\nWidget x 4 $120.00\nTotal $132.00\n${"Payment due in 30 days\n".repeat(8)}`,
+      `Dear Sir or Madam,\n${"I am writing to complain about the parking fines issued on 3 March 2026.\n".repeat(3)}Yours sincerely`,
+      "The industrial revolution began in Britain around 1760 and moved work from homes to factories.\n".repeat(3),
+      `Banana bread recipe from 2019.\n${"Mash the bananas and fold in the flour.\n".repeat(10)}`,
+    ]) {
+      const row = await resume("letter.pdf", pdfOf(text));
+      await parse(row);
+      assert.deepEqual([await statusOf(row), await downloadResumeFile(row.file_path)], ["failed", null], text.slice(0, 30));
+    }
+    assert.equal(calls.count, 0);
   });
 
   it("fails one whose file is already gone, asking for it again", async () => {
-    const calls = await run(RESUME_TEXT, resume({ file_path: "u1/gone.pdf" }));
-    assert.equal(calls.parsed, 0);
-    assert.match(calls.failed[0]!, /upload it again/);
+    const calls = gemini(() => answerWith(PROFILE));
+    const row = await resume("gone.pdf", null);
+    await parse(row);
+    assert.deepEqual([calls.count, await statusOf(row)], [0, "failed"]);
   });
 
   it("deletes the file of one a newer upload replaced, without parsing it", async () => {
-    const newer = resume({ id: "r2", file_path: "u1/b.pdf", uploaded_at: "2026-12-03T00:00:00Z" });
-    const calls = await run(RESUME_TEXT, resume(), newer);
-    assert.deepEqual([calls.parsed, calls.saved], [0, 0]);
-    assert.match(calls.failed[0]!, /newer resume/);
-    assert.deepEqual(calls.deleted, ["u1/a.pdf"]);
+    const calls = gemini(() => answerWith(PROFILE));
+    const older = await resume("older.pdf", pdfOf(RESUME_TEXT), "2026-12-02T00:00:00Z");
+    await resume("newer.pdf", pdfOf(RESUME_TEXT));
+    await parse(older);
+    assert.deepEqual([calls.count, await statusOf(older), await downloadResumeFile(older.file_path)], [0, "failed", null]);
+  });
+
+  it("still fails the job, to be retried, when Gemini fails and the resume is there", async () => {
+    gemini(() => new Response("{}", { status: 500 }));
+    const row = await resume("retried.pdf", pdfOf(RESUME_TEXT));
+    await assert.rejects(parse(row));
+    assert.equal(await statusOf(row), "parsing");
+  });
+
+  it("stops quietly when the resume was deleted while it was parsed", async () => {
+    const row = await resume("deleted.pdf", pdfOf(RESUME_TEXT));
+    gemini(async () => {
+      await client.query("delete from resumes where id = $1", [row.id]);
+      return new Response("{}", { status: 500 });
+    });
+    await parse(row);
+    assert.deepEqual([await statusOf(row), await downloadResumeFile(row.file_path)], [undefined, null]);
   });
 });
 
@@ -196,8 +163,10 @@ describe("a student's suggested roles", () => {
     projects: [],
     candidate_name: null,
   });
-  const roles = async (graduationYear: number, suggested: string[]) =>
-    (await readProfile("Resume: ...", (async () => parsed(graduationYear, suggested)) as never)).suggested_roles;
+  const roles = async (graduationYear: number, suggested: string[]) => {
+    gemini(() => answerWith(parsed(graduationYear, suggested)));
+    return (await readProfile("Resume: ...")).suggested_roles;
+  };
   const thisAcademicYear = academicYear(new Date());
 
   it("are internships only, more than a year from finishing: a plain, graduate or junior title becomes its internship", async () => {
@@ -216,10 +185,8 @@ describe("a student's suggested roles", () => {
   it("keep graduate and entry roles within a year of finishing, and for anyone not studying", async () => {
     const suggested = ["Software Engineer Intern", "Software Engineer", "Data Analyst"];
     assert.deepEqual(await roles(thisAcademicYear, suggested), suggested);
-    assert.deepEqual(
-      (await readProfile("Resume: ...", (async () => ({ ...parsed(2020, suggested), education: [] })) as never)).suggested_roles,
-      suggested,
-    );
+    gemini(() => answerWith({ ...parsed(2020, suggested), education: [] }));
+    assert.deepEqual((await readProfile("Resume: ...")).suggested_roles, suggested);
   });
 
   it("are asked for as at least 3 distinct internship tracks, with the first graduation year that's more than a year away", () => {

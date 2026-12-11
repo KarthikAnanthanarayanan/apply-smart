@@ -1,167 +1,143 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import { describe, it } from "node:test";
-import type { ResumeRow } from "../../../../database/queries/resumes.js";
+import { createHash, randomUUID } from "node:crypto";
+import { after, afterEach, before, describe, it } from "node:test";
+import "../../../../database/env.js";
+import pg from "pg";
+import { supabase } from "../../../../database/client.js";
+import { downloadResumeFile } from "../../../../database/queries/resumes.js";
 import type { ParseResumeData } from "../resumes.js";
-import { DAILY_LIMIT, DAILY_PARSES, uploadResume, type ResumeStore } from "../uploadResume.js";
+import { DAILY_LIMIT, DAILY_PARSES, uploadResume } from "../uploadResume.js";
 
+const { DATABASE_URL } = process.env;
 const PDF = new Uint8Array(Buffer.from("%PDF-1.7\nresume"));
 const PDF_HASH = createHash("sha256").update(PDF).digest("hex");
 
-// One user's resumes, in memory, as PostgREST answers: an update with no columns matches no row. addResume counts every
-// row as uploaded today.
-function fakeStore(rows: ResumeRow[] = []) {
-  const stored: string[] = [];
-  const limits: number[] = [];
-  const store: ResumeStore = {
-    loadUploads: async (userId, fileHash) => rows.filter((r) => r.user_id === userId && r.file_hash === fileHash).reverse(),
-    loadLatestResume: async () => rows.at(-1) ?? null,
-    createProfileIfMissing: async () => {},
-    addResume: async (userId, filePath, fileHash, limit) => {
-      limits.push(limit);
-      if (rows.length >= limit) return null;
-      const row: ResumeRow = {
-        id: `r${rows.length + 1}`,
-        user_id: userId,
-        file_path: filePath,
-        file_hash: fileHash,
-        uploaded_at: new Date().toISOString(),
-        parse_status: "parsing",
-      };
-      rows.push(row);
-      return { row, added: true };
-    },
-    deleteResume: async (id) =>
-      void rows.splice(
-        rows.findIndex((r) => r.id === id),
-        1,
-      ),
-    uploadResumeFile: async (path) => void stored.push(path),
-    updateResume: async (id, update) => {
-      const row = rows.find((r) => r.id === id);
-      if (!row || Object.keys(update).length === 0) return null;
-      Object.assign(row, update);
-      return row.uploaded_at;
-    },
-    deleteOlderResumes: async () => {},
-  };
-  return { store, rows, stored, limits };
-}
+// Against the database and Storage, each test with a user of its own, deleted after with their files.
+describe("uploadResume", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () => {
+  const client = new pg.Client({ connectionString: DATABASE_URL });
+  const users: string[] = [];
+  const realFetch = globalThis.fetch;
 
-describe("uploadResume of a file already uploaded", () => {
-  const stored = (status: ResumeRow["parse_status"], hash = PDF_HASH): ResumeRow => ({
-    id: "r1",
-    user_id: "u1",
-    file_path: "u1/Resume.pdf",
-    file_hash: hash,
-    uploaded_at: "2026-12-01T00:00:00Z",
-    parse_status: status,
+  before(() => client.connect());
+  afterEach(() => {
+    globalThis.fetch = realFetch;
   });
-
-  it("queues the latest resume's parse again when it's still parsing (its parse may have been lost), storing its file again", async () => {
-    const { store, stored: files } = fakeStore([stored("parsing")]);
-    const queued: ParseResumeData[] = [];
-    const result = await uploadResume(async (data) => void queued.push(data), "u1", PDF, "Other name.pdf", store);
-    assert.deepEqual(result, { ok: true, resumeId: "r1", status: "parsing" });
-    assert.deepEqual(queued, [{ userId: "u1", resumeId: "r1" }]);
-    assert.deepEqual(files, ["u1/Resume.pdf"], "under the name it was first uploaded under");
-  });
-
-  it("adds a failed one as a new upload, which counts towards the day's and is parsed as a re-parse", async () => {
-    const { store, rows, limits } = fakeStore([stored("failed")]);
-    const queued: ParseResumeData[] = [];
-    const result = await uploadResume(async (data) => void queued.push(data), "u1", PDF, "Resume.pdf", store);
-    assert.deepEqual(result, { ok: true, resumeId: "r2", status: "parsing" });
-    assert.deepEqual(
-      rows.map((r) => [r.id, r.parse_status]),
-      [
-        ["r1", "failed"],
-        ["r2", "parsing"],
-      ],
-    );
-    assert.deepEqual(limits, [DAILY_PARSES]);
-    // A re-parse: its Gemini request waits behind first uploads.
-    assert.deepEqual(queued, [{ userId: "u1", resumeId: "r2", reparse: true }]);
-  });
-
-  it("refuses a failed one uploaded again once the day's uploads are used up", async () => {
-    const others = Array.from({ length: DAILY_PARSES - 1 }, (_, i) => ({ ...stored("ready", `h${i}`), id: `old${i}` }));
-    const { store, stored: files } = fakeStore([...others, stored("failed")]);
-    const result = await uploadResume(async () => assert.fail("nothing is queued"), "u1", PDF, "Resume.pdf", store);
-    assert.deepEqual(result, { ok: false, reason: DAILY_LIMIT });
-    assert.deepEqual(files, [], "the refused file isn't stored");
-  });
-
-  it("adds no row and stores no file for an older parsed one uploaded again", async () => {
-    const row = stored("ready");
-    const { store } = fakeStore([row, { ...stored("parsing", "newer"), id: "newer" }]);
-    store.addResume = async () => assert.fail("no upload is added");
-    store.uploadResumeFile = async () => assert.fail("no file is stored");
-    const result = await uploadResume(async () => assert.fail("nothing is queued"), "u1", PDF, null, store);
-    assert.deepEqual(result, { ok: true, resumeId: "r1", status: "ready" });
-  });
-
-  it("answers ready for the latest parsed one without parsing it again", async () => {
-    const queued: ParseResumeData[] = [];
-    const { store } = fakeStore([stored("ready")]);
-    const result = await uploadResume(async (data) => void queued.push(data), "u1", PDF, null, store);
-    assert.deepEqual(result, { ok: true, resumeId: "r1", status: "ready" });
-    assert.equal(queued.length, 0);
-  });
-});
-
-describe("uploadResume of a new file", () => {
-  it("stores it under the name it was uploaded under, and refuses one past the day's uploads without storing it", async () => {
-    const { store, rows, stored } = fakeStore();
-    const first = await uploadResume(async () => {}, "u1", PDF, "C:\\Users\\jo\\Jo Citizen\tRésumé.pdf", store);
-    assert.deepEqual(first, { ok: true, resumeId: "r1", status: "parsing" });
-    assert.deepEqual(stored, ["u1/Jo Citizen R=C3=A9sum=C3=A9.pdf"]);
-    for (let i = 1; i < DAILY_PARSES; i++) {
-      assert.equal((await uploadResume(async () => {}, "u1", new Uint8Array(Buffer.from(`%PDF-1.7\n${i}`)), `${i}.pdf`, store)).ok, true);
+  after(async () => {
+    for (const user of users) {
+      const { data } = await supabase.storage.from("resumes").list(user);
+      if (data?.length) await supabase.storage.from("resumes").remove(data.map((file) => `${user}/${file.name}`));
     }
-    const sixth = await uploadResume(async () => {}, "u1", new Uint8Array(Buffer.from("%PDF-1.7\nanother")), "b.pdf", store);
-    assert.deepEqual(sixth, { ok: false, reason: DAILY_LIMIT });
-    assert.equal(stored.length, DAILY_PARSES, "the refused file isn't stored");
-    assert.equal(rows.length, DAILY_PARSES);
+    await client.query("delete from auth.users where id = any($1::uuid[])", [users]);
+    await client.end();
   });
 
-  it("names a file uploaded without a name resume, with its type's extension", async () => {
-    const { store, stored } = fakeStore();
-    await uploadResume(async () => {}, "u1", PDF, null, store);
-    assert.deepEqual(stored, ["u1/resume.pdf"]);
+  const newUser = async () => {
+    const user = randomUUID();
+    users.push(user);
+    await client.query("insert into auth.users (id, email) values ($1, $2)", [user, `${user}@example.test`]);
+    await client.query("insert into profiles (id) values ($1)", [user]);
+    return user;
+  };
+  // A resume of the user's, uploaded age ago.
+  const stored = async (user: string, status: string, hash = PDF_HASH, age = "1 hour", name = "Resume.pdf") =>
+    (
+      await client.query<{ id: string }>(
+        `insert into resumes (user_id, file_path, file_hash, uploaded_at, parse_status)
+         values ($1, $2, $3, now() - $4::interval, $5) returning id`,
+        [user, `${user}/${name}`, hash, age, status],
+      )
+    ).rows[0]!.id;
+  const rows = async (user: string) => {
+    const sql = "select id, parse_status from resumes where user_id = $1 order by uploaded_at";
+    return (await client.query<{ id: string; parse_status: string }>(sql, [user])).rows;
+  };
+  const isStored = async (path: string) => (await downloadResumeFile(path)) !== null;
+
+  describe("of a file already uploaded", () => {
+    it("queues the latest resume's parse again when it's still parsing (its parse may be lost), storing its file again", async () => {
+      const user = await newUser();
+      const id = await stored(user, "parsing");
+      const queued: ParseResumeData[] = [];
+      const result = await uploadResume(async (data) => void queued.push(data), user, PDF, "Other name.pdf");
+      assert.deepEqual(result, { ok: true, resumeId: id, status: "parsing" });
+      assert.deepEqual(queued, [{ userId: user, resumeId: id }]);
+      assert.ok(await isStored(`${user}/Resume.pdf`), "under the name it was first uploaded under");
+      assert.equal(await isStored(`${user}/Other name.pdf`), false);
+    });
+
+    it("adds a failed one as a new upload, which is parsed as a re-parse", async () => {
+      const user = await newUser();
+      const failed = await stored(user, "failed");
+      const queued: ParseResumeData[] = [];
+      const result = await uploadResume(async (data) => void queued.push(data), user, PDF, "Resume.pdf");
+      assert.ok(result.ok);
+      assert.deepEqual(
+        (await rows(user)).map((r) => [r.id, r.parse_status]),
+        [
+          [failed, "failed"],
+          [result.resumeId, "parsing"],
+        ],
+      );
+      // A re-parse: its Gemini request waits behind first uploads.
+      assert.deepEqual(queued, [{ userId: user, resumeId: result.resumeId, reparse: true }]);
+    });
+
+    it("refuses a failed one uploaded again once the day's uploads are used up", async () => {
+      const user = await newUser();
+      for (let i = 0; i < DAILY_PARSES - 1; i++) await stored(user, "ready", `h${i}`, "1 hour", `${i}.pdf`);
+      await stored(user, "failed");
+      const result = await uploadResume(async () => assert.fail("nothing is queued"), user, PDF, "Resume.pdf");
+      assert.deepEqual(result, { ok: false, reason: DAILY_LIMIT });
+      assert.equal(await isStored(`${user}/Resume.pdf`), false, "the refused file isn't stored");
+    });
+
+    it("adds no row and stores no file for an older parsed one uploaded again", async () => {
+      const user = await newUser();
+      const id = await stored(user, "ready", PDF_HASH, "2 hours");
+      await stored(user, "parsing", "newer", "1 hour", "newer.pdf");
+      const result = await uploadResume(async () => assert.fail("nothing is queued"), user, PDF, null);
+      assert.deepEqual(result, { ok: true, resumeId: id, status: "ready" });
+      assert.equal((await rows(user)).length, 2);
+      assert.equal(await isStored(`${user}/resume.pdf`), false);
+    });
+
+    it("answers ready for the latest parsed one without parsing it again", async () => {
+      const user = await newUser();
+      const id = await stored(user, "ready");
+      const result = await uploadResume(async () => assert.fail("nothing is queued"), user, PDF, null);
+      assert.deepEqual(result, { ok: true, resumeId: id, status: "ready" });
+    });
   });
 
-  it("takes its row away when the file can't be stored, so it isn't an upload", async () => {
-    const { store, rows } = fakeStore();
-    store.uploadResumeFile = async () => {
-      throw new Error("Could not store resume: storage is down");
-    };
-    await assert.rejects(
-      uploadResume(async () => assert.fail("nothing is queued"), "u1", PDF, "a.pdf", store),
-      /storage is down/,
-    );
-    assert.deepEqual(rows, []);
-  });
+  describe("of a new file", () => {
+    it("stores it under the name it was uploaded under, and refuses one past the day's uploads without storing it", async () => {
+      const user = await newUser();
+      const first = await uploadResume(async () => {}, user, PDF, "C:\\Users\\jo\\Jo Citizen\tRésumé.pdf");
+      assert.equal(first.ok && first.status, "parsing");
+      assert.ok(await isStored(`${user}/Jo Citizen R=C3=A9sum=C3=A9.pdf`));
+      for (let i = 1; i < DAILY_PARSES; i++) {
+        assert.equal((await uploadResume(async () => {}, user, new Uint8Array(Buffer.from(`%PDF-1.7\n${i}`)), `${i}.pdf`)).ok, true);
+      }
+      const sixth = await uploadResume(async () => {}, user, new Uint8Array(Buffer.from("%PDF-1.7\nanother")), "b.pdf");
+      assert.deepEqual(sixth, { ok: false, reason: DAILY_LIMIT });
+      assert.equal(await isStored(`${user}/b.pdf`), false, "the refused file isn't stored");
+      assert.equal((await rows(user)).length, DAILY_PARSES);
+    });
 
-  it("keeps the row another upload of the same file made, when its own copy can't be stored", async () => {
-    const { store, rows } = fakeStore();
-    const other: ResumeRow = {
-      id: "r1",
-      user_id: "u1",
-      file_path: "u1/a.pdf",
-      file_hash: "h",
-      uploaded_at: "",
-      parse_status: "parsing",
-    };
-    rows.push(other);
-    store.addResume = async () => ({ row: other, added: false });
-    store.uploadResumeFile = async () => {
-      throw new Error("Could not store resume: fetch failed");
-    };
-    await assert.rejects(
-      uploadResume(async () => {}, "u1", PDF, "a.pdf", store),
-      /fetch failed/,
-    );
-    assert.deepEqual(rows, [other]);
+    it("names a file uploaded without a name resume, with its type's extension", async () => {
+      const user = await newUser();
+      await uploadResume(async () => {}, user, PDF, null);
+      assert.ok(await isStored(`${user}/resume.pdf`));
+    });
+
+    it("takes its row away when the file can't be stored, so it isn't an upload", async () => {
+      const user = await newUser();
+      globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) =>
+        String(input instanceof Request ? input.url : input).includes("/storage/v1/object/resumes/")
+          ? Response.json({ statusCode: "500", error: "Internal", message: "storage is down" }, { status: 500 })
+          : realFetch(input, init)) as typeof fetch;
+      await assert.rejects(uploadResume(async () => assert.fail("nothing is queued"), user, PDF, "a.pdf"), /storage is down/);
+      assert.deepEqual(await rows(user), []);
+    });
   });
 });

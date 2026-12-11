@@ -3,11 +3,6 @@ import { z } from "zod";
 import type { Requester } from "./client/fairLine.js";
 import { generateContent } from "./client/generate.js";
 
-// The shape Gemini is asked for: a schema's input side, before any trimming or filtering it does.
-export function responseJsonSchema(schema: z.ZodType): Record<string, unknown> {
-  return z.toJSONSchema(schema, { target: "draft-2020-12", io: "input" });
-}
-
 // Asks Gemini to output JSON matching whatever schema we input. The fallback model, when the first refuses, gets the
 // same request and its answer the same validation.
 export async function generateStructured<T extends z.ZodType>(
@@ -25,7 +20,8 @@ export async function generateStructured<T extends z.ZodType>(
         seed: 7, // fixed, with temperature 0, so the same request gets the same answer
         thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
         responseMimeType: "application/json",
-        responseJsonSchema: responseJsonSchema(schema),
+        // The schema's input side, before any trimming or filtering it does.
+        responseJsonSchema: z.toJSONSchema(schema, { target: "draft-2020-12", io: "input" }),
       },
     },
     requester,

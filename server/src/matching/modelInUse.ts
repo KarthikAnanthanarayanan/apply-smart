@@ -1,4 +1,4 @@
-import { loadNewestMatchModel, type MatchModelRow } from "../../../database/queries/matchModels.js";
+import { supabase } from "../../../database/client.js";
 import { errorMessage } from "../shared/errors.js";
 import { FEATURES, MATCH_FORMULA, MODEL, type MatchFormula, type Weights } from "./matchFormula.js";
 
@@ -9,6 +9,14 @@ interface ModelInUse {
   version: number;
   trainedAt: Date;
   formula: MatchFormula;
+}
+
+// A version of the match model the nightly recalibration saved (match_models).
+export interface MatchModelRow {
+  version: number;
+  trained_at: string;
+  starting_point: number;
+  weights: Record<string, number>;
 }
 
 export const CODE_MODEL: ModelInUse = {
@@ -40,10 +48,17 @@ export function modelFrom(row: MatchModelRow | null): ModelInUse {
   };
 }
 
-// The model in use now; MODEL when the saved one can't be read.
-export async function modelInUse(load = loadNewestMatchModel): Promise<ModelInUse> {
+// The model in use now: the newest saved version's; MODEL when none is saved or it can't be read.
+export async function modelInUse(): Promise<ModelInUse> {
   try {
-    return modelFrom(await load());
+    const { data, error } = await supabase
+      .from("match_models")
+      .select("version, trained_at, starting_point, weights")
+      .order("version", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (error) throw new Error(`Could not load the match model: ${error.message}`);
+    return modelFrom(data as MatchModelRow | null);
   } catch (err) {
     console.error(`Reading the match model failed, using version ${MODEL.version}: ${errorMessage(err)}`);
     return CODE_MODEL;

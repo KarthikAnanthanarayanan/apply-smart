@@ -32,11 +32,59 @@ export function placeJob(
   let place: AustralianPlace | undefined;
   if (own) {
     place = own.bareSuburb && !office && foreignOffice ? undefined : own; // weak suburb loses to all-foreign offices
-    if (place && !place.city && !place.state) place = { ...place, ...placeInWords(locations) };
   } else if (!parsed.includes(ELSEWHERE)) {
     // Own location says nothing ("Remote") or is a namesake ("York"): an Australian office places it, but not a namesake
     // when an office is abroad.
     place = parsed.includes(NAMESAKE) && foreignOffice ? undefined : office;
+  }
+
+  // A place that only says Australia: the state its locations name in their words, else a major city, else a suburb.
+  words: if (own && place && !place.city && !place.state) {
+    let state: State | undefined;
+    const cities: { key: string; cities: City[] }[] = [];
+    const suburbs: string[] = [];
+    for (const piece of locations.flatMap(({ address, text }) => [...pieces(address ?? ""), ...pieces(text ?? "")])) {
+      if (typeof parseOneLocation(piece.trim(), "", false) === "string") continue; // elsewhere, unconfirmed or a namesake
+      for (const segment of piece.split(SEPARATORS)) {
+        const key = toKey(segment)
+          .replace(/^.*\bat\s+/, "")
+          .replace(/\s+(campus|office|warehouse|store|plant|branch|hospital|airport|community|depot|site|centre|center)$/, "");
+        if (australianCities.has(key)) suburbs.push(key);
+      }
+      const words = piece.split(/[^\p{L}']+/u).filter(Boolean);
+      for (let i = 0; i < words.length; i++) {
+        for (let n = Math.min(MAX_PLACE_WORDS, words.length - i); n >= 1; n--) {
+          const key = toKey(words.slice(i, i + n).join(" "));
+          const named = statesByName.get(key);
+          const found = australianCities.get(key);
+          if (!named && !found) continue;
+          if (named) state ??= named;
+          else cities.push({ key, cities: found! });
+          i += n - 1;
+          break;
+        }
+      }
+    }
+    if (state) {
+      const city = cities.flatMap((hit) => hit.cities).find((c) => c.adminCode === state!.adminCode);
+      place = { ...place, city: city?.name ?? null, state: state.name };
+      break words;
+    }
+    for (const hit of cities) {
+      const city = hit.cities[0]!;
+      if (city.population >= MAJOR_CITY_POPULATION && city.population >= (biggestElsewhere.get(hit.key) ?? 0)) {
+        place = { ...place, city: city.name, state: statesByAdminCode.get(city.adminCode)?.name ?? null };
+        break words;
+      }
+    }
+    for (const key of suburbs) {
+      const found = australianCities.get(key)!;
+      const city = found[0]!;
+      if (found.every((c) => c.adminCode === city.adminCode) && city.population >= (biggestElsewhere.get(key) ?? 0)) {
+        place = { ...place, city: city.name, state: statesByAdminCode.get(city.adminCode)?.name ?? null };
+        break words;
+      }
+    }
   }
 
   if (!place) return { city: null, state: null, country: null };
@@ -104,9 +152,72 @@ function parseOneLocation(
   company: string,
   trustRegionCodes: boolean, // false when the same text lists a clearly foreign location
 ): Parsed {
-  const split = splitParts(text);
-  if (split === ELSEWHERE) return ELSEWHERE;
-  const { parts, postcode } = split;
+  if (/\b[A-Z]\d[A-Z]\s?\d[A-Z]\d\b/.test(text)) return ELSEWHERE; // Canadian postcode
+
+  const rawParts = text
+    .replace(/\(\s*[A-Z]{3}(?:-\d+)?\s*\)/g, "") // airport/office codes: "(AUS)"
+    .replace(/#\s*\d+/g, "") // store numbers: "#0126"
+    .split(SEPARATORS)
+    .map((part) => part.trim().replace(WORK_WORDS_BEFORE, "").replace(WORK_WORDS_AFTER, "").replace(AREA_WORDS_AFTER, "").trim())
+    .filter((part) => part !== "");
+
+  let postcode: string | null = null;
+  const parts: string[] = [];
+  const postcodes = text.match(/\b\d{4}\b/g) ?? [];
+  const stateWords = rawParts.flatMap((part) =>
+    statesByName.has(toKey(part))
+      ? [toKey(part)]
+      : part
+          .split(/\s+/)
+          .filter((word) => /^[A-Z]{2,3}$/.test(word) && statesByName.has(toKey(word)))
+          .map(toKey),
+  );
+  const namesStateFirmly = /\baustralia\b/i.test(text) || stateWords.some((key) => !AMBIGUOUS_STATES.has(key) || key.length > 3);
+  const stateByPostcode = stateWords.some((key) => postcodes.some((code) => POSTCODES[statesByName.get(key)!.name]?.test(code)));
+
+  for (const [i, part] of rawParts.entries()) {
+    if (i === 0 && rawParts.length > 1 && /^\d+$/.test(part)) continue; // leading store/site code
+    if (/^\d{5}\s+\S/.test(part) && !/\baustralia\b/i.test(text)) return ELSEWHERE; // "08500 Vic"
+
+    const [, rest, code] = part.match(/^(.*?)\s*\b(\d{4,5})(?:-\d{4})?$/) ?? [undefined, part];
+    if (code?.length === 5) return ELSEWHERE; // US ZIP
+    if (code) postcode ??= code;
+    if (!rest) continue;
+
+    const [, countryCode, afterCode] = rest.match(/^([A-Z]{2,3})\s+(\S.*)$/) ?? [];
+    const leadingCountry =
+      countryCode &&
+      afterCode &&
+      !PLACE_ABBREVIATIONS.has(countryCode) &&
+      /^[A-Z]{2}$/.test(regionOf(countryCode) ?? "") &&
+      (regionOf(countryCode) === "AU" ||
+        (!namesStateFirmly &&
+          !australianCities.has(toKey(rest)) &&
+          !australianCities.has(toKey(rest.replace(/\s+\S+$/, ""))) &&
+          (!stateByPostcode ||
+            [afterCode, afterCode.replace(/\s+\S+$/, "")].some(
+              (place) =>
+                (regionOf(place) !== null && regionOf(place) !== "AU") ||
+                (biggestElsewhere.has(toKey(place)) && !australianCities.has(toKey(place))),
+            )))) &&
+      !AMBIGUOUS_STATES.has(toKey(countryCode));
+    if (leadingCountry) parts.push(countryCode);
+    const unprefixed = leadingCountry ? afterCode! : rest;
+    const [, cityBeforeState, fullState, countryAfterState] = unprefixed.match(MULTIWORD_STATE_AFTER) ?? [];
+    if (cityBeforeState && australianCities.has(toKey(cityBeforeState))) {
+      parts.push(cityBeforeState, fullState!, ...(countryAfterState ? ["Australia"] : []));
+      continue;
+    }
+    const [, beforeCountry] = (statesByName.has(toKey(unprefixed)) ? null : unprefixed.match(/^(.+)\s+australia$/i)) ?? []; // "Richmond VIC Australia"
+    const local = beforeCountry ?? unprefixed;
+    const [, place, lastWord] = local.match(/^(.+)\s+(\S+)$/) ?? []; // "Sydney NSW"
+    const splitsState =
+      place !== undefined &&
+      statesByName.has(toKey(lastWord!)) &&
+      (lastWord!.length <= 3 || australianCities.has(toKey(place)) || regionOf(place) === "AU");
+
+    parts.push(...(splitsState ? [place, lastWord!] : [local]), ...(beforeCountry ? ["Australia"] : []));
+  }
 
   const regions = parts.map(regionOf);
   const regionCount = regions.filter((region) => region !== null).length;
@@ -162,7 +273,20 @@ function parseOneLocation(
     namesAustralia = true;
   }
 
-  const city = pickCity(cityKeys, state, namesAustralia, parts.length === 1);
+  // The first city named, in the named state, else the biggest of its name, when Australia is named, it's a major city,
+  // or it's the whole location and no place abroad has its name.
+  let city: (City & { major: boolean }) | undefined;
+  for (const key of cityKeys) {
+    const cities = australianCities.get(key)!;
+    const candidate = state ? cities.find((c) => c.adminCode === state!.adminCode) : cities[0];
+    if (!candidate) continue;
+    const elsewhere = biggestElsewhere.get(key);
+    const major = candidate.population >= MAJOR_CITY_POPULATION && candidate.population >= (elsewhere ?? 0);
+    if (namesAustralia || major || (elsewhere === undefined && parts.length === 1)) {
+      city = { ...candidate, major };
+      break;
+    }
+  }
   if (!namesAustralia && !city) {
     if (namesElsewhere) return ELSEWHERE;
     return cityKeys.some((key) => (biggestElsewhere.get(key) ?? 0) > australianCities.get(key)![0]!.population) ? NAMESAKE : null;
@@ -183,138 +307,7 @@ function parseOneLocation(
   };
 }
 
-function splitParts(text: string): { parts: string[]; postcode: string | null } | typeof ELSEWHERE {
-  if (/\b[A-Z]\d[A-Z]\s?\d[A-Z]\d\b/.test(text)) return ELSEWHERE; // Canadian postcode
-
-  const parts = text
-    .replace(/\(\s*[A-Z]{3}(?:-\d+)?\s*\)/g, "") // airport/office codes: "(AUS)"
-    .replace(/#\s*\d+/g, "") // store numbers: "#0126"
-    .split(SEPARATORS)
-    .map((part) => part.trim().replace(WORK_WORDS_BEFORE, "").replace(WORK_WORDS_AFTER, "").replace(AREA_WORDS_AFTER, "").trim())
-    .filter((part) => part !== "");
-
-  let postcode: string | null = null;
-  const result: string[] = [];
-  const postcodes = text.match(/\b\d{4}\b/g) ?? [];
-  const stateWords = parts.flatMap((part) =>
-    statesByName.has(toKey(part))
-      ? [toKey(part)]
-      : part
-          .split(/\s+/)
-          .filter((word) => /^[A-Z]{2,3}$/.test(word) && statesByName.has(toKey(word)))
-          .map(toKey),
-  );
-  const namesStateFirmly = /\baustralia\b/i.test(text) || stateWords.some((key) => !AMBIGUOUS_STATES.has(key) || key.length > 3);
-  const stateByPostcode = stateWords.some((key) => postcodes.some((code) => POSTCODES[statesByName.get(key)!.name]?.test(code)));
-
-  for (const [i, part] of parts.entries()) {
-    if (i === 0 && parts.length > 1 && /^\d+$/.test(part)) continue; // leading store/site code
-    if (/^\d{5}\s+\S/.test(part) && !/\baustralia\b/i.test(text)) return ELSEWHERE; // "08500 Vic"
-
-    const [, rest, code] = part.match(/^(.*?)\s*\b(\d{4,5})(?:-\d{4})?$/) ?? [undefined, part];
-    if (code?.length === 5) return ELSEWHERE; // US ZIP
-    if (code) postcode ??= code;
-    if (!rest) continue;
-
-    const [, countryCode, afterCode] = rest.match(/^([A-Z]{2,3})\s+(\S.*)$/) ?? [];
-    const leadingCountry =
-      countryCode &&
-      afterCode &&
-      !PLACE_ABBREVIATIONS.has(countryCode) &&
-      /^[A-Z]{2}$/.test(regionOf(countryCode) ?? "") &&
-      (regionOf(countryCode) === "AU" ||
-        (!namesStateFirmly &&
-          !australianCities.has(toKey(rest)) &&
-          !australianCities.has(toKey(rest.replace(/\s+\S+$/, ""))) &&
-          (!stateByPostcode ||
-            [afterCode, afterCode.replace(/\s+\S+$/, "")].some(
-              (place) =>
-                (regionOf(place) !== null && regionOf(place) !== "AU") ||
-                (biggestElsewhere.has(toKey(place)) && !australianCities.has(toKey(place))),
-            )))) &&
-      !AMBIGUOUS_STATES.has(toKey(countryCode));
-    if (leadingCountry) result.push(countryCode);
-    const unprefixed = leadingCountry ? afterCode! : rest;
-    const [, cityBeforeState, fullState, countryAfterState] = unprefixed.match(MULTIWORD_STATE_AFTER) ?? [];
-    if (cityBeforeState && australianCities.has(toKey(cityBeforeState))) {
-      result.push(cityBeforeState, fullState!, ...(countryAfterState ? ["Australia"] : []));
-      continue;
-    }
-    const [, beforeCountry] = (statesByName.has(toKey(unprefixed)) ? null : unprefixed.match(/^(.+)\s+australia$/i)) ?? []; // "Richmond VIC Australia"
-    const local = beforeCountry ?? unprefixed;
-    const [, place, lastWord] = local.match(/^(.+)\s+(\S+)$/) ?? []; // "Sydney NSW"
-    const splitsState =
-      place !== undefined &&
-      statesByName.has(toKey(lastWord!)) &&
-      (lastWord!.length <= 3 || australianCities.has(toKey(place)) || regionOf(place) === "AU");
-
-    result.push(...(splitsState ? [place, lastWord!] : [local]), ...(beforeCountry ? ["Australia"] : []));
-  }
-  return { parts: result, postcode };
-}
-
 const MAX_PLACE_WORDS = 4;
-
-function placeInWords(locations: LocationCandidate[]): { city: string | null; state: string | null } {
-  let state: State | undefined;
-  const cities: { key: string; cities: City[] }[] = [];
-  const suburbs: string[] = [];
-  for (const piece of locations.flatMap(({ address, text }) => [...pieces(address ?? ""), ...pieces(text ?? "")])) {
-    if (typeof parseOneLocation(piece.trim(), "", false) === "string") continue; // elsewhere, unconfirmed or a namesake
-    for (const segment of piece.split(SEPARATORS)) {
-      const key = toKey(segment)
-        .replace(/^.*\bat\s+/, "")
-        .replace(/\s+(campus|office|warehouse|store|plant|branch|hospital|airport|community|depot|site|centre|center)$/, "");
-      if (australianCities.has(key)) suburbs.push(key);
-    }
-    const words = piece.split(/[^\p{L}']+/u).filter(Boolean);
-    for (let i = 0; i < words.length; i++) {
-      for (let n = Math.min(MAX_PLACE_WORDS, words.length - i); n >= 1; n--) {
-        const key = toKey(words.slice(i, i + n).join(" "));
-        const named = statesByName.get(key);
-        const found = australianCities.get(key);
-        if (!named && !found) continue;
-        if (named) state ??= named;
-        else cities.push({ key, cities: found! });
-        i += n - 1;
-        break;
-      }
-    }
-  }
-  if (state) {
-    const city = cities.flatMap((hit) => hit.cities).find((c) => c.adminCode === state.adminCode);
-    return { city: city?.name ?? null, state: state.name };
-  }
-  for (const hit of cities) {
-    const city = hit.cities[0]!;
-    if (city.population >= MAJOR_CITY_POPULATION && city.population >= (biggestElsewhere.get(hit.key) ?? 0))
-      return { city: city.name, state: statesByAdminCode.get(city.adminCode)?.name ?? null };
-  }
-  for (const key of suburbs) {
-    const found = australianCities.get(key)!;
-    const city = found[0]!;
-    if (found.every((c) => c.adminCode === city.adminCode) && city.population >= (biggestElsewhere.get(key) ?? 0))
-      return { city: city.name, state: statesByAdminCode.get(city.adminCode)?.name ?? null };
-  }
-  return { city: null, state: null };
-}
-
-function pickCity(
-  cityKeys: string[],
-  state: State | undefined,
-  namesAustralia: boolean,
-  wholeLocation: boolean,
-): (City & { major: boolean }) | undefined {
-  for (const key of cityKeys) {
-    const cities = australianCities.get(key)!;
-    const city = state ? cities.find((c) => c.adminCode === state.adminCode) : cities[0]; // in the named state, else biggest
-    if (!city) continue;
-    const elsewhere = biggestElsewhere.get(key);
-    const major = city.population >= MAJOR_CITY_POPULATION && city.population >= (elsewhere ?? 0);
-    if (namesAustralia || major || (elsewhere === undefined && wholeLocation)) return { ...city, major };
-  }
-  return undefined;
-}
 
 function regionOf(part: string): string | null {
   const key = toKey(part);

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { z } from "zod";
 import { ParsedResumeSchema, ResumeProfileSchema } from "../profile.js";
 import { buildResumeParsingInstruction } from "../../ai/prompts/resumeParsing.js";
-import { responseJsonSchema } from "../../ai/llm/structured.js";
 
 const RESUME_PARSING_INSTRUCTION = buildResumeParsingInstruction(new Date("2026-12-02T00:00:00Z"));
 
@@ -118,7 +118,7 @@ describe("buildResumeParsingInstruction", () => {
 describe("ParsedResumeSchema", () => {
   it("tells Gemini each list's limit, though the limit is checked after empty entries are dropped", () => {
     type ArraySchema = { maxItems?: number; items: { properties: Record<string, { maxItems?: number }> } };
-    const schema = responseJsonSchema(ParsedResumeSchema) as { properties: Record<string, ArraySchema> };
+    const schema = z.toJSONSchema(ParsedResumeSchema, { io: "input" }) as { properties: Record<string, ArraySchema> };
     const { properties } = schema;
     assert.equal(properties.skills!.maxItems, 30);
     assert.equal(properties.education!.maxItems, 4);
@@ -129,7 +129,7 @@ describe("ParsedResumeSchema", () => {
   });
 
   it("asks Gemini for every field the parsing rules describe, projects included, and never for work rights", () => {
-    const schema = responseJsonSchema(ParsedResumeSchema) as {
+    const schema = z.toJSONSchema(ParsedResumeSchema, { io: "input" }) as {
       required: string[];
       properties: Record<string, { default?: unknown }>;
     };
@@ -147,7 +147,7 @@ describe("ParsedResumeSchema", () => {
     assert.equal(ParsedResumeSchema.safeParse(OLDER_PROFILE).success, false);
   });
   it("doesn't ask where they live, and reads a saved parse that says so without it", () => {
-    const schema = responseJsonSchema(ParsedResumeSchema) as { properties: Record<string, unknown> };
+    const schema = z.toJSONSchema(ParsedResumeSchema, { io: "input" }) as { properties: Record<string, unknown> };
     assert.equal(schema.properties.location, undefined);
     assert.doesNotMatch(RESUME_PARSING_INSTRUCTION, /where they live/);
     const saved = { ...OLDER_PROFILE, projects: [], location: { city: "Geelong", state: "VIC", remote_only: false } };

@@ -42,7 +42,7 @@ export interface ScoringStats {
 export interface ScoredJob {
   job_id: string;
   evidence: number; // its evidence total (evidenceTotal)
-  chance: number; // of a good match: chanceOfGoodMatch of that evidence
+  chance: number; // of a good match: 1 / (1 + e^-evidence)
   role_match: number;
   title_match: number;
   resume_fit_vs_your_average: number;
@@ -50,17 +50,7 @@ export interface ScoredJob {
   not_your_level: boolean;
 }
 
-// The model's features for a job, as the SQL works them out.
-export function featuresOf(job: ScoredJob): Record<Feature, number> {
-  return {
-    roleMatch: job.role_match,
-    titleMatch: job.title_match,
-    resumeFitVsYourAverage: job.resume_fit_vs_your_average,
-    notYourLevel: job.not_your_level ? 1 : 0,
-  };
-}
-
-export interface Queryable {
+interface Queryable {
   query: <R extends object>(text: string, values: unknown[]) => Promise<{ rows: R[] }>;
 }
 
@@ -78,8 +68,6 @@ const FIXED_TYPES: Record<(typeof FIXED)[number], string> = {
 // worked out once for the statement rather than once per job.
 const fixedParam = (name: (typeof FIXED)[number]) => `$${FIXED.indexOf(name) + 1}::${FIXED_TYPES[name]}`;
 const FIRST_ROLE = FIXED.length + FEATURES.length + 1;
-const roleSummaryParam = (i: number) => `$${FIRST_ROLE + i}::text`;
-const roleTitleParam = (roleCount: number, i: number) => `$${FIRST_ROLE + roleCount + i}::text`;
 // An incremental run's parameters after the roles' summaries and titles: since, resume_mean, resume_sd.
 const sinceParam = (roleCount: number, k: number) => `$${FIRST_ROLE + 2 * roleCount + k}`;
 const EVIDENCE_LIMIT = 50; // past this the chance is 0 or 1 to float precision, and e^x can't overflow
@@ -92,12 +80,6 @@ const GRADES = `case when f.stage is not null then int4range(0, 0, '[]') when f.
     when f.level = 'mid' then int4range(2, 2, '[]') when f.leads = 'exec' then int4range(5, 5, '[]')
     when f.leads = 'lead' then int4range(4, 4, '[]') when f.level = 'senior' then int4range(3, 3, '[]') end`;
 
-// A job's grades above the user's (below 0 by how far its highest grade is below theirs, null when it states no level),
-// from its grades g.
-function levelGapSql(g: string, grade: string): string {
-  return `case when ${g} is null then null when lower(${g}) > ${grade} then lower(${g}) - ${grade} when upper(${g}) - 1 < ${grade} then upper(${g}) - 1 - ${grade} else 0 end`;
-}
-
 // The statement's common part: params, applied, then graded: every open job with its features, evidence, chance
 // and score.
 // Since: only the jobs changed after the last full run, graded against its averages (an incremental run).
@@ -107,6 +89,13 @@ function scoredCtes(roleCount: number, since = false): string {
   const comma = roleCount > 0 ? "," : "";
   const roleMatch = roleCount === 0 ? "0.0::float8" : `coalesce(greatest(${each((i) => `s.s${i}`, ", ")}), 0.0)`;
   const titleMatch = roleCount === 0 ? "0.0::float8" : `coalesce(greatest(${each((i) => `s.t${i}`, ", ")}), 0.0)`;
+  const grade = fixedParam("grade");
+  // SCORE_CURVE's score for an evidence total, as matchScore works it out.
+  const pieces = SCORE_PIECES.toReversed().map(
+    ({ from, a, b, c, d }) =>
+      `when c.evidence >= ${from} then ${a} + (c.evidence - ${from}) * (${b} + (c.evidence - ${from}) * (${c} + (c.evidence - ${from}) * ${d}))`,
+  );
+  const curve = `(case when c.evidence >= ${SCORE_CURVE.at(-1)![0]} then ${SCORE_CURVE.at(-1)![1]} ${pieces.join(" ")} else ${SCORE_CURVE[0]![1]} end)`;
   return `
 with params as (
   select ${FIXED.map((name, i) => `$${i + 1}::${FIXED_TYPES[name]} as ${name}`).join(", ")},
@@ -117,9 +106,10 @@ applied as (
 ),
 sims as materialized (
   select j.id, f.stage,
-         ${levelGapSql("grades.g", fixedParam("grade"))} as level_gap,
-         ${each((i) => `1 - (j.summary_embedding <=> (select r.embedding from role_summaries r where r.summary = ${roleSummaryParam(i)})) as s${i}`)}${comma}
-         ${each((i) => `1 - (te.embedding <=> (select t.embedding from title_embeddings t where t.title = ${roleTitleParam(roleCount, i)})) as t${i}`)}${comma}
+         case when grades.g is null then null when lower(grades.g) > ${grade} then lower(grades.g) - ${grade}
+              when upper(grades.g) - 1 < ${grade} then upper(grades.g) - 1 - ${grade} else 0 end as level_gap,
+         ${each((i) => `1 - (j.summary_embedding <=> (select r.embedding from role_summaries r where r.summary = $${FIRST_ROLE + i}::text)) as s${i}`)}${comma}
+         ${each((i) => `1 - (te.embedding <=> (select t.embedding from title_embeddings t where t.title = $${FIRST_ROLE + roleCount + i}::text)) as t${i}`)}${comma}
          1 - (j.content_embedding <=> (select p.profile_embedding from profiles p where p.id = ${fixedParam("user_id")} and ${fixedParam("use_profile")})) as resume
   from jobs j cross join lateral jsonb_to_record(j.raw_data->'facts') as f(level text, stage text, leads text)
   cross join lateral (select ${GRADES} as g) grades
@@ -153,50 +143,9 @@ scored as (
 ),
 graded as materialized (
   select c.*, 1 / (1 + exp(-c.evidence)) as chance,
-         round(${curveSql("c.evidence")}::numeric)::smallint as score
+         round(${curve}::numeric)::smallint as score
   from scored c
 )`;
-}
-
-// SCORE_CURVE's score for an evidence total, as matchScore works it out.
-function curveSql(evidence: string): string {
-  const pieces = SCORE_PIECES.toReversed().map(
-    ({ from, a, b, c, d }) =>
-      `when ${evidence} >= ${from} then ${a} + (${evidence} - ${from}) * (${b} + (${evidence} - ${from}) * (${c} + (${evidence} - ${from}) * ${d}))`,
-  );
-  return `(case when ${evidence} >= ${SCORE_CURVE.at(-1)![0]} then ${SCORE_CURVE.at(-1)![1]} ${pieces.join(" ")} else ${SCORE_CURVE[0]![1]} end)`;
-}
-
-// The statement for this many roles: scores every open job, saving nothing, and gives the matches to
-// save (kept: Yours, best first as the list shows a run's matches, then the jobs applied to) with what it found. Saving
-// nothing, Postgres can scan the jobs with parallel workers.
-function scoringSql(roleCount: number): string {
-  const roles = Array.from({ length: roleCount }, (_, i) => i);
-  return `${scoredCtes(roleCount)},
-ranked as (
-  select g.id, g.score, row_number() over (order by g.score desc, g.evidence desc, g.id desc) as rank
-  from graded g
-  where g.id not in (select id from applied)
-),
-kept as (
-  select r.id, r.score, true as in_yours from ranked r, params
-  where r.score >= params.cutoff or r.rank <= params.min_yours
-  union all
-  select g.id, g.score, false from graded g where g.id in (select id from applied)
-)
-select json_build_object(
-         'best', json_build_array(${roles.map((i) => `o.best${i}`).join(", ")}),
-         'ads', o.ads,
-         'resumeMean', o.resume_mean,
-         'resumeSd', o.resume_sd,
-         'at', ${RUN_AT},
-         'scored', (select count(*) from graded)::int,
-         'overCutoff', (select count(*) from ranked, params where ranked.score >= params.cutoff)::int
-       ) as stats,
-       (select coalesce(json_agg(json_build_array(k.id, k.score, k.in_yours)
-                                 order by k.in_yours desc, k.score desc, k.id desc), '[]')
-        from kept k) as kept
-from own o`;
 }
 
 // Saves these matches of the user, each a row only when its score changes. How many rows it wrote.
@@ -242,7 +191,7 @@ function values(args: ScoringArgs): unknown[] {
   ];
 }
 
-export interface Kept {
+interface Kept {
   id: string;
   score: number;
   inYours: boolean;
@@ -273,10 +222,40 @@ export async function scoreAndSave(
   args: ScoringArgs,
   { onSaved = async () => {}, concurrency = 1 }: { onSaved?: (progress: SavingProgress) => unknown; concurrency?: number } = {},
 ): Promise<ScoringStats> {
+  // The statement for this many roles: scores every open job, saving nothing, and gives the matches to save (kept:
+  // Yours, best first as the list shows a run's matches, then the jobs applied to) with what it found. Saving nothing,
+  // Postgres can scan the jobs with parallel workers.
   const { rows } = await (db.queryAll ?? db.query)<{
     stats: Omit<ScoringStats, "yours" | "applied" | "saved" | "removed"> & { scored: number };
     kept: [string, number, boolean][];
-  }>(scoringSql(args.roles.length), values(args));
+  }>(
+    `${scoredCtes(args.roles.length)},
+ranked as (
+  select g.id, g.score, row_number() over (order by g.score desc, g.evidence desc, g.id desc) as rank
+  from graded g
+  where g.id not in (select id from applied)
+),
+kept as (
+  select r.id, r.score, true as in_yours from ranked r, params
+  where r.score >= params.cutoff or r.rank <= params.min_yours
+  union all
+  select g.id, g.score, false from graded g where g.id in (select id from applied)
+)
+select json_build_object(
+         'best', json_build_array(${args.roles.map((_, i) => `o.best${i}`).join(", ")}),
+         'ads', o.ads,
+         'resumeMean', o.resume_mean,
+         'resumeSd', o.resume_sd,
+         'at', ${RUN_AT},
+         'scored', (select count(*) from graded)::int,
+         'overCutoff', (select count(*) from ranked, params where ranked.score >= params.cutoff)::int
+       ) as stats,
+       (select coalesce(json_agg(json_build_array(k.id, k.score, k.in_yours)
+                                 order by k.in_yours desc, k.score desc, k.id desc), '[]')
+        from kept k) as kept
+from own o`,
+    values(args),
+  );
   const { stats, kept: keptRows } = rows[0]!;
   const kept: Kept[] = keptRows.map(([id, score, inYours]) => ({ id, score, inYours }));
 
@@ -352,27 +331,9 @@ export const scoringKey = (args: ScoringArgs) =>
     .update(JSON.stringify(values(args)))
     .digest("hex");
 
-export const stateOf = (args: ScoringArgs, stats: ScoringStats, at: string): ScoredState => ({
-  key: scoringKey(args),
-  at,
-  resumeMean: stats.resumeMean,
-  resumeSd: stats.resumeSd,
-});
-
 // Grades only the jobs changed since the state's run against its averages: a changed job is saved when it scores the
 // cutoff or more, was applied to, or is already a match (graded again in place). Nothing is removed: a full run does
 // that. Every other match stays as the full run left it.
-function changedSql(roleCount: number): string {
-  return `${scoredCtes(roleCount, true)}
-select ${RUN_AT} as at, (select count(*) from graded)::int as scored,
-       (select coalesce(json_agg(json_build_array(g.id, g.score, g.id not in (select id from applied))
-                                 order by g.score desc, g.id desc), '[]')
-        from graded g, params
-        where g.score >= params.cutoff
-           or exists (select 1 from job_matches m where m.user_id = params.user_id and m.job_id = g.id
-                        and (m.match_score is not null or m.applied_at is not null))) as kept`;
-}
-
 export async function scoreChanged(
   db: ScoringDb,
   args: ScoringArgs,
@@ -380,7 +341,14 @@ export async function scoreChanged(
   { onSaved = async () => {} }: { onSaved?: (progress: SavingProgress) => unknown } = {},
 ): Promise<ScoringStats> {
   const { rows } = await (db.queryAll ?? db.query)<{ at: string | Date; scored: number; kept: [string, number, boolean][] }>(
-    changedSql(args.roles.length),
+    `${scoredCtes(args.roles.length, true)}
+select ${RUN_AT} as at, (select count(*) from graded)::int as scored,
+       (select coalesce(json_agg(json_build_array(g.id, g.score, g.id not in (select id from applied))
+                                 order by g.score desc, g.id desc), '[]')
+        from graded g, params
+        where g.score >= params.cutoff
+           or exists (select 1 from job_matches m where m.user_id = params.user_id and m.job_id = g.id
+                        and (m.match_score is not null or m.applied_at is not null))) as kept`,
     [...values(args), state.at, state.resumeMean, state.resumeSd],
   );
   const row = rows[0]!;

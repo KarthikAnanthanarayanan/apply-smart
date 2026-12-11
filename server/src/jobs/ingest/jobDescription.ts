@@ -1,52 +1,38 @@
 import { isRecord, stringOrNull } from "../boards/shared/http.js";
 
-const MAX_DESCRIPTION_CHARS = 1_500;
-
 // The board fields jobDescription reads an ad's text from.
 export const AD_TEXT_KEYS = ["descriptionPlain", "content", "description", "content_html", "lists", "additionalPlain"] as const;
 
-// A job's description as plain text from its stored board data, cut to maxChars. Empty when there is none
+// A job's description as plain text from its stored board data, cut at a word to maxChars. Empty when there is none
 // (a Workday or BambooHR job whose description hasn't been fetched yet).
-export function jobDescription(raw: unknown, maxChars = MAX_DESCRIPTION_CHARS): string {
+export function jobDescription(raw: unknown, maxChars = Infinity): string {
   if (!isRecord(raw)) return "";
   const plain = stringOrNull(raw.descriptionPlain); // Lever, Ashby
   // Greenhouse's content is HTML escaped once more ("&lt;p&gt;"), so entities are decoded before tags are removed.
   const html = stringOrNull(raw.content) ?? stringOrNull(raw.description) ?? stringOrNull(raw.content_html); // description: also Workday, BambooHR
   const text = plain ?? (html ? htmlToText(decodeEntities(html)) : "");
-  // Lever's closing section (often requirements or benefits) is in additionalPlain.
-  const parts = [text, ...leverLists(raw.lists), stringOrNull(raw.additionalPlain) ?? ""];
-  return truncate(parts.filter(Boolean).join("\n"), maxChars);
-}
-
-// Lever keeps requirements and responsibilities in lists: [{ text: "Requirements", content: "<li>…</li>" }].
-function leverLists(lists: unknown): string[] {
-  if (!Array.isArray(lists)) return [];
-  return lists.filter(isRecord).map((list) => {
-    const heading = stringOrNull(list.text) ?? "";
+  // Lever keeps requirements and responsibilities in lists: [{ text: "Requirements", content: "<li>…</li>" }], and its
+  // closing section (often requirements or benefits) in additionalPlain.
+  const lists = (Array.isArray(raw.lists) ? raw.lists : []).filter(isRecord).map((list) => {
     const content = stringOrNull(list.content);
-    return [heading, content ? htmlToText(content) : ""].filter(Boolean).join("\n");
+    return [stringOrNull(list.text) ?? "", content ? htmlToText(content) : ""].filter(Boolean).join("\n");
   });
+  const description = [text, ...lists, stringOrNull(raw.additionalPlain) ?? ""].filter(Boolean).join("\n");
+  if (description.length <= maxChars) return description;
+  const cut = description.slice(0, maxChars);
+  const lastSpace = cut.lastIndexOf(" ");
+  return `${lastSpace > maxChars * 0.8 ? cut.slice(0, lastSpace) : cut}…`;
 }
 
 // A tag ends at its ">" or, unclosed, before the next "<". Matching up to any later ">" scanned the rest of the text from
 // every "<", taking seconds on a long description with unclosed ones ("<<<<...").
 export function htmlToText(html: string): string {
-  const text = dropScriptsAndStyles(html)
-    .replace(/<li[^<>]*>/gi, "\n- ")
-    .replace(/<(br|\/p|\/div|\/h\d|\/li|\/ul|\/ol)[^<>]*>/gi, "\n")
-    .replace(/<[^<>]+>/g, " ");
-  return decodeEntities(text)
-    .replace(/[ \t ]+/g, " ")
-    .replace(/ *\n[ \n]*/g, "\n")
-    .trim();
-}
-
-// Removes each <script> or <style> element. An opening tag with no closing one is left for the tag stripping. Searching
-// for a missing closing tag from every opening tag ("<script><script>...") was quadratic: a few MB took minutes.
-function dropScriptsAndStyles(html: string): string {
+  // Each <script> or <style> element goes first. An opening tag with no closing one is left for the tag stripping.
+  // Searching for a missing closing tag from every opening tag ("<script><script>...") was quadratic: a few MB took
+  // minutes.
   const open = /<(script|style)[^<>]*>/gi;
   const unclosed = new Set<string>(); // no closing tag after the last search, so none after any later opening tag
-  let text = "";
+  let withoutScripts = "";
   let kept = 0;
   for (let match; (match = open.exec(html)); ) {
     const tag = match[1]!.toLowerCase();
@@ -58,10 +44,17 @@ function dropScriptsAndStyles(html: string): string {
       unclosed.add(tag);
       continue;
     }
-    text += `${html.slice(kept, match.index)} `;
+    withoutScripts += `${html.slice(kept, match.index)} `;
     kept = open.lastIndex = end.index + end[0].length;
   }
-  return text + html.slice(kept);
+  const text = (withoutScripts + html.slice(kept))
+    .replace(/<li[^<>]*>/gi, "\n- ")
+    .replace(/<(br|\/p|\/div|\/h\d|\/li|\/ul|\/ol)[^<>]*>/gi, "\n")
+    .replace(/<[^<>]+>/g, " ");
+  return decodeEntities(text)
+    .replace(/[ \t ]+/g, " ")
+    .replace(/ *\n[ \n]*/g, "\n")
+    .trim();
 }
 
 const NAMED_ENTITIES: Record<string, string> = {
@@ -100,11 +93,4 @@ export function decodeEntities(text: string): string {
     const name = code.toLowerCase();
     return Object.hasOwn(NAMED_ENTITIES, name) ? NAMED_ENTITIES[name]! : entity; // not "&constructor;"
   });
-}
-
-function truncate(text: string, maxChars: number): string {
-  if (text.length <= maxChars) return text;
-  const cut = text.slice(0, maxChars);
-  const lastSpace = cut.lastIndexOf(" ");
-  return `${lastSpace > maxChars * 0.8 ? cut.slice(0, lastSpace) : cut}…`;
 }

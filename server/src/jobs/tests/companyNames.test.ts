@@ -1,15 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { normaliseCompanyName, tidyName } from "../companyNames.js";
-
-describe("tidyName", () => {
-  it("takes the Workday host, and makes hyphens and underscores spaces, in title case", () => {
-    assert.equal(tidyName("workday", "nvidia.wd5/NVIDIAExternalCareerSite"), "Nvidia");
-    assert.equal(tidyName("workday", "heidelberg-materials.wd3/Hymix"), "Heidelberg Materials");
-    assert.equal(tidyName("greenhouse", "fulton_hogan"), "Fulton Hogan");
-    assert.equal(tidyName("lever", "wahed.com"), "Wahed.com");
-  });
-});
+import { normaliseCompanyName } from "../companyNames.js";
 
 describe("normaliseCompanyName", () => {
   it("drops a legal form at the end", () => {

@@ -1,62 +1,15 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { Education } from "../../resumes/profile.js";
-import { candidateFacts, educationLine, experienceGrade, personGrade, personStage } from "../factChecks.js";
-import type { ProfileDetails } from "../profileText.js";
+import { experienceGrade, personGrade, personStage } from "../factChecks.js";
 
 const DEC_2026 = new Date("2026-12-04T00:00:00Z");
 const JUN_2026 = new Date("2026-06-04T00:00:00Z");
-const details = (over: Partial<ProfileDetails> = {}): ProfileDetails => ({
-  level: "entry",
-  years_experience: null,
-  summary: "",
-  skills: [],
-  experience: [],
-  education: [],
-  projects: [],
-  ...over,
-});
-const study = (
-  qualification: string,
-  graduation_year: number | null,
-  completed: boolean,
-  institution: string | null = null,
-): Education => ({
+const study = (qualification: string, graduation_year: number | null, completed: boolean): Education => ({
   qualification,
-  institution,
+  institution: null,
   graduation_year,
   completed,
-});
-
-const NURSE = candidateFacts(
-  details({
-    summary: "Graduate nurse and Australian permanent resident.",
-    education: [study("Bachelor of Nursing", 2025, true, "Deakin University"), study("VCE", 2021, true, "Geelong High School")],
-  }),
-  DEC_2026,
-);
-const STUDENT = candidateFacts(
-  details({
-    summary: "Australian citizen studying computer science.",
-    education: [study("Bachelor of Computer Science", 2027, false, "UNSW")],
-  }),
-  DEC_2026,
-);
-const ELECTRICIAN = candidateFacts(
-  details({
-    level: "senior",
-    years_experience: 12,
-    experience: [{ title: "Electrician", company: "Sparks Co", start: "2014-02", end: null, highlights: [] }],
-  }),
-  DEC_2026,
-);
-
-describe("candidateFacts", () => {
-  it("reads the years and stage", () => {
-    assert.equal(NURSE.stage, "graduated");
-    assert.equal(STUDENT.stage, "final");
-    assert.equal(ELECTRICIAN.yearsExperience, 12);
-  });
 });
 
 describe("personStage", () => {
@@ -84,20 +37,6 @@ describe("personStage", () => {
     assert.equal(personStage([study("Victorian Certificate of Education", 2027, false)], DEC_2026), "graduated");
     assert.equal(personStage([study("Master of Data Science", 2028, false)], DEC_2026, "mid"), "graduated");
     assert.equal(personStage([study("Master of Data Science", 2028, false)], DEC_2026, "entry"), "early");
-  });
-});
-
-describe("educationLine", () => {
-  it("joins the parts, marking a year still to come as expected", () => {
-    assert.equal(
-      educationLine(study("Bachelor of Nursing", 2025, true, "Deakin University")),
-      "Bachelor of Nursing, Deakin University (2025)",
-    );
-    assert.equal(
-      educationLine(study("Bachelor of Computer Science", 2027, false, "UNSW")),
-      "Bachelor of Computer Science, UNSW (expected 2027)",
-    );
-    assert.equal(educationLine(study("Certificate III in Carpentry", null, true)), "Certificate III in Carpentry");
   });
 });
 

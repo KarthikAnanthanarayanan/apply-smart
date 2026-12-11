@@ -5,16 +5,8 @@
 // Out: for each user, a list of labelled jobs: GOOD (they want jobs like this) or BAD (they don't), each with a weight
 // saying how much it should count.
 // Where it fits: signals -> score -> Yours -> learning from users. This file is the first step of learning: it decides
-// what each user's behaviour means, and whether there is enough of it to learn from at all (retrainFromUsers.ts runs
-// the rest).
+// what each user's behaviour means (retrainFromUsers.ts decides whether there is enough of it, and runs the rest).
 
-// How much behaviour there must be before retraining runs: at least this many applies since the
-// current weights were trained...
-export const MIN_ACTIONS = 300;
-// ...from at least this many different users, so a handful of people can't steer everyone's matches.
-export const MIN_USERS = 50;
-// The most lessons one user can give in a retrain: their most recent ones.
-export const MAX_LESSONS_PER_USER = 25;
 // Feedback from an account younger than this is ignored: a throwaway account can't push the weights around.
 const MIN_ACCOUNT_AGE_MS = 24 * 60 * 60_000;
 // More applies than BURST_APPLIES within BURST_MS is clicking, not choosing: those applies are ignored.
@@ -26,7 +18,7 @@ const SEEN_WITHOUT_APPLYING_SESSIONS = 2;
 const SEEN_NEAR_TOP_PLACES = 20;
 // ...and it counts a quarter as much as an apply at the top of the list.
 const SEEN_WITHOUT_APPLYING_WEIGHT = 0.25;
-// An apply found further down the list counts more (see weightByPlace), up to this many times as much.
+// An apply found further down the list counts more (see lessonsByUser), up to this many times as much.
 const MOST_AN_APPLY_COUNTS = 3;
 
 export interface FeedbackRow {
@@ -45,26 +37,6 @@ export interface Lesson {
   label: "GOOD" | "BAD";
   weight: number; // how much this lesson counts: 2 counts as much as two lessons of 1
   at: Date; // when it happened: the newest lessons are kept back to check the new weights on
-}
-
-// How much an apply counts, by how far down the list the user went to find it. Jobs at the very top get applied to
-// partly just for being at the top, so an apply from the top counts least: an apply at place 1 counts 1 (log2 of 2),
-// at place 3 counts 2 (log2 of 4), and from place 7 on (or from outside Yours) counts the most, 3.
-export function weightByPlace(bestPlace: number | null): number {
-  if (bestPlace === null) return MOST_AN_APPLY_COUNTS;
-  return Math.min(MOST_AN_APPLY_COUNTS, Math.log2(bestPlace + 1));
-}
-
-// One feedback row as a lesson, or null when it teaches nothing:
-//   applied and kept -> GOOD, weighted by its place;
-//   seen in two sessions or more in the top 20 and never applied to -> BAD, weight 0.25;
-//   anything else (seen once, or only further down) -> nothing.
-export function lessonFromRow(row: FeedbackRow): Lesson | null {
-  const lesson = { userId: row.user_id, jobId: row.job_id, at: row.updated_at };
-  if (row.outcome === 1) return { ...lesson, label: "GOOD", weight: weightByPlace(row.best_pos) };
-  const seenOftenNearTop =
-    row.seen_count >= SEEN_WITHOUT_APPLYING_SESSIONS && row.best_pos !== null && row.best_pos <= SEEN_NEAR_TOP_PLACES;
-  return seenOftenNearTop ? { ...lesson, label: "BAD", weight: SEEN_WITHOUT_APPLYING_WEIGHT } : null;
 }
 
 // The jobs one user applied to in a burst: more than BURST_APPLIES applies within BURST_MS of each other.
@@ -92,40 +64,19 @@ export function lessonsByUser(rows: FeedbackRow[], now: Date): Map<string, Lesso
     const lessons: Lesson[] = [];
     for (const row of theirRows) {
       if (row.outcome === 1 && burst.has(row.job_id)) continue;
-      const lesson = lessonFromRow(row);
-      if (lesson) lessons.push(lesson);
+      // Applied and kept: GOOD, weighted by how far down the list the user went to find it. Jobs at the very top get
+      // applied to partly just for being at the top, so an apply from the top counts least: at place 1 it counts 1 (log2
+      // of 2), at place 3 2 (log2 of 4), and from place 7 on (or from outside Yours) the most, 3. Seen in two sessions or
+      // more in the top 20 and never applied to: BAD, weight 0.25. Anything else (seen once, or only further down)
+      // teaches nothing.
+      const lesson = { userId: row.user_id, jobId: row.job_id, at: row.updated_at };
+      const place = row.best_pos;
+      const applyWeight = place === null ? MOST_AN_APPLY_COUNTS : Math.min(MOST_AN_APPLY_COUNTS, Math.log2(place + 1));
+      if (row.outcome === 1) lessons.push({ ...lesson, label: "GOOD", weight: applyWeight });
+      else if (row.seen_count >= SEEN_WITHOUT_APPLYING_SESSIONS && place !== null && place <= SEEN_NEAR_TOP_PLACES)
+        lessons.push({ ...lesson, label: "BAD", weight: SEEN_WITHOUT_APPLYING_WEIGHT });
     }
-    if (hasGoodAndBad(lessons)) result.set(userId, lessons);
+    if (lessons.some((lesson) => lesson.label === "GOOD") && lessons.some((lesson) => lesson.label === "BAD")) result.set(userId, lessons);
   }
   return result;
-}
-
-function hasGoodAndBad(lessons: Lesson[]): boolean {
-  return lessons.some((lesson) => lesson.label === "GOOD") && lessons.some((lesson) => lesson.label === "BAD");
-}
-
-// A user's lessons on jobs scoring can still use (open), at most their
-// MAX_LESSONS_PER_USER most recent; none when what's left has no GOOD and BAD to compare.
-export function usableLessons(lessons: Lesson[], canUse: (jobId: string) => boolean): Lesson[] {
-  const newestFirst = lessons.filter((lesson) => canUse(lesson.jobId)).sort((a, b) => b.at.getTime() - a.at.getTime());
-  const kept = newestFirst.slice(0, MAX_LESSONS_PER_USER);
-  return hasGoodAndBad(kept) ? kept : [];
-}
-
-// The share of lessons, the newest, kept back to check the new weights on (they never see these while learning).
-const CHECK_SHARE = 0.2;
-
-// Every lesson split by time: the oldest 80% to learn from, the newest 20% to check the result on.
-export function splitOldestAndNewest(lessons: Lesson[]): { learnFrom: Lesson[]; checkOn: Lesson[] } {
-  const oldestFirst = [...lessons].sort((a, b) => a.at.getTime() - b.at.getTime() || (a.jobId < b.jobId ? -1 : 1));
-  const cut = Math.round(oldestFirst.length * (1 - CHECK_SHARE));
-  return { learnFrom: oldestFirst.slice(0, cut), checkOn: oldestFirst.slice(cut) };
-}
-
-// Whether there's enough new behaviour to retrain on: applies since the current weights were trained,
-// and how many different users made them.
-export function enoughNewFeedback(rows: FeedbackRow[], since: Date): { actions: number; users: number; enough: boolean } {
-  const recent = rows.filter((row) => row.outcome !== 0 && row.updated_at.getTime() >= since.getTime());
-  const users = new Set(recent.map((row) => row.user_id)).size;
-  return { actions: recent.length, users, enough: recent.length >= MIN_ACTIONS && users >= MIN_USERS };
 }

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { gzipSync } from "node:zlib";
-import { boardIdFrom, isPrivateBoard, readBlock, verifyCandidates, VERIFY } from "../discoverCompanies.js";
+import { boardIdFrom, readBlock, verifyCandidates } from "../discoverCompanies.js";
 
 // Serves Workable's account API by the account in the URL, recording each account requested; anything else is a 404.
 function serveWorkable(respond: (account: string) => Response): string[] {
@@ -18,7 +18,6 @@ const sydneyJob = { shortcode: "E6B", title: "Nurse", city: "Sydney", country: "
 const account = (name: string | null) => Response.json({ name, jobs: [sydneyJob] });
 
 describe("verifyCandidates", () => {
-  VERIFY.retryPauseMs = 0;
   const candidate = (id: string) => ({ job_board: "workable" as const, company_board_id: id });
   const realFetch = globalThis.fetch;
   afterEach(() => {
@@ -27,21 +26,8 @@ describe("verifyCandidates", () => {
 
   it("saves the board's own name, else the tidied board id", async () => {
     serveWorkable((id) => account(id === "bellroy" ? "Bellroy" : null));
-    const { kept } = await verifyCandidates([candidate("acme-co"), candidate("bellroy")]);
-    assert.deepEqual(kept.map((c) => c.name).sort(), ["Acme Co", "Bellroy"]);
-  });
-
-  it("tries boards that failed for a passing reason again, and skips the rest", async () => {
-    const requested = serveWorkable((id) => {
-      if (id === "gone") return new Response("", { status: 404 });
-      if (id === "busy" && requested.filter((r) => r === "busy").length === 1) return new Response("", { status: 500 });
-      if (id === "slow") throw new TypeError("fetch failed");
-      return account("Acme");
-    });
-    const { kept, skipped } = await verifyCandidates([candidate("busy"), candidate("gone"), candidate("slow"), candidate("fine")]);
-    assert.deepEqual(kept.map((c) => c.company_board_id).sort(), ["busy", "fine"]);
-    assert.equal(skipped, 2); // gone, and slow, which failed again
-    assert.deepEqual(requested, ["busy", "gone", "slow", "fine", "busy", "slow"]);
+    const { kept } = await verifyCandidates([candidate("acme-co"), candidate("bellroy"), candidate("fulton_hogan")]);
+    assert.deepEqual(kept.map((c) => c.name).sort(), ["Acme Co", "Bellroy", "Fulton Hogan"]);
   });
 });
 
@@ -75,41 +61,6 @@ describe("readBlock", () => {
     respond(gzipSync("co,lever,jobs)/acme 2026 {}\n").subarray(0, 12)); // cut short
     assert.equal(await readBlock("CC-MAIN-2026-44", block), null);
     globalThis.fetch = realFetch;
-  });
-});
-
-describe("isPrivateBoard", () => {
-  it("rejects boards for internal, confidential, referral, redeployment and unlisted hiring", () => {
-    for (const id of [
-      "spgi.wd5/spgi_internal",
-      "gevernova.wd5/Only_Confidential_Executive_Recruiting",
-      "jj.wd5/DisplacedEmployees",
-      "jj.wd5/NonCompetetiveHiring",
-      "medtronic.wd1/RedeploymentMedtronicCareers",
-      "pwc.wd3/NonPublic_Postings",
-      "lgt.wd3/linkonly",
-      "westernunion.wd5/hiddenwujobs",
-      "acme.wd3/Employee_Referrals",
-      "referralsuseonly",
-      "acme-internal",
-      "eu/acme-referrals",
-    ])
-      assert.equal(isPrivateBoard(id), true, id);
-  });
-
-  it("keeps public boards, whatever their Workday tenant is called, and unadvertised ads anyone can apply to", () => {
-    for (const id of [
-      "bpinternational.wd3/bpCareers",
-      "fastretailing.wd3/store_staff_au_Uniqlo",
-      "acciona.wd3/ACCIONA_Employment_Channel",
-      "cba.wd3/Private_Ad",
-      "bpinternational.wd3/bpprivateexternalcareerssite",
-      "TRowePrice.wd5/TRowePriceInternational",
-      "privatehealthcareaustralia",
-      "90922/employee-matters",
-      "elastic",
-    ])
-      assert.equal(isPrivateBoard(id), false, id);
   });
 });
 

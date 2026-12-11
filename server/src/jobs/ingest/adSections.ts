@@ -224,7 +224,7 @@ function adLines(raw: unknown): Line[] {
       sections.push([[heading, content ? htmlToText(content) : ""].filter(Boolean).join("\n"), headingSide(heading) ?? "involves"]);
     }
     sections.push([stringOrNull(raw.additionalPlain) ?? "", "opening"]);
-  } else sections.push([jobDescription(raw, Infinity), "opening"]);
+  } else sections.push([jobDescription(raw), "opening"]);
 
   const lines: Line[] = [];
   for (let [text, side] of sections) {

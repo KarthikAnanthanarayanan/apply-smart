@@ -19,14 +19,10 @@ export function contentText(title: string, raw: unknown): string | null {
   return ad ? documentText(title, ad) : null;
 }
 
-export function contentKey(text: string): string {
-  return createHash("sha256").update(text).digest("hex");
-}
-
 // What the rules read from a job's title and ad text (board: its board data, or a saved job's raw_data, which keeps the
 // ad text): its facts, its summary and the title titleMatch compares (clean_title). Saving a job reads these; so does
 // reading the saved jobs again after the rules change (maintenance/rereadJobs.ts).
-export function readFromTitleAndAd(title: string, board: Record<string, unknown>, employmentType: string | null) {
+function readFromTitleAndAd(title: string, board: Record<string, unknown>, employmentType: string | null) {
   const facts = jobFacts(title, board, employmentType);
   const normalised = normaliseTitle(title);
   return { facts, summary: jobSummaryText(normalised, facts), clean_title: jobTitleText(normalised, facts) };
@@ -61,7 +57,7 @@ export function withReadFacts(
   const { facts: _facts, content_key: _key, ad: _ad, summary: _summary, clean_title: _title, ...board } = raw;
   const read = { ...board, ...readFromTitleAndAd(title, board, employmentType), ad: cleanAd(board, repeated) };
   const text = contentText(title, read);
-  return text ? { ...read, content_key: contentKey(text) } : read;
+  return text ? { ...read, content_key: createHash("sha256").update(text).digest("hex") } : read;
 }
 
 // What a saved job keeps of its board data: its ad's text and what was read from it (facts, ad, content_key, summary,

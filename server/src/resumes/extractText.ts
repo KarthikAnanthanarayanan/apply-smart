@@ -21,31 +21,28 @@ export function detectFormat(bytes: Uint8Array): ResumeFormat | null {
   return null;
 }
 
+const MAX_PDF_PAGES = 20; // a resume is a few pages; parseResume reads about 10 pages of text
+
 export async function extractText(bytes: Uint8Array, format: ResumeFormat): Promise<string> {
-  const text = format.extension === "pdf" ? await extractPdf(bytes) : await extractDocx(bytes);
+  let text: string;
+  if (format.extension === "pdf") {
+    const parser = new PDFParse({ data: bytes });
+    try {
+      text = (await parser.getText({ first: MAX_PDF_PAGES })).text;
+    } finally {
+      await parser.destroy();
+    }
+  } else {
+    const tooBig = docxSizeProblem(bytes);
+    if (tooBig) throw new Error(tooBig);
+    text = (await mammoth.extractRawText({ buffer: Buffer.from(bytes) })).value;
+  }
   return text
     .replace(/\r\n?/g, "\n")
     .replace(/[ \t\f\v ]+/g, " ")
     .replace(/ *\n */g, "\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
-}
-
-const MAX_PDF_PAGES = 20; // a resume is a few pages; parseResume reads about 10 pages of text
-
-async function extractPdf(bytes: Uint8Array): Promise<string> {
-  const parser = new PDFParse({ data: bytes });
-  try {
-    return (await parser.getText({ first: MAX_PDF_PAGES })).text;
-  } finally {
-    await parser.destroy();
-  }
-}
-
-async function extractDocx(bytes: Uint8Array): Promise<string> {
-  const tooBig = docxSizeProblem(bytes);
-  if (tooBig) throw new Error(tooBig);
-  return (await mammoth.extractRawText({ buffer: Buffer.from(bytes) })).value;
 }
 
 const MAX_ZIP_ENTRY_BYTES = 20 * 1024 * 1024; // a resume's document.xml is well under 1 MB
@@ -102,20 +99,20 @@ const FILES_PER_READER = 100; // a reader is replaced after this many files, so 
 type ReaderResult = { ok: true; text: string } | { ok: false; reason: string };
 
 // Long-lived worker threads that read one file at a time, so a file doesn't wait for a thread to start and load the
-// PDF reader (about half a second). A reader that runs out of memory, takes too long or stops is ended and replaced.
+// PDF reader (about half a second). Each reads extractText with its heap and each file's run time capped, so a file built
+// to exhaust memory or loop (a PDF whose content unpacks to gigabytes) fails on its own instead of taking down the
+// process and every job in it. A reader that runs out of memory, takes too long or stops is ended and replaced.
 class ReaderPool {
   private idle: Worker[] = [];
   private open = 0;
   private waiting: ((reader: Worker | null) => void)[] = [];
   private files = new WeakMap<Worker, number>();
 
-  constructor(private readonly heapMb: number) {}
-
   private start(): Worker {
     // .ts when run from source, .js once built.
     const here = fileURLToPath(import.meta.url);
     const reader = new Worker(new URL(`./extractTextWorker${path.extname(here)}`, import.meta.url), {
-      resourceLimits: { maxOldGenerationSizeMb: this.heapMb },
+      resourceLimits: { maxOldGenerationSizeMb: ISOLATED_HEAP_MB },
     });
     reader.unref(); // an idle reader doesn't keep the process alive
     reader.on("error", () => {}); // reported to the file it was reading, if any; an idle one is replaced on exit
@@ -124,7 +121,7 @@ class ReaderPool {
     return reader;
   }
 
-  // Starts every reader now, so the first files don't wait for one to start.
+  // Starts every reader now, so the first files don't wait for one to start (the worker does this when it starts).
   warm(): void {
     while (this.open < READERS) {
       this.open++;
@@ -166,7 +163,7 @@ class ReaderPool {
     this.waiting.shift()?.(null);
   }
 
-  async read(bytes: Uint8Array, format: ResumeFormat, timeoutMs: number): Promise<string> {
+  async read(bytes: Uint8Array, format: ResumeFormat): Promise<string> {
     const reader = await this.take();
     return new Promise<string>((resolve, reject) => {
       let settled = false;
@@ -185,27 +182,14 @@ class ReaderPool {
           reject((err as NodeJS.ErrnoException).code === "ERR_WORKER_OUT_OF_MEMORY" ? new Error("it needed too much memory") : err),
         );
       const onExit = () => finish(false, () => reject(new Error("the reader stopped without an answer")));
-      const timer = setTimeout(() => finish(false, () => reject(new Error(`reading it took longer than ${timeoutMs / 1000}s`))), timeoutMs);
+      const timer = setTimeout(
+        () => finish(false, () => reject(new Error(`reading it took longer than ${ISOLATED_TIMEOUT_MS / 1000}s`))),
+        ISOLATED_TIMEOUT_MS,
+      );
       reader.once("message", onMessage).once("error", onError).once("exit", onExit);
       reader.postMessage({ bytes, format });
     });
   }
 }
 
-const pools = new Map<number, ReaderPool>();
-const poolFor = (heapMb: number) => pools.get(heapMb) ?? pools.set(heapMb, new ReaderPool(heapMb)).get(heapMb)!;
-
-// Starts the resume readers ahead of the first upload (the worker does this when it starts).
-export function warmReaders(): void {
-  poolFor(ISOLATED_HEAP_MB).warm();
-}
-
-// extractText in a worker thread whose heap and run time are capped, so a file built to exhaust memory or loop
-// (a PDF whose content unpacks to gigabytes) fails on its own instead of taking down the process and every job in it.
-export function extractTextIsolated(
-  bytes: Uint8Array,
-  format: ResumeFormat,
-  { timeoutMs = ISOLATED_TIMEOUT_MS, heapMb = ISOLATED_HEAP_MB } = {},
-): Promise<string> {
-  return poolFor(heapMb).read(bytes, format, timeoutMs);
-}
+export const readers = new ReaderPool();

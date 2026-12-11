@@ -23,11 +23,35 @@ export async function generateContent(
   params: Omit<GenerateContentParameters, "model">,
   requester: Requester = { key: `unnamed:${++unnamed}` },
 ): Promise<GenerateContentResponse> {
+  const ai = geminiClient();
   const models = settings.geminiFallbackModel ? [settings.geminiModel, settings.geminiFallbackModel] : [settings.geminiModel];
   const refusals: Error[] = [];
   for (const [index, model] of models.entries()) {
+    // On each model a 429 is retried once after a short wait, then thrown for the next model; a daily 429 is thrown at
+    // once and the model skipped until its quota resets; a 503 is retried with backoff.
     try {
-      return await generateWith(model, params, index === 0 ? requester : { ...requester, again: true });
+      let retriedQuickly = false;
+      for (let attempt = 1; ; attempt++) {
+        checkDailyQuota("generation", model);
+        try {
+          // Waiting for a retry doesn't hold a place in the line, and the retry waits behind first tries.
+          return await line.run(index === 0 && attempt === 1 ? requester : { ...requester, again: true }, () =>
+            ai.models.generateContent({ ...params, model }),
+          );
+        } catch (err) {
+          if (!(err instanceof GeminiBusyError)) throw err;
+          const wait = retryAfterMs(err.retryAfter, err.body);
+          if (err.status === 429) {
+            if (err.daily) throw useUpDailyQuota("generation", model);
+            if (retriedQuickly || (wait ?? 0) > MAX_QUICK_RETRY_MS) throw err;
+            retriedQuickly = true;
+            await sleep(wait ?? QUICK_RETRY_MS);
+            continue;
+          }
+          if (attempt >= MAX_BUSY_ATTEMPTS) throw err;
+          await sleep(retryDelayMs(attempt, wait));
+        }
+      }
     } catch (err) {
       if (!(err instanceof GeminiDailyQuotaError || (err instanceof GeminiBusyError && err.status === 429))) throw err;
       refusals.push(err);
@@ -40,36 +64,4 @@ export async function generateContent(
     throw new GeminiDailyQuotaError("generation", Math.min(...refusals.map((err) => (err as GeminiDailyQuotaError).resetsAt)));
   }
   throw new GeminiRefusedError(models, refusals.at(-1)!);
-}
-
-// One model: a 429 is retried once after a short wait, then thrown for the next model; a daily 429 is thrown at once
-// and the model skipped until its quota resets; a 503 is retried with backoff, as before.
-async function generateWith(
-  model: string,
-  params: Omit<GenerateContentParameters, "model">,
-  requester: Requester,
-): Promise<GenerateContentResponse> {
-  const ai = geminiClient();
-  let retriedQuickly = false;
-  for (let attempt = 1; ; attempt++) {
-    checkDailyQuota("generation", model);
-    try {
-      // Waiting for a retry doesn't hold a place in the line, and the retry waits behind first tries.
-      return await line.run(attempt === 1 ? requester : { ...requester, again: true }, () =>
-        ai.models.generateContent({ ...params, model }),
-      );
-    } catch (err) {
-      if (!(err instanceof GeminiBusyError)) throw err;
-      const wait = retryAfterMs(err.retryAfter, err.body);
-      if (err.status === 429) {
-        if (err.daily) throw useUpDailyQuota("generation", model);
-        if (retriedQuickly || (wait ?? 0) > MAX_QUICK_RETRY_MS) throw err;
-        retriedQuickly = true;
-        await sleep(wait ?? QUICK_RETRY_MS);
-        continue;
-      }
-      if (attempt >= MAX_BUSY_ATTEMPTS) throw err;
-      await sleep(retryDelayMs(attempt, wait));
-    }
-  }
 }

@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { MatchModelRow } from "../../../../database/queries/matchModels.js";
 import { FEATURES, MATCH_FORMULA, MODEL } from "../matchFormula.js";
-import { CODE_MODEL, modelFrom, modelInUse } from "../modelInUse.js";
+import { CODE_MODEL, modelFrom, type MatchModelRow } from "../modelInUse.js";
 
 const saved = (over: Partial<MatchModelRow> = {}): MatchModelRow => ({
   version: MODEL.version + 1,
@@ -35,16 +34,5 @@ describe("modelFrom", () => {
     assert.equal(modelFrom(saved({ weights: { ...saved().weights, nearYou: 1 } })), CODE_MODEL);
     assert.equal(modelFrom(saved({ weights: { ...saved().weights, [FEATURES[2]!]: Number.NaN } })), CODE_MODEL);
     assert.equal(modelFrom(saved({ starting_point: Number.NaN })), CODE_MODEL);
-  });
-});
-
-describe("modelInUse", () => {
-  it("falls back to matchFormula.ts's model when the saved one can't be read", async () => {
-    assert.equal(
-      await modelInUse(async () => {
-        throw new Error("database is down");
-      }),
-      CODE_MODEL,
-    );
   });
 });

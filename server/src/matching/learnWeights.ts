@@ -1,8 +1,8 @@
-import { FEATURES, evidenceTotal, matchScore, type Feature, type MatchFormula } from "./matchFormula.js";
+import { FEATURES, type Feature, type MatchFormula } from "./matchFormula.js";
 
 // How the match model learns its weights from labelled jobs, and how a set of weights is judged.
 //
-// In: people, each with every open job's signals (featuresOf in shortlist.ts) and some of those jobs labelled GOOD,
+// In: people, each with every open job's signals (signalsOf in retrainFromUsers.ts) and some of those jobs labelled GOOD,
 // OKAY or BAD (from real users' behaviour: userFeedback.ts).
 // Out: a starting point and one weight per signal (matchFormula.ts's MODEL), and the "mistake score" of any set of
 // weights: the share of GOOD jobs a list ranks below a job that isn't GOOD.
@@ -33,17 +33,6 @@ export interface Person {
   labelled: { job: number; label: Label; weight: number }[]; // their labelled jobs: a place in signals, a label, how much it counts
 }
 
-interface LearningSettings {
-  // How strongly each weight is held near the first guess (step 0 below). Bigger keeps the weights closer to it; 0
-  // lets them go anywhere. Picked by trying a few and keeping the one that does best on jobs it didn't learn from.
-  weightRestraint: number;
-  // How sharply a mistake is counted: a pair in the wrong order counts as a whole mistake once the GOOD job's evidence
-  // is about this much below the other's, and as a fraction of one when they're nearly level. Smaller is sharper.
-  sharpness: number;
-  // How many jobs Yours holds: a GOOD job below that many others has fallen off the list.
-  yoursSize: number;
-}
-
 // Signals whose weight must keep its sign however learning goes, because common sense says which way they point: a
 // closer summary or title never counts against a job, and a job not at the user's level never counts for one.
 const SIGN_LIMITS: Partial<Record<Feature, "positive" | "negative">> = {
@@ -69,19 +58,6 @@ function squashToChance(evidence: number): number {
 }
 
 // ---- Judging a set of weights
-
-// The person's Yours list as these weights would make it: every job's score, best first, cut to the size rule (every
-// job scoring the cutoff or more, and at least yoursSize).
-export function yoursList(signals: number[][], ids: string[], formula: MatchFormula): { id: string; score: number }[] {
-  const scored = signals.map((row, i) => {
-    const features = Object.fromEntries(FEATURES.map((feature, j) => [feature, row[j]!])) as Record<Feature, number>;
-    const evidence = evidenceTotal(formula, features);
-    return { id: ids[i]!, evidence, score: matchScore(evidence) };
-  });
-  scored.sort((a, b) => b.score - a.score || b.evidence - a.evidence || (a.id < b.id ? 1 : -1));
-  const overCutoff = scored.filter((job) => job.score >= formula.cutoff).length;
-  return scored.slice(0, Math.max(formula.minYours, overCutoff)).map(({ id, score }) => ({ id, score }));
-}
 
 // Each listed job's place, 0 at the top. Jobs with the same score share the place of the first of them: the list
 // can't tell them apart.
@@ -184,108 +160,11 @@ export function pairsToOrder(person: Person): Pair[] {
 
 // Signals rescaled so each has an average of 0 and a typical spread of 1 over every job, so weights on signals of
 // different sizes (a 0-or-1 flag, a similarity near 0.8) can be held back alike.
-interface Rescaling {
-  average: number[];
-  spread: number[];
-}
-
-function rescaling(rows: number[][]): Rescaling {
+function rescaling(rows: number[][]): { average: number[]; spread: number[] } {
   const width = rows[0]!.length;
   const average = Array.from({ length: width }, (_, j) => rows.reduce((sum, row) => sum + row[j]!, 0) / rows.length);
   const spread = average.map((mean, j) => Math.sqrt(rows.reduce((sum, row) => sum + (row[j]! - mean) ** 2, 0) / rows.length) || 1);
   return { average, spread };
-}
-
-interface PreparedPerson {
-  rescaled: Float64Array[]; // each job's rescaled signals
-  pairs: Pair[];
-}
-
-// The evidence of every job with these (rescaled) weights.
-function evidenceOfEveryJob(person: PreparedPerson, weights: number[]): Float64Array {
-  const evidence = new Float64Array(person.rescaled.length);
-  person.rescaled.forEach((row, i) => {
-    let total = 0;
-    for (let j = 0; j < weights.length; j++) total += row[j]! * weights[j]!;
-    evidence[i] = total;
-  });
-  return evidence;
-}
-
-// The evidence just below Yours (the yoursSize + 1th highest) and which job has it; -Infinity when every job fits.
-function evidenceJustBelowYours(evidence: Float64Array, yoursSize: number): { value: number; job: number } {
-  if (evidence.length <= yoursSize) return { value: -Infinity, job: -1 };
-  const order = Array.from(evidence.keys());
-  // Partial sort (quickselect): enough to find the job with exactly yoursSize jobs above it.
-  let low = 0;
-  let high = order.length - 1;
-  while (low < high) {
-    const pivot = evidence[order[(low + high) >> 1]!]!;
-    let i = low;
-    let j = high;
-    while (i <= j) {
-      while (evidence[order[i]!]! > pivot) i++;
-      while (evidence[order[j]!]! < pivot) j--;
-      if (i <= j) {
-        [order[i], order[j]] = [order[j]!, order[i]!];
-        i++;
-        j--;
-      }
-    }
-    if (yoursSize <= j) high = j;
-    else if (yoursSize >= i) low = i;
-    else break;
-  }
-  const job = order[yoursSize]!;
-  return { value: evidence[job]!, job };
-}
-
-// How many mistakes these (rescaled) weights make, smoothed, and which way each weight should move to make fewer (its
-// "slope": a positive slope means lowering the weight helps). Every pair adds how wrong its order is (squashToChance of
-// the other job's evidence lead over the GOOD one, divided by the sharpness), doubled as the GOOD job slips out of
-// Yours. Each person counts equally. On top: the restraint, weightRestraint times each weight's squared distance from
-// the first guess, and a large push back on a sign-limited weight on the wrong side.
-function smoothedMistakes(
-  weights: number[],
-  people: PreparedPerson[],
-  firstGuess: number[],
-  limits: ("positive" | "negative" | null)[],
-  { weightRestraint, sharpness, yoursSize }: LearningSettings,
-): { value: number; slope: number[] } {
-  const width = weights.length;
-  const slope = new Array<number>(width).fill(0);
-  let value = 0;
-  let counted = 0;
-  for (const person of people) {
-    if (person.pairs.length === 0) continue;
-    counted++;
-    const evidence = evidenceOfEveryJob(person, weights);
-    const belowYours = evidenceJustBelowYours(evidence, yoursSize);
-    for (const { good, other, weight } of person.pairs) {
-      const goodEvidence = evidence[good]!;
-      const wrongOrder = squashToChance((evidence[other]! - goodEvidence) / sharpness);
-      const offTheList = belowYours.job === -1 ? 0 : squashToChance((belowYours.value - goodEvidence) / sharpness);
-      value += weight * wrongOrder * (1 + offTheList);
-      // How each part changes as the weights do (the chain rule of calculus, spelled out per signal).
-      const wrongOrderChange = (weight * (1 + offTheList) * wrongOrder * (1 - wrongOrder)) / sharpness;
-      const offTheListChange = (weight * wrongOrder * offTheList * (1 - offTheList)) / sharpness;
-      const goodSignals = person.rescaled[good]!;
-      const otherSignals = person.rescaled[other]!;
-      const belowSignals = belowYours.job === -1 ? goodSignals : person.rescaled[belowYours.job]!;
-      for (let j = 0; j < width; j++)
-        slope[j]! += wrongOrderChange * (otherSignals[j]! - goodSignals[j]!) + offTheListChange * (belowSignals[j]! - goodSignals[j]!);
-    }
-  }
-  const people_ = Math.max(counted, 1);
-  value /= people_;
-  for (let j = 0; j < width; j++) {
-    slope[j] = slope[j]! / people_ + 2 * weightRestraint * (weights[j]! - firstGuess[j]!);
-    value += weightRestraint * (weights[j]! - firstGuess[j]!) ** 2;
-    const wrongSide = limits[j] === "positive" ? Math.min(0, weights[j]!) : limits[j] === "negative" ? Math.max(0, weights[j]!) : 0;
-    value += SIGN_PUSH_BACK * wrongSide ** 2;
-    slope[j]! += 2 * SIGN_PUSH_BACK * wrongSide;
-  }
-  return { value, slope };
 }
 
 const dot = (a: number[], b: number[]) => a.reduce((sum, v, i) => sum + v * b[i]!, 0);
@@ -300,7 +179,26 @@ export function nudgeWeightsTowardsWhatUsersDid(f: (weights: number[]) => { valu
   const history: { moved: number[]; slopeChange: number[]; scale: number }[] = [];
   for (let step = 0; step < 300; step++) {
     if (Math.max(...slope.map(Math.abs)) < 1e-5) break;
-    let direction = directionFromHistory(slope, history);
+    // The direction of the next nudge: downhill, bent by how the slope changed over the remembered nudges.
+    const q = [...slope];
+    const amounts: number[] = [];
+    for (let k = history.length - 1; k >= 0; k--) {
+      const { moved, slopeChange, scale } = history[k]!;
+      const amount = scale * dot(moved, q);
+      amounts[k] = amount;
+      for (let i = 0; i < q.length; i++) q[i]! -= amount * slopeChange[i]!;
+    }
+    const last = history.at(-1);
+    const size = last
+      ? dot(last.moved, last.slopeChange) / dot(last.slopeChange, last.slopeChange)
+      : 1 / Math.max(1, Math.sqrt(dot(slope, slope)));
+    for (let i = 0; i < q.length; i++) q[i]! *= size;
+    for (let k = 0; k < history.length; k++) {
+      const { moved, slopeChange, scale } = history[k]!;
+      const back = scale * dot(slopeChange, q);
+      for (let i = 0; i < q.length; i++) q[i]! += moved[i]! * (amounts[k]! - back);
+    }
+    let direction = q.map((v) => -v);
     let downhill = dot(slope, direction);
     if (!(downhill < 0)) {
       // The remembered nudges point uphill: forget them and go straight downhill.
@@ -308,7 +206,23 @@ export function nudgeWeightsTowardsWhatUsersDid(f: (weights: number[]) => { valu
       direction = slope.map((v) => -v);
       downhill = dot(slope, direction);
     }
-    const next = tryStepLengths(f, weights, value, direction, downhill);
+    // Step lengths along the direction are tried until one lowers f enough without overshooting (lengthening while the
+    // slope is still steep, halving after going too far); none may.
+    let tooShort = 0;
+    let tooLong = Infinity;
+    let length = 1;
+    let next: { weights: number[]; value: number; slope: number[] } | null = null;
+    for (let tries = 0; tries < 50; tries++) {
+      const candidate = weights.map((v, i) => v + length * direction[i]!);
+      const result = f(candidate);
+      if (!(result.value <= value + 1e-4 * length * downhill && Number.isFinite(result.value))) tooLong = length;
+      else {
+        next = { weights: candidate, ...result };
+        if (dot(result.slope, direction) >= 0.9 * downhill) break;
+        tooShort = length; // still steeply downhill: a longer step would do better
+      }
+      length = tooLong === Infinity ? 2 * tooShort : (tooShort + tooLong) / 2;
+    }
     if (!next) break;
     const moved = next.weights.map((v, i) => v - weights[i]!);
     const slopeChange = next.slope.map((v, i) => v - slope[i]!);
@@ -324,56 +238,6 @@ export function nudgeWeightsTowardsWhatUsersDid(f: (weights: number[]) => { valu
     if (improvement <= 2.2e-9 * Math.max(Math.abs(value), Math.abs(value + improvement), 1)) break;
   }
   return weights;
-}
-
-// The direction of the next nudge: downhill, bent by how the slope changed over the remembered nudges.
-function directionFromHistory(slope: number[], history: { moved: number[]; slopeChange: number[]; scale: number }[]): number[] {
-  const q = [...slope];
-  const amounts: number[] = [];
-  for (let k = history.length - 1; k >= 0; k--) {
-    const { moved, slopeChange, scale } = history[k]!;
-    const amount = scale * dot(moved, q);
-    amounts[k] = amount;
-    for (let i = 0; i < q.length; i++) q[i]! -= amount * slopeChange[i]!;
-  }
-  const last = history.at(-1);
-  const size = last
-    ? dot(last.moved, last.slopeChange) / dot(last.slopeChange, last.slopeChange)
-    : 1 / Math.max(1, Math.sqrt(dot(slope, slope)));
-  for (let i = 0; i < q.length; i++) q[i]! *= size;
-  for (let k = 0; k < history.length; k++) {
-    const { moved, slopeChange, scale } = history[k]!;
-    const back = scale * dot(slopeChange, q);
-    for (let i = 0; i < q.length; i++) q[i]! += moved[i]! * (amounts[k]! - back);
-  }
-  return q.map((v) => -v);
-}
-
-// Tries step lengths along the direction until one lowers f enough without overshooting (lengthening while the slope
-// is still steep, halving after going too far). The weights it lands on, or null when no length works.
-function tryStepLengths(
-  f: (weights: number[]) => { value: number; slope: number[] },
-  weights: number[],
-  value: number,
-  direction: number[],
-  downhill: number,
-): { weights: number[]; value: number; slope: number[] } | null {
-  let tooShort = 0;
-  let tooLong = Infinity;
-  let length = 1;
-  let best: { weights: number[]; value: number; slope: number[] } | null = null;
-  for (let tries = 0; tries < 50; tries++) {
-    const candidate = weights.map((v, i) => v + length * direction[i]!);
-    const result = f(candidate);
-    const loweredEnough = result.value <= value + 1e-4 * length * downhill && Number.isFinite(result.value);
-    if (!loweredEnough) tooLong = length;
-    else if (dot(result.slope, direction) < 0.9 * downhill) {
-      tooShort = length; // still steeply downhill: a longer step would do better
-      best = { weights: candidate, ...result };
-    } else return { weights: candidate, ...result };
-    length = tooLong === Infinity ? 2 * tooShort : (tooShort + tooLong) / 2;
-  }
-  return best;
 }
 
 // The first guess (step 0): the weights that best predict each label on its own, GOOD as 1 and BAD as 0 (OKAY half
@@ -404,35 +268,29 @@ export function fitChanceOfGood(
       }
     });
     for (let j = 0; j < size; j++) for (let k = j + 1; k < size; k++) curve[j]![k] = curve[k]![j]!;
-    const change = solveLinear(curve, slope);
+    // The change solves curve · change = slope (Gaussian elimination, largest pivot first).
+    const m = curve.map((row, i) => [...row, slope[i]!]);
+    for (let col = 0; col < size; col++) {
+      let pivot = col;
+      for (let row = col + 1; row < size; row++) if (Math.abs(m[row]![col]!) > Math.abs(m[pivot]![col]!)) pivot = row;
+      if (Math.abs(m[pivot]![col]!) < 1e-300) throw new Error("can't solve: give a restraint above 0");
+      [m[col], m[pivot]] = [m[pivot]!, m[col]!];
+      for (let row = col + 1; row < size; row++) {
+        const factor = m[row]![col]! / m[col]![col]!;
+        for (let k = col; k <= size; k++) m[row]![k]! -= factor * m[col]![k]!;
+      }
+    }
+    const change = new Array<number>(size).fill(0);
+    for (let row = size - 1; row >= 0; row--) {
+      let sum = m[row]![size]!;
+      for (let k = row + 1; k < size; k++) sum -= m[row]![k]! * change[k]!;
+      change[row] = sum / m[row]![row]!;
+    }
     change.forEach((c, j) => (fitted[j]! -= c));
     if (Math.max(...change.map(Math.abs)) < 1e-10) break;
   }
   const weights = fitted.slice(1).map((b, j) => b / spread[j]!);
   return { startingPoint: fitted[0]! - weights.reduce((sum, w, j) => sum + w * average[j]!, 0), weights };
-}
-
-// Solves the equations a x = b (Gaussian elimination, largest pivot first).
-function solveLinear(a: number[][], b: number[]): number[] {
-  const n = b.length;
-  const m = a.map((row, i) => [...row, b[i]!]);
-  for (let col = 0; col < n; col++) {
-    let pivot = col;
-    for (let row = col + 1; row < n; row++) if (Math.abs(m[row]![col]!) > Math.abs(m[pivot]![col]!)) pivot = row;
-    if (Math.abs(m[pivot]![col]!) < 1e-300) throw new Error("can't solve: give a restraint above 0");
-    [m[col], m[pivot]] = [m[pivot]!, m[col]!];
-    for (let row = col + 1; row < n; row++) {
-      const factor = m[row]![col]! / m[col]![col]!;
-      for (let k = col; k <= n; k++) m[row]![k]! -= factor * m[col]![k]!;
-    }
-  }
-  const x = new Array<number>(n).fill(0);
-  for (let row = n - 1; row >= 0; row--) {
-    let sum = m[row]![n]!;
-    for (let k = row + 1; k < n; k++) sum -= m[row]![k]! * x[k]!;
-    x[row] = sum / m[row]![row]!;
-  }
-  return x;
 }
 
 // The labelled jobs as examples for fitChanceOfGood, on the signals signalsOf gives: GOOD 1, BAD 0, and OKAY half of
@@ -457,11 +315,19 @@ function buildTrainingExamples(people: Person[], signalsOf: (person: Person, job
 //        near the first guess by the weight-restraint and with sign-limited weights kept on their side;
 //   finally, the size of the weights is set so each job's chance (squashToChance of its evidence) matches how often jobs
 //   like it are GOOD, since the chance picks how many jobs reach the cutoff for Yours.
-export function learnWeights(people: Person[], settings: LearningSettings): Pick<MatchFormula, "startingPoint" | "weights"> {
+// settings: weightRestraint, how strongly each weight is held near the first guess (step 0): bigger keeps the weights
+// closer to it, 0 lets them go anywhere, picked by trying a few and keeping the one that does best on jobs it didn't learn
+// from; sharpness, how sharply a mistake is counted: a pair in the wrong order counts as a whole mistake once the GOOD
+// job's evidence is about this much below the other's, and as a fraction of one when they're nearly level (smaller is
+// sharper); yoursSize, how many jobs Yours holds: a GOOD job below that many others has fallen off the list.
+export function learnWeights(
+  people: Person[],
+  { weightRestraint, sharpness, yoursSize }: { weightRestraint: number; sharpness: number; yoursSize: number },
+): Pick<MatchFormula, "startingPoint" | "weights"> {
   const allJobs = people.flatMap((person) => person.signals);
   if (allJobs.length === 0 || people.every((person) => person.labelled.length === 0)) throw new Error("no labelled jobs to learn from");
   const { average, spread } = rescaling(allJobs);
-  const prepared: PreparedPerson[] = people.map((person) => ({
+  const prepared = people.map((person) => ({
     rescaled: person.signals.map((row) => Float64Array.from(row, (v, j) => (v - average[j]!) / spread[j]!)),
     pairs: pairsToOrder(person),
   }));
@@ -476,8 +342,78 @@ export function learnWeights(people: Person[], settings: LearningSettings): Pick
   );
   const firstGuess = guess.weights.map((w, j) => w * spread[j]!);
 
-  // 1-4. Nudge.
-  const nudged = nudgeWeightsTowardsWhatUsersDid((w) => smoothedMistakes(w, prepared, firstGuess, limits, settings), firstGuess);
+  // 1-4. Nudge, on how many mistakes these (rescaled) weights make, smoothed, and which way each weight should move to
+  // make fewer (its "slope": a positive slope means lowering the weight helps). Every pair adds how wrong its order is
+  // (squashToChance of the other job's evidence lead over the GOOD one, divided by the sharpness), doubled as the GOOD job
+  // slips out of Yours. Each person counts equally. On top: the restraint, weightRestraint times each weight's squared
+  // distance from the first guess, and a large push back on a sign-limited weight on the wrong side.
+  const nudged = nudgeWeightsTowardsWhatUsersDid((weights) => {
+    const width = weights.length;
+    const slope = new Array<number>(width).fill(0);
+    let value = 0;
+    let counted = 0;
+    for (const person of prepared) {
+      if (person.pairs.length === 0) continue;
+      counted++;
+      const evidence = new Float64Array(person.rescaled.length);
+      person.rescaled.forEach((row, i) => {
+        let total = 0;
+        for (let j = 0; j < width; j++) total += row[j]! * weights[j]!;
+        evidence[i] = total;
+      });
+      // The evidence just below Yours (the yoursSize + 1th highest) and which job has it; -Infinity when every job fits.
+      let belowYours = { value: -Infinity, job: -1 };
+      if (evidence.length > yoursSize) {
+        const order = Array.from(evidence.keys());
+        // Partial sort (quickselect): enough to find the job with exactly yoursSize jobs above it.
+        let low = 0;
+        let high = order.length - 1;
+        while (low < high) {
+          const pivot = evidence[order[(low + high) >> 1]!]!;
+          let i = low;
+          let j = high;
+          while (i <= j) {
+            while (evidence[order[i]!]! > pivot) i++;
+            while (evidence[order[j]!]! < pivot) j--;
+            if (i <= j) {
+              [order[i], order[j]] = [order[j]!, order[i]!];
+              i++;
+              j--;
+            }
+          }
+          if (yoursSize <= j) high = j;
+          else if (yoursSize >= i) low = i;
+          else break;
+        }
+        const job = order[yoursSize]!;
+        belowYours = { value: evidence[job]!, job };
+      }
+      for (const { good, other, weight } of person.pairs) {
+        const goodEvidence = evidence[good]!;
+        const wrongOrder = squashToChance((evidence[other]! - goodEvidence) / sharpness);
+        const offTheList = belowYours.job === -1 ? 0 : squashToChance((belowYours.value - goodEvidence) / sharpness);
+        value += weight * wrongOrder * (1 + offTheList);
+        // How each part changes as the weights do (the chain rule of calculus, spelled out per signal).
+        const wrongOrderChange = (weight * (1 + offTheList) * wrongOrder * (1 - wrongOrder)) / sharpness;
+        const offTheListChange = (weight * wrongOrder * offTheList * (1 - offTheList)) / sharpness;
+        const goodSignals = person.rescaled[good]!;
+        const otherSignals = person.rescaled[other]!;
+        const belowSignals = belowYours.job === -1 ? goodSignals : person.rescaled[belowYours.job]!;
+        for (let j = 0; j < width; j++)
+          slope[j]! += wrongOrderChange * (otherSignals[j]! - goodSignals[j]!) + offTheListChange * (belowSignals[j]! - goodSignals[j]!);
+      }
+    }
+    const people_ = Math.max(counted, 1);
+    value /= people_;
+    for (let j = 0; j < width; j++) {
+      slope[j] = slope[j]! / people_ + 2 * weightRestraint * (weights[j]! - firstGuess[j]!);
+      value += weightRestraint * (weights[j]! - firstGuess[j]!) ** 2;
+      const wrongSide = limits[j] === "positive" ? Math.min(0, weights[j]!) : limits[j] === "negative" ? Math.max(0, weights[j]!) : 0;
+      value += SIGN_PUSH_BACK * wrongSide ** 2;
+      slope[j]! += 2 * SIGN_PUSH_BACK * wrongSide;
+    }
+    return { value, slope };
+  }, firstGuess);
   const direction = nudged.map((w, j) => w / spread[j]!);
 
   // Size: one number scales every weight and the starting point is refitted, so the evidence's size gives a fair chance.

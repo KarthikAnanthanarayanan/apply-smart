@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import type { JobBoard } from "../boards/shared/http.js";
-import { employmentFromText, employmentFromTitle, postedDaysAgo, withMetadata, workModeFromText } from "../metadata.js";
+import { employmentFromText, postedDaysAgo, withMetadata, workModeFromText } from "../metadata.js";
 import { DAY_MS } from "../../shared/time.js";
 
 // Real raw_data, one row for each kind of value each board stores, with long text fields left out.
@@ -172,12 +172,13 @@ describe("workModeFromText", () => {
   });
 });
 
-describe("employmentFromTitle", () => {
+describe("a job type from the title", () => {
   it("finds intern and graduate titles only", () => {
-    assert.equal(employmentFromTitle("Data Engineering Intern"), "internship");
-    assert.equal(employmentFromTitle("Graduate Registered Nurse 2027"), "graduate");
-    assert.equal(employmentFromTitle("Grad Software Engineer"), "graduate");
-    assert.equal(employmentFromTitle("Internal Auditor"), null);
-    assert.equal(employmentFromTitle("Postgraduate Research Officer"), null);
+    const typeOf = (title: string) => withMetadata("greenhouse", {}, title).metadata.employmentType;
+    assert.equal(typeOf("Data Engineering Intern"), "internship");
+    assert.equal(typeOf("Graduate Registered Nurse 2027"), "graduate");
+    assert.equal(typeOf("Grad Software Engineer"), "graduate");
+    assert.equal(typeOf("Internal Auditor"), null);
+    assert.equal(typeOf("Postgraduate Research Officer"), null);
   });
 });

@@ -19,23 +19,16 @@ export function useUpDailyQuota(work: GeminiWork, model?: string): GeminiDailyQu
   const now = Date.now();
   const key = quotaKey(work, model);
   if ((quotaResetsAt.get(key) ?? 0) <= now) {
-    quotaResetsAt.set(key, nextQuotaReset(now));
+    // The next midnight in Pacific time: 08:00 UTC in standard time and 07:00 in daylight time; the day after a change is
+    // either.
+    const today = pacificParts(now);
+    const midnight = [7, 8].map((utcHour) => Date.UTC(today.year!, today.month! - 1, today.day! + 1, utcHour));
+    quotaResetsAt.set(key, midnight.find((time) => pacificParts(time).hour === 0)!);
     console.warn(
       `Gemini's daily ${model ? `${model} ` : ""}${work} quota is used up: skipping it until ${new Date(quotaResetsAt.get(key)!).toISOString()}`,
     );
   }
   return new GeminiDailyQuotaError(work, quotaResetsAt.get(key)!);
-}
-
-// The next midnight in Pacific time after now.
-export function nextQuotaReset(now: number): number {
-  const today = pacificParts(now);
-  // Midnight Pacific is 08:00 UTC in standard time and 07:00 in daylight time; the day after a change is either.
-  for (const utcHour of [7, 8]) {
-    const midnight = Date.UTC(today.year!, today.month! - 1, today.day! + 1, utcHour);
-    if (pacificParts(midnight).hour === 0) return midnight;
-  }
-  throw new Error(`No Pacific midnight found after ${new Date(now).toISOString()}`);
 }
 
 function pacificParts(time: number): Partial<Record<Intl.DateTimeFormatPartTypes, number>> {

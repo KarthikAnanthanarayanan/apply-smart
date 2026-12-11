@@ -15,7 +15,7 @@ function sourceFiles(dir: string): string[] {
 }
 
 describe("Gemini pacing", () => {
-  it("is left to withRetries: no module that sends Gemini requests waits between them itself", () => {
+  it("is left to the Gemini client: no module that sends Gemini requests waits between them itself", () => {
     const pacedOwn = sourceFiles(SRC)
       .filter((file) => !file.startsWith(CLIENT))
       .filter((file) => {

@@ -57,7 +57,15 @@ const LABEL_PHRASES = /\b(job posts?|feed|linkedin|referrals?|third[- ]party|not
 // "1000").
 export function acceptName(value: unknown): string | null {
   const cleaned = cleanName(value);
-  const name = cleaned && withoutPageAffixes(cleaned).replace(/\s+(apac|anz|emea|global)$/i, "");
+  if (!cleaned) return null;
+  // "Careers at Habitat" -> "Habitat", "Kaseya Careers" -> "Kaseya", "Megaport | Lever" -> "Megaport",
+  // "Join the ALS Team!" -> "ALS".
+  let withoutAffixes = cleaned.replace(/^join (the )?(.+?) team!?$/i, "$2").trim();
+  for (let previous = ""; previous !== withoutAffixes; ) {
+    previous = withoutAffixes;
+    for (const affix of PAGE_AFFIXES) withoutAffixes = withoutAffixes.replace(affix, "").trim();
+  }
+  const name = withoutAffixes.replace(/\s+(apac|anz|emea|global)$/i, "");
   if (!name) return null;
   const words = name
     .toLowerCase()
@@ -75,17 +83,6 @@ const PAGE_AFFIXES = [
   /^(careers?|jobs?|current openings|job openings|open (positions|roles)|vacancies|opportunities|work|life|trabajos|empleos|vacatures|karriere|stellenangebote|offres d'emploi)\s+(at|with|@|bei|bij|chez|en)(\s+|$)/i,
   /\s+(careers?|jobs?|job board|careers? (site|page|portal)|jobs portal|job openings|current openings)\s*$/i,
 ];
-
-// "Careers at Habitat" -> "Habitat", "Kaseya Careers" -> "Kaseya", "Megaport | Lever" -> "Megaport",
-// "Join the ALS Team!" -> "ALS".
-export function withoutPageAffixes(title: string): string {
-  let name = title.replace(/^join (the )?(.+?) team!?$/i, "$2").trim();
-  for (let previous = ""; previous !== name; ) {
-    previous = name;
-    for (const affix of PAGE_AFFIXES) name = name.replace(affix, "").trim();
-  }
-  return name;
-}
 
 // A careers page's name: its og:site_name, og:title or <title>, the first that's acceptable.
 export function pageName(html: string): string | null {

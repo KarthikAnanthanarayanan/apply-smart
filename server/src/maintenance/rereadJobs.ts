@@ -11,7 +11,7 @@ import { closeDatabasePool, query } from "../shared/database.js";
 
 const PAGE = 500;
 
-async function rereadJobs(): Promise<{ read: number; changed: number }> {
+try {
   let after = "00000000-0000-0000-0000-000000000000";
   let read = 0;
   let changed = 0;
@@ -36,11 +36,6 @@ async function rereadJobs(): Promise<{ read: number; changed: number }> {
       changed += updates.length;
     }
   }
-  return { read, changed };
-}
-
-try {
-  const { read, changed } = await rereadJobs();
   console.log(`Read ${read} jobs again; ${changed} changed`);
   const summaries = await embedJobSummaries();
   console.log(`Embedded ${summaries.embedded}/${summaries.missing} job summaries, for ${summaries.jobs} jobs`);

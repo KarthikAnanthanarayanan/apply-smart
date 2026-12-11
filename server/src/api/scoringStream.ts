@@ -28,10 +28,8 @@ export class ScoringRelay {
   readonly #runs = new Map<string, RunState>();
   readonly #listeners = new Map<string, Set<Listener>>();
 
-  constructor(private readonly now = Date.now) {}
-
   handle(event: ScoringEvent): void {
-    const at = this.now();
+    const at = Date.now();
     for (const [userId, run] of this.#runs) if (at - run.heardAt > FORGET_AFTER_MS) this.#runs.delete(userId);
     if (event.kind === "done" || event.kind === "failed") this.#runs.delete(event.userId);
     else {
@@ -70,16 +68,11 @@ export interface ScoringStreamDeps {
   lastRunFailed: (userId: string) => Promise<boolean>;
   matchCards: (userId: string, jobIds: string[]) => Promise<Match[]>; // best first
   countMatchViews: (userId: string) => Promise<MatchCounts>;
-  timing?: StreamTiming;
 }
 
-interface StreamTiming {
-  progressMs: number; // progress at most this often
-  checkMs: number; // how often pg-boss is asked whether the run is still going, in case its last event was missed
-  keepAliveMs: number; // a comment this often, so proxies keep the connection open
-}
-
-const STREAM_TIMING: StreamTiming = { progressMs: 250, checkMs: 2_000, keepAliveMs: 15_000 };
+const PROGRESS_MS = 250; // progress at most this often
+const CHECK_MS = 2_000; // how often pg-boss is asked whether the run is still going, in case its last event was missed
+const KEEP_ALIVE_MS = 15_000; // a comment this often, so proxies keep the connection open
 
 export const RUN_FAILED =
   "We couldn't finish finding your matches. Confirm your profile to try again, or they'll update next time you open the app.";
@@ -89,7 +82,6 @@ type Item = ScoringEvent | { kind: "check" } | { kind: "flush" } | { kind: "clos
 // Streams the user's run until it ends: progress, the matches saved so far (on joining a run already going), then each
 // batch of matches as it's saved, and done or failed. With no run going it sends done straight away.
 export async function streamScoring(sse: SSEStreamingApi, userId: string, deps: ScoringStreamDeps): Promise<void> {
-  const timing = deps.timing ?? STREAM_TIMING;
   const items: Item[] = [];
   let wake: (() => void) | null = null;
   const push = (item: Item) => {
@@ -104,8 +96,8 @@ export async function streamScoring(sse: SSEStreamingApi, userId: string, deps: 
 
   const unsubscribe = deps.runs.subscribe(userId, push);
   sse.onAbort(() => push({ kind: "closed" }));
-  const check = setInterval(() => push({ kind: "check" }), timing.checkMs);
-  const keepAlive = setInterval(() => void sse.write(": keep-alive\n\n").catch(() => {}), timing.keepAliveMs);
+  const check = setInterval(() => push({ kind: "check" }), CHECK_MS);
+  const keepAlive = setInterval(() => void sse.write(": keep-alive\n\n").catch(() => {}), KEEP_ALIVE_MS);
   let flushTimer: NodeJS.Timeout | undefined;
 
   const sent = new Set<string>();
@@ -121,7 +113,7 @@ export async function streamScoring(sse: SSEStreamingApi, userId: string, deps: 
   };
   const progress = async (latest: Progress) => {
     pending = latest;
-    const wait = progressSentAt + timing.progressMs - Date.now();
+    const wait = progressSentAt + PROGRESS_MS - Date.now();
     if (wait <= 0) await sendProgress();
     else flushTimer ??= setTimeout(() => ((flushTimer = undefined), push({ kind: "flush" })), wait);
   };
@@ -132,9 +124,9 @@ export async function streamScoring(sse: SSEStreamingApi, userId: string, deps: 
     const cards = await deps.matchCards(userId, fresh);
     if (cards.length > 0) await send("matches", { matches: cards });
   };
-  // The run's last progress goes first unless one was sent within progressMs: done doesn't wait for it.
+  // The run's last progress goes first unless one was sent within PROGRESS_MS: done doesn't wait for it.
   const finish = async (failed: boolean) => {
-    if (Date.now() - progressSentAt >= timing.progressMs) await sendProgress();
+    if (Date.now() - progressSentAt >= PROGRESS_MS) await sendProgress();
     if (failed) await send("failed", { error: RUN_FAILED });
     else await send("done", { counts: await deps.countMatchViews(userId) });
   };

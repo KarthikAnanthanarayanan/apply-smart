@@ -1,6 +1,5 @@
 import { titleSeniority } from "../jobs/ingest/jobFacts.js";
 import type { Education, Level } from "../resumes/profile.js";
-import type { ProfileDetails } from "./profileText.js";
 
 // What a profile shows that jobs' facts (jobFacts) are compared with: its level and where it is in its studies.
 // Scoring (shortlist.ts) turns the comparison into the notYourLevel feature, and nothing shows them. Experience is never a requirement: a job asking for more years is only
@@ -24,13 +23,6 @@ const SCHOOL =
 // (an apprentice's Certificate III), a short professional course, or an apprenticeship or traineeship itself.
 const NOT_STUDENT_STUDY = /\b(certificate (i{1,3}|iv|[1-4])|professional certificate|apprenticeship|traineeship)\b/i;
 
-// An education entry as one line: "Bachelor of Nursing, Deakin University (2025)", or "(expected 2027)" while studying.
-export function educationLine(entry: Education): string {
-  const named = [entry.qualification, entry.institution].filter(Boolean).join(", ");
-  if (entry.graduation_year === null) return named;
-  return `${named} (${entry.completed ? "" : "expected "}${entry.graduation_year})`;
-}
-
 // The year the academic year that's on now ends in: from November, when Australian degrees finish, the next one.
 export function academicYear(now: Date): number {
   return now.getMonth() >= 10 ? now.getFullYear() + 1 : now.getFullYear();
@@ -47,14 +39,6 @@ export function personStage(education: Education[], now: Date, level?: Level): P
   if (studying.length === 0) return "graduated";
   const ends = studying.map((entry) => entry.graduation_year ?? Infinity);
   return Math.min(...ends) <= academicYear(now) ? "final" : "early";
-}
-
-export function candidateFacts(details: ProfileDetails, now: Date): CandidateFacts {
-  return {
-    level: details.level,
-    yearsExperience: details.years_experience,
-    stage: personStage(details.education, now, details.level),
-  };
 }
 
 // How senior the person is on the finer scale scoring compares jobs on (shortlist.ts: GRADES): entry under a year of

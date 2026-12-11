@@ -24,26 +24,21 @@ const MAX_REDIRECTS = 5;
 const MAX_BODY_BYTES = 5_000_000; // a page bigger than this isn't a job ad
 const MAX_ERROR_BYTES = 4_000;
 
-export type PoliteResult =
+type PoliteResult =
   | { ok: true; status: number; url: string; text: string; contentType: string }
   // errorBody: the start of a refused JSON request's answer (an API's own error), when there was one.
   | { ok: false; status?: number; reason: string; transient: boolean; errorBody?: string };
 
-export interface PoliteOptions {
+interface PoliteOptions {
   accept?: string;
   // A POST sends this JSON body (a careers site's own search API). Its redirects aren't followed.
   json?: unknown;
   headers?: Record<string, string>; // what a site's own API asks for ("website-path"); never a User-Agent
 }
 
-interface Rule {
-  allow: boolean;
-  pattern: string;
-}
 // Per origin: the rules for any user agent ("*"), or "all" / "none" when the file says nothing or can't be read.
-type Robots = Rule[] | "all" | "none";
 interface RobotsFile {
-  rules: Robots;
+  rules: { allow: boolean; pattern: string }[] | "all" | "none";
   crawlDelayMs: number; // the gap the "*" group asks for between requests, 0 when none
   at: number;
 }
@@ -52,63 +47,6 @@ const ROBOTS_TTL_MS = 12 * 60 * 60_000;
 // after 15 minutes, and a moment's error shouldn't close a host for the night.
 const UNREAD_ROBOTS_TTL_MS = 10 * 60_000;
 const robotsCache = new Map<string, Promise<RobotsFile>>();
-
-// The "User-agent: *" group's Allow, Disallow and Crawl-delay lines, as [field, value]. We send no product token of our
-// own, so only "*" applies. Other lines (Sitemap...) belong to no group.
-function* starGroupLines(text: string): Generator<[string, string]> {
-  let agents: string[] = [];
-  let inRules = false;
-  for (const raw of text.split(/\r?\n/)) {
-    const m = raw
-      .replace(/#.*$/, "")
-      .trim()
-      .match(/^([A-Za-z-]+)\s*:\s*(.*)$/);
-    if (!m) continue;
-    const field = m[1]!.toLowerCase();
-    const value = m[2]!.trim();
-    if (field === "user-agent") {
-      if (inRules) agents = [];
-      inRules = false;
-      agents.push(value.toLowerCase());
-    } else if (field === "allow" || field === "disallow" || field === "crawl-delay") {
-      inRules = true;
-      if (agents.includes("*")) yield [field, value];
-    }
-  }
-}
-
-// The "*" group's Allow and Disallow rules.
-export function parseRobots(text: string): Rule[] {
-  const rules: Rule[] = [];
-  for (const [field, value] of starGroupLines(text))
-    if (field !== "crawl-delay" && value) rules.push({ allow: field === "allow", pattern: value });
-  return rules;
-}
-
-// The "*" group's Crawl-delay, in ms (0 when it gives none). Not part of RFC 9309, but a site that asks is obeyed.
-export function parseCrawlDelay(text: string): number {
-  for (const [field, value] of starGroupLines(text)) {
-    const seconds = Number(value);
-    if (field === "crawl-delay" && Number.isFinite(seconds) && seconds > 0) return Math.ceil(seconds * 1000);
-  }
-  return 0;
-}
-
-// RFC 9309: the longest matching rule wins, Allow on a tie; "*" matches any run of characters and "$" ends the path.
-// Paths and rules are compared with their percent-encoding decoded, so "/%61dmin" is "/admin".
-export function robotsAllow(rules: Robots, pathAndQuery: string): boolean {
-  if (rules === "all") return true;
-  if (rules === "none") return false;
-  const path = normalisePath(pathAndQuery);
-  let best: { allow: boolean; length: number } | null = null;
-  for (const rule of rules) {
-    const pattern = normalisePath(rule.pattern);
-    if (!wildcardMatch(pattern, path)) continue;
-    if (!best || pattern.length > best.length || (pattern.length === best.length && rule.allow))
-      best = { allow: rule.allow, length: pattern.length };
-  }
-  return best ? best.allow : true;
-}
 
 // One spelling of a path: escaped unreserved characters decoded ("%61" -> "a"), other escapes upper-cased, and
 // non-ASCII characters escaped as UTF-8. An escaped "*" or "$" stays escaped, so it can't become a wildcard or an end.
@@ -119,41 +57,6 @@ function normalisePath(text: string): string {
       return /[A-Za-z0-9._~-]/.test(char) ? char : escaped.toUpperCase();
     })
     .replace(/[^\x00-\x7f]/gu, (char) => encodeURIComponent(char));
-}
-
-// Whether a robots.txt pattern matches the start of a path (the whole path when it ends in "$"), in linear time: a
-// regex with one ".*" per "*" backtracks exponentially on a rule like "/*a*a*a*a*X", and the rules are a site's to write.
-function wildcardMatch(pattern: string, path: string): boolean {
-  const anchored = pattern.endsWith("$");
-  const parts = (anchored ? pattern.slice(0, -1) : pattern).split("*");
-  if (!path.startsWith(parts[0]!)) return false;
-  let at = parts[0]!.length;
-  if (parts.length === 1) return !anchored || at === path.length;
-  for (const part of parts.slice(1, -1)) {
-    const found = path.indexOf(part, at);
-    if (found === -1) return false;
-    at = found + part.length;
-  }
-  const last = parts.at(-1)!;
-  if (!anchored) return path.indexOf(last, at) !== -1;
-  return path.length - last.length >= at && path.endsWith(last);
-}
-
-// An origin's robots.txt. RFC 9309: up to five redirects are followed for robots.txt itself, one host's slot at a
-// time. Each hop must be a web link to a public site, as in politeGet; one that isn't is no answer.
-async function robotsFile(origin: string): Promise<RobotsFile> {
-  let res = await limited(hostKey(new URL(origin)), () => send(`${origin}/robots.txt`, {}, 10_000));
-  for (let hops = 0; "redirect" in res && hops < MAX_REDIRECTS; hops++) {
-    const next = res.redirect;
-    if (!/^https?:$/.test(next.protocol) || !isPublicHost(next.hostname)) break;
-    res = await limited(hostKey(next), () => send(next.href, {}, 10_000));
-  }
-  const at = Date.now();
-  if (!("redirect" in res) && res.ok) return { rules: parseRobots(res.text), crawlDelayMs: parseCrawlDelay(res.text), at };
-  // RFC 9309: a 4xx means there are no rules; a 5xx or no answer means assume everything is disallowed. A 429 asks us
-  // to slow down rather than saying there are no rules, so it disallows everything too.
-  const status = "redirect" in res ? 0 : (res.status ?? 0);
-  return { rules: status >= 400 && status < 500 && status !== 429 ? "all" : "none", crawlDelayMs: 0, at };
 }
 
 // One host however it's written: "Acme.com." and "acme.com:443" share acme.com's slots.
@@ -207,31 +110,105 @@ export async function politeGet(url: string, options: PoliteOptions = {}): Promi
     // Each origin's robots.txt is fetched once per ROBOTS_TTL_MS, or per UNREAD_ROBOTS_TTL_MS while it can't be read.
     let robots = await robotsCache.get(current.origin);
     if (!robots || Date.now() - robots.at >= (robots.rules === "none" ? UNREAD_ROBOTS_TTL_MS : ROBOTS_TTL_MS)) {
-      const file = robotsFile(current.origin);
-      robotsCache.set(current.origin, file);
+      const origin = current.origin;
+      // RFC 9309: up to five redirects are followed for robots.txt itself, one host's slot at a time. Each hop must be a
+      // web link to a public site, as above; one that isn't is no answer.
+      const file = (async (): Promise<RobotsFile> => {
+        let res = await limited(hostKey(new URL(origin)), () => send(`${origin}/robots.txt`, {}, 10_000));
+        for (let redirects = 0; "redirect" in res && redirects < MAX_REDIRECTS; redirects++) {
+          const next = res.redirect;
+          if (!/^https?:$/.test(next.protocol) || !isPublicHost(next.hostname)) break;
+          res = await limited(hostKey(next), () => send(next.href, {}, 10_000));
+        }
+        const at = Date.now();
+        if ("redirect" in res || !res.ok) {
+          // RFC 9309: a 4xx means there are no rules; a 5xx or no answer means assume everything is disallowed. A 429 asks
+          // us to slow down rather than saying there are no rules, so it disallows everything too.
+          const status = "redirect" in res ? 0 : (res.status ?? 0);
+          return { rules: status >= 400 && status < 500 && status !== 429 ? "all" : "none", crawlDelayMs: 0, at };
+        }
+        // The "User-agent: *" group's Allow, Disallow and Crawl-delay lines. We send no product token of our own, so only
+        // "*" applies. Other lines (Sitemap...) belong to no group. Crawl-delay isn't part of RFC 9309, but a site that asks
+        // is obeyed.
+        const rules: { allow: boolean; pattern: string }[] = [];
+        let crawlDelayMs = 0;
+        let agents: string[] = [];
+        let inRules = false;
+        for (const raw of res.text.split(/\r?\n/)) {
+          const m = raw
+            .replace(/#.*$/, "")
+            .trim()
+            .match(/^([A-Za-z-]+)\s*:\s*(.*)$/);
+          if (!m) continue;
+          const field = m[1]!.toLowerCase();
+          const value = m[2]!.trim();
+          if (field === "user-agent") {
+            if (inRules) agents = [];
+            inRules = false;
+            agents.push(value.toLowerCase());
+          } else if (field === "allow" || field === "disallow" || field === "crawl-delay") {
+            inRules = true;
+            if (!agents.includes("*")) continue;
+            const seconds = Number(value);
+            if (field !== "crawl-delay") {
+              if (value) rules.push({ allow: field === "allow", pattern: value });
+            } else if (crawlDelayMs === 0 && Number.isFinite(seconds) && seconds > 0) crawlDelayMs = Math.ceil(seconds * 1000);
+          }
+        }
+        return { rules, crawlDelayMs, at };
+      })();
+      robotsCache.set(origin, file);
       robots = await file;
     }
-    if (!robotsAllow(robots.rules, current.pathname + current.search)) {
+
+    // RFC 9309: the longest matching rule wins, Allow on a tie; "*" matches any run of characters and "$" ends the path.
+    // Paths and rules are compared with their percent-encoding decoded, so "/%61dmin" is "/admin". A pattern is matched
+    // in linear time: a regex with one ".*" per "*" backtracks exponentially on a rule like "/*a*a*a*a*X", and the rules
+    // are a site's to write.
+    let allowed = robots.rules !== "none";
+    if (Array.isArray(robots.rules)) {
+      const path = normalisePath(current.pathname + current.search);
+      let best: { allow: boolean; length: number } | null = null;
+      for (const rule of robots.rules) {
+        const pattern = normalisePath(rule.pattern);
+        const anchored = pattern.endsWith("$");
+        const parts = (anchored ? pattern.slice(0, -1) : pattern).split("*");
+        let matches = path.startsWith(parts[0]!);
+        let at = parts[0]!.length;
+        for (const part of parts.slice(1, -1)) {
+          const found = matches ? path.indexOf(part, at) : -1;
+          matches = found !== -1;
+          at = found + part.length;
+        }
+        const last = parts.at(-1)!;
+        if (matches && parts.length === 1) matches = !anchored || at === path.length;
+        else if (matches) matches = anchored ? path.length - last.length >= at && path.endsWith(last) : path.indexOf(last, at) !== -1;
+        if (!matches) continue;
+        if (!best || pattern.length > best.length || (pattern.length === best.length && rule.allow))
+          best = { allow: rule.allow, length: pattern.length };
+      }
+      allowed = best ? best.allow : true;
+    }
+    if (!allowed) {
       const what = hops === 0 ? current.host + current.pathname : `the redirect to ${current.href}`;
       return { ok: false, reason: `robots.txt disallows ${what}`, transient: false };
     }
     if (robots.crawlDelayMs > MAX_CRAWL_DELAY_MS)
       return { ok: false, reason: `robots.txt asks ${robots.crawlDelayMs / 1000}s between requests to ${current.host}`, transient: false };
-    const res = await getOnce(current, options, robots.crawlDelayMs);
+
+    // The URL, retried on 429 and 5xx, without following a redirect.
+    const target = current;
+    let res = await limited(hostKey(target), () => send(target.href, options), robots.crawlDelayMs);
+    for (let attempt = 0; ; attempt++) {
+      const wait = "redirect" in res ? null : retryWaitMs(attempt, res.retryAfterMs ?? null);
+      if ("redirect" in res || res.ok || !res.transient || res.status === undefined || attempt >= RETRIES || wait === null) break;
+      await sleep(wait);
+      res = await limited(hostKey(target), () => send(target.href, options), robots.crawlDelayMs);
+    }
     if (!("redirect" in res)) return res;
     if (options.json !== undefined) return { ok: false, status: res.status, reason: "a POST was redirected", transient: false };
     if (hops >= MAX_REDIRECTS) return { ok: false, status: res.status, reason: "too many redirects", transient: false };
     current = res.redirect;
-  }
-}
-
-// One URL, retried on 429 and 5xx, without following a redirect.
-async function getOnce(url: URL, options: PoliteOptions, crawlDelayMs: number): Promise<PoliteResult | { redirect: URL; status: number }> {
-  for (let attempt = 0; ; attempt++) {
-    const res = await limited(hostKey(url), () => send(url.href, options), crawlDelayMs);
-    const wait = "redirect" in res ? null : retryWaitMs(attempt, res.retryAfterMs ?? null);
-    if ("redirect" in res || res.ok || !res.transient || res.status === undefined || attempt >= RETRIES || wait === null) return res;
-    await sleep(wait);
   }
 }
 

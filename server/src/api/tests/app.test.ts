@@ -4,7 +4,7 @@ import { listMatches, type LoadMatchRows } from "../../matching/listMatches.js";
 import type { ResumeStatus } from "../../resumes/resumes.js";
 import { uploadResume } from "../../resumes/uploadResume.js";
 import { isOnDemand } from "../../ai/llm/client/gate.js";
-import { createApp, readApiPort, readCorsOrigins, readProxyHops } from "../app.js";
+import { createApp, readCorsOrigins } from "../app.js";
 import type { ApiDeps, PublicDeps } from "../types.js";
 import { addressReader } from "../clientAddress.js";
 
@@ -518,19 +518,6 @@ describe("GET /api/v1/matches", () => {
   }
 });
 
-describe("readApiPort", () => {
-  it("uses the default when API_PORT is unset or blank", () => {
-    assert.equal(readApiPort(undefined), 3001);
-    assert.equal(readApiPort(""), 3001);
-    assert.equal(readApiPort("  "), 3001);
-  });
-
-  it("reads a port and rejects anything else", () => {
-    assert.equal(readApiPort("8080"), 8080);
-    for (const raw of ["0", "abc", "70000", "80.5"]) assert.throws(() => readApiPort(raw), /API_PORT/);
-  });
-});
-
 describe("on-demand Gemini", () => {
   it("runs every API request's work on demand", async () => {
     const seen: boolean[] = [];
@@ -677,13 +664,6 @@ describe("client address", () => {
 
   it("falls back to the connection when the header is shorter than the proxy chain", async () => {
     assert.equal(await seen(2, "1.2.3.4"), "unknown");
-  });
-
-  it("reads TRUSTED_PROXY_HOPS", () => {
-    assert.equal(readProxyHops(undefined), 0);
-    assert.equal(readProxyHops("1"), 1);
-    assert.throws(() => readProxyHops("-1"), /TRUSTED_PROXY_HOPS/);
-    assert.throws(() => readProxyHops("one"), /TRUSTED_PROXY_HOPS/);
   });
 });
 

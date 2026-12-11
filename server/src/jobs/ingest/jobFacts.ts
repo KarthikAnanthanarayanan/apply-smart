@@ -33,16 +33,6 @@ const SENIORITY_STAGE: Partial<Record<Seniority, Stage>> = { intern: "internship
 // The job types (metadata.ts) that make a stage when the title names none.
 const TYPE_STAGE: Record<string, Stage> = { internship: "internship", cadetship: "internship", graduate: "graduate" };
 
-// When candidates must have studied, which only sets a level: graduated from..to (inclusive), in their penultimate or
-// final year, or graduated within the last recentYears years. Any one of them is enough.
-interface GraduationWindow {
-  from?: number;
-  to?: number;
-  penultimate?: true;
-  finalYear?: true;
-  recentYears?: number;
-}
-
 export interface JobFacts {
   level?: Level;
   stage?: Stage;
@@ -70,14 +60,95 @@ export function readJobFacts(stored: unknown): JobFacts {
 // The facts of a job with this title, stored board data and job type (metadata.ts). Its stage is its title's or, when
 // the title names none, its job type's; a job with a stage is entry level unless its title says otherwise.
 export function jobFacts(title: string, raw: unknown, employmentType: string | null = null): JobFacts {
-  const statements = adStatements(raw);
-  const graded = seniority(title, textSeniority(statements, graduationWindow(statements)));
+  const description = jobDescription(raw);
+
+  // The ad as statements: each sentence of it, with the section it's in: what the job requires, what it involves, or the
+  // opening before any heading. desirable: under a heading for what's only wanted ("Desirable", "Nice to have").
+  const statements: { text: string; side: Side; desirable: boolean }[] = [];
+  let side: Side | "boilerplate" = "opening";
+  let desirable = false;
+  for (const line of description.split("\n")) {
+    const text = line.replace(BULLET, "").trim();
+    if (!text) continue;
+    const heading = headingSide(line);
+    if (heading) {
+      side = heading;
+      desirable = heading === "requires" && DESIRABLE_HEADING.test(text);
+    }
+    if (side === "boilerplate" || NOT_A_REQUIREMENT_LINE.test(text)) continue;
+    for (const sentence of text.split(SENTENCE_END)) if (sentence.trim()) statements.push({ text: sentence.trim(), side, desirable });
+  }
+
+  // When candidates must have studied, which only sets a level: graduated from..to (inclusive), in their penultimate or
+  // final year, or graduated within the last recentYears years. Any one of them is enough.
+  const graduation: { from?: number; to?: number; penultimate?: true; finalYear?: true; recentYears?: number } = {};
+  const years: number[] = [];
+  for (const statement of statements) {
+    const { text } = statement;
+    if (statement.desirable || NOT_FOR_THEM.test(text) || SOFT.test(text) || SCHOOL.test(text)) continue;
+    // "1-2 years in sales or recently graduated": experience is the other way in.
+    if (/\bexperience\b/i.test(text) && /\bor\b/i.test(text)) continue;
+    if (!RESTRICTS.test(text) && statement.side !== "requires") continue;
+    const within = WITHIN_YEARS.exec(text);
+    if (within) graduation.recentYears = Math.max(graduation.recentYears ?? 0, wordNumber(within[1] ?? within[2]!));
+    if (PENULTIMATE.test(text)) graduation.penultimate = true;
+    if (FINAL_YEAR.test(text) && !OR_COMPLETED.test(text)) {
+      graduation.finalYear = true;
+      if (RECENT.test(text)) graduation.recentYears ??= 2;
+    }
+    if (RECENT.test(text) && ONLY.test(text) && !FINAL_YEAR.test(text)) graduation.recentYears ??= 2;
+    for (const pattern of [YEAR_RANGE_GRADUATES, GRADUATED_IN, YEAR_GRADUATES]) {
+      const match = pattern.exec(text);
+      if (!match) continue;
+      years.push(...[match[1], match[2]].filter((year): year is string => year !== undefined).map(Number));
+      break;
+    }
+  }
+  if (years.length > 0) {
+    graduation.from = Math.min(...years);
+    graduation.to = Math.max(...years);
+  }
+
+  // The level a title that names none implies: a graduation window's, or the years of experience the ad asks for. Years
+  // only wished for ("ideally 3+ years", "would suit someone with 3-7 years") still say what level the job is pitched at,
+  // so they count without a word that makes them a must.
+  let stated: Seniority | undefined;
+  if (Object.keys(graduation).length > 0) {
+    stated = graduation.penultimate && !graduation.finalYear && !graduation.recentYears ? "intern" : "graduate";
+  } else {
+    let experience: number | null = null;
+    for (const statement of statements) {
+      if (statement.side === "involves") continue;
+      if (NO_EXPERIENCE.test(statement.text)) {
+        stated = "entry";
+        break;
+      }
+      const match = YEARS_EXPERIENCE.exec(statement.text) ?? YEARS_IN_ROLE.exec(statement.text);
+      if (!match) continue;
+      // The clause of the statement (between commas, semicolons and brackets) that holds the years.
+      const start = Math.max(...[",", ";", "(", ")"].map((mark) => statement.text.slice(0, match.index).lastIndexOf(mark))) + 1;
+      const ends = [",", ";", "(", ")"].map((mark) => statement.text.indexOf(mark, match.index)).filter((at) => at !== -1);
+      if (OBTAINABLE.test(statement.text.slice(start, ends.length > 0 ? Math.min(...ends) : statement.text.length))) continue;
+      if (OURS.test(statement.text.slice(Math.max(0, match.index - 40), match.index))) continue;
+      if (statement.side === "opening" && !ABOUT_THEM.test(statement.text)) continue;
+      const least = wordNumber(match[1]!);
+      if (least <= 20) experience = Math.max(experience ?? 0, least);
+    }
+    if (stated === undefined && experience !== null) stated = experience >= 5 ? "senior" : experience >= 2 ? "mid" : "entry";
+  }
+
+  // The job's level: its title's, unless its ad states a lower one (years asked go no higher than senior, so they never
+  // put a lead or executive below their title). A manager whose title names no level of its own (a Marketing Manager,
+  // an Assistant Store Manager) is the level its ad states, and mid without one.
+  const titled = titleSeniority(title);
+  const lower = stated !== undefined && stated !== "senior" && SENIORITIES.indexOf(stated) < SENIORITIES.indexOf(titled ?? "intern");
+  const graded = titled ? (lower ? stated : titled) : MANAGER.test(title) ? (stated ?? "mid") : stated;
   const stage = (graded && SENIORITY_STAGE[graded]) ?? (employmentType ? TYPE_STAGE[employmentType] : undefined);
   return compact({
     level: graded ? SENIORITY_LEVEL[graded] : stage ? "entry" : undefined,
     stage,
     leads: graded === "lead" || graded === "exec" ? graded : undefined,
-    pay: readPay(jobDescription(raw, Infinity)) ?? undefined,
+    pay: readPay(description) ?? undefined,
   });
 }
 
@@ -89,14 +160,6 @@ function compact<T extends object>(facts: T): T {
 
 type Side = "requires" | "involves" | "opening";
 
-// One sentence of the ad, with the section it's in: what the job requires, what it involves, or the opening before any
-// heading. desirable: under a heading for what's only wanted ("Desirable", "Nice to have").
-interface Statement {
-  text: string;
-  side: Side;
-  desirable: boolean;
-}
-
 const DESIRABLE_HEADING = /^\W*(desirabl\w*|preferred|nice[- ]to[- ]haves?|bonus( points)?|highly regarded|advantageous|ideally)\b/i;
 // A sentence ends at ., ! or ? before a capital, except after an abbreviation.
 const SENTENCE_END = /(?<!\b(?:e\.g|i\.e|etc|incl|approx|no|vs|dr|mr|ms|mrs|st|min|max))(?<=[.!?])\s+(?=["“'(]?[A-Z0-9])/;
@@ -104,24 +167,6 @@ const BULLET = /^\s*[-•*●▪◦·–]\s*/;
 // Equal opportunity and privacy lines name citizenship, checks and registrations without asking for them.
 const NOT_A_REQUIREMENT_LINE =
   /\b(without regard to|regardless of|discriminat\w*|equal (employment )?opportunit\w*|national origin|citizenship status|privacy (policy|statement|collection))\b/i;
-
-function adStatements(raw: unknown): Statement[] {
-  const statements: Statement[] = [];
-  let side: Side | "boilerplate" = "opening";
-  let desirable = false;
-  for (const line of jobDescription(raw, Infinity).split("\n")) {
-    const text = line.replace(BULLET, "").trim();
-    if (!text) continue;
-    const heading = headingSide(line);
-    if (heading) {
-      side = heading;
-      desirable = heading === "requires" && DESIRABLE_HEADING.test(text);
-    }
-    if (side === "boilerplate" || NOT_A_REQUIREMENT_LINE.test(text)) continue;
-    for (const sentence of text.split(SENTENCE_END)) if (sentence.trim()) statements.push({ text: sentence.trim(), side, desirable });
-  }
-  return statements;
-}
 
 // ---- Words that make a statement only a wish ----
 
@@ -131,14 +176,6 @@ const SOFT =
 // Not had yet: something they can get once hired, or are working towards.
 const OBTAINABLE =
   /\b(working towards?|studying towards?|progress(ing)? towards?|willing(ness)? to (obtain|get|complete|undertake|undergo|apply)|abilit(y|ies) to (obtain|get|gain|hold|achieve|undergo)|(able|capable) (to|of) (obtain|get|gain|hold|achieve)\w*|(obtain|obtaining|gain|gaining|get)( and| &) (maintain|retain|hold|keep)|eligib\w* (for|to)|or eligib\w*|prior to (commencement|commencing|starting|your start)|before (commencement|commencing|starting|you start)|(we|we'll|we will|will) (support|assist|help|sponsor|pay|cover|provide|arrange|organise|organize)\b|support (you )?(to|with|in) (obtain|get|gain|complet)|(obtain|obtained|gain|gained) (upon|after|once|within|on)|in the process of|pre-?employment|or (the )?(abilit(y|ies)|eligibility|willingness)|gain and be able|underway|under way|in progress|near(ing)? completion|(partly|partially) (completed|qualified)|(currently )?(undertaking|pursuing|completing)|commenced|(intention|intend\w*|plan\w*) to (undertake|commence|complete|start|study))\b/i;
-
-// The clause of text (between commas, semicolons and brackets) that holds index.
-function clauseAt(text: string, index: number): string {
-  const before = text.slice(0, index);
-  const start = Math.max(...[",", ";", "(", ")"].map((mark) => before.lastIndexOf(mark))) + 1;
-  const ends = [",", ";", "(", ")"].map((mark) => text.indexOf(mark, index)).filter((at) => at !== -1);
-  return text.slice(start, ends.length > 0 ? Math.min(...ends) : text.length);
-}
 
 // ---- Seniority ----
 
@@ -193,17 +230,6 @@ export function titleSeniority(title: string): Seniority | null {
 
 const MANAGER = /\bmanager\b/i;
 
-// A job's level: its title's, unless its ad states a lower one (years asked go no higher than senior, so they never
-// put a lead or executive below their title). A manager whose title names no level of its own (a Marketing Manager,
-// an Assistant Store Manager) is the level its ad states, and mid without one.
-function seniority(title: string, stated: Seniority | undefined): Seniority | undefined {
-  const titled = titleSeniority(title);
-  const lower = stated !== undefined && stated !== "senior" && SENIORITIES.indexOf(stated) < SENIORITIES.indexOf(titled ?? "intern");
-  if (titled) return lower ? stated : titled;
-  if (MANAGER.test(title)) return stated ?? "mid";
-  return stated;
-}
-
 const NUMBER_WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
 const NUMBER = "\\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten";
 const YEARS_EXPERIENCE = new RegExp(
@@ -220,26 +246,6 @@ const OURS = /\b(our|we have|we've|we bring|boasts?|boasting)\b/i;
 const ABOUT_THEM =
   /\b(you|your|candidates?|applicants?|minimum|at least|must|required|essential|need|suit|suited|ideal|ideally|looking for|seeking|someone)\b/i;
 const NO_EXPERIENCE = /\bno (?:prior |previous )?experience (?:is )?(?:necessary|required|needed)\b/i;
-
-// The level a title that names none implies: a graduation window's, or the years of experience the ad asks for. Years
-// only wished for ("ideally 3+ years", "would suit someone with 3-7 years") still say what level the job is pitched at,
-// so they count without a word that makes them a must.
-function textSeniority(statements: Statement[], graduation: GraduationWindow | undefined): Seniority | undefined {
-  if (graduation) return graduation.penultimate && !graduation.finalYear && !graduation.recentYears ? "intern" : "graduate";
-  let years: number | null = null;
-  for (const statement of statements) {
-    if (statement.side === "involves") continue;
-    if (NO_EXPERIENCE.test(statement.text)) return "entry";
-    const match = YEARS_EXPERIENCE.exec(statement.text) ?? YEARS_IN_ROLE.exec(statement.text);
-    if (!match || OBTAINABLE.test(clauseAt(statement.text, match.index))) continue;
-    if (OURS.test(statement.text.slice(Math.max(0, match.index - 40), match.index))) continue;
-    if (statement.side === "opening" && !ABOUT_THEM.test(statement.text)) continue;
-    const least = wordNumber(match[1]!);
-    if (least <= 20) years = Math.max(years ?? 0, least);
-  }
-  if (years === null) return undefined;
-  return years >= 5 ? "senior" : years >= 2 ? "mid" : "entry";
-}
 
 // ---- Graduation window ----
 
@@ -267,37 +273,6 @@ const RESTRICTS =
 const ONLY = /\b(must|only|eligib\w*|to apply|restricted to|need to (have|be)|required?)\b/i;
 const NOT_FOR_THEM = /^\s*(if|whether) you\b|\b(not be considered|will not|won't|not eligible|ineligible)\b/i;
 const SCHOOL = /\b(high school|secondary school|secondary college|year 12|HSC|VCE|ATAR|school leavers?)\b/i;
-
-function graduationWindow(statements: Statement[]): GraduationWindow | undefined {
-  const window: GraduationWindow = {};
-  const years: number[] = [];
-  for (const statement of statements) {
-    const { text } = statement;
-    if (statement.desirable || NOT_FOR_THEM.test(text) || SOFT.test(text) || SCHOOL.test(text)) continue;
-    // "1-2 years in sales or recently graduated": experience is the other way in.
-    if (/\bexperience\b/i.test(text) && /\bor\b/i.test(text)) continue;
-    if (!RESTRICTS.test(text) && statement.side !== "requires") continue;
-    const within = WITHIN_YEARS.exec(text);
-    if (within) window.recentYears = Math.max(window.recentYears ?? 0, wordNumber(within[1] ?? within[2]!));
-    if (PENULTIMATE.test(text)) window.penultimate = true;
-    if (FINAL_YEAR.test(text) && !OR_COMPLETED.test(text)) {
-      window.finalYear = true;
-      if (RECENT.test(text)) window.recentYears ??= 2;
-    }
-    if (RECENT.test(text) && ONLY.test(text) && !FINAL_YEAR.test(text)) window.recentYears ??= 2;
-    for (const pattern of [YEAR_RANGE_GRADUATES, GRADUATED_IN, YEAR_GRADUATES]) {
-      const match = pattern.exec(text);
-      if (!match) continue;
-      years.push(...[match[1], match[2]].filter((year): year is string => year !== undefined).map(Number));
-      break;
-    }
-  }
-  if (years.length > 0) {
-    window.from = Math.min(...years);
-    window.to = Math.max(...years);
-  }
-  return Object.keys(window).length > 0 ? window : undefined;
-}
 
 function wordNumber(text: string): number {
   return NUMBER_WORDS[text.toLowerCase()] ?? Number(text);

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { readJobFilters, searchWords } from "../filters.js";
+import { readJobFilters } from "../filters.js";
 
 describe("readJobFilters", () => {
   it("passes no filter when the query has none", () => {
@@ -54,15 +54,22 @@ describe("readJobFilters", () => {
     assert.deepEqual(filters.args.p_words, ["(^|\\W)a", "(^|\\W)b"]);
   });
 
+  it("splits on spaces and punctuation, keeping words like C#, C++, .NET and Node.js", () => {
+    const filters = readJobFilters({ q: ["C#, C++ and .NET / Node.js — part-time!"] });
+    assert.ok(filters.ok);
+    assert.deepEqual(filters.args.p_words, [
+      "(^|\\W)c#",
+      "(^|\\W)c\\+\\+",
+      "(^|\\W)and",
+      "(^|\\W)net",
+      "(^|\\W)node\\.js",
+      "(^|\\W)part-time",
+    ]);
+  });
+
   it("keeps at most 8 distinct words", () => {
     const filters = readJobFilters({ q: ["a b c d e f g h i j a"] });
     assert.ok(filters.ok);
     assert.equal(filters.args.p_words!.length, 8);
-  });
-});
-
-describe("searchWords", () => {
-  it("splits on spaces and punctuation, keeping words like C#, C++, .NET and Node.js", () => {
-    assert.deepEqual(searchWords("C#, C++ and .NET / Node.js — part-time!"), ["c#", "c++", "and", "net", "node.js", "part-time"]);
   });
 });

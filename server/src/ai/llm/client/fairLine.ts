@@ -5,10 +5,12 @@ export interface Requester {
   again?: boolean;
 }
 
-export interface LineLimits {
+interface LineLimits {
   maxInFlight: number; // requests sent at once
   perWindow: number; // requests sent in any one window (a minute)
 }
+
+const WINDOW_MS = 60_000;
 
 interface Waiter {
   key: string;
@@ -27,10 +29,7 @@ export class FairLine {
   private inFlight = 0;
   private timer: NodeJS.Timeout | undefined;
 
-  constructor(
-    private readonly limits: () => LineLimits,
-    private readonly windowMs = 60_000,
-  ) {}
+  constructor(private readonly limits: () => LineLimits) {}
 
   async run<T>(requester: Requester, request: () => Promise<T>): Promise<T> {
     await new Promise<void>((start) => {
@@ -49,63 +48,36 @@ export class FairLine {
     }
   }
 
-  // Requests in flight and sent in the current window, for tests and logs.
-  stats(): { inFlight: number; sentInWindow: number; waiting: number } {
-    this.forgetOld();
-    const waiting = this.waiting.reduce((sum, queues) => sum + [...queues.values()].reduce((n, q) => n + q.length, 0), 0);
-    return { inFlight: this.inFlight, sentInWindow: this.sent.length, waiting };
-  }
-
   // Starts every waiting request that may start now; when the window is what holds them, looks again once it moves.
   private pump(): void {
     const { maxInFlight, perWindow } = this.limits();
     for (;;) {
       if (this.inFlight >= maxInFlight) return;
-      this.forgetOld();
-      const next = this.nextWaiter();
-      if (!next) return;
+      while (this.sent.length > 0 && this.sent[0]! <= Date.now() - WINDOW_MS) this.sent.shift();
+      // The first waiting request whose user has none in flight: first tries before retries, users in turn.
+      const queues = this.waiting.find((byKey) => [...byKey.keys()].some((key) => !this.busyKeys.has(key)));
+      const key = queues && [...queues.keys()].find((key) => !this.busyKeys.has(key));
+      if (!queues || key === undefined) return;
       if (this.sent.length >= perWindow) {
-        this.wakeWhenWindowMoves();
+        if (this.timer) return;
+        this.timer = setTimeout(
+          () => {
+            this.timer = undefined;
+            this.pump();
+          },
+          Math.max(0, this.sent[0]! + WINDOW_MS - Date.now() + 1),
+        );
         return;
       }
-      const waiter = this.take(next);
+      const queue = queues.get(key)!;
+      const waiter = queue.shift()!;
+      // To the back of the turn order with whatever else they have waiting.
+      queues.delete(key);
+      if (queue.length > 0) queues.set(key, queue);
       this.inFlight++;
       this.busyKeys.add(waiter.key);
       this.sent.push(Date.now());
       waiter.start();
     }
-  }
-
-  // The first waiting request whose user has none in flight: first tries before retries, users in turn.
-  private nextWaiter(): { key: string; queues: Map<string, Waiter[]> } | null {
-    for (const queues of this.waiting) {
-      for (const key of queues.keys()) {
-        if (!this.busyKeys.has(key)) return { key, queues };
-      }
-    }
-    return null;
-  }
-
-  private take({ key, queues }: { key: string; queues: Map<string, Waiter[]> }): Waiter {
-    const queue = queues.get(key)!;
-    const waiter = queue.shift()!;
-    // To the back of the turn order with whatever else they have waiting.
-    queues.delete(key);
-    if (queue.length > 0) queues.set(key, queue);
-    return waiter;
-  }
-
-  private forgetOld(): void {
-    const cutoff = Date.now() - this.windowMs;
-    while (this.sent.length > 0 && this.sent[0]! <= cutoff) this.sent.shift();
-  }
-
-  private wakeWhenWindowMoves(): void {
-    if (this.timer) return;
-    const wait = Math.max(0, this.sent[0]! + this.windowMs - Date.now() + 1);
-    this.timer = setTimeout(() => {
-      this.timer = undefined;
-      this.pump();
-    }, wait);
   }
 }

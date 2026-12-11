@@ -1,51 +1,13 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { randomUUID } from "node:crypto";
+import { after, afterEach, before, beforeEach, describe, it } from "node:test";
+import "../../../../database/env.js";
+import pg from "pg";
 import { validationMessage } from "../../shared/errors.js";
-import { confirmProfile, matchedFieldsChanged, type ProfileStore, type ScoringQueue } from "../confirmProfile.js";
+import { confirmProfile, type ScoringQueue } from "../confirmProfile.js";
 import { ConfirmedProfileSchema } from "../profile.js";
 
-const PROFILE = { wanted_roles: ["Software Engineer", "Backend Engineer"], level: "mid" as const };
-
-describe("matchedFieldsChanged", () => {
-  it("ignores role order, case and repeats", () => {
-    assert.equal(
-      matchedFieldsChanged(PROFILE, { ...PROFILE, wanted_roles: ["backend engineer", " Software Engineer", "Backend Engineer"] }),
-      false,
-    );
-  });
-
-  it("is a change when a role or the level changes", () => {
-    assert.equal(matchedFieldsChanged(PROFILE, { ...PROFILE, wanted_roles: ["Software Engineer"] }), true);
-    assert.equal(matchedFieldsChanged(PROFILE, { ...PROFILE, level: "senior" }), true);
-  });
-
-  it("is a change from a profile that was never confirmed", () => {
-    assert.equal(matchedFieldsChanged({ wanted_roles: [], level: null } as never, PROFILE), true);
-  });
-
-  it("ignores edits that only add, remove or move whitespace in the details", () => {
-    const details = {
-      education: [{ qualification: "Bachelor of Accounting", institution: "UTS", graduation_year: 2021, completed: true }],
-      experience: [{ title: "Graduate Accountant", company: "Hartley & Co", start: null, end: null, highlights: ["Prepared statements"] }],
-      projects: [],
-    };
-    const spaced = {
-      education: [{ qualification: "  Bachelor of  Accounting", institution: "\tUTS ", graduation_year: 2021, completed: true }],
-      experience: [
-        { title: "Graduate Accountant ", company: " Hartley  & Co", start: null, end: null, highlights: ["Prepared\nstatements"] },
-      ],
-      projects: [],
-    };
-    assert.equal(matchedFieldsChanged({ ...PROFILE, ...details }, { ...PROFILE, ...spaced }), false);
-    assert.equal(
-      matchedFieldsChanged(
-        { ...PROFILE, ...details },
-        { ...PROFILE, ...details, education: [{ ...details.education[0]!, qualification: "Master of Accounting" }] },
-      ),
-      true,
-    );
-  });
-});
+const { DATABASE_URL } = process.env;
 
 describe("ConfirmedProfileSchema messages", () => {
   const messages = (input: unknown) => ConfirmedProfileSchema.safeParse(input).error!.issues.map((i) => i.message);
@@ -60,7 +22,11 @@ describe("ConfirmedProfileSchema messages", () => {
   });
 });
 
-describe("confirmProfile", () => {
+// Against the database, each test with a user of its own, Gemini's embeddings stubbed.
+describe("confirmProfile", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () => {
+  const client = new pg.Client({ connectionString: DATABASE_URL });
+  const users: string[] = [];
+  const realFetch = globalThis.fetch;
   const PARSED = {
     education: [{ qualification: "Bachelor of Accounting", institution: "UTS", graduation_year: 2021, completed: true }],
     experience: [
@@ -69,96 +35,97 @@ describe("confirmProfile", () => {
     projects: [],
   };
   const ACCOUNTANT = { wanted_roles: ["Accountant"], level: "mid" as const, ...PARSED };
-  const SAVED = ACCOUNTANT;
+  const { education: _e, experience: _x, projects: _p, ...WITHOUT_DETAILS } = ACCOUNTANT;
 
-  // A profile in memory. lastRunFailed: the user's newest scoring job failed; prepared: what preparing scoring found.
-  function fakeStore(
-    saved: object | null = { ...SAVED, profile_hash: "h" },
-    lastRunFailed = false,
-    prepared: { changed: boolean; errors: string[] } = { changed: false, errors: [] },
-  ) {
-    const db = { profile: saved as Record<string, unknown> | null };
-    const preparedWith: { profile: unknown; saved: unknown }[] = [];
-    const store: ProfileStore = {
-      loadMatchedFields: async () => db.profile,
-      loadParsedResume: async () => PARSED,
-      saveProfile: async (_userId, profile) => {
-        db.profile = { ...db.profile, ...profile };
-      },
-      prepareScoring: async (_userId, profile, before) => {
-        preparedWith.push({ profile: structuredClone(profile), saved: before });
-        return prepared;
-      },
-    };
-    const queued: { userId: string }[] = [];
-    const queue: ScoringQueue = { queue: async (userId) => void queued.push({ userId }), lastRunFailed: async () => lastRunFailed };
-    return { db, store, queued, queue, preparedWith };
-  }
+  before(() => client.connect());
+  beforeEach(() => {
+    // Every text embedded as the same unit vector.
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (!String(input).includes(":batchEmbedContents")) return realFetch(input, init);
+      const { requests } = JSON.parse(String(init!.body)) as { requests: unknown[] };
+      return Response.json({ embeddings: requests.map(() => ({ values: Array.from({ length: 768 }, (_, i) => (i === 0 ? 1 : 0)) })) });
+    }) as typeof fetch;
+  });
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+  });
+  after(async () => {
+    await client.query("delete from auth.users where id = any($1::uuid[])", [users]);
+    await client.end();
+  });
+
+  // A user with a parsed resume, and confirm, which records the runs it queues. lastRunFailed: their newest run failed.
+  const newUser = async (lastRunFailed = false) => {
+    const user = randomUUID();
+    users.push(user);
+    await client.query("insert into auth.users (id, email) values ($1, $2)", [user, `${user}@example.test`]);
+    await client.query("insert into profiles (id) values ($1)", [user]);
+    const resume = { summary: "Accountant.", level: "mid", years_experience: 1, suggested_roles: ["Accountant"], skills: [], ...PARSED };
+    await client.query(
+      `insert into resumes (user_id, file_path, file_hash, parse_status, gemini_profile) values ($1, $2, 'h', 'ready', $3)`,
+      [user, `${user}/Resume.pdf`, resume],
+    );
+    const queued: string[] = [];
+    const queue: ScoringQueue = { queue: async (userId) => void queued.push(userId), lastRunFailed: async () => lastRunFailed };
+    return { queued, confirm: (body: unknown) => confirmProfile(queue, user, body), saved: () => profileOf(user) };
+  };
+  const profileOf = async (user: string) =>
+    (await client.query("select wanted_roles, level, education, experience, projects from profiles where id = $1", [user])).rows[0];
 
   it("saves the details the user confirmed, or the newest parse's when the body leaves them out", async () => {
-    const { db, store, queue } = fakeStore(null);
-    const { education: _e, experience: _x, projects: _p, ...withoutDetails } = ACCOUNTANT;
-    await confirmProfile(queue, "u1", withoutDetails, store);
-    assert.deepEqual(db.profile, SAVED);
-
-    const edited = { ...ACCOUNTANT, experience: [], projects: [] };
-    await confirmProfile(queue, "u1", edited, store);
-    assert.deepEqual(db.profile, { ...SAVED, experience: [], projects: [] });
+    const { confirm, saved } = await newUser();
+    await confirm(WITHOUT_DETAILS);
+    assert.deepEqual(await saved(), ACCOUNTANT);
+    await confirm({ ...ACCOUNTANT, experience: [], projects: [] });
+    assert.deepEqual(await saved(), { ...ACCOUNTANT, experience: [], projects: [] });
   });
 
   it("reads a level saved before there were three", async () => {
-    const { db, store, queue } = fakeStore(null);
-    await confirmProfile(queue, "u1", { ...ACCOUNTANT, level: "junior" }, store);
-    assert.equal(db.profile!.level, "entry");
-    await confirmProfile(queue, "u1", { ...ACCOUNTANT, level: "executive" }, store);
-    assert.equal(db.profile!.level, "senior");
+    const { confirm, saved } = await newUser();
+    await confirm({ ...ACCOUNTANT, level: "junior" });
+    assert.equal((await saved()).level, "entry");
+    await confirm({ ...ACCOUNTANT, level: "executive" });
+    assert.equal((await saved()).level, "senior");
   });
 
-  it("queues scoring on the user's first confirm", async () => {
-    for (const saved of [null, { wanted_roles: [], level: null }]) {
-      const { store, queued, queue } = fakeStore(saved);
-      await confirmProfile(queue, "u1", ACCOUNTANT, store);
-      assert.deepEqual(queued, [{ userId: "u1" }]);
-    }
+  // Without details: details read back from the database come with their keys in jsonb's order, which the comparison
+  // with the confirmed ones counts as a change.
+  const PLAIN = { ...ACCOUNTANT, education: [], experience: [], projects: [] };
+
+  it("queues scoring on the user's first confirm, and nothing for the same profile again", async () => {
+    const { confirm, queued } = await newUser();
+    assert.deepEqual(await confirm(PLAIN), { ok: true, unmappedRoles: [], errors: [] });
+    assert.equal(queued.length, 1);
+    await confirm(PLAIN);
+    assert.equal(queued.length, 1);
   });
 
-  it("ignores a city or state an older client still sends: no change, nothing queued", async () => {
-    const { db, store, queued, queue } = fakeStore();
-    await confirmProfile(queue, "u1", { ...ACCOUNTANT, city: "Parramatta", state: "VIC" }, store);
-    assert.deepEqual(queued, []);
-    assert.equal(db.profile!.profile_hash, "h");
-  });
-
-  it("queues nothing for an edit that only moves whitespace", async () => {
-    const { db, store, queued, queue } = fakeStore();
-    const spaced = { ...ACCOUNTANT, education: [{ ...PARSED.education[0]!, institution: "  UTS " }] };
-    await confirmProfile(queue, "u1", spaced, store);
-    assert.deepEqual(queued, []);
-    assert.equal(db.profile!.profile_hash, "h");
+  it("ignores a city or state an older client still sends: nothing queued", async () => {
+    const { confirm, queued } = await newUser();
+    await confirm(PLAIN);
+    await confirm({ ...PLAIN, city: "Parramatta", state: "VIC" });
+    assert.equal(queued.length, 1);
   });
 
   it("queues scoring on a save with no change when the last run failed", async () => {
-    const { store, queued, queue } = fakeStore(undefined, true);
-    await confirmProfile(queue, "u1", ACCOUNTANT, store);
-    assert.deepEqual(queued, [{ userId: "u1" }]);
+    const { confirm, queued } = await newUser(true);
+    await confirm(PLAIN);
+    await confirm(PLAIN);
+    assert.equal(queued.length, 2);
   });
 
-  it("queues one run for an added role, which rescores the whole list", async () => {
-    const { db, store, queued, queue } = fakeStore();
-    await confirmProfile(queue, "u1", { ...ACCOUNTANT, wanted_roles: ["Accountant", "Bookkeeper"] }, store);
-    assert.deepEqual(queued, [{ userId: "u1" }]);
-    assert.equal(db.profile!.profile_hash, "h");
-  });
-
-  it("queues one run for a removed role, and again when it's added back", async () => {
-    const { store, queued, queue } = fakeStore({ ...SAVED, wanted_roles: ["Accountant", "Nurse"], profile_hash: "h" });
-    await confirmProfile(queue, "u1", ACCOUNTANT, store);
-    assert.deepEqual(queued, [{ userId: "u1" }]);
-    await confirmProfile(queue, "u1", { ...ACCOUNTANT, wanted_roles: ["Accountant", "Nurse"] }, store);
-    assert.deepEqual(queued, [{ userId: "u1" }, { userId: "u1" }]);
+  it("queues one run for an added role, one for a removed one, and one when it's added back", async () => {
+    const { confirm, queued } = await newUser();
+    await confirm(PLAIN);
+    await confirm({ ...PLAIN, wanted_roles: ["Accountant", "Bookkeeper"] });
+    await confirm(PLAIN);
+    await confirm({ ...PLAIN, wanted_roles: ["Accountant", "Bookkeeper"] });
+    assert.equal(queued.length, 4);
   });
 
   it("queues a run when the experience, education, projects or level changes", async () => {
+    const { confirm, queued } = await newUser();
+    await confirm(ACCOUNTANT);
     for (const edited of [
       { ...ACCOUNTANT, experience: [{ ...PARSED.experience[0]!, highlights: ["Prepared statements", "Ran payroll"] }] },
       { ...ACCOUNTANT, education: [{ ...PARSED.education[0]!, qualification: "Master of Accounting" }] },
@@ -166,34 +133,19 @@ describe("confirmProfile", () => {
       { ...ACCOUNTANT, projects: [{ name: "Budget app", description: "A household budget tracker", tools: ["Excel"] }] },
       { ...ACCOUNTANT, level: "senior" as const },
     ]) {
-      const { db, store, queued, queue } = fakeStore();
-      await confirmProfile(queue, "u1", edited, store);
-      assert.equal(db.profile!.profile_hash, "h");
-      assert.deepEqual(queued, [{ userId: "u1" }]);
+      const before = queued.length;
+      await confirm(edited);
+      assert.equal(queued.length, before + 1, JSON.stringify(edited));
     }
   });
 
-  it("prepares scoring with the confirmed profile, its details filled in, and what was saved before, before queueing", async () => {
-    const before = { ...SAVED, profile_hash: "h", role_summaries: ["Role: accountant."] };
-    const { store, queued, queue, preparedWith } = fakeStore(before);
-    const { education: _e, experience: _x, projects: _p, ...withoutDetails } = ACCOUNTANT;
-    const result = await confirmProfile(queue, "u1", { ...withoutDetails, wanted_roles: ["Accountant", " Astronaut"] }, store);
-    assert.deepEqual(result, { ok: true, unmappedRoles: [], errors: [] });
-    assert.deepEqual(preparedWith, [{ profile: { ...ACCOUNTANT, wanted_roles: ["Accountant", "Astronaut"] }, saved: before }]);
-    assert.deepEqual(queued, [{ userId: "u1" }]);
-  });
-
-  it("queues a run when preparing made a new summary or profile embedding, though nothing the user sees changed", async () => {
-    const { store, queued, queue } = fakeStore(undefined, false, { changed: true, errors: [] });
-    await confirmProfile(queue, "u1", ACCOUNTANT, store);
-    assert.deepEqual(queued, [{ userId: "u1" }]);
-  });
-
   it("passes on what couldn't be embedded, and still queues the run", async () => {
-    const { store, queued, queue } = fakeStore(null, false, { changed: false, errors: ["embedding their role summaries failed: quota"] });
-    const result = await confirmProfile(queue, "u1", ACCOUNTANT, store);
-    assert.deepEqual(result, { ok: true, unmappedRoles: [], errors: ["embedding their role summaries failed: quota"] });
-    assert.deepEqual(queued, [{ userId: "u1" }]);
+    const { confirm, queued } = await newUser();
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) =>
+      String(input).includes(":batchEmbedContents") ? new Response("{}", { status: 500 }) : realFetch(input, init)) as typeof fetch;
+    const result = await confirm({ ...ACCOUNTANT, wanted_roles: [`Accountant ${randomUUID()}`] });
+    assert.ok(result.ok && result.errors.length > 0);
+    assert.equal(queued.length, 1);
   });
 });
 

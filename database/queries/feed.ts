@@ -10,7 +10,7 @@ export interface JobFilterArgs {
   p_types: string[] | null;
 }
 
-export interface FeedRow {
+interface FeedRow {
   job_id: string;
   title: string;
   company: string | null;
@@ -31,7 +31,7 @@ export async function loadFeedRows(
   filters: JobFilterArgs,
   limit: number,
   after: [string, string] | null,
-  excludeUser: string | null = null,
+  excludeUser: string | null,
 ): Promise<FeedRow[]> {
   const { data, error } = await supabase.rpc("feed_jobs", {
     p_limit: limit,

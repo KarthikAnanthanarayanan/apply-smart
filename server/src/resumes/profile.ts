@@ -23,23 +23,26 @@ const textList = (max = Infinity) =>
 const text = z.string().transform((value) => value.trim());
 const optionalText = text.nullable();
 
-// A role with at most this many highlights: Gemini gives each role one dense sentence, two when it holds two distinct
-// achievements, however long the resume's account of it, so a parse's output stays about the same size.
-const roleSchema = (maxHighlights: number) =>
-  z.object({
-    title: text,
-    company: optionalText,
-    start: optionalText, // "YYYY-MM", or "YYYY" when the resume gives only the year
-    end: optionalText, // null when it's the current role
-    highlights: textList(maxHighlights),
-  });
 // Entries that say nothing (a role with neither a title nor a highlight) are dropped before the limit is checked.
 const listOf = <T extends z.ZodType>(entry: T, max: number, what: string, saysSomething: (entry: z.output<T>) => unknown) =>
   withMax(z.array(entry), max)
     .transform((entries) => entries.filter(saysSomething))
     .refine((entries) => entries.length <= max, `at most ${max} ${what}`);
+// Roles with at most this many highlights each: Gemini gives each role one dense sentence, two when it holds two
+// distinct achievements, however long the resume's account of it, so a parse's output stays about the same size.
 const experienceList = (maxHighlights: number) =>
-  listOf(roleSchema(maxHighlights), 8, "roles", (role) => role.title || role.highlights.length > 0);
+  listOf(
+    z.object({
+      title: text,
+      company: optionalText,
+      start: optionalText, // "YYYY-MM", or "YYYY" when the resume gives only the year
+      end: optionalText, // null when it's the current role
+      highlights: textList(maxHighlights),
+    }),
+    8,
+    "roles",
+    (role) => role.title || role.highlights.length > 0,
+  );
 const projectSchema = z.object({
   name: text,
   description: text,

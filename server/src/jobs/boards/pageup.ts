@@ -52,8 +52,14 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
   if (jobs.some((job) => job.country === "Australia")) {
     for (const job of jobs) {
       const location = typeof job.raw.location === "string" ? job.raw.location : null;
-      if (job.country !== null || saysElsewhere(siteName(location))) continue;
-      const place = placeJob({ locations: [{ text: `${siteName(location) ?? ""}, Australia` }] });
+      // The place without the words for a part of it: "Clayton campus" -> "Clayton", "Malaysia campus" -> "Malaysia".
+      const site =
+        location
+          ?.replace(/\b(campus(es)?|site|precinct|office|cbd)\b/gi, " ")
+          .replace(/\s+/g, " ")
+          .trim() || null;
+      if (job.country !== null || saysElsewhere(site)) continue;
+      const place = placeJob({ locations: [{ text: `${site ?? ""}, Australia` }] });
       Object.assign(job, place.country ? place : { city: null, state: null, country: "Australia" });
     }
   }
@@ -97,37 +103,22 @@ export function readListing(html: string, companyBoardId: string): ListedJob[] {
   return jobs;
 }
 
-// A place without the words for a part of it: "Clayton campus" -> "Clayton", "Malaysia campus" -> "Malaysia".
-function siteName(location: string | null): string | null {
-  return (
-    location
-      ?.replace(/\b(campus(es)?|site|precinct|office|cbd)\b/gi, " ")
-      .replace(/\s+/g, " ")
-      .trim() || null
-  );
-}
-
-// The ad on the job's own page: the content of <div id="job-content">, its nested blocks included.
+// The ad on the job's own page: the content of <div id="job-content"> up to its own closing </div>, counting the <div>s
+// inside it, so its nested blocks are included. One pass over the page.
 export async function fetchDescription(companyBoardId: string, id: string): Promise<FetchDescriptionResult> {
   const board = BOARD_ID.exec(companyBoardId);
   if (!board || !/^\d+$/.test(id)) return { ok: false, reason: "not a PageUp job" };
   const res = await politeGet(`${HOST}/${board[1]}/${board[2]}/en/job/${id}/`, { accept: "text/html" });
   if (!res.ok) return { ok: false, reason: res.reason, status: res.status };
-  return { ok: true, description: blockContent(res.text, /<div\b[^>]*\bid\s*=\s*["']job-content["'][^>]*>/i) };
-}
-
-// The content of the element whose opening tag matches start, up to its own closing </div>, counting the <div>s
-// inside it. One pass over the page.
-export function blockContent(html: string, start: RegExp): string | null {
-  const open = start.exec(html);
-  if (!open) return null;
+  const open = /<div\b[^>]*\bid\s*=\s*["']job-content["'][^>]*>/i.exec(res.text);
+  if (!open) return { ok: true, description: null };
   const from = open.index + open[0].length;
   const tags = /<(\/?)div\b[^>]*>/gi;
   tags.lastIndex = from;
   let depth = 1;
-  for (let tag; (tag = tags.exec(html)); ) {
+  for (let tag; (tag = tags.exec(res.text)); ) {
     depth += tag[1] ? -1 : 1;
-    if (depth === 0) return html.slice(from, tag.index).trim() || null;
+    if (depth === 0) return { ok: true, description: res.text.slice(from, tag.index).trim() || null };
   }
-  return null;
+  return { ok: true, description: null };
 }

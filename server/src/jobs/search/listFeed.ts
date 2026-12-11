@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { countFeed, loadFeedRows, loadListedJobIds, type JobFilterArgs } from "../../../../database/queries/feed.js";
+import { countFeed, loadFeedRows, loadListedJobIds } from "../../../../database/queries/feed.js";
 import { validationMessage } from "../../shared/errors.js";
 import { cardDetails } from "../jobCard.js";
 import { readJobFilters } from "./filters.js";
@@ -64,10 +64,17 @@ export async function listFeed(query: Record<string, string[] | undefined>, excl
     }
   }
 
+  // Each set of filters is counted once in ten minutes, for the last 200 sets asked for.
+  const cached = counts.get(filters.key);
+  const counted = cached && Date.now() - cached.at < 10 * 60_000 ? cached.total : null;
   const [rows, total] = await Promise.all([
     loadFeedRows(filters.args, limit + 1, after, excludeUser),
-    excludeUser ? null : cachedCount(filters.key, filters.args),
+    excludeUser ? null : (counted ?? countFeed(filters.args)),
   ]);
+  if (!excludeUser && counted === null && total !== null) {
+    counts.set(filters.key, { at: Date.now(), total });
+    if (counts.size > 200) counts.delete(counts.keys().next().value!);
+  }
   const page = rows.slice(0, limit);
   const last = page.at(-1);
   const listed = await loadListedJobIds(page.map((row) => row.job_id));
@@ -130,14 +137,4 @@ export function cachedFirstPage(): Promise<FeedPage> {
     .catch((err: unknown) => console.warn(`Rebuilding the feed's first page failed: ${err instanceof Error ? err.message : String(err)}`))
     .finally(() => (rebuilding = false));
   return firstPage.page;
-}
-
-// Each set of filters is counted once in ten minutes, for the last 200 sets asked for.
-async function cachedCount(key: string, filters: JobFilterArgs): Promise<number> {
-  const cached = counts.get(key);
-  if (cached && Date.now() - cached.at < 10 * 60_000) return cached.total;
-  const total = await countFeed(filters);
-  counts.set(key, { at: Date.now(), total });
-  if (counts.size > 200) counts.delete(counts.keys().next().value!);
-  return total;
 }

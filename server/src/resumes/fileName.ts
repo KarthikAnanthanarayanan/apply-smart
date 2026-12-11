@@ -6,31 +6,16 @@
 const KEPT = /^[A-Za-z0-9 ._()!'&@,;$-]$/;
 const MAX_KEY_PART = 255; // a key's last part can be no longer
 
-// The name the file was uploaded under, without a folder, on one line and at most 255 characters; null when it has none.
-export function cleanFileName(name: string | null): string | null {
-  const base = name
-    ?.split(/[\\/]/)
-    .pop()
-    ?.replace(/[\u0000-\u001f\u007f]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-  return base ? base.slice(0, 255) : null;
-}
-
-// Where an upload's file is stored: its name, or resume.<extension> when it came without one (or with only dots).
+// Where an upload's file is stored: the name it was uploaded under, without a folder, on one line and at most 255
+// characters, encoded; or resume.<extension> when it came without one (or with only dots).
 export function resumeFilePath(userId: string, fileName: string | null, extension: string): string {
-  const encoded = encodeName(cleanFileName(fileName) ?? "");
-  return `${userId}/${/^\.*$/.test(encoded) ? `resume.${extension}` : encoded}`;
-}
-
-// The name a resume was uploaded under, from its file's path; null when it had none.
-export function fileNameOf(filePath: string): string | null {
-  const name = filePath.slice(filePath.indexOf("/") + 1);
-  if (!name) return null;
-  return name.replace(/(?:=[0-9A-F]{2})+/g, (run) => Buffer.from(run.replaceAll("=", ""), "hex").toString("utf8"));
-}
-
-function encodeName(name: string): string {
+  const name = (fileName ?? "")
+    .split(/[\\/]/)
+    .pop()!
+    .replace(/[\u0000-\u001f\u007f]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 255);
   let encoded = "";
   for (const char of name) {
     const part = KEPT.test(char)
@@ -39,5 +24,12 @@ function encodeName(name: string): string {
     if (encoded.length + part.length > MAX_KEY_PART) break;
     encoded += part;
   }
-  return encoded;
+  return `${userId}/${/^\.*$/.test(encoded) ? `resume.${extension}` : encoded}`;
+}
+
+// The name a resume was uploaded under, from its file's path; null when it had none.
+export function fileNameOf(filePath: string): string | null {
+  const name = filePath.slice(filePath.indexOf("/") + 1);
+  if (!name) return null;
+  return name.replace(/(?:=[0-9A-F]{2})+/g, (run) => Buffer.from(run.replaceAll("=", ""), "hex").toString("utf8"));
 }

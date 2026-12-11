@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import { queryText } from "../ai/embeddings/texts.js";
 import { EducationSchema, LEVELS, readLevel, type ResumeProfile } from "../resumes/profile.js";
-import { educationLine, experienceGrade } from "./factChecks.js";
+import { experienceGrade } from "./factChecks.js";
 import { GRADE_WORDS } from "./signals.js";
 
 // A saved profile as scoring and the matches list read it. The education, experience and projects are the ones the user
@@ -59,6 +59,11 @@ const CONTACT = /\S+@\S+\.\S+|https?:\/\/\S+|www\.\S+|(?:\+\d{1,3}|\b0)[\d ()-]{
 // which can name them), and so is anything that looks like contact details.
 export function profileText(details: ProfileDetails): string {
   const roles = details.experience.map((role) => (role.company ? `${role.title} at ${role.company}` : role.title));
+  // "Bachelor of Nursing, Deakin University (2025)", or "(expected 2027)" while studying.
+  const education = details.education.map((entry) => {
+    const named = [entry.qualification, entry.institution].filter(Boolean).join(", ");
+    return entry.graduation_year === null ? named : `${named} (${entry.completed ? "" : "expected "}${entry.graduation_year})`;
+  });
   const projects = details.projects.map(
     (project) =>
       [project.name, cut(project.description, PROJECT_CHARS)].filter(Boolean).join(": ") +
@@ -66,7 +71,7 @@ export function profileText(details: ProfileDetails): string {
   );
   return [
     `Level: ${GRADE_WORDS[experienceGrade(details.level, details.years_experience)]}`,
-    details.education.length > 0 ? `Education: ${details.education.map(educationLine).join("; ")}` : "",
+    education.length > 0 ? `Education: ${education.join("; ")}` : "",
     details.skills.length > 0 ? `Skills: ${details.skills.join(", ")}` : "",
     roles.length > 0 ? `Experience: ${roles.join("; ")}` : "",
     projects.length > 0 ? `Projects: ${projects.join("; ")}` : "",

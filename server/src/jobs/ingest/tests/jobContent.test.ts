@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { paragraphKey } from "../adSections.js";
-import { changesOnRereading, contentKey, contentText, readFromTitleAndAd, storedRaw, withReadFacts } from "../jobContent.js";
+import { changesOnRereading, contentText, storedRaw, withReadFacts } from "../jobContent.js";
 
 // An ad long enough to keep: its duties and requirements, then the company's pitch.
 const DRIVER_AD = [
@@ -34,7 +35,7 @@ describe("withReadFacts", () => {
     assert.deepEqual(read.facts, { level: "mid" });
     assert.equal(typeof read.ad, "string");
     assert.doesNotMatch(read.ad as string, /family business/);
-    assert.equal(read.content_key, contentKey(contentText("Delivery Driver", read)!));
+    assert.equal(read.content_key, createHash("sha256").update(contentText("Delivery Driver", read)!).digest("hex"));
     assert.equal(withReadFacts("Delivery Driver", { ...raw }).content_key, read.content_key);
     assert.notEqual(withReadFacts("Courier", raw).content_key, read.content_key);
   });
@@ -122,7 +123,7 @@ describe("changesOnRereading", () => {
 
   it("gives nothing for a job the current rules read the same, and only what changed otherwise", () => {
     const raw = { description: "Join our team." };
-    const read = readFromTitleAndAd("Intermediate Accountant", raw, null);
+    const read = withReadFacts("Intermediate Accountant", raw);
     assert.equal(changesOnRereading(job("Intermediate Accountant", { ...raw, ...read, ad: "kept" })), null);
     const stale = { ...raw, ...read, facts: {}, ad: "kept" };
     assert.deepEqual(changesOnRereading(job("Intermediate Accountant", stale)), { facts: read.facts });

@@ -33,19 +33,18 @@ export function saysApplicationsClosed(raw: unknown): boolean {
   const text = jobDescription(raw, MAX_DESCRIPTION_CHARS);
   if (CLOSED_DESCRIPTION.some((pattern) => pattern.test(text))) return true;
   return [...text.matchAll(CLOSING)].some(([, after]) => {
-    const closes = closingDate(after!);
+    const dayFirst = after!.match(DAY_MONTH_YEAR);
+    const monthFirst = after!.match(MONTH_DAY_YEAR);
+    const numeric = after!.match(NUMERIC_DATE);
+    const closes = dayFirst
+      ? validDate(Number(dayFirst[3]), MONTHS.indexOf(dayFirst[2]!.toLowerCase()), Number(dayFirst[1]))
+      : monthFirst
+        ? validDate(Number(monthFirst[3]), MONTHS.indexOf(monthFirst[1]!.toLowerCase()), Number(monthFirst[2]))
+        : numeric
+          ? validDate(Number(numeric[3]), Number(numeric[2]) - 1, Number(numeric[1]))
+          : null;
     return closes !== null && Date.now() - closes > CLOSED_AFTER_MS;
   });
-}
-
-function closingDate(text: string): number | null {
-  const dayFirst = text.match(DAY_MONTH_YEAR);
-  if (dayFirst) return validDate(Number(dayFirst[3]), MONTHS.indexOf(dayFirst[2]!.toLowerCase()), Number(dayFirst[1]));
-  const monthFirst = text.match(MONTH_DAY_YEAR);
-  if (monthFirst) return validDate(Number(monthFirst[3]), MONTHS.indexOf(monthFirst[1]!.toLowerCase()), Number(monthFirst[2]));
-  const numeric = text.match(NUMERIC_DATE);
-  if (numeric) return validDate(Number(numeric[3]), Number(numeric[2]) - 1, Number(numeric[1]));
-  return null;
 }
 
 function validDate(year: number, month: number, day: number): number | null {

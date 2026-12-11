@@ -20,13 +20,151 @@ const EARLIEST_POSTING = Date.parse("2000-01-01T00:00:00Z");
 // What a fetcher puts on its job: the metadata. Workday's list says "Posted 3 Days Ago" and the fetcher drops it from
 // raw_data, so the fetcher passes it as postedOnText.
 export function withMetadata(board: JobBoard, raw: unknown, title: string, postedOnText?: string | null): { metadata: JobMetadata } {
-  const fields = boardFields(board, isRecord(raw) ? raw : {}, postedOnText);
+  // The board's own fields.
+  const record = isRecord(raw) ? raw : {};
+  let fields: { workMode: WorkMode | null; employment: EmploymentType | null; posted: string | null; locationText: string | null };
+  switch (board) {
+    case "ashby":
+      fields = {
+        workMode: workModeFromText(record.workplaceType),
+        employment: employmentFromText(record.employmentType),
+        posted: dateText(record.publishedAt),
+        locationText: text(record.location),
+      };
+      break;
+    case "bamboohr":
+      fields = {
+        // BambooHR's location types: 0 in the office, 1 remote, 2 hybrid.
+        workMode: ({ "0": "on_site", "1": "remote", "2": "hybrid" } as const)[String(record.locationType)] ?? null,
+        employment: employmentFromText(record.employmentStatusLabel ?? record.employmentType),
+        posted: null, // the list gives no dates
+        locationText: null,
+      };
+      break;
+    case "greenhouse": {
+      // Custom fields each company names itself: "Employment Type", "Time Type", "Workplace Type", "Location Type".
+      const meta = records(record.metadata).map((entry) => [String(entry.name ?? ""), entry.value] as const);
+      fields = {
+        workMode: single(
+          meta.filter(([name]) => /^(workplace|location|work|remote) type$/i.test(name)).map(([, value]) => workModeFromText(value)),
+        ),
+        employment: single(
+          meta
+            .filter(([name]) => /^(employment|time|employee|job|contract|employment contract) type$|^type of contract$/i.test(name))
+            .map(([, value]) => employmentFromText(value)),
+        ),
+        posted: dateText(record.first_published),
+        locationText: isRecord(record.location) ? text(record.location.name) : null,
+      };
+      break;
+    }
+    case "jobadder": {
+      // details: category, sometimes a sub-category, then the location, then the work type ("Casual").
+      const details = strings(record.details);
+      fields = {
+        workMode: null,
+        employment: details.length >= 2 ? employmentFromText(details.at(-1)) : null,
+        posted: dateText(record.date),
+        locationText: details.length >= 2 ? details.at(-2)! : null,
+      };
+      break;
+    }
+    case "lever": {
+      const categories = isRecord(record.categories) ? record.categories : {};
+      fields = {
+        workMode: workModeFromText(record.workplaceType),
+        employment: employmentFromText(categories.commitment),
+        posted: dateText(record.createdAt), // Lever's only date: when the posting was created
+        locationText: text(categories.location),
+      };
+      break;
+    }
+    case "oracle":
+      // JobSchedule ("Full time") comes with the ad, not the listing; WorkplaceType is "Hybrid", "On-site" or blank.
+      fields = {
+        workMode: workModeFromText(record.workplace_type),
+        employment: employmentFromText(record.job_schedule),
+        posted: dateText(record.posted_date),
+        locationText: text(record.location),
+      };
+      break;
+    case "pageup":
+      // The listing gives a job's place, level or salary and closing time: no job type or posting date.
+      fields = { workMode: null, employment: null, posted: null, locationText: text(record.location) };
+      break;
+    case "prosple": {
+      // Prosple's opportunity types ("Graduate Job", "Internship") and work mode (ON_SITE, HYBRID, REMOTE); its role is
+      // dated when applications opened, else (not open yet) when Prosple added it.
+      const opened = dateText(record.applications_open);
+      fields = {
+        workMode: workModeFromText(record.work_mode),
+        employment: employmentFromText(strings(record.opportunity_types).join(" ")),
+        posted: opened && Date.parse(opened) <= Date.now() ? opened : dateText(record.created),
+        locationText: strings(record.locations).join("; ") || null,
+      };
+      break;
+    }
+    case "rippling": {
+      const modes = [...new Set(records(record.locations).map((place) => workModeFromText(place.workplaceType)))];
+      fields = {
+        workMode: modes.length === 1 ? (modes[0] ?? null) : null,
+        employment: null, // the list gives no job type
+        posted: null, // nor a date
+        locationText: null, // each location has its own workplaceType, so its name says nothing more
+      };
+      break;
+    }
+    case "smartrecruiters": {
+      // SmartRecruiters marks a location remote or hybrid; neither is its on-site.
+      const location = isRecord(record.location) ? record.location : {};
+      const known = typeof location.remote === "boolean" && typeof location.hybrid === "boolean";
+      const workMode = location.remote === true ? "remote" : location.hybrid === true ? "hybrid" : known ? "on_site" : null;
+      fields = {
+        workMode: location.remote === true && location.hybrid === true ? null : workMode,
+        employment: employmentFromText(isRecord(record.typeOfEmployment) ? record.typeOfEmployment.label : null),
+        posted: dateText(record.releasedDate),
+        locationText: text(location.fullLocation),
+      };
+      break;
+    }
+    case "teamtailor": {
+      const posting = isRecord(record._jobposting) ? record._jobposting : {};
+      fields = {
+        workMode: posting.jobLocationType === "TELECOMMUTE" ? "remote" : null,
+        employment: employmentFromText(posting.employmentType),
+        posted: dateText(record.date_published) ?? dateText(posting.datePosted),
+        locationText: null,
+      };
+      break;
+    }
+    case "workable":
+      fields = {
+        // telecommuting false doesn't say on-site: a hybrid job has it false too.
+        workMode: record.telecommuting === true ? "remote" : null,
+        employment: employmentFromText(record.employment_type),
+        posted: dateText(record.published_on) ?? dateText(record.created_at),
+        locationText: [text(record.city), ...records(record.locations).map((place) => text(place.city))].filter(Boolean).join("; ") || null,
+      };
+      break;
+    case "workday":
+      fields = {
+        workMode: workModeFromText(record.remoteType),
+        employment: employmentFromText(record.timeType),
+        posted: postedDaysAgo(postedOnText),
+        locationText: text(record.locationsText),
+      };
+      break;
+  }
+
   // Location text names a mode only when it says hybrid or remote ("Remote - Australia", "Hybrid - Sydney").
   const locationMode = workModeFromText(fields.locationText);
   const workMode = fields.workMode ?? (locationMode === "on_site" ? null : locationMode);
-  const employmentType = employmentFromTitle(title) ?? fields.employment;
+  // A title says intern or graduate even when the board's type says full-time: "2028 Technology Graduate Program".
+  const titleWords = spaced(title) ?? "";
+  const titleType = /\bintern(ship)?s?\b/.test(titleWords) ? "internship" : /\bgraduate\b|\bgrads?\b/.test(titleWords) ? "graduate" : null;
+  const employmentType = titleType ?? fields.employment;
   // The ad is read only when the board's fields and title leave something empty.
-  const ad = workMode && employmentType ? "" : (spaced(jobDescription(raw, Infinity)) ?? "");
+  const ad = workMode && employmentType ? "" : (spaced(jobDescription(raw)) ?? "");
   const posted = fields.posted ? Date.parse(fields.posted) : NaN;
   return {
     metadata: {
@@ -39,134 +177,8 @@ export function withMetadata(board: JobBoard, raw: unknown, title: string, poste
 
 // What a job's ad says outright of its work mode and job type.
 export function adMetadata(raw: unknown): Pick<JobMetadata, "workMode" | "employmentType"> {
-  const words = spaced(jobDescription(raw, Infinity)) ?? "";
+  const words = spaced(jobDescription(raw)) ?? "";
   return { workMode: workModeFromAd(words), employmentType: employmentFromAd(words) };
-}
-
-function boardFields(
-  board: JobBoard,
-  raw: Record<string, unknown>,
-  postedOnText: string | null | undefined,
-): { workMode: WorkMode | null; employment: EmploymentType | null; posted: string | null; locationText: string | null } {
-  switch (board) {
-    case "ashby":
-      return {
-        workMode: workModeFromText(raw.workplaceType),
-        employment: employmentFromText(raw.employmentType),
-        posted: dateText(raw.publishedAt),
-        locationText: text(raw.location),
-      };
-    case "bamboohr":
-      return {
-        // BambooHR's location types: 0 in the office, 1 remote, 2 hybrid.
-        workMode: ({ "0": "on_site", "1": "remote", "2": "hybrid" } as const)[String(raw.locationType)] ?? null,
-        employment: employmentFromText(raw.employmentStatusLabel ?? raw.employmentType),
-        posted: null, // the list gives no dates
-        locationText: null,
-      };
-    case "greenhouse": {
-      // Custom fields each company names itself: "Employment Type", "Time Type", "Workplace Type", "Location Type".
-      const meta = records(raw.metadata).map((entry) => [String(entry.name ?? ""), entry.value] as const);
-      return {
-        workMode: single(
-          meta.filter(([name]) => /^(workplace|location|work|remote) type$/i.test(name)).map(([, value]) => workModeFromText(value)),
-        ),
-        employment: single(
-          meta
-            .filter(([name]) => /^(employment|time|employee|job|contract|employment contract) type$|^type of contract$/i.test(name))
-            .map(([, value]) => employmentFromText(value)),
-        ),
-        posted: dateText(raw.first_published),
-        locationText: isRecord(raw.location) ? text(raw.location.name) : null,
-      };
-    }
-    case "jobadder": {
-      // details: category, sometimes a sub-category, then the location, then the work type ("Casual").
-      const details = strings(raw.details);
-      return {
-        workMode: null,
-        employment: details.length >= 2 ? employmentFromText(details.at(-1)) : null,
-        posted: dateText(raw.date),
-        locationText: details.length >= 2 ? details.at(-2)! : null,
-      };
-    }
-    case "lever": {
-      const categories = isRecord(raw.categories) ? raw.categories : {};
-      return {
-        workMode: workModeFromText(raw.workplaceType),
-        employment: employmentFromText(categories.commitment),
-        posted: dateText(raw.createdAt), // Lever's only date: when the posting was created
-        locationText: text(categories.location),
-      };
-    }
-    case "oracle":
-      // JobSchedule ("Full time") comes with the ad, not the listing; WorkplaceType is "Hybrid", "On-site" or blank.
-      return {
-        workMode: workModeFromText(raw.workplace_type),
-        employment: employmentFromText(raw.job_schedule),
-        posted: dateText(raw.posted_date),
-        locationText: text(raw.location),
-      };
-    case "pageup":
-      // The listing gives a job's place, level or salary and closing time: no job type or posting date.
-      return { workMode: null, employment: null, posted: null, locationText: text(raw.location) };
-    case "prosple": {
-      // Prosple's opportunity types ("Graduate Job", "Internship") and work mode (ON_SITE, HYBRID, REMOTE); its role is
-      // dated when applications opened, else (not open yet) when Prosple added it.
-      const opened = dateText(raw.applications_open);
-      return {
-        workMode: workModeFromText(raw.work_mode),
-        employment: employmentFromText(strings(raw.opportunity_types).join(" ")),
-        posted: opened && Date.parse(opened) <= Date.now() ? opened : dateText(raw.created),
-        locationText: strings(raw.locations).join("; ") || null,
-      };
-    }
-    case "rippling": {
-      const modes = [...new Set(records(raw.locations).map((place) => workModeFromText(place.workplaceType)))];
-      return {
-        workMode: modes.length === 1 ? (modes[0] ?? null) : null,
-        employment: null, // the list gives no job type
-        posted: null, // nor a date
-        locationText: null, // each location has its own workplaceType, so its name says nothing more
-      };
-    }
-    case "smartrecruiters": {
-      // SmartRecruiters marks a location remote or hybrid; neither is its on-site.
-      const location = isRecord(raw.location) ? raw.location : {};
-      const known = typeof location.remote === "boolean" && typeof location.hybrid === "boolean";
-      const workMode = location.remote === true ? "remote" : location.hybrid === true ? "hybrid" : known ? "on_site" : null;
-      return {
-        workMode: location.remote === true && location.hybrid === true ? null : workMode,
-        employment: employmentFromText(isRecord(raw.typeOfEmployment) ? raw.typeOfEmployment.label : null),
-        posted: dateText(raw.releasedDate),
-        locationText: text(location.fullLocation),
-      };
-    }
-    case "teamtailor": {
-      const posting = isRecord(raw._jobposting) ? raw._jobposting : {};
-      return {
-        workMode: posting.jobLocationType === "TELECOMMUTE" ? "remote" : null,
-        employment: employmentFromText(posting.employmentType),
-        posted: dateText(raw.date_published) ?? dateText(posting.datePosted),
-        locationText: null,
-      };
-    }
-    case "workable":
-      return {
-        // telecommuting false doesn't say on-site: a hybrid job has it false too.
-        workMode: raw.telecommuting === true ? "remote" : null,
-        employment: employmentFromText(raw.employment_type),
-        posted: dateText(raw.published_on) ?? dateText(raw.created_at),
-        locationText: [text(raw.city), ...records(raw.locations).map((place) => text(place.city))].filter(Boolean).join("; ") || null,
-      };
-    case "workday":
-      return {
-        workMode: workModeFromText(raw.remoteType),
-        employment: employmentFromText(raw.timeType),
-        posted: postedDaysAgo(postedOnText),
-        locationText: text(raw.locationsText),
-      };
-  }
 }
 
 // "Posted 3 Days Ago" as that day (midnight UTC, as the fetcher dates it). "Posted 30+ Days Ago" is only a bound: null.
@@ -231,14 +243,6 @@ function workModeFromAd(words: string): WorkMode | null {
   const remote = AD_REMOTE.test(words);
   if (hybrid === remote) return null;
   return hybrid ? "hybrid" : "remote";
-}
-
-// A title says intern or graduate even when the board's type says full-time: "2028 Technology Graduate Program".
-export function employmentFromTitle(title: string): EmploymentType | null {
-  const words = spaced(title) ?? "";
-  if (/\bintern(ship)?s?\b/.test(words)) return "internship";
-  if (/\bgraduate\b|\bgrads?\b/.test(words)) return "graduate";
-  return null;
 }
 
 // An ISO date, a date-time or epoch milliseconds, as ISO text.

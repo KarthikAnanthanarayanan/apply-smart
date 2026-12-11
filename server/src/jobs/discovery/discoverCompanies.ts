@@ -6,7 +6,7 @@ import { fetchJobs } from "../boards/index.js";
 import { isTransientFailure, type JobBoard } from "../boards/shared/http.js";
 import { withBoardTurn } from "../boards/shared/boardTurn.js";
 import { errorMessage } from "../../shared/errors.js";
-import { normaliseCompanyName, tidyName } from "../companyNames.js";
+import { normaliseCompanyName } from "../companyNames.js";
 
 // For getting latest snapshot
 const CC_INDEXES_URL = "https://data.commoncrawl.org/cc-index/collections";
@@ -93,16 +93,6 @@ const NON_COMPANY_SEGMENTS = new Set([
   "terms",
 ]);
 
-// The pause before verify tries again the boards that failed for a passing reason
-export const VERIFY = { retryPauseMs: 60_000 };
-
-// Check whether its private board (e.g. jobs for workday themselves)
-export function isPrivateBoard(boardId: string): boolean {
-  return /internal|confidential|referral|redeploy|displaced|employees-?only|non-?compet|non-?public|hidden|link-?only/i.test(
-    boardId.split("/").pop()!,
-  );
-}
-
 let lastCcRequestEndedAt = 0; // global variable for timing for rate-limits
 
 // Sends a GET request to CC with ratelimits: a second between requests, and up to 5 attempts
@@ -180,7 +170,7 @@ export async function verifyCandidates(candidates: { job_board: JobBoard; compan
   for (let pass = 1; pass <= 2 && toFetch.length > 0; pass++) {
     if (pass === 2) {
       console.log(`${toFetch.length} boards failed for a passing reason, trying them again`);
-      await sleep(VERIFY.retryPauseMs);
+      await sleep(60_000);
     }
 
     const retry: typeof candidates = [];
@@ -190,9 +180,17 @@ export async function verifyCandidates(candidates: { job_board: JobBoard; compan
         const result = await withBoardTurn(job_board, () => fetchJobs(job_board, company_board_id));
         if (pass === 1 && !result.ok && isTransientFailure(result)) retry.push(candidate);
         else if (!result.ok) skipped++;
-        // Named by the board, else by its board id tidied.
-        else if (result.jobs.some((job) => job.country === "Australia"))
-          kept.push({ ...candidate, name: (result.companyName && normaliseCompanyName(result.companyName)) || tidyName(job_board, company_board_id) });
+        else if (result.jobs.some((job) => job.country === "Australia")) {
+          // Named by the board, else by its board id tidied: "fulton_hogan" -> "Fulton Hogan",
+          // "nvidia.wd5/NVIDIAExternalCareerSite" -> "Nvidia".
+          const tidied = (job_board === "workday" ? company_board_id.split(".")[0]! : company_board_id)
+            .replace(/[-_]+/g, " ")
+            .trim()
+            .split(/\s+/)
+            .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+            .join(" ");
+          kept.push({ ...candidate, name: (result.companyName && normaliseCompanyName(result.companyName)) || tidied });
+        }
       }),
     );
     toFetch = retry;
@@ -260,11 +258,13 @@ export async function discoverCompanies(): Promise<void> {
   // The snapshot isn't recorded as processed, so the queue's retry, or next week's run, searches it again.
   if (stillFailed > 0) throw new Error(`${indexId}: ${stillFailed} of ${failedBlocks.length} failed blocks still failed on retry`);
 
-  // Every board not saved yet, once
+  // Every board not saved yet, once, leaving out private boards (internal, referral or unlisted hiring: "spgi_internal",
+  // "Employee_Referrals", "linkonly")
   const candidates = new Map<string, { job_board: JobBoard; company_board_id: string }>();
+  const privateBoard = /internal|confidential|referral|redeploy|displaced|employees-?only|non-?compet|non-?public|hidden|link-?only/i;
   for (const { jobBoard, url } of found) {
     const boardId = boardIdFrom(jobBoard, url);
-    if (!boardId || isPrivateBoard(boardId)) continue;
+    if (!boardId || privateBoard.test(boardId.split("/").pop()!)) continue;
     const key = `${jobBoard}:${boardId.toLowerCase()}`;
     if (!candidates.has(key) && !saved.has(key)) candidates.set(key, { job_board: jobBoard, company_board_id: boardId });
   }

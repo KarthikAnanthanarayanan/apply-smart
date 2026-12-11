@@ -1,72 +1,33 @@
-import { loadProfileForScoring, saveProfileEmbedding } from "../../../database/queries/profiles.js";
+import { loadProfileForScoring } from "../../../database/queries/profiles.js";
 import { normaliseTitle } from "../../../database/queries/titles.js";
-import { embedProfile, embedRoleSummaries, embedTitles } from "../ai/embeddings/embeddings.js";
+import { embedNew, embedTitles } from "../ai/embeddings/embeddings.js";
+import { queryText, toVector } from "../ai/embeddings/texts.js";
+import { embedContent } from "../ai/llm/client/embed.js";
 import type { ResumeProfile } from "../resumes/profile.js";
 import { loadLatestResumeProfile } from "../resumes/resumes.js";
 import { query } from "../shared/database.js";
 import { errorMessage } from "../shared/errors.js";
-import { personGrade, type CandidateFacts } from "./factChecks.js";
+import { personGrade } from "./factChecks.js";
 import { profileDetails, profileHash, profileText, ScoringProfileSchema, type ScoringProfile } from "./profileText.js";
-import type { Queryable } from "./shortlist.js";
-import { cleanTitle, roleSummaryText } from "./signals.js";
+import { cleanTitle, GRADE_WORDS, summaryText } from "./signals.js";
 
 // What a scoring run compares, made when the user confirms their profile so the run itself is SQL and calls no AI:
 // each role's summary (signals.ts: the role, its field and the user's grade) in role_summaries and its title
 // (cleanTitle) in title_embeddings, each with its embedding, made once for every user with it; the user's roles with
 // their summaries on their profile, in their order; and the embedding of their profile's text.
 
-// Each of the user's roles' summary, in their order: a role written two ways that normalise alike has one summary.
-export function roleSummaries(wanted: string[], candidate: Pick<CandidateFacts, "level" | "yearsExperience">): string[] {
-  const titles = [...new Set(wanted.map(normaliseTitle).filter(Boolean))];
-  const grade = personGrade(candidate, titles);
-  const summaryOf = new Map(titles.map((title) => [title, roleSummaryText(title, grade)]));
-  return wanted.map((role) => summaryOf.get(normaliseTitle(role))!);
-}
-
-export interface UserRole {
-  title: string; // as the user wrote it
-  summary: string | null; // null when it couldn't be embedded
-}
-
-// Saves the user's roles, in this order, each with its summary.
-export async function saveUserRoles(db: Queryable, userId: string, roles: UserRole[]): Promise<void> {
-  await db.query("update profiles set wanted_roles = $2::text[], role_summaries = $3::text[] where id = $1", [
-    userId,
-    roles.map((role) => role.title),
-    roles.map((role) => role.summary),
-  ]);
-}
-
-// Database and embedding calls, passed in so tests can run without them.
-export const preparingDeps = {
-  loadLatestResumeProfile,
-  embedRoleSummaries: (summaries: string[]) => embedRoleSummaries(summaries),
-  embedTitles: (titles: string[]) => embedTitles(titles),
-  embedProfile: (text: string) => embedProfile(text),
-  saveProfileEmbedding,
-  saveUserRoles: (userId: string, roles: UserRole[]) => saveUserRoles({ query }, userId, roles),
-};
-
-type ConfirmedFields = Pick<ScoringProfile, "wanted_roles" | "level"> & {
-  education?: ScoringProfile["education"];
-  experience?: ScoringProfile["experience"];
-  projects?: ScoringProfile["projects"];
-};
-// What was saved before: the roles' summaries and the profile embedding's hash.
-type Saved = { wanted_roles?: string[] | null; role_summaries?: (string | null)[] | null; profile_hash?: string | null } | null;
-
 // Makes what scoring compares for the user's confirmed profile, embedding only what's new: a summary role_summaries
 // doesn't have, a title title_embeddings doesn't, and the profile's text when its embedding is of other text. A role
 // whose summary or title couldn't be embedded is saved without a summary, and the next confirm tries again. changed: a
 // role's summary or the profile's embedding is new, so the user's matches change with it.
+// saved: the roles' summaries and the profile embedding's hash saved before.
 export async function prepareScoring(
   userId: string,
-  profile: ConfirmedFields,
-  saved: Saved,
-  deps = preparingDeps,
+  profile: Pick<ScoringProfile, "wanted_roles" | "level"> & Partial<Pick<ScoringProfile, "education" | "experience" | "projects">>,
+  saved: { wanted_roles?: string[] | null; role_summaries?: (string | null)[] | null; profile_hash?: string | null } | null,
 ): Promise<{ changed: boolean; errors: string[] }> {
   const errors: string[] = [];
-  const parsed: ResumeProfile | null = await deps.loadLatestResumeProfile(userId).catch((err) => {
+  const parsed: ResumeProfile | null = await loadLatestResumeProfile(userId).catch((err) => {
     errors.push(`loading their resume failed: ${errorMessage(err)}`);
     return null;
   });
@@ -79,7 +40,11 @@ export async function prepareScoring(
     },
     parsed,
   );
-  const summaries = roleSummaries(profile.wanted_roles, { level: details.level, yearsExperience: details.years_experience });
+  // Each role's summary, in the user's order, at their grade: a role written two ways that normalise alike has one.
+  const normalised = [...new Set(profile.wanted_roles.map(normaliseTitle).filter(Boolean))];
+  const grade = personGrade({ level: details.level, yearsExperience: details.years_experience }, normalised);
+  const summaryOf = new Map(normalised.map((title) => [title, summaryText(title, GRADE_WORDS[grade] ?? "any")]));
+  const summaries = profile.wanted_roles.map((role) => summaryOf.get(normaliseTitle(role))!);
   const text = profileText(details);
   const hash = profileHash(text);
 
@@ -97,13 +62,17 @@ export async function prepareScoring(
       },
     );
   const [stored, storedTitles, embeddedProfile] = await Promise.all([
-    storedAfter("role summaries", deps.embedRoleSummaries(summaries)),
-    storedAfter("role titles", deps.embedTitles(titles)),
+    // A summary is embedded only when it's new: the first user with it confirming their profile embeds it, once, as job
+    // summaries are, so the two compare.
+    storedAfter("role summaries", embedNew(summaries, "role_summaries", "summary", "role summaries", null)),
+    storedAfter("role titles", embedTitles(titles)),
     hash === saved?.profile_hash
       ? false
-      : deps
-          .embedProfile(text)
-          .then((embedding) => deps.saveProfileEmbedding(userId, embedding, hash))
+      : // The query job contents are compared with.
+        embedContent([queryText(text)])
+          .then(([vector]) =>
+            query("update profiles set profile_embedding = $2, profile_hash = $3 where id = $1", [userId, toVector(vector!), hash]),
+          )
           .then(
             () => true,
             (err) => {
@@ -117,31 +86,27 @@ export async function prepareScoring(
     title,
     summary: stored.has(summaries[i]!) && storedTitles.has(titles[i]!) ? summaries[i]! : null,
   }));
-  await deps.saveUserRoles(userId, roles);
+  await query("update profiles set wanted_roles = $2::text[], role_summaries = $3::text[] where id = $1", [
+    userId,
+    roles.map((role) => role.title),
+    roles.map((role) => role.summary),
+  ]);
   const before = new Map((saved?.wanted_roles ?? []).map((title, i) => [title, saved?.role_summaries?.[i] ?? null]));
   const summaryChanged = roles.some((role) => before.get(role.title) !== role.summary);
   return { changed: embeddedProfile || summaryChanged, errors };
 }
 
-// The users with a role whose summary isn't worked out: any whose embedding failed when they confirmed, or whose
-// summaries a migration cleared.
-async function loadUsersMissingSummaries(): Promise<string[]> {
+// Works out the summaries scoring is missing, at the worker's start, so no run scores a role without one for long: of the
+// users with a role whose summary isn't worked out, any whose embedding failed when they confirmed, or whose summaries
+// a migration cleared.
+export async function fillMissingSummaries(): Promise<{ users: number; errors: string[] }> {
   const { rows } = await query<{ id: string }>("select id from profiles where array_position(role_summaries, null) is not null", []);
-  return rows.map((row) => row.id);
-}
-
-// Works out the summaries scoring is missing, at the worker's start, so no run scores a role without one for long.
-export async function fillMissingSummaries(
-  loadUsers = loadUsersMissingSummaries,
-  loadProfile: (userId: string) => Promise<unknown> = loadProfileForScoring,
-  deps = preparingDeps,
-): Promise<{ users: number; errors: string[] }> {
-  const users = await loadUsers();
+  const users = rows.map((row) => row.id);
   const errors: string[] = [];
   for (const userId of users) {
-    const profile = ScoringProfileSchema.safeParse(await loadProfile(userId));
+    const profile = ScoringProfileSchema.safeParse(await loadProfileForScoring(userId));
     if (!profile.success) continue;
-    const prepared = await prepareScoring(userId, profile.data, profile.data, deps);
+    const prepared = await prepareScoring(userId, profile.data, profile.data);
     errors.push(...prepared.errors.map((error) => `user ${userId}: ${error}`));
   }
   return { users: users.length, errors };

@@ -11,9 +11,10 @@ import pg from "pg";
 
 const MIGRATIONS_DIR = path.resolve(import.meta.dirname, "../../../database/migrations");
 
-function parseArgs(argv: string[]): { env: string; dryRun: boolean } {
+async function main(): Promise<void> {
   let env = "local";
   let dryRun = false;
+  const argv = process.argv.slice(2);
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
     if (arg === "--dry-run") dryRun = true;
@@ -21,11 +22,6 @@ function parseArgs(argv: string[]): { env: string; dryRun: boolean } {
     else if (arg.startsWith("--env=")) env = arg.slice("--env=".length);
     else throw new Error(`Unknown argument "${arg}". Usage: npm run migrate -- [--env local|production] [--dry-run]`);
   }
-  return { env, dryRun };
-}
-
-async function main(): Promise<void> {
-  const { env, dryRun } = parseArgs(process.argv.slice(2));
   process.env.APP_ENV = env;
   const { appEnv, envFile } = await import("../../../database/env.js");
   const { DATABASE_URL } = process.env;

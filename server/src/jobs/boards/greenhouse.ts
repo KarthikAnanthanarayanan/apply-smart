@@ -65,20 +65,17 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
     },
     nameOnPage(`https://job-boards.greenhouse.io/${encodeURIComponent(companyBoardId)}`, pageName),
     // A board named for its use ("Teneo external feed for LinkedIn", "Third-Party Job Posts") still says the company
-    // in its own text: the words of its name or a job's introduction that spell the start of its id.
-    boardIdIn(res.body.jobs, companyBoardId),
+    // in its own text: the words of its name or a job's introduction that spell the start of its id. The introduction is
+    // the first 500 characters of the job's content (entity-encoded HTML) as text, where a company says who it is.
+    spelledName(
+      records(res.body.jobs)
+        .slice(0, 3)
+        .flatMap((job) => [
+          stringOrNull(job.company_name),
+          cleanName(cleanName(job.content)?.replace(/<[^>]*>/g, " "))?.slice(0, 500) ?? null,
+        ]),
+      wordKey(companyBoardId),
+      true,
+    ),
   ]);
-}
-
-function boardIdIn(jobs: unknown[], companyBoardId: string): string | null {
-  const texts = records(jobs)
-    .slice(0, 3)
-    .flatMap((job) => [stringOrNull(job.company_name), introduction(stringOrNull(job.content))]);
-  return spelledName(texts, wordKey(companyBoardId), true);
-}
-
-// A job's content (entity-encoded HTML) as text, its first 500 characters: the introduction, where a company says
-// who it is.
-function introduction(content: string | null): string | null {
-  return cleanName(cleanName(content)?.replace(/<[^>]*>/g, " "))?.slice(0, 500) ?? null;
 }

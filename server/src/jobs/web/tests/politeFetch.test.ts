@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { isPublicHost, MAX_PER_HOST, parseCrawlDelay, parseRobots, politeGet, robotsAllow } from "../politeFetch.js";
+import { isPublicHost, MAX_PER_HOST, politeGet } from "../politeFetch.js";
 
 const realFetch = globalThis.fetch;
 afterEach(() => {
@@ -21,40 +21,44 @@ function serve(handler: (url: string) => Response | Promise<Response>, sent: Sen
   return sent;
 }
 
+let robotsSites = 0;
+// Whether politeGet fetches path from a new site whose robots.txt is robots.
+async function allowed(robots: string, path: string): Promise<boolean> {
+  serve((url) => new Response(url.endsWith("/robots.txt") ? robots : "ok"));
+  return (await politeGet(`https://robots${++robotsSites}.example.com${path}`)).ok;
+}
+
 describe("robots.txt", () => {
-  it("reads only the * group, and the longest matching rule wins, Allow on a tie", () => {
-    const rules = parseRobots(
-      "User-agent: Googlebot\nDisallow: /\n\nUser-agent: *\nDisallow: /careers/\nAllow: /careers/jobs/\nDisallow: /*.pdf$\n",
-    );
-    assert.equal(robotsAllow(rules, "/"), true);
-    assert.equal(robotsAllow(rules, "/careers/search"), false);
-    assert.equal(robotsAllow(rules, "/careers/jobs/123"), true);
-    assert.equal(robotsAllow(rules, "/files/ad.pdf"), false);
-    assert.equal(robotsAllow(rules, "/files/ad.pdf?x=1"), true);
-    assert.equal(robotsAllow(parseRobots("User-agent: *\nAllow: /a\nDisallow: /a\n"), "/a"), true);
+  it("reads only the * group, and the longest matching rule wins, Allow on a tie", async () => {
+    const robots = "User-agent: Googlebot\nDisallow: /\n\nUser-agent: *\nDisallow: /careers/\nAllow: /careers/jobs/\nDisallow: /*.pdf$\n";
+    assert.equal(await allowed(robots, "/"), true);
+    assert.equal(await allowed(robots, "/careers/search"), false);
+    assert.equal(await allowed(robots, "/careers/jobs/123"), true);
+    assert.equal(await allowed(robots, "/files/ad.pdf"), false);
+    assert.equal(await allowed(robots, "/files/ad.pdf?x=1"), true);
+    assert.equal(await allowed("User-agent: *\nAllow: /a\nDisallow: /a\n", "/a"), true);
   });
 
-  it("keeps a group's rules when another agent shares the group, and ends the group at the next User-agent after rules", () => {
-    const shared = parseRobots("User-agent: *\nUser-agent: SomeBot\nDisallow: /private\n");
-    assert.equal(robotsAllow(shared, "/private/x"), false);
-    const two = parseRobots("User-agent: *\nDisallow: /private\n\nUser-agent: SomeBot\nDisallow: /\n");
-    assert.equal(robotsAllow(two, "/private/x"), false);
-    assert.equal(robotsAllow(two, "/jobs/1"), true, "SomeBot's Disallow: / isn't ours");
+  it("keeps a group's rules when another agent shares the group, and ends the group at the next User-agent after rules", async () => {
+    assert.equal(await allowed("User-agent: *\nUser-agent: SomeBot\nDisallow: /private\n", "/private/x"), false);
+    const two = "User-agent: *\nDisallow: /private\n\nUser-agent: SomeBot\nDisallow: /\n";
+    assert.equal(await allowed(two, "/private/x"), false);
+    assert.equal(await allowed(two, "/jobs/1"), true, "SomeBot's Disallow: / isn't ours");
   });
 
-  it("reads a rule with a comment after it, and any spacing around the colon", () => {
-    assert.equal(robotsAllow(parseRobots("User-agent: * # everyone\nDisallow: /private # staff only\n"), "/private/x"), false);
-    assert.equal(robotsAllow(parseRobots("user-agent:*\ndisallow :/private\n"), "/private/x"), false);
+  it("reads a rule with a comment after it, and any spacing around the colon", async () => {
+    assert.equal(await allowed("User-agent: * # everyone\nDisallow: /private # staff only\n", "/private/x"), false);
+    assert.equal(await allowed("user-agent:*\ndisallow :/private\n", "/private/x"), false);
   });
 
-  it("lets the longest match win whatever the order, and Allow win a tie whatever the order", () => {
-    assert.equal(robotsAllow(parseRobots("User-agent: *\nDisallow: /\nAllow: /jobs\n"), "/jobs/1"), true);
-    assert.equal(robotsAllow(parseRobots("User-agent: *\nAllow: /jobs\nDisallow: /jobs/private\n"), "/jobs/private/1"), false);
-    assert.equal(robotsAllow(parseRobots("User-agent: *\nDisallow: /a\nAllow: /a\n"), "/a"), true);
+  it("lets the longest match win whatever the order, and Allow win a tie whatever the order", async () => {
+    assert.equal(await allowed("User-agent: *\nDisallow: /\nAllow: /jobs\n", "/jobs/1"), true);
+    assert.equal(await allowed("User-agent: *\nAllow: /jobs\nDisallow: /jobs/private\n", "/jobs/private/1"), false);
+    assert.equal(await allowed("User-agent: *\nDisallow: /a\nAllow: /a\n", "/a"), true);
   });
 
-  it("Common Crawl's index robots.txt disallows us", () => {
-    assert.equal(robotsAllow(parseRobots("User-agent: *\nDisallow: /\n"), "/CC-MAIN-2026-40-index?url=x"), false);
+  it("Common Crawl's index robots.txt disallows us", async () => {
+    assert.equal(await allowed("User-agent: *\nDisallow: /\n", "/CC-MAIN-2026-40-index?url=x"), false);
   });
 });
 
@@ -251,22 +255,22 @@ describe("from the security review", () => {
     }
   });
 
-  it("matches a robots rule full of wildcards in linear time", () => {
-    const rules = parseRobots(`User-agent: *\nDisallow: /*a*a*a*a*a*a*a*a*a*a*a*a*X\n`);
+  it("matches a robots rule full of wildcards in linear time", async () => {
+    const robots = `User-agent: *\nDisallow: /*a*a*a*a*a*a*a*a*a*a*a*a*X\n`;
     const started = Date.now();
-    assert.equal(robotsAllow(rules, `/${"a".repeat(5000)}`), true);
+    assert.equal(await allowed(robots, `/${"a".repeat(5000)}`), true);
     assert.ok(Date.now() - started < 200, `${Date.now() - started}ms`);
-    assert.equal(robotsAllow(rules, `/${"a".repeat(20)}X`), false);
-    assert.equal(robotsAllow(parseRobots("User-agent: *\nDisallow: /a*b$\n"), "/axxb"), false);
-    assert.equal(robotsAllow(parseRobots("User-agent: *\nDisallow: /a*b$\n"), "/axxbc"), true);
-    assert.equal(robotsAllow(parseRobots("User-agent: *\nDisallow: /*.pdf$\n"), "/x.pdf.pdf"), false);
+    assert.equal(await allowed(robots, `/${"a".repeat(20)}X`), false);
+    assert.equal(await allowed("User-agent: *\nDisallow: /a*b$\n", "/axxb"), false);
+    assert.equal(await allowed("User-agent: *\nDisallow: /a*b$\n", "/axxbc"), true);
+    assert.equal(await allowed("User-agent: *\nDisallow: /*.pdf$\n", "/x.pdf.pdf"), false);
   });
 
-  it("compares percent-encoded paths decoded, as RFC 9309 says", () => {
-    const rules = parseRobots("User-agent: *\nDisallow: /admin\nDisallow: /caf%C3%A9\n");
-    assert.equal(robotsAllow(rules, "/%61dmin/x"), false);
-    assert.equal(robotsAllow(rules, "/café/menu"), false);
-    assert.equal(robotsAllow(rules, "/caf%c3%a9/menu"), false);
+  it("compares percent-encoded paths decoded, as RFC 9309 says", async () => {
+    const robots = "User-agent: *\nDisallow: /admin\nDisallow: /caf%C3%A9\n";
+    assert.equal(await allowed(robots, "/%61dmin/x"), false);
+    assert.equal(await allowed(robots, "/café/menu"), false);
+    assert.equal(await allowed(robots, "/caf%c3%a9/menu"), false);
   });
 
   it("stops reading a body past the size limit, even when no length is declared", async () => {
@@ -302,21 +306,20 @@ describe("from the security review", () => {
 });
 
 describe("from the fix review", () => {
-  it("weighs rules by their decoded length, and never decodes an escaped wildcard, end or invalid byte into a match", () => {
-    assert.equal(robotsAllow(parseRobots("User-agent: *\nDisallow: /admin/\nAllow: /%61dmin\n"), "/admin/secret"), false);
-    assert.equal(robotsAllow(parseRobots("User-agent: *\nDisallow: /admin\n"), "/admi%6E%FFx"), false);
-    const literal = parseRobots("User-agent: *\nDisallow: /x\nAllow: /x%2A$\n");
-    assert.equal(robotsAllow(literal, "/xyz"), false);
-    assert.equal(robotsAllow(literal, "/x%2A"), true);
+  it("weighs rules by their decoded length, and never decodes an escaped wildcard, end or invalid byte into a match", async () => {
+    assert.equal(await allowed("User-agent: *\nDisallow: /admin/\nAllow: /%61dmin\n", "/admin/secret"), false);
+    assert.equal(await allowed("User-agent: *\nDisallow: /admin\n", "/admi%6E%FFx"), false);
+    const literal = "User-agent: *\nDisallow: /x\nAllow: /x%2A$\n";
+    assert.equal(await allowed(literal, "/xyz"), false);
+    assert.equal(await allowed(literal, "/x%2A"), true);
   });
 });
 
 describe("Crawl-delay", () => {
-  it("reads the * group's delay only", () => {
-    assert.equal(parseCrawlDelay("User-agent: *\nCrawl-delay: 5\nDisallow: /api/\n"), 5_000);
-    assert.equal(parseCrawlDelay("User-agent: bedrockbot\nCrawl-delay: 60\n\nUser-agent: *\nDisallow: /me/\n"), 0);
-    assert.equal(parseCrawlDelay("User-agent: *\nCrawl-delay: 0.5\n"), 500);
-    assert.equal(parseCrawlDelay("User-agent: *\nCrawl-delay: soon\n"), 0);
+  it("reads the * group's delay only", async () => {
+    assert.equal(await allowed("User-agent: *\nCrawl-delay: 60\nDisallow: /api/\n", "/jobs"), false, "60s is too slow to read");
+    assert.equal(await allowed("User-agent: bedrockbot\nCrawl-delay: 60\n\nUser-agent: *\nDisallow: /me/\n", "/jobs"), true);
+    assert.equal(await allowed("User-agent: *\nCrawl-delay: soon\n", "/jobs"), true);
   });
 
   it("spaces requests to a host by the delay its robots.txt asks for", async () => {

@@ -103,21 +103,23 @@ export async function request(
 
   try {
     const body = await res.text();
-    return { ok: true, body: text ? body.replaceAll("\0", "") : JSON.parse(body, withoutNul) };
+    // Postgres can't store a NUL character in text or jsonb, so a job with one in any field failed to save every night.
+    if (text) return { ok: true, body: body.replaceAll("\0", "") };
+    return {
+      ok: true,
+      body: JSON.parse(body, (_key, value: unknown) => {
+        if (typeof value === "string") return value.includes("\0") ? value.replaceAll("\0", "") : value;
+        if (isRecord(value) && Object.keys(value).some((key) => key.includes("\0")))
+          return Object.fromEntries(Object.entries(value).map(([key, v]) => [key.replaceAll("\0", ""), v]));
+        return value;
+      }),
+    };
   } catch (err) {
     // The timeout covers reading the body too: a big board can run out of time mid-download.
     if (err instanceof Error && err.name === "TimeoutError")
       return { ok: false, reason: `${TIMED_OUT} after ${timeoutMs / 1000}s reading the response` };
     return { ok: false, reason: `${text ? NETWORK_ERROR : "invalid JSON"}: ${errorMessage(err)}` };
   }
-}
-
-// Postgres can't store a NUL character in text or jsonb, so a job with one in any field failed to save every night.
-function withoutNul(_key: string, value: unknown): unknown {
-  if (typeof value === "string") return value.includes("\0") ? value.replaceAll("\0", "") : value;
-  if (isRecord(value) && Object.keys(value).some((key) => key.includes("\0")))
-    return Object.fromEntries(Object.entries(value).map(([key, v]) => [key.replaceAll("\0", ""), v]));
-  return value;
 }
 
 // A web link, or null. A board's apply link is shown to users as a link, so a javascript: or data: one is dropped.

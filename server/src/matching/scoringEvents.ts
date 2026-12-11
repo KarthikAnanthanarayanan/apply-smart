@@ -2,7 +2,7 @@ import pg from "pg";
 import { query } from "../shared/database.js";
 import { requireEnv } from "../shared/env.js";
 import { errorMessage } from "../shared/errors.js";
-import { scoreMatches, type RunEvent, type ScoringResult } from "./scoreMatches.js";
+import { scoreMatches, type RunEvent } from "./scoreMatches.js";
 
 // How a scoring run tells the API what it's doing, so the API can stream it to the user (GET /matches/stream): the
 // worker sends each event with Postgres's NOTIFY on CHANNEL, and the API LISTENs. An event names the user and the run
@@ -16,38 +16,11 @@ export type ScoringEvent = { userId: string; runId: string } & (
   | { kind: "failed" }
 );
 
-// The longest NOTIFY payload Postgres takes is 8000 bytes; a saved event of 100 job ids is about 3,900.
-const MAX_PAYLOAD = 7900;
-
-// Sends the event to every listening API. It never throws: a run doesn't fail because nobody heard it.
-export async function notifyScoring(
-  event: ScoringEvent,
-  send: (payload: string) => Promise<unknown> = (payload) => query("select pg_notify($1, $2)", [CHANNEL, payload]),
-): Promise<void> {
-  const payload = JSON.stringify(event);
-  if (payload.length > MAX_PAYLOAD) {
-    console.error(`A scoring event of ${payload.length} characters is too long to send: ${payload.slice(0, 200)}`);
-    return;
-  }
-  await send(payload).catch((err) => console.warn(`Telling the API about user ${event.userId}'s scoring failed: ${errorMessage(err)}`));
-}
-
-export function readScoringEvent(payload: string | undefined): ScoringEvent | null {
-  try {
-    const event = JSON.parse(payload ?? "") as ScoringEvent;
-    return typeof event.userId === "string" && typeof event.runId === "string" && typeof event.kind === "string" ? event : null;
-  } catch {
-    return null;
-  }
-}
-
 // Listens for scoring events on its own connection for as long as the process runs, connecting again (after a pause)
 // whenever the connection drops. Events sent while it's away are lost: the stream checks pg-boss as well
 // (api/scoringStream.ts). stop() ends it.
-export function listenForScoring(
-  onEvent: (event: ScoringEvent) => void,
-  { connectionString = requireEnv("DATABASE_URL")[0], retryMs = 2_000 }: { connectionString?: string; retryMs?: number } = {},
-): { ready: Promise<void>; stop: () => Promise<void> } {
+export function listenForScoring(onEvent: (event: ScoringEvent) => void): { ready: Promise<void>; stop: () => Promise<void> } {
+  const [connectionString] = requireEnv("DATABASE_URL");
   let client: pg.Client | null = null;
   let stopped = false;
   let markReady: () => void = () => {};
@@ -56,8 +29,14 @@ export function listenForScoring(
     if (stopped) return;
     const next = new pg.Client({ connectionString });
     next.on("notification", (message) => {
-      const event = message.channel === CHANNEL ? readScoringEvent(message.payload) : null;
-      if (event) onEvent(event);
+      if (message.channel !== CHANNEL) return;
+      let event: ScoringEvent | null;
+      try {
+        event = JSON.parse(message.payload ?? "") as ScoringEvent | null;
+      } catch {
+        return; // not an event
+      }
+      if (typeof event?.userId === "string" && typeof event.runId === "string" && typeof event.kind === "string") onEvent(event);
     });
     const again = (err?: unknown) => {
       if (client !== next) return;
@@ -65,7 +44,7 @@ export function listenForScoring(
       next.end().catch(() => {});
       if (stopped) return;
       if (err) console.warn(`The scoring events connection dropped, connecting again: ${errorMessage(err)}`);
-      setTimeout(() => void connect(), retryMs).unref();
+      setTimeout(() => void connect(), 2_000).unref();
     };
     next.on("error", again);
     next.on("end", () => again());
@@ -92,20 +71,32 @@ export function listenForScoring(
 
 // Runs a user's scoring run (a pg-boss job: runId is its id), telling the API each step, then done, or failed when
 // it fails its last attempt. It throws when the run fails, so pg-boss tries it again.
-export async function scoreAndTell(
-  { userId, runId, lastAttempt, incremental = false }: { userId: string; runId: string; lastAttempt: boolean; incremental?: boolean },
-  {
-    score = (id, onEvent) => scoreMatches(id, undefined, { onEvent, incremental }),
-    notify = notifyScoring,
-  }: {
-    score?: (userId: string, onEvent: (event: RunEvent) => Promise<void>) => Promise<ScoringResult>;
-    notify?: (event: ScoringEvent) => Promise<void>;
-  } = {},
-): Promise<void> {
-  const tell = (event: RunEvent | { kind: "done" } | { kind: "failed" }) => notify({ userId, runId, ...event });
+export async function scoreAndTell({
+  userId,
+  runId,
+  lastAttempt,
+  incremental = false,
+}: {
+  userId: string;
+  runId: string;
+  lastAttempt: boolean;
+  incremental?: boolean;
+}): Promise<void> {
+  // Sends the event to every listening API. It never throws: a run doesn't fail because nobody heard it.
+  const tell = async (event: RunEvent | { kind: "done" } | { kind: "failed" }) => {
+    const payload = JSON.stringify({ userId, runId, ...event });
+    // The longest NOTIFY payload Postgres takes is 8000 bytes; a saved event of 100 job ids is about 3,900.
+    if (payload.length > 7900) {
+      console.error(`A scoring event of ${payload.length} characters is too long to send: ${payload.slice(0, 200)}`);
+      return;
+    }
+    await query("select pg_notify($1, $2)", [CHANNEL, payload]).catch((err) =>
+      console.warn(`Telling the API about user ${userId}'s scoring failed: ${errorMessage(err)}`),
+    );
+  };
   let failure: unknown = null;
   try {
-    const { errors } = await score(userId, tell);
+    const { errors } = await scoreMatches(userId, { onEvent: tell, incremental });
     if (errors.length > 0) failure = new Error(errors.join("\n"));
   } catch (err) {
     failure = err;

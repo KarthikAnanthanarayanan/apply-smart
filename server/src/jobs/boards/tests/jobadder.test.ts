@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { fetchDescription, fetchJobs, listedDate, readJobList } from "../jobadder.js";
+import { fetchDescription, fetchJobs, readJobList } from "../jobadder.js";
 
 const realFetch = globalThis.fetch;
 afterEach(() => {
@@ -46,12 +46,14 @@ describe("jobadder readJobList", () => {
   });
 });
 
-describe("jobadder listedDate", () => {
+describe("jobadder listed dates", () => {
   it("reads the day as listed, and nothing else", () => {
-    assert.equal(listedDate("21st November, 2026"), "2026-11-21T00:00:00.000Z");
-    assert.equal(listedDate("3rd March 2026"), "2026-03-03T00:00:00.000Z");
-    assert.equal(listedDate("31st February, 2026"), null);
-    assert.equal(listedDate("yesterday"), null);
+    const dates = ["21st November, 2026", "3rd March 2026", "31st February, 2026", "yesterday"];
+    const jobs = readJobList(page(...dates.map((date, i) => card(i + 1, "Nurse", date, []))), "10107/team-rehab-solutions");
+    assert.deepEqual(
+      jobs.map((job) => job.date),
+      ["2026-11-21T00:00:00.000Z", "2026-03-03T00:00:00.000Z", null, null],
+    );
   });
 });
 

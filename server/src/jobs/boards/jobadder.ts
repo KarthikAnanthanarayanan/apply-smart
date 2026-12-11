@@ -49,20 +49,18 @@ export function readJobList(html: string, companyBoardId: string): ListedJob[] {
     const valid = validJob(id, rawTitle && htmlToText(rawTitle));
     if (!valid || seen.has(valid.id)) continue;
     seen.add(valid.id);
-    const [, dateText] = card!.match(/<sub>([^<]*)<\/sub>/) ?? [];
+    // "02nd December, 2026" -> "2026-12-02T00:00:00.000Z", the day as listed.
+    const [, day, month, year] =
+      card!
+        .match(/<sub>([^<]*)<\/sub>/)?.[1]
+        ?.trim()
+        .match(/^(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]+),?\s+(\d{4})$/i) ?? [];
+    const monthIndex = MONTHS.indexOf(month?.toLowerCase() ?? "");
+    const date = day && monthIndex !== -1 ? new Date(Date.UTC(Number(year), monthIndex, Number(day))) : null;
     const details = [...card!.matchAll(/<li>(?:<i[^>]*><\/i>)?([\s\S]*?)<\/li>/g)].map(([, text]) => htmlToText(text!)).filter(Boolean);
-    jobs.push({ id: valid.id, title: valid.title, date: listedDate(dateText ?? null), details });
+    jobs.push({ id: valid.id, title: valid.title, date: date?.getUTCDate() === Number(day) ? date.toISOString() : null, details });
   }
   return jobs;
-}
-
-// "02nd December, 2026" -> "2026-12-02T00:00:00.000Z", the day as listed.
-export function listedDate(text: string | null): string | null {
-  const [, day, month, year] = text?.trim().match(/^(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]+),?\s+(\d{4})$/i) ?? [];
-  const monthIndex = MONTHS.indexOf(month?.toLowerCase() ?? "");
-  if (!day || monthIndex === -1) return null;
-  const date = new Date(Date.UTC(Number(year), monthIndex, Number(day)));
-  return date.getUTCDate() === Number(day) ? date.toISOString() : null;
 }
 
 // The ad on the job's own page, between its date and its apply button.

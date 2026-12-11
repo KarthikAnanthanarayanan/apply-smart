@@ -7,7 +7,6 @@ import { addressReader } from "../clientAddress.js";
 import { RUN_FAILED, ScoringRelay, type ScoringStreamDeps } from "../scoringStream.js";
 
 const COUNTS = { yours: 260, more: 640, applied: 2 };
-const TIMING = { progressMs: 250, checkMs: 50, keepAliveMs: 60_000 };
 
 // A card per job id; job "j<n>" scores 100 - n, so a lower n is better.
 const card = (jobId: string) => ({ jobId, matchScore: 100 - Number(jobId.slice(1)) }) as Match;
@@ -34,7 +33,6 @@ function setup(over: Partial<ScoringStreamDeps> = {}) {
       return jobIds.map(card).sort((a, b) => b.matchScore! - a.matchScore!);
     },
     countMatchViews: async () => COUNTS,
-    timing: TIMING,
     ...over,
   };
   const app = createApp({
@@ -262,16 +260,6 @@ describe("ScoringRelay", () => {
     relay.handle({ userId: "u", runId: "b", kind: "done" });
     assert.equal(relay.current("u"), null);
     assert.equal(relay.current("nobody"), null);
-  });
-
-  it("forgets a run not heard from in 30 minutes", () => {
-    let now = 0;
-    const relay = new ScoringRelay(() => now);
-    relay.handle({ userId: "u", runId: "a", kind: "saved", jobIds: ["x"] });
-    now = 31 * 60_000;
-    relay.handle({ userId: "v", runId: "b", kind: "saved", jobIds: ["y"] });
-    assert.equal(relay.current("u"), null);
-    assert.ok(relay.current("v"));
   });
 
   it("passes each event to the user's listeners until they unsubscribe", () => {

@@ -34,25 +34,20 @@ export function tidyTitle(title: string): string {
     .trim();
   // A separator left between two removed tags: "Driver - - Sydney".
   tidy = tidy.replace(/(\s[-–—|])(\s[-–—|])+\s/g, "$1 ");
-  if (isShouting(tidy)) tidy = titleCase(tidy);
+  // All capitals, with at least one word long enough to be a word rather than an acronym ("CRA II/ SCRA" isn't shouting),
+  // goes in title case, keeping short capitalised words that aren't ordinary words as the acronyms they are ("AM", "PTE",
+  // "HR").
+  const letters = tidy.replace(/[^\p{L}]/gu, "");
+  if (letters === letters.toUpperCase() && letters !== letters.toLowerCase() && /\p{L}{5,}/u.test(tidy)) {
+    let first = true;
+    tidy = tidy.replace(/\p{L}[\p{L}']*/gu, (word) => {
+      const lower = word.toLowerCase();
+      const isFirst = first;
+      first = false;
+      if (word.length <= 3 && !SHORT_WORDS.has(lower) && !MINOR.has(lower)) return word;
+      if (!isFirst && MINOR.has(lower)) return lower;
+      return lower[0]!.toUpperCase() + lower.slice(1);
+    });
+  }
   return tidy || title.trim();
-}
-
-// All capitals, with at least one word long enough to be a word rather than an acronym ("CRA II/ SCRA" isn't shouting).
-function isShouting(title: string): boolean {
-  const letters = title.replace(/[^\p{L}]/gu, "");
-  return letters === letters.toUpperCase() && letters !== letters.toLowerCase() && /\p{L}{5,}/u.test(title);
-}
-
-// Title case, keeping short capitalised words that aren't ordinary words as the acronyms they are ("AM", "PTE", "HR").
-function titleCase(title: string): string {
-  let first = true;
-  return title.replace(/\p{L}[\p{L}']*/gu, (word) => {
-    const lower = word.toLowerCase();
-    const isFirst = first;
-    first = false;
-    if (word.length <= 3 && !SHORT_WORDS.has(lower) && !MINOR.has(lower)) return word;
-    if (!isFirst && MINOR.has(lower)) return lower;
-    return lower[0]!.toUpperCase() + lower.slice(1);
-  });
 }
