@@ -6,10 +6,9 @@ import {
   saveJobContentEmbeddings,
   saveJobSummaryEmbeddings,
 } from "../../../../database/queries/jobs.js";
-import { contentText } from "../../jobs/ingest/jobContent.js";
 import { embedBatchSize, embedByBatch, embedContent } from "../llm/client/embed.js";
 import { GeminiDailyQuotaError } from "../llm/client/errors.js";
-import { similarityText, toVector } from "./texts.js";
+import { documentText, similarityText, toVector } from "./texts.js";
 import { errorMessage } from "../../shared/errors.js";
 import { query } from "../../shared/database.js";
 
@@ -66,8 +65,8 @@ export async function embedJobContents(
     after = rows.at(-1)!.content_key;
     result.missing += rows.length;
     const contents = rows.flatMap((row) => {
-      const text = contentText(row.title, row.raw_data);
-      return text ? [{ key: row.content_key, text }] : [];
+      const ad = (row.raw_data as { ad?: unknown } | null)?.ad;
+      return ad && typeof ad === "string" ? [{ key: row.content_key, text: documentText(row.title, ad) }] : [];
     });
     const done = await embedInBatches(
       contents,

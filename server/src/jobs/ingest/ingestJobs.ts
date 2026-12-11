@@ -13,7 +13,7 @@ import { DESCRIPTION_FETCHERS, fetchJobs, hasSeparateDescriptions, type Descript
 import { webUrlOrNull, type AtsJob, type JobBoard } from "../boards/shared/http.js";
 import { waitForBoardSlot } from "../boards/shared/boardTurn.js";
 import { errorMessage } from "../../shared/errors.js";
-import { READ_VERSION, storedRaw, withReadFacts } from "./jobContent.js";
+import { storedRaw } from "./jobContent.js";
 import { repeatedParagraphs } from "./adSections.js";
 import { saysApplicationsClosed } from "./notAnOpening.js";
 import { adMetadata } from "../metadata.js";
@@ -118,7 +118,7 @@ export async function ingestCompany(company: Company, lastAttempt: boolean): Pro
     }),
   );
   for (const row of changed)
-    row.raw_data = storedRaw(withReadFacts(row.title, row.raw_data, { employmentType: row.employment_type, repeated: repeated.get(row) }));
+    row.raw_data = storedRaw(row.title, row.raw_data, { employmentType: row.employment_type, repeated: repeated.get(row) });
   for (let start = 0; start < changed.length; start += settings.ingestSaveBatchSize) {
     if (start > 0 && settings.ingestSavePauseMs > 0) await sleep(settings.ingestSavePauseMs);
     const batch = changed.slice(start, start + settings.ingestSaveBatchSize);
@@ -244,14 +244,11 @@ export function filterJobs(companyId: string, jobs: AtsJob[], now: number, store
 }
 
 // The rows that differ from what was saved last time, each with its content_hash set. Saving an unchanged job would
-// rewrite it and its index entries for nothing. The hash covers the rules that read a job too (READ_VERSION), so new
-// rules reach every stored job on the next run.
+// rewrite it and its index entries for nothing.
 export function rowsToSave(rows: JobRow[], stored: StoredJobs): JobRow[] {
   return rows.filter((row) => {
     const { content_hash: _, ...content } = row;
-    row.content_hash = createHash("sha256")
-      .update(`${READ_VERSION}:${JSON.stringify(content)}`)
-      .digest("hex");
+    row.content_hash = createHash("sha256").update(JSON.stringify(content)).digest("hex");
     return stored.get(row.board_job_id)?.contentHash !== row.content_hash;
   });
 }

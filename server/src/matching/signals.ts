@@ -4,8 +4,8 @@ import type { JobFacts } from "../jobs/ingest/jobFacts.js";
 
 // The one-line summaries whose embeddings roleMatch compares (matchFormula.ts), read from a job's title and facts and
 // from each of the user's roles: its cleaned title, its field and its level. Nothing here calls an AI model. The model
-// was fitted on these as they are: a change to them means retraining and, for a job's, saving every job again (bump
-// READ_VERSION in jobContent.ts).
+// was fitted on these as they are: a change to them means retraining and, for a job's, saving every job again (clear
+// jobs.content_hash: update jobs set content_hash = null).
 
 // ---- Noise ----
 
