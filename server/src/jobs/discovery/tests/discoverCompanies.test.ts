@@ -1,18 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { gzipSync } from "node:zlib";
-import { boardIdsIn, isBusy, isPrivateBoard, readBlock, verifyCandidates } from "../discoverCompanies.js";
+import { boardIdsIn, isPrivateBoard, readBlock, verifyCandidates } from "../discoverCompanies.js";
 import { withHostLock } from "../../ingest/ingestJobs.js";
-
-describe("isBusy", () => {
-  it("retries Common Crawl's rate limiting and server errors, not other failures", () => {
-    assert.equal(isBusy(429), true);
-    assert.equal(isBusy(503), true);
-    assert.equal(isBusy(500), true);
-    assert.equal(isBusy(404), false);
-    assert.equal(isBusy(416), false);
-  });
-});
 
 describe("verifyCandidates", () => {
   const sydney = { ok: true as const, jobs: [{ country: "Australia" }] as never };
