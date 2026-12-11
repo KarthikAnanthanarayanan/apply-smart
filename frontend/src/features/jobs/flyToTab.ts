@@ -2,12 +2,9 @@ import { flushSync } from "react-dom";
 import { stillMotion } from "../../lib/motion";
 
 const FLY_MS = 720;
-const GLIDE_MS = 420;
-const BUMP_MS = 520;
-const SWITCH_MS = 150; // long enough for the browser to have moved to a tab Apply opened
-const BACK_MS = 350; // a beat after the user comes back, so the motion isn't missed
 
-const canAnimate = (el: Element | null): el is HTMLElement => !!el && !stillMotion() && typeof (el as HTMLElement).animate === "function";
+export const canAnimate = (el: Element | null): el is HTMLElement =>
+  !!el && !stillMotion() && typeof (el as HTMLElement).animate === "function";
 
 // Apply's motion: a copy of the card lifts, shrinks and flies into the tab it moves to, the card's own place held
 // empty meanwhile. The copy is a plain div (no data-id, inert), so nothing that looks for the card finds it.
@@ -77,37 +74,8 @@ export function closeUp(update: () => void): void {
     const d = was - row.getBoundingClientRect().top;
     if (Math.abs(d) > 1)
       row.animate([{ transform: `translateY(${d}px)` }, { transform: "none" }], {
-        duration: GLIDE_MS,
+        duration: 420,
         easing: "cubic-bezier(.22,1,.36,1)",
       });
   }
-}
-
-// The count on the tab a job landed in bumps.
-export function bumpTab(tab: string): void {
-  const count = document.querySelector(`.tabs [data-tab="${tab}"] .tab-n`);
-  if (canAnimate(count))
-    count.animate([{ transform: "scale(1)" }, { transform: "scale(1.45)" }, { transform: "scale(1)" }], {
-      duration: BUMP_MS,
-      easing: "cubic-bezier(.34,1.56,.64,1)",
-    });
-}
-
-// Resolves once the user can see this page: at once when Apply's tab opened behind it (a Cmd, Ctrl or middle click),
-// or a beat after they come back to it when the browser moved them to that tab, as it does for any link a page opens.
-export function whenBack(): Promise<void> {
-  return new Promise((resolve) => {
-    setTimeout(() => {
-      if (document.visibilityState !== "hidden") {
-        resolve();
-        return;
-      }
-      const onVisible = () => {
-        if (document.visibilityState === "hidden") return;
-        document.removeEventListener("visibilitychange", onVisible);
-        setTimeout(resolve, BACK_MS);
-      };
-      document.addEventListener("visibilitychange", onVisible);
-    }, SWITCH_MS);
-  });
 }

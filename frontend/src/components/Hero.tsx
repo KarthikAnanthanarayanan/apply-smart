@@ -1,13 +1,8 @@
 import { useEffect, useRef } from "react";
-import { cineCancel, cineEnd, cineStart } from "../lib/cine";
+import { cine, cineEnd, cineStart } from "../lib/cine";
 import { stillMotion } from "../lib/motion";
 import type { View } from "../lib/router";
 import { HERO_ART } from "./heroArt";
-
-const CLIMB_MS = 1500;
-const PROFILE_INTRO_MS = 1700; // the climber's walk and the rocket's launch
-const JOBS_INTRO_MS = 3200; // in case the badge's pop never ends
-const PLAY_AFTER_MS = 120;
 
 function placeClimber(root: HTMLElement, target: number, animate: boolean, raf: { current: number }) {
   const path = root.querySelector<SVGPathElement>("#ptrail");
@@ -28,7 +23,7 @@ function placeClimber(root: HTMLElement, target: number, animate: boolean, raf: 
   const start = performance.now();
   const from = 0.04;
   const step = (now: number) => {
-    const k = Math.min(1, (now - start) / CLIMB_MS);
+    const k = Math.min(1, (now - start) / 1500);
     const eased = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
     at(from + (target - from) * eased);
     if (k < 1) raf.current = requestAnimationFrame(step);
@@ -37,15 +32,16 @@ function placeClimber(root: HTMLElement, target: number, animate: boolean, raf: 
   raf.current = requestAnimationFrame(step);
 }
 
-interface Props {
-  view: View;
-  climb: number; // where the climber walks to on the profile pages
-}
-
 // Each page's art plays its intro on every visit, once the tab is visible; the first visit in a session also gets the
 // cinematic intro (lib/cine). Why you’re ahead ends its intro itself, once its pipeline's last badge pops. Privacy has no
 // art; with reduced motion the art shows its final state.
-export function Hero({ view, climb }: Props) {
+export function Hero({
+  view,
+  climb,
+}: {
+  view: View;
+  climb: number; // where the climber walks to on the profile pages
+}) {
   const hero = useRef<HTMLElement>(null);
   const raf = useRef(0);
   const climbNow = useRef(climb);
@@ -73,12 +69,12 @@ export function Hero({ view, climb }: Props) {
       };
       badge?.addEventListener("animationend", onPop);
       stopListening = () => badge?.removeEventListener("animationend", onPop);
-      ended = setTimeout(end, JOBS_INTRO_MS);
+      ended = setTimeout(end, 3200); // in case the badge's pop never ends
     };
     const play = () => {
       if (view === "profile") {
         placeClimber(el, climbNow.current, true, raf);
-        if (cineStart("profile")) ended = setTimeout(() => cineEnd("profile", current), PROFILE_INTRO_MS);
+        if (cineStart("profile")) ended = setTimeout(() => cineEnd("profile", current), 1700); // the climber's walk and the rocket's launch
         return;
       }
       if (stillMotion()) return;
@@ -89,7 +85,7 @@ export function Hero({ view, climb }: Props) {
       else playJobs();
     };
     const start = () => {
-      timer = setTimeout(play, PLAY_AFTER_MS);
+      timer = setTimeout(play, 120);
     };
     if (view === "profile") placeClimber(el, climbNow.current, false, raf);
     const onVisible = () => {
@@ -103,7 +99,11 @@ export function Hero({ view, climb }: Props) {
       clearTimeout(timer);
       clearTimeout(ended);
       stopListening();
-      cineCancel(view);
+      // The page changed while its intro played: the art goes back to its size, and the intro can play on the next visit.
+      if (cine.active === view) {
+        cine.active = null;
+        el.classList.remove("cine");
+      }
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [view]);

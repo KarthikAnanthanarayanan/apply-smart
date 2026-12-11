@@ -1,6 +1,8 @@
 import { act, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { HYPE_MS, hypeLines, ParsingDialog } from "../ParsingDialog";
+import { ParsingDialog } from "../ParsingDialog";
+
+const HYPE_MS = 3200;
 
 afterEach(() => vi.useRealTimers());
 
@@ -11,7 +13,7 @@ describe("ParsingDialog", () => {
     vi.useFakeTimers();
     const { container } = render(<ParsingDialog state={state} employers={1132} />);
     const hype = () => container.querySelector(".hype")!;
-    const lines = hypeLines(1132);
+    const lines = ["This is LinkedIn on steroids.", "Finding the best jobs you’d never have seen."];
     expect(hype().nextElementSibling?.className).toBe("progress"); // above the progress bar and the steps
     expect(hype().querySelectorAll(".hype-t")).toHaveLength(1);
     expect(hype().textContent).toBe(lines[0]);
@@ -26,11 +28,10 @@ describe("ParsingDialog", () => {
   });
 
   it("leaves out the career sites line until their count is known", () => {
-    expect(hypeLines(null)).toEqual([
-      "This is LinkedIn on steroids.",
-      "Finding the best jobs you’d never have seen.",
-      "Pulled from startups, big companies and everyone in between.",
-    ]);
+    vi.useFakeTimers();
+    const { container } = render(<ParsingDialog state={state} employers={null} />);
+    act(() => vi.advanceTimersByTime(HYPE_MS * 3));
+    expect(container.querySelector(".hype")!.textContent).toBe("This is LinkedIn on steroids.");
   });
 
   it("still shows the steps and the progress", () => {

@@ -1,22 +1,11 @@
 import { useCallback, useRef, useState, type MouseEvent } from "react";
-import { errorMessage } from "../../api/client";
+import { errorMessage, request } from "../../api/client";
 import type { Job } from "../../api/jobs";
-import { setApplied, type Match } from "../../api/matches";
+import type { Match } from "../../api/matches";
 import { stillMotion, wait } from "../../lib/motion";
-import type { ToastAction } from "../../lib/useToast";
-import { removeVisitorClick, saveVisitorClick } from "../../lib/visitorClicks";
-import { bumpTab, cardOf, closeUp, flyFromTab, flyToTab, whenBack } from "./flyToTab";
-import { isMatch, type JobLists, type Tab } from "./useJobList";
-
-const LEAVE_MS = 200;
-
-interface Options {
-  token: string | null; // signed in with a confirmed profile: Applied is applied_at on the user's matches
-  tab: Tab;
-  lists: Pick<JobLists, "remove" | "insert" | "moveCount">;
-  showToast: (text: string, action?: ToastAction | null) => void;
-  onGone: (jobId: string, gone: boolean) => void; // a job left or came back, for lists kept outside useJobList
-}
+import { saveVisitorClick } from "../../lib/visitorClicks";
+import { canAnimate, cardOf, closeUp, flyFromTab, flyToTab } from "./flyToTab";
+import { isMatch, type Tab, type useJobList } from "./useJobList";
 
 type Saved = { ok: true } | { ok: false; error: string };
 
@@ -37,7 +26,19 @@ const now = () => new Date().toISOString();
 // Every move shows at once; its request runs behind it. Requests for one job go one after another, in the order they
 // were made. When one fails and nothing has moved the job since, the job goes back where it was (its card glides back)
 // and the toast says why.
-export function useClicked({ token, tab, lists, showToast, onGone }: Options) {
+export function useClicked({
+  token,
+  tab,
+  lists,
+  showToast,
+  onGone,
+}: {
+  token: string | null; // signed in with a confirmed profile: Applied is applied_at on the user's matches
+  tab: Tab;
+  lists: Pick<ReturnType<typeof useJobList>, "remove" | "insert" | "moveCount">;
+  showToast: (text: string, action?: { label: string; run: () => void } | null) => void;
+  onGone: (jobId: string, gone: boolean) => void; // a job left or came back, for lists kept outside useJobList
+}) {
   const goneRef = useRef(onGone);
   goneRef.current = onGone;
   const [leaving, setLeaving] = useState<Set<string>>(() => new Set());
@@ -56,22 +57,21 @@ export function useClicked({ token, tab, lists, showToast, onGone }: Options) {
   const save = useCallback(
     (job: Job | Match, applied: boolean): Promise<Saved> => {
       if (!token) {
-        if (applied) saveVisitorClick(job, now());
-        else removeVisitorClick(job.jobId);
+        saveVisitorClick(job, applied ? now() : null);
         return Promise.resolve({ ok: true });
       }
       const before = queues.current.get(job.jobId) ?? Promise.resolve<Saved>({ ok: true });
-      const request = before
-        .then(() => setApplied(token, job.jobId, applied))
+      const queued = before
+        .then(() => request(`/matches/${encodeURIComponent(job.jobId)}/applied`, { method: applied ? "POST" : "DELETE", token }))
         .then(
           (): Saved => ({ ok: true }),
           (err: unknown): Saved => ({ ok: false, error: errorMessage(err) }),
         );
-      queues.current.set(job.jobId, request);
-      void request.then(() => {
-        if (queues.current.get(job.jobId) === request) queues.current.delete(job.jobId);
+      queues.current.set(job.jobId, queued);
+      void queued.then(() => {
+        if (queues.current.get(job.jobId) === queued) queues.current.delete(job.jobId);
       });
-      return request;
+      return queued;
     },
     [token],
   );
@@ -130,11 +130,32 @@ export function useClicked({ token, tab, lists, showToast, onGone }: Options) {
       const appliedAt = now();
       moving.current.add(job.jobId);
       const saving = save(job, true);
-      await whenBack();
+      // Once the user can see this page: at once when Apply's tab opened behind it (a Cmd, Ctrl or middle click), or a beat
+      // after they come back to it when the browser moved them to that tab, as it does for any link a page opens.
+      await new Promise<void>((resolve) => {
+        setTimeout(() => {
+          if (document.visibilityState !== "hidden") {
+            resolve();
+            return;
+          }
+          const onVisible = () => {
+            if (document.visibilityState === "hidden") return;
+            document.removeEventListener("visibilitychange", onVisible);
+            setTimeout(resolve, 350); // a beat after the user comes back, so the motion isn't missed
+          };
+          document.addEventListener("visibilitychange", onVisible);
+        }, 150); // long enough for the browser to have moved to a tab Apply opened
+      });
       if (card) await flyToTab(card, "clicked");
       moving.current.delete(job.jobId);
       closeUp(() => move(job, from, "clicked", appliedAt));
-      bumpTab("clicked");
+      // The count on the Applied tab bumps.
+      const count = document.querySelector('.tabs [data-tab="clicked"] .tab-n');
+      if (canAnimate(count))
+        count.animate([{ transform: "scale(1)" }, { transform: "scale(1.45)" }, { transform: "scale(1)" }], {
+          duration: 520,
+          easing: "cubic-bezier(.34,1.56,.64,1)",
+        });
       showToast(`${openedText(job)}. Saved to Applied.`, { label: "Undo", run: () => void undo(job, from, appliedAt) });
       const saved = await saving;
       if (!saved.ok) await rollBack(job, version, saved.error, "clicked", from);
@@ -164,7 +185,7 @@ export function useClicked({ token, tab, lists, showToast, onGone }: Options) {
       const version = nextVersion(job.jobId);
       const saving = save(job, false);
       setLeaving((s) => new Set(s).add(job.jobId));
-      if (!stillMotion()) await wait(LEAVE_MS);
+      if (!stillMotion()) await wait(200);
       setLeaving((s) => {
         const next = new Set(s);
         next.delete(job.jobId);

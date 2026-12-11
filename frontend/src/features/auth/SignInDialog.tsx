@@ -8,21 +8,19 @@ export interface SignInState {
   returning?: boolean; // opened from the header's Log in, not to save a profile
 }
 
-interface Props {
-  state: SignInState;
-  onProvider: (provider: Provider) => void;
-  onClose: () => void;
-}
-
 const NAMES: Record<Provider, string> = { google: "Google", azure: "Microsoft" };
-const PROVIDERS: { id: Provider; Icon: () => React.JSX.Element }[] = [
-  { id: "google", Icon: GoogleIcon },
-  { id: "azure", Icon: MicrosoftIcon },
-];
 
 // "Log in" from the header, or the first time a profile is saved: Google or Microsoft, nothing to type. Each button
 // carries its provider's own mark, as their sign-in branding asks.
-export function SignInDialog({ state, onProvider, onClose }: Props) {
+export function SignInDialog({
+  state,
+  onProvider,
+  onClose,
+}: {
+  state: SignInState;
+  onProvider: (provider: Provider) => void;
+  onClose: () => void;
+}) {
   return (
     <>
       <div className="signin-head">
@@ -32,7 +30,7 @@ export function SignInDialog({ state, onProvider, onClose }: Props) {
         </button>
       </div>
       <div className="signin">
-        {PROVIDERS.map(({ id, Icon }, i) => (
+        {(Object.keys(NAMES) as Provider[]).map((id, i) => (
           <button
             key={id}
             type="button"
@@ -41,7 +39,7 @@ export function SignInDialog({ state, onProvider, onClose }: Props) {
             onClick={() => !state.busy && onProvider(id)}
             data-autofocus={i === 0 || undefined}
           >
-            <Icon />
+            {id === "google" ? <GoogleIcon /> : <MicrosoftIcon />}
             Continue with {NAMES[id]}
           </button>
         ))}

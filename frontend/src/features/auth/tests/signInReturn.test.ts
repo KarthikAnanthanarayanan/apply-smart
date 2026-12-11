@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { STORAGE_KEYS } from "../../../lib/storage";
 import { blankDraft } from "../../profile/draft";
 import { forgetSignInReturn, saveSignInReturn, takeSignInReturn } from "../signInReturn";
 
@@ -26,9 +25,9 @@ describe("signInReturn", () => {
   });
 
   it("ignores what it can't read, and an unknown page becomes Jobs", () => {
-    window.sessionStorage.setItem(STORAGE_KEYS.signInReturn, "{not json");
+    window.sessionStorage.setItem("applyahead:signInReturn", "{not json");
     expect(takeSignInReturn()).toBeNull();
-    window.sessionStorage.setItem(STORAGE_KEYS.signInReturn, JSON.stringify({ view: "admin", draft, pending: "x", at: Date.now() }));
+    window.sessionStorage.setItem("applyahead:signInReturn", JSON.stringify({ view: "admin", draft, pending: "x", at: Date.now() }));
     expect(takeSignInReturn()).toEqual({ view: "jobs", draft, pending: null, returning: false });
   });
 

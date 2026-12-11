@@ -1,57 +1,28 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { stillMotion } from "../lib/motion";
 
-type Mode = "type" | "hold" | "delete";
-
-const DELETE_MS = 20;
-const BEFORE_TYPING_MS = 160;
-const FIRST_HOLD_MS = 2100;
-const HOLD_MS = 1800;
-const MIN_SIZE_PX = 15;
-const CARET_ROOM_PX = 8;
-
-function typingMs(typed: string): number {
-  if (typed === ",") return 150;
-  if (typed === " ") return 50;
-  return 28 + Math.random() * 26;
-}
-
 // States that have played this session: coming back to one shows its last line without typing it again.
 const played = new Set<string>();
 const widths = new Map<string, number>();
 let canvas: CanvasRenderingContext2D | null = null;
 
-// The widest line, in em, measured in the heading's own font. Measures are forgotten whenever a font finishes loading.
-function widestEm(heading: HTMLElement, lines: string[]): number {
-  const style = getComputedStyle(heading);
-  const face = `${style.fontWeight} 100px ${style.fontFamily}`;
-  canvas ??= document.createElement("canvas").getContext("2d");
-  if (!canvas) return 0;
-  let widest = 0;
-  for (const line of lines) {
-    const k = `${face}|${line}`;
-    if (!widths.has(k)) {
-      canvas.font = face;
-      widths.set(k, canvas.measureText(line).width / 100);
-    }
-    widest = Math.max(widest, widths.get(k)!);
-  }
-  return widest;
-}
-
-interface Props {
+// A heading that types a line, holds it, deletes back to what the next line shares and types the rest. It plays a
+// state once and settles on its last line. It stays on one line: its size comes from the longest line, so nothing
+// under it moves as it types. Screen readers get one steady line (the last, or the first while it keeps going), and
+// with reduced motion that's all anyone sees.
+export function Typewriter({
+  id,
+  className,
+  lines,
+  state,
+  settle,
+}: {
   id: string;
   className: string;
   lines: string[];
   state: string; // a new state clears the line shown and starts again from its first line
   settle: boolean; // stop on the last line once it's typed; otherwise keep going round
-}
-
-// A heading that types a line, holds it, deletes back to what the next line shares and types the rest. It plays a
-// state once and settles on its last line. It stays on one line: its size comes from the longest line, so nothing
-// under it moves as it types. Screen readers get one steady line (the last, or the first while it keeps going), and
-// with reduced motion that's all anyone sees.
-export function Typewriter({ id, className, lines, state, settle }: Props) {
+}) {
   const steady = (settle ? lines[lines.length - 1] : lines[0]) ?? "";
   const still = stillMotion();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -60,7 +31,7 @@ export function Typewriter({ id, className, lines, state, settle }: Props) {
     shown: seen ? steady : "",
     target: "",
     index: 0,
-    mode: (seen ? "hold" : "type") as Mode,
+    mode: (seen ? "hold" : "type") as "type" | "hold" | "delete",
     done: seen,
     state: "",
     lines,
@@ -74,12 +45,25 @@ export function Typewriter({ id, className, lines, state, settle }: Props) {
     const h = heading.current;
     if (!h) return;
     h.style.fontSize = "";
-    const room = h.clientWidth - CARET_ROOM_PX;
+    const room = h.clientWidth - 8;
     if (room <= 0) return;
-    const max = parseFloat(getComputedStyle(h).fontSize) || 32;
-    const widest = widestEm(h, run.current.lines);
+    const style = getComputedStyle(h);
+    const max = parseFloat(style.fontSize) || 32;
+    // The widest line, in em, measured in the heading's own font. Measures are forgotten whenever a font finishes loading.
+    const face = `${style.fontWeight} 100px ${style.fontFamily}`;
+    canvas ??= document.createElement("canvas").getContext("2d");
+    if (!canvas) return;
+    let widest = 0;
+    for (const line of run.current.lines) {
+      const k = `${face}|${line}`;
+      if (!widths.has(k)) {
+        canvas.font = face;
+        widths.set(k, canvas.measureText(line).width / 100);
+      }
+      widest = Math.max(widest, widths.get(k)!);
+    }
     if (!widest) return;
-    const size = Math.max(MIN_SIZE_PX, Math.min(max, room / widest));
+    const size = Math.max(15, Math.min(max, room / widest));
     if (size < max) h.style.fontSize = `${size.toFixed(1)}px`;
   }, []);
 
@@ -120,13 +104,13 @@ export function Typewriter({ id, className, lines, state, settle }: Props) {
         if (r.shown && !next.startsWith(r.shown)) {
           r.shown = r.shown.slice(0, -1);
           paint();
-          timer = setTimeout(tick, DELETE_MS);
+          timer = setTimeout(tick, 20);
           return;
         }
         r.mode = "type";
         r.target = next;
         paint();
-        timer = setTimeout(tick, BEFORE_TYPING_MS);
+        timer = setTimeout(tick, 160);
         return;
       }
       if (r.mode === "type") {
@@ -138,7 +122,8 @@ export function Typewriter({ id, className, lines, state, settle }: Props) {
         if (r.shown.length < r.target.length) {
           r.shown = r.target.slice(0, r.shown.length + 1);
           paint();
-          timer = setTimeout(tick, typingMs(r.shown.slice(-1)));
+          const typed = r.shown.slice(-1);
+          timer = setTimeout(tick, typed === "," ? 150 : typed === " " ? 50 : 28 + Math.random() * 26);
           return;
         }
         r.mode = "hold";
@@ -149,7 +134,7 @@ export function Typewriter({ id, className, lines, state, settle }: Props) {
           return;
         }
         paint();
-        timer = setTimeout(tick, r.index % r.lines.length === 0 ? FIRST_HOLD_MS : HOLD_MS);
+        timer = setTimeout(tick, r.index % r.lines.length === 0 ? 2100 : 1800);
         return;
       }
       r.index = (r.index + 1) % r.lines.length;

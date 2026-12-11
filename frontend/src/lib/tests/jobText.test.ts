@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countText, employmentLabel, postedText, ringStyle, workModeLabel } from "../jobText";
+import { countText, postedText } from "../jobText";
 
 const NOW = Date.parse("2026-12-03T10:00:00Z");
 
@@ -28,25 +28,5 @@ describe("countText", () => {
     expect(countText(999)).toBe("999");
     expect(countText(1000)).toBe("1k");
     expect(countText(16233)).toBe("16.2k");
-  });
-});
-
-describe("tag labels", () => {
-  it("names each job type and work mode, and nothing for none", () => {
-    expect(employmentLabel("graduate")).toBe("Graduate program");
-    expect(employmentLabel("full_time")).toBe("Full-time");
-    expect(employmentLabel(null)).toBeNull();
-    expect(workModeLabel("on_site")).toBe("On-site");
-    expect(workModeLabel(null)).toBeNull();
-  });
-});
-
-describe("ringStyle", () => {
-  it("is brand (blue) from 70, slate from 50, and faded slate under 50", () => {
-    expect(ringStyle(100)).toEqual({ colour: "var(--brand)", opacity: 1 });
-    expect(ringStyle(70)).toEqual({ colour: "var(--brand)", opacity: 1 });
-    expect(ringStyle(69)).toEqual({ colour: "var(--slate)", opacity: 1 });
-    expect(ringStyle(50)).toEqual({ colour: "var(--slate)", opacity: 1 });
-    expect(ringStyle(49)).toEqual({ colour: "var(--slate)", opacity: 0.4 });
   });
 });

@@ -1,5 +1,5 @@
 import type { EmploymentType, Job, WorkMode } from "../../api/jobs";
-import { EMPLOYMENT, WORK_MODE } from "../../lib/jobText";
+import { WORK_MODE } from "../../lib/jobText";
 
 // Filters only hide jobs: they never change a score, since where or how someone works is their call, not the match's.
 // They aren't saved: a reload starts with none on.
@@ -26,14 +26,6 @@ export interface Filters {
 export type FilterGroup = keyof Filters;
 
 export const NO_FILTERS: Filters = { where: [], mode: [], type: [] };
-
-export const GROUP_LABEL: Record<FilterGroup, string> = { where: "Location", mode: "Work mode", type: "Job type" };
-
-export function optionLabel(group: FilterGroup, value: string): string {
-  if (group === "mode") return WORK_MODE[value as WorkMode];
-  if (group === "type") return EMPLOYMENT[value as EmploymentType];
-  return value;
-}
 
 export function filterCount(filters: Filters): number {
   return filters.where.length + filters.mode.length + filters.type.length;

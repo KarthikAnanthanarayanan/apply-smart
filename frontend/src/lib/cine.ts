@@ -8,7 +8,8 @@ const SCROLL_AFTER_MS = 260;
 // Clicking these starts another page's intro, so they don't count as the person taking over.
 const NAVIGATION = "#nav-jobs, #nav-how, #cta, #avatar, #pmenu, #home, [data-nav]";
 
-const cine = { done: new Set<string>(), active: null as string | null, user: false };
+// user: whether the person has scrolled, clicked or typed since the intro started.
+export const cine = { done: new Set<string>(), active: null as string | null, user: false };
 
 for (const type of ["wheel", "touchmove", "keydown", "pointerdown"] as const) {
   window.addEventListener(
@@ -19,11 +20,6 @@ for (const type of ["wheel", "touchmove", "keydown", "pointerdown"] as const) {
     },
     { passive: true },
   );
-}
-
-// Whether the person has scrolled, clicked or typed since the intro started.
-export function userTookOver(): boolean {
-  return cine.user;
 }
 
 export function cineStart(view: string): boolean {
@@ -50,11 +46,4 @@ export function cineEnd(view: string, currentView: () => string): boolean {
     window.scrollTo({ top: top + window.scrollY - header - 12, behavior: "smooth" });
   }, SCROLL_AFTER_MS);
   return true;
-}
-
-// The page changed while its intro played: the art goes back to its size, and the intro can play on the next visit.
-export function cineCancel(view: string): void {
-  if (cine.active !== view) return;
-  cine.active = null;
-  document.getElementById("hero")?.classList.remove("cine");
 }

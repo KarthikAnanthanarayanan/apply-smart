@@ -1,8 +1,6 @@
 import { stillMotion } from "./motion";
 
 const COLOURS = ["#1A66DB", "#8DB6F7", "#B7A5EE", "#F4C58A", "#86D3A8", "#C9DBFB"];
-const SHOWN_MS = 2300;
-const FADE_FROM_MS = 1400;
 
 // Confetti across the page once a shortlist is ready, bursting up from the headline, which lifts a little at the same
 // moment. Nothing with reduced motion.
@@ -50,7 +48,7 @@ export function celebrate(): void {
     last = now;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.globalAlpha = 0.92 * Math.max(0, 1 - Math.max(0, t - FADE_FROM_MS) / 900);
+    ctx.globalAlpha = 0.92 * Math.max(0, 1 - Math.max(0, t - 1400) / 900);
     const drag = Math.pow(0.985, dt);
     for (const b of bits) {
       b.vy += 0.15 * dt;
@@ -68,7 +66,7 @@ export function celebrate(): void {
         ctx.fill();
       } else ctx.fillRect(-b.w / 2, -b.h / 2, b.w, b.h * Math.abs(Math.cos(b.r * 2)) + 1);
     }
-    if (t < SHOWN_MS && document.visibilityState === "visible") requestAnimationFrame(frame);
+    if (t < 2300 && document.visibilityState === "visible") requestAnimationFrame(frame);
     else canvas.remove();
   };
   requestAnimationFrame(frame);

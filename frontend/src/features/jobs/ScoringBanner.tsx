@@ -2,8 +2,6 @@ import { useState, type CSSProperties } from "react";
 import { TickIcon } from "../../components/Icons";
 import { number } from "../../lib/format";
 
-const SAY_EVERY_PCT = 10; // screen readers hear the count each time another 10% is scored
-
 export interface ScoringRun {
   running: boolean;
   scored: number; // jobs scored so far in this run
@@ -21,7 +19,7 @@ export function ScoringBanner({ run }: { run: ScoringRun }) {
   const pct = Math.round(share * 100);
   const [bar, setBar] = useState({ from: share, to: share });
   if (share !== bar.to) setBar({ from: Math.min(bar.to, share), to: share });
-  const bucket = Math.floor(pct / SAY_EVERY_PCT);
+  const bucket = Math.floor(pct / 10); // screen readers hear the count each time another 10% is scored
   const [said, setSaid] = useState({ bucket, text: "Scoring your matches" });
   if (running && bucket !== said.bucket) {
     setSaid({ bucket, text: bucket ? `${number(scored)} of ${number(total)} jobs scored` : "Scoring your matches" });

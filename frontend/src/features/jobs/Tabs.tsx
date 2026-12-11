@@ -2,8 +2,6 @@ import { useEffect, useLayoutEffect, useRef, type KeyboardEvent } from "react";
 import { countText } from "../../lib/jobText";
 import { TABS, type Counts, type Tab } from "./useJobList";
 
-const LABEL: Record<Tab, string> = { yours: "Yours", more: "More roles", clicked: "Applied" };
-
 // Three equal tabs: the selected one sits on a white pill that only ever slides (a transform), never resizes. Each has
 // a blue count, counted without the search filter so it never goes stale while typing.
 export function Tabs({ tab, onTab, counts }: { tab: Tab; onTab: (tab: Tab) => void; counts: Counts | null }) {
@@ -74,7 +72,7 @@ export function Tabs({ tab, onTab, counts }: { tab: Tab; onTab: (tab: Tab) => vo
             event.currentTarget.focus({ preventScroll: true });
           }}
         >
-          {LABEL[id]}
+          {{ yours: "Yours", more: "More roles", clicked: "Applied" }[id]}
           {counts && counts[id] > 0 && (
             <span className="tab-n">
               <span className="sr">, </span>

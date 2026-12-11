@@ -2,30 +2,29 @@ import { useEffect, useRef, useState } from "react";
 import type { View } from "../lib/router";
 import { CreateProfileIcon, LogInIcon, LogoIcon, ProfileIcon, SignOutIcon, StarIcon } from "./Icons";
 
-interface Props {
+// The account menu hangs from "Profile ▾" when signed out (Log in, Create profile) and from the initials when signed
+// in (Your profile, Sign out). Opening it focuses the first item; the arrow keys, Home and End move through it; Escape
+// closes it and returns focus; Tab or a click elsewhere closes it.
+export function Header({
+  view,
+  signedIn,
+  initials,
+  go,
+  onLogIn,
+  onSignOut,
+}: {
   view: View;
   signedIn: boolean;
   initials: string;
   go: (view: View) => void;
   onLogIn: () => void;
   onSignOut: () => void;
-}
-
-interface Item {
-  label: string;
-  icon: () => React.JSX.Element;
-  run: () => void;
-}
-
-// The account menu hangs from "Profile ▾" when signed out (Log in, Create profile) and from the initials when signed
-// in (Your profile, Sign out). Opening it focuses the first item; the arrow keys, Home and End move through it; Escape
-// closes it and returns focus; Tab or a click elsewhere closes it.
-export function Header({ view, signedIn, initials, go, onLogIn, onSignOut }: Props) {
+}) {
   const [open, setOpen] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
 
-  const items: Item[] = signedIn
+  const items = signedIn
     ? [
         { label: "Your profile", icon: ProfileIcon, run: () => go("profile") },
         { label: "Sign out", icon: SignOutIcon, run: onSignOut },
@@ -69,12 +68,6 @@ export function Header({ view, signedIn, initials, go, onLogIn, onSignOut }: Pro
 
   // Signing in or out swaps the button the menu hangs from.
   useEffect(() => setOpen(false), [signedIn]);
-
-  const choose = (item: Item) => {
-    setOpen(false);
-    trigger.current?.focus({ preventScroll: true });
-    item.run();
-  };
 
   const menuButton = {
     ref: trigger,
@@ -152,7 +145,16 @@ export function Header({ view, signedIn, initials, go, onLogIn, onSignOut }: Pro
             {open && (
               <div className="pmenu" id="pmenu" role="menu" aria-label="Account" ref={menu}>
                 {items.map((item) => (
-                  <button key={item.label} type="button" role="menuitem" onClick={() => choose(item)}>
+                  <button
+                    key={item.label}
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setOpen(false);
+                      trigger.current?.focus({ preventScroll: true });
+                      item.run();
+                    }}
+                  >
                     <item.icon />
                     {item.label}
                   </button>

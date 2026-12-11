@@ -1,18 +1,9 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect } from "@playwright/test";
 import { RESUME_TEXT } from "./resumeText";
 import { admin, signInAs } from "./session";
 
 let email = "";
 let userId: string | null = null;
-
-async function resumePdf(page: Page): Promise<Buffer> {
-  const writer = await page.context().newPage();
-  await writer.setContent(`<pre style="font: 12px/1.4 sans-serif; white-space: pre-wrap"></pre>`);
-  await writer.locator("pre").evaluate((el, value) => (el.textContent = value), RESUME_TEXT);
-  const pdf = await writer.pdf({ format: "A4" });
-  await writer.close();
-  return pdf;
-}
 
 test.beforeAll(async ({}, testInfo) => {
   email = `e2e-journey-${testInfo.project.name}-${Date.now()}@example.com`;
@@ -74,7 +65,11 @@ test("a visitor browses, signs in, adds a resume, gets scored matches, clicks Ap
   await page.getByRole("button", { name: "Profile", exact: true }).click();
   await page.getByRole("menuitem", { name: "Create profile" }).click();
   await expect(page.getByRole("heading", { name: "Your dream job is one upload away" })).toBeVisible();
-  const pdf = await resumePdf(page);
+  const writer = await page.context().newPage();
+  await writer.setContent(`<pre style="font: 12px/1.4 sans-serif; white-space: pre-wrap"></pre>`);
+  await writer.locator("pre").evaluate((el, value) => (el.textContent = value), RESUME_TEXT);
+  const pdf = await writer.pdf({ format: "A4" });
+  await writer.close();
   await page.locator('input[type="file"]').first().setInputFiles({ name: "jack-obrien.pdf", mimeType: "application/pdf", buffer: pdf });
 
   const dialog = page.getByRole("dialog");

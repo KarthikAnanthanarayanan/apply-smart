@@ -1,21 +1,11 @@
 import { useEffect, useRef } from "react";
-import { sendSeen } from "../../api/matches";
+import { jsonBody, request } from "../../api/client";
 import { readStored, writeStored } from "../../lib/storage";
 import { cardOf } from "./flyToTab";
 
-export const TOP = 20; // only the top of Yours counts
-export const SEEN_MS = 800; // at least half on screen this long
-export const FLUSH_MS = 15_000;
+const SEEN_MS = 800; // at least half on screen this long
+const FLUSH_MS = 15_000;
 const SESSION_KEY = "applyahead.seen";
-
-// The jobs seen this session (this tab, until it closes), so each one is sent once.
-function seenThisSession(): Set<string> {
-  try {
-    return new Set(JSON.parse(readStored("session", SESSION_KEY) ?? "[]") as string[]);
-  } catch {
-    return new Set();
-  }
-}
 
 // Records which of the top jobs in Yours the user has looked at, for retraining the match model: a card at least half
 // on screen for SEEN_MS counts as seen, once a session. Seen jobs wait in memory and go to the server in one request every
@@ -25,14 +15,22 @@ export function useSeenJobs({ token, watching, jobIds }: { token: string | null;
   const tokenRef = useRef(token);
   tokenRef.current = token;
   const buffer = useRef<string[]>([]);
+  // The jobs seen this session (this tab, until it closes), so each one is sent once.
   const session = useRef<Set<string> | null>(null);
-  session.current ??= seenThisSession();
+  if (!session.current) {
+    try {
+      session.current = new Set(JSON.parse(readStored("session", SESSION_KEY) ?? "[]") as string[]);
+    } catch {
+      session.current = new Set();
+    }
+  }
 
   const flush = useRef(() => {
     const ids = buffer.current.splice(0);
     const current = tokenRef.current;
     if (ids.length === 0 || !current) return;
-    void sendSeen(current, ids).catch(() => undefined);
+    // keepalive lets it finish as the page goes away.
+    void request("/matches/seen", { method: "POST", token: current, keepalive: true, ...jsonBody({ jobIds: ids }) }).catch(() => undefined);
   });
 
   // Sends what's waiting every FLUSH_MS, and when the page is hidden or closed.
@@ -59,7 +57,7 @@ export function useSeenJobs({ token, watching, jobIds }: { token: string | null;
   }, [watching]);
 
   // Watches the top cards while Yours is showing, again as they change (live scoring fills the list as it goes).
-  const top = jobIds.slice(0, TOP).join(",");
+  const top = jobIds.slice(0, 20).join(","); // only the top of Yours counts
   useEffect(() => {
     if (!token || !watching || !top || typeof IntersectionObserver === "undefined") return;
     const seen = session.current!;

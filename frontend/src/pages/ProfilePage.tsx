@@ -199,11 +199,9 @@ function Experience({ draft, setDraft }: { draft: Draft; setDraft: Props["setDra
   );
 }
 
-const TITLED = /^([^:]{2,60}):\s*(.+)$/s; // "Name: what it does", as a resume's projects are read
-
 // A project's text, its name (the part before the first colon) as its title.
 function ProjectText({ desc }: { desc: string }) {
-  const titled = TITLED.exec(desc);
+  const titled = /^([^:]{2,60}):\s*(.+)$/s.exec(desc); // "Name: what it does", as a resume's projects are read
   if (!titled) return <span className="pj-d">{desc || "Empty project"}</span>;
   const about = titled[2]!;
   return (
@@ -288,39 +286,7 @@ function Projects({ draft, setDraft }: { draft: Draft; setDraft: Props["setDraft
   );
 }
 
-function Resume({ hasResume, resumeName, onFile }: Pick<Props, "hasResume" | "resumeName" | "onFile">) {
-  if (!hasResume)
-    return (
-      <div className="file file-empty">
-        <p>
-          <strong>Add your resume for sharper matches.</strong>
-        </p>
-        <label className="choose sm">
-          <UploadIcon />
-          Choose your resume
-          <input type="file" className="sr" accept={RESUME_ACCEPT} onChange={onFile} />
-        </label>
-      </div>
-    );
-  return (
-    <div className="file">
-      <span className="badge" aria-hidden="true">
-        {resumeName && /\.docx?$/i.test(resumeName) ? "DOC" : "PDF"}
-      </span>
-      <div>
-        <strong style={{ overflowWrap: "anywhere" }}>{resumeName || "Your resume"}</strong>
-      </div>
-      <label className="ghost">
-        <UploadIcon />
-        Replace
-        <input type="file" className="sr" accept={RESUME_ACCEPT} onChange={onFile} />
-      </label>
-    </div>
-  );
-}
-
-export function ProfilePage(props: Props) {
-  const { draft, setDraft, name, initials } = props;
+export function ProfilePage({ draft, setDraft, name, initials, hasResume, resumeName, barShown, onFile }: Props) {
   return (
     <section className="profile" aria-labelledby="pr-h">
       <div className="card phead">
@@ -335,7 +301,32 @@ export function ProfilePage(props: Props) {
       </div>
       <div className="pgroup">
         <Section title="Resume">
-          <Resume hasResume={props.hasResume} resumeName={props.resumeName} onFile={props.onFile} />
+          {hasResume ? (
+            <div className="file">
+              <span className="badge" aria-hidden="true">
+                {resumeName && /\.docx?$/i.test(resumeName) ? "DOC" : "PDF"}
+              </span>
+              <div>
+                <strong style={{ overflowWrap: "anywhere" }}>{resumeName || "Your resume"}</strong>
+              </div>
+              <label className="ghost">
+                <UploadIcon />
+                Replace
+                <input type="file" className="sr" accept={RESUME_ACCEPT} onChange={onFile} />
+              </label>
+            </div>
+          ) : (
+            <div className="file file-empty">
+              <p>
+                <strong>Add your resume for sharper matches.</strong>
+              </p>
+              <label className="choose sm">
+                <UploadIcon />
+                Choose your resume
+                <input type="file" className="sr" accept={RESUME_ACCEPT} onChange={onFile} />
+              </label>
+            </div>
+          )}
         </Section>
         <Section title="Roles">
           <RolesField id="p-role" draft={draft} setDraft={setDraft} placeholder="Role title" onProfile />
@@ -347,7 +338,7 @@ export function ProfilePage(props: Props) {
         <Experience draft={draft} setDraft={setDraft} />
         <Projects draft={draft} setDraft={setDraft} />
       </div>
-      <div style={{ height: props.barShown ? 90 : 20 }} />
+      <div style={{ height: barShown ? 90 : 20 }} />
     </section>
   );
 }

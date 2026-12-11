@@ -1,14 +1,17 @@
 import { number } from "../../lib/format";
 
-interface Headline {
+// The lines the Jobs headline types in turn. It settles on the last line, except while scoring, when it keeps going.
+export function headlineLines({
+  ready,
+  scoring,
+  totalJobs,
+  found,
+}: {
   ready: boolean; // a confirmed profile
   scoring: boolean; // a scoring run is going
   totalJobs: number | null; // open jobs, from /stats
   found: number; // matches saved so far in this run
-}
-
-// The lines the Jobs headline types in turn. It settles on the last line, except while scoring, when it keeps going.
-export function headlineLines({ ready, scoring, totalJobs, found }: Headline): string[] {
+}): string[] {
   if (!ready)
     return ["Straight from Aus employers", "The best side of the job market", "Shortlisted for you", "Your next role starts here"];
   if (scoring)
@@ -28,7 +31,7 @@ export function headlineLines({ ready, scoring, totalJobs, found }: Headline): s
 }
 
 // A change of state starts the headline again from its first line; a changed count waits for its line to come round.
-export function headlineState({ ready, scoring }: Pick<Headline, "ready" | "scoring">): string {
+export function headlineState({ ready, scoring }: { ready: boolean; scoring: boolean }): string {
   if (!ready) return "visitor";
   return scoring ? "scoring" : "ready";
 }

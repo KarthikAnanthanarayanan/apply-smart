@@ -1,10 +1,5 @@
 type Kind = "local" | "session";
 
-export const STORAGE_KEYS = {
-  signInReturn: "applyahead:signInReturn",
-  visitorClicks: "applyahead:clicked",
-};
-
 function storageFor(kind: Kind): Storage | null {
   try {
     return kind === "local" ? window.localStorage : window.sessionStorage;

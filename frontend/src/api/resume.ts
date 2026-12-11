@@ -27,9 +27,3 @@ export async function fetchLatestResume(token: string): Promise<ResumeStatus | n
     throw err;
   }
 }
-
-export function uploadResume(token: string, file: File) {
-  const form = new FormData();
-  form.append("file", file);
-  return request("/resume", { method: "POST", body: form, token });
-}

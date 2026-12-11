@@ -4,19 +4,22 @@ import { CrossIcon } from "../../components/Icons";
 import { completedBy, LEVEL_CHOICES, withRole, type Draft } from "./draft";
 
 type SetDraft = (patch: Partial<Draft>) => void;
-const CLOSE_AFTER_BLUR_MS = 120;
 
-interface RolesProps {
+// The roles someone wants, as removable chips. Enter adds what's typed, as does leaving the field; Backspace in an
+// empty field removes the last chip. On the profile the input opens from "+ Add" and closes on Escape or when left empty.
+export function RolesField({
+  id,
+  draft,
+  setDraft,
+  placeholder,
+  onProfile = false,
+}: {
   id: string;
   draft: Draft;
   setDraft: SetDraft;
   placeholder: string;
   onProfile?: boolean; // the profile's Roles section: chips and "+ Add", the input only while adding
-}
-
-// The roles someone wants, as removable chips. Enter adds what's typed, as does leaving the field; Backspace in an
-// empty field removes the last chip. On the profile the input opens from "+ Add" and closes on Escape or when left empty.
-export function RolesField({ id, draft, setDraft, placeholder, onProfile = false }: RolesProps) {
+}) {
   const [text, setText] = useState("");
   const [adding, setAdding] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -72,7 +75,7 @@ export function RolesField({ id, draft, setDraft, placeholder, onProfile = false
             onChange={(e) => setText(e.target.value)}
             onBlur={() => {
               add();
-              if (onProfile) setTimeout(() => document.activeElement !== input.current && setAdding(false), CLOSE_AFTER_BLUR_MS);
+              if (onProfile) setTimeout(() => document.activeElement !== input.current && setAdding(false), 120);
             }}
             onKeyDown={(e) => {
               if (e.key === "Enter") {
@@ -97,8 +100,6 @@ export function RolesField({ id, draft, setDraft, placeholder, onProfile = false
   );
 }
 
-const LEVEL_KEYS: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
-
 // One Tab stop: the arrow keys move the choice along, as in any radio group.
 export function LevelField({ draft, setDraft }: { draft: Draft; setDraft: SetDraft }) {
   const group = useRef<HTMLDivElement>(null);
@@ -112,7 +113,7 @@ export function LevelField({ draft, setDraft }: { draft: Draft; setDraft: SetDra
         className="lvl"
         ref={group}
         onKeyDown={(e) => {
-          const step = LEVEL_KEYS[e.key];
+          const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
           if (!step) return;
           e.preventDefault();
           const next = (Math.max(at, 0) + step + LEVEL_CHOICES.length) % LEVEL_CHOICES.length;

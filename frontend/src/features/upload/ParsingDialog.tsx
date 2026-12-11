@@ -15,46 +15,31 @@ export const PARSING_STEPS = [
   "Working out roles that suit you",
 ];
 
-export const HYPE_MS = 3200; // each motivating line stays this long before the next rises in
-
-// The motivating lines, in turn, for as long as the resume takes. The last names the real count of career sites, so
-// it waits until that's known.
-export function hypeLines(employers: number | null): string[] {
+export function ParsingDialog({ state, employers }: { state: ParsingState; employers: number | null }) {
+  const share = (state.step + 1) / PARSING_STEPS.length;
+  // The motivating lines, one at a time rising in above the steps (with reduced motion it simply swaps), round and
+  // round until the resume is read. The last names the real count of career sites, so it waits until that's known.
   const lines = [
     "This is LinkedIn on steroids.",
     "Finding the best jobs you’d never have seen.",
     "Pulled from startups, big companies and everyone in between.",
+    ...(employers ? [`Reading ${number(employers)} career sites so you don’t have to.`] : []),
   ];
-  if (employers) lines.push(`Reading ${number(employers)} career sites so you don’t have to.`);
-  return lines;
-}
-
-// One line at a time rises in above the steps (with reduced motion it simply swaps), round and round until the resume
-// is read.
-function Hype({ employers }: { employers: number | null }) {
-  const lines = hypeLines(employers);
   const [turn, setTurn] = useState(0);
   useEffect(() => {
-    const timer = setInterval(() => setTurn((n) => n + 1), HYPE_MS);
+    const timer = setInterval(() => setTurn((n) => n + 1), 3200); // each line stays this long before the next rises in
     return () => clearInterval(timer);
   }, []);
-  return (
-    <p className="hype" aria-live="polite">
-      <span key={turn} className="hype-t">
-        <StarIcon />
-        {lines[turn % lines.length]}
-      </span>
-    </p>
-  );
-}
-
-export function ParsingDialog({ state, employers }: { state: ParsingState; employers: number | null }) {
-  const share = (state.step + 1) / PARSING_STEPS.length;
   return (
     <>
       <h2 id="m-h">Reading your resume</h2>
       <p className="muted">{state.file}</p>
-      <Hype employers={employers} />
+      <p className="hype" aria-live="polite">
+        <span key={turn} className="hype-t">
+          <StarIcon />
+          {lines[turn % lines.length]}
+        </span>
+      </p>
       <div
         className="progress"
         role="progressbar"

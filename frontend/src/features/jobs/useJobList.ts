@@ -1,12 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { errorMessage } from "../../api/client";
-import { fetchJobs, type Job } from "../../api/jobs";
-import { fetchMatches, fetchOtherJobs, type Match, type MatchCounts } from "../../api/matches";
-import { visitorClicked, visitorClicks } from "../../lib/visitorClicks";
+import { errorMessage, request } from "../../api/client";
+import type { Job } from "../../api/jobs";
+import type { Match, MatchCounts } from "../../api/matches";
+import { visitorClicks } from "../../lib/visitorClicks";
 import { addFilterParams, filterKey, NO_FILTERS, passesFilters, type Filters } from "./filters";
-
-const PAGE_SIZE = 30; // the first page of the visitor feed is prebuilt for this size
-const PREFETCH_AFTER_MS = 300;
 
 export type Tab = "yours" | "more" | "clicked";
 export const TABS: Tab[] = ["yours", "more", "clicked"];
@@ -20,25 +17,6 @@ interface List {
   error: string;
   loaded: boolean; // a page has arrived
   filters: Filters; // the filters its rows passed
-}
-
-interface Page {
-  items: (Job | Match)[];
-  clickedAt: Record<string, string>;
-  nextCursor: string | null;
-  counts?: MatchCounts;
-  total?: number; // the visitor feed's size, from its unfiltered first page
-}
-
-interface Options {
-  enabled: boolean;
-  ready: boolean; // a confirmed profile: the tabs list the user's matches
-  token: string | null;
-  userId: string | null;
-  tab: Tab;
-  query: string; // as typed: the rows already here are filtered by it at once
-  q: string; // the keywords sent to the server, a moment after typing stops
-  filters: Filters;
 }
 
 const blank: List = { items: [], clickedAt: {}, nextCursor: null, loading: false, error: "", loaded: false, filters: NO_FILTERS };
@@ -61,18 +39,21 @@ export function wordsMatch(job: Job, query: string): boolean {
 
 // A visitor's More roles is the public feed, newest first, without the jobs they've applied to; their Applied is kept on
 // their device; Yours needs a profile, so it has nothing to load. A user's tabs are their matches.
-async function fetchPage(token: string | null, tab: Tab, q: string, filters: Filters, cursor: string | null): Promise<Page> {
+async function fetchPage(token: string | null, tab: Tab, q: string, filters: Filters, cursor: string | null) {
   const params = new URLSearchParams();
   if (q) params.set("q", q);
-  params.set("limit", String(PAGE_SIZE));
+  params.set("limit", "30"); // the first page of the visitor feed is prebuilt for this size
   if (cursor) params.set("cursor", cursor);
   addFilterParams(params, filters);
   if (token && tab === "more") {
-    const page = await fetchOtherJobs(token, params);
+    // Every other open job, newest first, unscored.
+    const page = await request<{ jobs: Job[]; nextCursor: string | null }>(`/matches/others?${params}`, { token });
     return { items: page.jobs, clickedAt: {}, nextCursor: page.nextCursor };
   }
   if (token) {
-    const page = await fetchMatches(token, params, tab === "clicked" ? "applied" : "yours");
+    // Yours: every job scored 30+, topped up to 250, best first; Applied: newest applied first.
+    params.set("view", tab === "clicked" ? "applied" : "yours");
+    const page = await request<{ matches: Match[]; nextCursor: string | null; counts: MatchCounts }>(`/matches?${params}`, { token });
     const clickedAt = Object.fromEntries(page.matches.flatMap((m) => (m.appliedAt ? [[m.jobId, m.appliedAt]] : [])));
     return { items: page.matches, clickedAt, nextCursor: page.nextCursor, counts: page.counts };
   }
@@ -81,28 +62,38 @@ async function fetchPage(token: string | null, tab: Tab, q: string, filters: Fil
     const clicks = visitorClicks().filter(({ job }) => wordsMatch(job, q) && passesFilters(job, filters));
     return { items: clicks.map((c) => c.job), clickedAt: Object.fromEntries(clicks.map((c) => [c.job.jobId, c.at])), nextCursor: null };
   }
-  const page = await fetchJobs(params);
+  const page = await request<{ jobs: Job[]; nextCursor: string | null; total: number }>(`/jobs?${params}`);
+  const applied = new Set(visitorClicks().map(({ job }) => job.jobId));
   return {
-    items: page.jobs.filter((job) => !visitorClicked(job.jobId)),
+    items: page.jobs.filter((job) => !applied.has(job.jobId)),
     clickedAt: {},
     nextCursor: page.nextCursor,
-    total: q || cursor ? undefined : page.total,
+    total: q || cursor ? undefined : page.total, // the visitor feed's size, from its unfiltered first page
   };
-}
-
-// Where a job goes back into a list: Yours by score, More roles newest first, Applied at the top.
-function placeFor(tab: Tab, items: (Job | Match)[], job: Job | Match): number {
-  if (tab === "clicked") return 0;
-  const before = (other: Job | Match) =>
-    tab === "yours" && isMatch(job) && isMatch(other) ? other.matchScore < job.matchScore : (other.postedAt ?? "") < (job.postedAt ?? "");
-  const at = items.findIndex(before);
-  return at === -1 ? items.length : at;
 }
 
 // Every tab's list for each set of filters, kept in memory once loaded, so switching tabs or filters back shows its rows
 // at once; the other tabs load in the background after the first. Typing, or turning a filter on, filters the rows
 // already here straight away, while the server's answer loads. The counts are kept for each set of filters.
-export function useJobList({ enabled, ready, token, userId, tab, query, q, filters }: Options) {
+export function useJobList({
+  enabled,
+  ready,
+  token,
+  userId,
+  tab,
+  query,
+  q,
+  filters,
+}: {
+  enabled: boolean;
+  ready: boolean; // a confirmed profile: the tabs list the user's matches
+  token: string | null;
+  userId: string | null;
+  tab: Tab;
+  query: string; // as typed: the rows already here are filtered by it at once
+  q: string; // the keywords sent to the server, a moment after typing stops
+  filters: Filters;
+}) {
   const who = ready && token ? `u:${userId ?? ""}` : "v";
   const fkey = filterKey(filters);
   const [lists, setLists] = useState<Record<string, List>>({});
@@ -181,7 +172,7 @@ export function useJobList({ enabled, ready, token, userId, tab, query, q, filte
     if (!enabled || !baseLoaded) return;
     const timer = setTimeout(() => {
       for (const other of TABS) if (!listsRef.current[keyOf(other)]) void load(other, "", null);
-    }, PREFETCH_AFTER_MS);
+    }, 300);
     return () => clearTimeout(timer);
   }, [enabled, baseLoaded, who, fkey, keyOf, load]);
 
@@ -261,7 +252,13 @@ export function useJobList({ enabled, ready, token, userId, tab, query, q, filte
           const words = key.slice(key.lastIndexOf("|") + 1);
           if (!key.startsWith(prefix) || !l.loaded || (words && !wordsMatch(job, words)) || !passesFilters(job, l.filters)) return [key, l];
           const rest = l.items.filter((item) => item.jobId !== job.jobId);
-          const at = placeFor(t, rest, job);
+          // Where it goes: Yours by score, More roles newest first, Applied at the top.
+          const after = rest.findIndex((other) =>
+            t === "yours" && isMatch(job) && isMatch(other)
+              ? other.matchScore < job.matchScore
+              : (other.postedAt ?? "") < (job.postedAt ?? ""),
+          );
+          const at = t === "clicked" ? 0 : after === -1 ? rest.length : after;
           if (at === rest.length && l.nextCursor) return [key, { ...l, items: rest }]; // it belongs on a page not loaded yet
           const clickedAt = appliedAt ? { ...l.clickedAt, [job.jobId]: appliedAt } : l.clickedAt;
           return [key, { ...l, items: [...rest.slice(0, at), job, ...rest.slice(at)], clickedAt }];
@@ -293,4 +290,3 @@ export function useJobList({ enabled, ready, token, userId, tab, query, q, filte
   return { list: shown, counts, loadMore, retry, reload, refresh, remove, insert, moveCount };
 }
 
-export type JobLists = ReturnType<typeof useJobList>;

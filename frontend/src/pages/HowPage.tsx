@@ -1,20 +1,13 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { Stats } from "../api/jobs";
 import { StarIcon } from "../components/Icons";
-import { CINE_TOTAL_MS, cineEnd, userTookOver } from "../lib/cine";
+import { cine, CINE_TOTAL_MS, cineEnd } from "../lib/cine";
 import { number } from "../lib/format";
 import { stillMotion } from "../lib/motion";
 import { STEP_ICONS } from "./howIcons";
 
 const COUNT_MS = 900;
 const TOUR_MS = [1900, 1500, 1900, 1400]; // Read, Understood, Shortlisted, Scored
-const TOUR_GAP_MS = 160;
-const TOUR_FALLBACK_MS = 5200; // in case the hero's last badge never pops
-
-interface Props {
-  stats: Stats | null;
-  scored: number | null; // the user's matches, once they have a confirmed profile
-}
 
 // A stat that counts up from 0 once its number is known.
 function CountUp({ to, delay }: { to: number | null; delay: number }) {
@@ -38,22 +31,15 @@ function CountUp({ to, delay }: { to: number | null; delay: number }) {
   return <b>{shown === null ? "—" : number(shown)}</b>;
 }
 
-// The Shortlisted funnel: each ball falls in, bounces off the wall, rolls down and drops out of the spout.
-function dropBalls(step: Element, timers: ReturnType<typeof setTimeout>[]) {
-  step.querySelectorAll<SVGElement>(".m-ball").forEach((ball) => {
-    const go = () =>
-      ball.querySelectorAll<SVGAnimationElement>("animateMotion, animate").forEach((animation) => {
-        try {
-          animation.beginElement();
-        } catch {}
-      });
-    timers.push(setTimeout(go, Number(ball.dataset.delay) || 0));
-  });
-}
-
 // The steps rise in; once the hero's pipeline has given its last badge (and the cinematic intro has settled), a tour
 // lights up each step in turn and plays its icon, once, then the page rests. Nothing moves with reduced motion.
-export function HowPage({ stats, scored }: Props) {
+export function HowPage({
+  stats,
+  scored,
+}: {
+  stats: Stats | null;
+  scored: number | null; // the user's matches, once they have a confirmed profile
+}) {
   const [play] = useState(() => !stillMotion());
   const [touring, setTouring] = useState(false);
   const [active, setActive] = useState<number | null>(null);
@@ -68,13 +54,22 @@ export function HowPage({ stats, scored }: Props) {
     const visit = (i: number) => {
       setActive(i);
       const step = stepList.current?.children[i];
-      if (step && !userTookOver()) step.scrollIntoView({ behavior: "smooth", block: "nearest" });
-      if (step?.querySelector(".m-ball")) dropBalls(step, timers);
+      if (step && !cine.user) step.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      // The Shortlisted funnel: each ball falls in, bounces off the wall, rolls down and drops out of the spout.
+      step?.querySelectorAll<SVGElement>(".m-ball").forEach((ball) => {
+        const go = () =>
+          ball.querySelectorAll<SVGAnimationElement>("animateMotion, animate").forEach((animation) => {
+            try {
+              animation.beginElement();
+            } catch {}
+          });
+        timers.push(setTimeout(go, Number(ball.dataset.delay) || 0));
+      });
       timers.push(
         setTimeout(() => {
           if (i + 1 < TOUR_MS.length) visit(i + 1);
           else setActive(null);
-        }, TOUR_MS[i]! + TOUR_GAP_MS),
+        }, TOUR_MS[i]! + 160),
       );
     };
     const startTour = () => {
@@ -94,7 +89,7 @@ export function HowPage({ stats, scored }: Props) {
       if ((event as AnimationEvent).animationName === "pop") startTour();
     };
     lastBadge?.addEventListener("animationend", onPop);
-    timers.push(setTimeout(startTour, TOUR_FALLBACK_MS));
+    timers.push(setTimeout(startTour, 5200)); // in case the hero's last badge never pops
     return () => {
       mounted.current = false;
       lastBadge?.removeEventListener("animationend", onPop);

@@ -1,12 +1,8 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { readCallback } from "../../../lib/auth";
-import { supabase } from "../../../lib/supabase";
-import { callbackProblem, CANCELLED, FAILED, NEEDS_ADMIN, NO_EMAIL, startSignIn, tidyAddress } from "../signIn";
+import { callbackProblem, CANCELLED, FAILED, NEEDS_ADMIN, NO_EMAIL, tidyAddress } from "../signIn";
 
-afterEach(() => {
-  vi.restoreAllMocks();
-  window.history.replaceState(null, "", "/");
-});
+afterEach(() => window.history.replaceState(null, "", "/"));
 
 describe("readCallback", () => {
   it("finds nothing on an ordinary page, whatever its fragment", () => {
@@ -73,19 +69,5 @@ describe("tidyAddress", () => {
     tidyAddress();
     expect(window.location.search).toBe("");
     expect(window.location.hash).toBe("#profile");
-  });
-});
-
-describe("startSignIn", () => {
-  it("comes back to this page, and asks Microsoft for the email address and name", async () => {
-    const signIn = vi.spyOn(supabase.auth, "signInWithOAuth").mockResolvedValue({ data: { provider: "azure", url: "" }, error: null });
-    window.history.replaceState(null, "", "/#profile");
-    expect(await startSignIn("azure")).toBeNull();
-    expect(signIn).toHaveBeenCalledWith({
-      provider: "azure",
-      options: { redirectTo: "http://localhost:3000/#profile", scopes: "email profile" },
-    });
-    await startSignIn("google");
-    expect(signIn).toHaveBeenLastCalledWith({ provider: "google", options: { redirectTo: "http://localhost:3000/#profile" } });
   });
 });

@@ -5,17 +5,21 @@ import { EducationField, LevelField, RolesField } from "../features/profile/fiel
 import { RESUME_ACCEPT } from "../features/upload/resumeFile";
 import { stillMotion } from "../lib/motion";
 
-interface Props {
+// The basics start open when there's a draft already, e.g. back from signing in, and only opening them by hand moves
+// focus to them (sign-in may still be open on top).
+export function AddProfilePage({
+  draft,
+  setDraft,
+  error,
+  onFile,
+  onCreate,
+}: {
   draft: Draft;
   setDraft: (patch: Partial<Draft>) => void;
   error: string;
   onFile: (event: ChangeEvent<HTMLInputElement>) => void;
   onCreate: () => void; // Create my profile from the basics
-}
-
-// The basics start open when there's a draft already, e.g. back from signing in, and only opening them by hand moves
-// focus to them (sign-in may still be open on top).
-export function AddProfilePage({ draft, setDraft, error, onFile, onCreate }: Props) {
+}) {
   const [open, setOpen] = useState(() => draftChanged(draft, blankDraft));
   const [closing, setClosing] = useState(false);
   const openedByHand = useRef(false);

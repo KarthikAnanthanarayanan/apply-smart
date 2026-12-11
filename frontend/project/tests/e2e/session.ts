@@ -1,4 +1,4 @@
-import { createClient, type Session } from "@supabase/supabase-js";
+import { createClient } from "@supabase/supabase-js";
 import type { Page } from "@playwright/test";
 import { isLocalUrl } from "../../../src/site/localOnly";
 import { frontendEnv, serverEnv } from "./env";
@@ -14,20 +14,15 @@ const options = { auth: { autoRefreshToken: false, persistSession: false } };
 export const admin = createClient(supabaseUrl, serverEnv.SUPABASE_SERVICE_ROLE_KEY!, options);
 const anon = createClient(supabaseUrl, frontendEnv.VITE_SUPABASE_ANON_KEY!, options);
 
-// The admin API mints a one-time token for the user (nothing is sent to them), exchanged straight away for a session.
-export async function createSession(email: string): Promise<Session> {
-  const link = await admin.auth.admin.generateLink({ type: "magiclink", email });
-  if (link.error) throw link.error;
-  const { data, error } = await anon.auth.verifyOtp({ token_hash: link.data.properties.hashed_token, type: "magiclink" });
-  if (error || !data.session) throw error ?? new Error("No session for the e2e user.");
-  return data.session;
-}
-
 // Signs in through the app's own Google or Microsoft button, with the provider skipped: the browser goes straight
 // back to the page with a code, and the code exchange returns a session created for the user here. From there it's
 // the app's real handling of a return. Returns the scopes the app asked the provider for.
 export async function signInAs(page: Page, email: string, provider: "Google" | "Microsoft"): Promise<string | null> {
-  const session = await createSession(email);
+  // The admin API mints a one-time token for the user (nothing is sent to them), exchanged straight away for a session.
+  const link = await admin.auth.admin.generateLink({ type: "magiclink", email });
+  if (link.error) throw link.error;
+  const { data, error } = await anon.auth.verifyOtp({ token_hash: link.data.properties.hashed_token, type: "magiclink" });
+  if (error || !data.session) throw error ?? new Error("No session for the e2e user.");
   let scopes: string | null = null;
   await page.route("**/auth/v1/authorize**", (route) => {
     const url = new URL(route.request().url());
@@ -37,7 +32,7 @@ export async function signInAs(page: Page, email: string, provider: "Google" | "
     return route.fulfill({ status: 302, headers: { location: back.toString() } });
   });
   await page.route("**/auth/v1/token?grant_type=pkce**", (route) =>
-    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(session) }),
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(data.session) }),
   );
   const exchanged = page.waitForResponse("**/auth/v1/token?grant_type=pkce**");
   await page

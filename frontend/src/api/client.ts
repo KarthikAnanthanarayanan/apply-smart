@@ -9,19 +9,15 @@ export class ApiError extends Error {
   }
 }
 
-const NETWORK_ERROR = "We couldn’t reach ApplyAhead. Check your connection and try again.";
 const UNKNOWN_ERROR = "Something went wrong. Please try again.";
 
-type RequestOptions = RequestInit & { token?: string | null };
-
-export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { token, headers, ...rest } = options;
+export async function request<T>(path: string, { token, headers, ...rest }: RequestInit & { token?: string | null } = {}): Promise<T> {
   const auth: Record<string, string> = token ? { authorization: `Bearer ${token}` } : {};
   let res: Response;
   try {
     res = await fetch(`${config.apiBase}${path}`, { ...rest, headers: { ...auth, ...(headers as Record<string, string> | undefined) } });
   } catch {
-    throw new ApiError(NETWORK_ERROR, 0);
+    throw new ApiError("We couldn’t reach ApplyAhead. Check your connection and try again.", 0);
   }
   const body: unknown = await res.json().catch(() => null);
   if (!res.ok) {

@@ -1,28 +1,157 @@
-import { memo, useRef, useState, type MouseEvent } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import type { Job } from "../../api/jobs";
 import type { Match } from "../../api/matches";
 import { OutIcon, TickIcon } from "../../components/Icons";
-import { employmentLabel, postedText, workModeLabel } from "../../lib/jobText";
-import { ScoreRing } from "./ScoreRing";
-import { useCardMotion, useTeaserBeat } from "./useCardMotion";
+import { EMPLOYMENT, postedText, WORK_MODE } from "../../lib/jobText";
+import { stillMotion } from "../../lib/motion";
 import { isMatch } from "./useJobList";
 
-interface Props {
-  job: Job | Match;
-  appliedOn: string | null; // "4 Dec": on the Applied tab, the day it was applied to
-  arriving: boolean; // just scored: rises from further down with a flash
-  leaving: boolean; // sliding out
-  onApply: (job: Job | Match, event: MouseEvent<HTMLAnchorElement>) => void;
-  onMoveBack: (job: Job | Match) => void;
-  onAddProfile: () => void; // a visitor's "See score"
-  locked: boolean; // a visitor's row: its score waits for a profile
+const CIRCUMFERENCE = 188.5;
+
+// Cards already shown once, so showing them again (a tab switched back, a list redrawn) doesn't replay their entrance.
+// Cleared when the scores change.
+const seen = new Set<string>();
+
+export function forgetShownCards(): void {
+  seen.clear();
+}
+
+// Jobs whose ring has swept this visit. Kept until the page reloads, whatever happens to the scores: a ring sweeps once.
+const sweptRings = new Set<string>();
+
+let wave = 0;
+let waveTimer: ReturnType<typeof setTimeout> | undefined;
+
+type OnEntry = (entry: IntersectionObserverEntry, order: number) => void;
+
+// One IntersectionObserver per kind of watch, shared by every card.
+function watcher(options: IntersectionObserverInit) {
+  const watched = new Map<Element, OnEntry>();
+  let observer: IntersectionObserver | null = null;
+  return (el: Element, onEntry: OnEntry): (() => void) => {
+    if (typeof IntersectionObserver === "undefined") {
+      let on = true;
+      queueMicrotask(() => on && onEntry({ isIntersecting: true, target: el } as unknown as IntersectionObserverEntry, 0));
+      return () => {
+        on = false;
+      };
+    }
+    observer ??= new IntersectionObserver((entries) => {
+      let order = 0;
+      for (const entry of entries) watched.get(entry.target)?.(entry, entry.isIntersecting ? order++ : 0);
+    }, options);
+    watched.set(el, onEntry);
+    observer.observe(el);
+    return () => {
+      observer?.unobserve(el);
+      watched.delete(el);
+    };
+  };
+}
+
+const watchRows = watcher({ threshold: 0.08, rootMargin: "0px 0px -6% 0px" });
+const watchRings = watcher({ threshold: 0.6 });
+const watchTeasers = watcher({ threshold: 0.9 });
+
+// A scored job's ring: 52px, brand (blue) from 70 (the GOOD band, the server's SCORE_CURVE), slate below, faded under 50.
+// The first time it comes into view in a visit, its arc sweeps round from empty to the score (the .sweep animation in
+// app.css: 1400ms after 100ms) while the number counts up with it (quartic, 900ms, after 120ms). After that the ring is
+// full and still: scrolling back, switching tabs, redrawing and new scores never replay it. With reduced motion it's
+// still from the start.
+function ScoreRing({ jobId, score }: { jobId: string; score: number }) {
+  const ring = useRef<HTMLSpanElement>(null);
+  const [phase, setPhase] = useState<"waiting" | "sweeping" | "still">(() =>
+    stillMotion() || sweptRings.has(jobId) ? "still" : "waiting",
+  );
+  const [counted, setCounted] = useState(0);
+  const latestScore = useRef(score);
+  useLayoutEffect(() => {
+    latestScore.current = score;
+  }, [score]);
+
+  useEffect(() => {
+    if (phase !== "waiting" || !ring.current) return;
+    const stop = watchRings(ring.current, (entry) => {
+      if (!entry.isIntersecting) return;
+      stop();
+      sweptRings.add(jobId);
+      setPhase("sweeping");
+    });
+    return stop;
+  }, [phase, jobId]);
+
+  useEffect(() => {
+    if (phase !== "sweeping") return;
+    let raf = 0;
+    const start = performance.now();
+    const step = (now: number) => {
+      const k = Math.min(1, Math.max(0, (now - start - 120) / 900)); // the arc starts sweeping first
+      setCounted(Math.round(latestScore.current * (1 - Math.pow(1 - k, 4))));
+      if (k < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    // Still once the arc has finished too, so a later score shows at once rather than counting up again.
+    const done = setTimeout(() => setPhase("still"), 1500); // app.css: .tile .ring.sweep .arc
+    return () => {
+      cancelAnimationFrame(raf);
+      clearTimeout(done);
+    };
+  }, [phase]);
+
+  const offset = (CIRCUMFERENCE * (1 - score / 100)).toFixed(1);
+  const colour = score >= 70 ? "var(--brand)" : "var(--slate)";
+  return (
+    <div className="tile">
+      <span ref={ring} className={`ring${phase !== "waiting" ? " sweep" : ""}${phase === "still" ? " instant" : ""}`}>
+        <svg viewBox="0 0 72 72" role="img" aria-label={`Match score ${score} out of 100`}>
+          <circle cx="36" cy="36" r="30" fill="none" style={{ stroke: "var(--line)" }} strokeWidth="8" />
+          <circle
+            className="arc"
+            cx="36"
+            cy="36"
+            r="30"
+            fill="none"
+            style={{ stroke: colour, strokeOpacity: score < 50 ? 0.4 : 1, "--off": offset } as CSSProperties}
+            strokeWidth="8"
+            strokeLinecap="round"
+            strokeDasharray={`${CIRCUMFERENCE} ${CIRCUMFERENCE}`}
+            strokeDashoffset={offset}
+            transform="rotate(-90 36 36)"
+          />
+        </svg>
+        <span className="num" aria-hidden="true">
+          {phase === "still" ? score : phase === "sweeping" ? Math.min(counted, score) : 0}
+        </span>
+      </span>
+    </div>
+  );
 }
 
 // Visitors: where the score will be, the same ring holds a question mark, with "See score" under it. It's one button
-// that opens Add your profile.
+// that opens Add your profile. The pill pulses twice as its row arrives on screen, and again whenever it scrolls back
+// into view; rows arriving together pulse a beat apart. Nothing loops on its own, and nothing moves with reduced motion.
 function Teaser({ title, onClick }: { title: string; onClick: () => void }) {
   const button = useRef<HTMLButtonElement>(null);
-  const beat = useTeaserBeat(button);
+  const [beat, setBeat] = useState(0); // 0: resting; each new number restarts the pulse
+  useEffect(() => {
+    if (stillMotion() || !button.current) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const stop = watchTeasers(button.current, (entry) => {
+      clearTimeout(timer);
+      if (!entry.isIntersecting) {
+        setBeat(0);
+        return;
+      }
+      const delay = 500 + Math.min(wave++, 5) * 180;
+      clearTimeout(waveTimer);
+      waveTimer = setTimeout(() => (wave = 0), 400);
+      timer = setTimeout(() => setBeat((n) => n + 1), delay);
+    });
+    return () => {
+      stop();
+      clearTimeout(timer);
+    };
+  }, []);
   return (
     <button
       ref={button}
@@ -65,13 +194,48 @@ function Logo({ company, url }: { company: string; url: string | null }) {
 // Two zones. Left: what the job is: a title held to two lines, the employer and location held to one, and one line of
 // facts (pay, type, mode, posted) where anything unknown is simply left out. Right: the action. The same in every tab,
 // however messy the data.
-export const JobCard = memo(function JobCard({ job, appliedOn, arriving, leaving, onApply, onMoveBack, onAddProfile, locked }: Props) {
+export const JobCard = memo(function JobCard({
+  job,
+  appliedOn,
+  arriving,
+  leaving,
+  onApply,
+  onMoveBack,
+  onAddProfile,
+  locked,
+}: {
+  job: Job | Match;
+  appliedOn: string | null; // "4 Dec": on the Applied tab, the day it was applied to
+  arriving: boolean; // just scored: rises from further down with a flash
+  leaving: boolean; // sliding out
+  onApply: (job: Job | Match, event: MouseEvent<HTMLAnchorElement>) => void;
+  onMoveBack: (job: Job | Match) => void;
+  onAddProfile: () => void; // a visitor's "See score"
+  locked: boolean; // a visitor's row: its score waits for a profile
+}) {
   const ref = useRef<HTMLElement>(null);
   const match = isMatch(job) ? job : null;
-  const phase = useCardMotion(ref, `${match ? "s" : "v"}:${job.jobId}`);
+  // A row rises in the first time it scrolls into view, a few at a time (45ms apart, up to 7).
+  const key = `${match ? "s" : "v"}:${job.jobId}`;
+  const [phase, setPhase] = useState<"waiting" | "in" | "instant">(() => (stillMotion() || seen.has(key) ? "instant" : "waiting"));
+  useLayoutEffect(() => {
+    if (phase !== "waiting" || !ref.current) return;
+    seen.add(key);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const stop = watchRows(ref.current, (entry, order) => {
+      if (!entry.isIntersecting) return;
+      stop();
+      timer = setTimeout(() => setPhase("in"), Math.min(order, 7) * 45);
+    });
+    return () => {
+      stop();
+      clearTimeout(timer);
+    };
+    // Runs once per card: the motion is for its first appearance.
+  }, []);
   const company = job.company?.trim() ?? "";
-  const type = employmentLabel(job.employmentType);
-  const mode = workModeLabel(job.workMode);
+  const type = job.employmentType && EMPLOYMENT[job.employmentType];
+  const mode = job.workMode && WORK_MODE[job.workMode];
   const posted = postedText(job.postedAt);
   const applied = appliedOn !== null;
   const where = job.listing ? "the job listing" : "the employer’s site";

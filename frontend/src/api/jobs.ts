@@ -1,5 +1,3 @@
-import { request } from "./client";
-
 export type WorkMode = "on_site" | "hybrid" | "remote";
 export type EmploymentType = "internship" | "graduate" | "full_time" | "part_time" | "contract" | "casual";
 
@@ -26,18 +24,4 @@ export interface Stats {
   employers: number;
   workModes: WorkMode[]; // the work modes and employment types some job has: the filters offer only those
   employmentTypes: EmploymentType[];
-}
-
-interface JobPage {
-  jobs: Job[];
-  nextCursor: string | null;
-  total: number;
-}
-
-export function fetchJobs(params: URLSearchParams) {
-  return request<JobPage>(`/jobs?${params}`);
-}
-
-export function fetchStats() {
-  return request<Stats>("/stats");
 }

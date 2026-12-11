@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { config } from "./config";
 
 // What the address said when the page loaded: Google or Microsoft sending someone back with a code, or with an error.
 export type SignInCallback = { kind: "none" } | { kind: "code" } | { kind: "error"; error: string; description: string };
@@ -23,7 +24,11 @@ export const AUTH_KEY = /^sb-.+-auth-token/;
 // The Supabase client is a large download that only someone signing in, or signed in, needs; it's fetched then.
 let client: Promise<SupabaseClient> | null = null;
 export function loadSupabase(): Promise<SupabaseClient> {
-  client ??= import("./supabase").then((m) => m.supabase);
+  client ??= import("@supabase/supabase-js").then(({ createClient }) =>
+    createClient(config.supabaseUrl, config.supabaseKey, {
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: "pkce" },
+    }),
+  );
   return client;
 }
 

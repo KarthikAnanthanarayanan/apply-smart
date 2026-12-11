@@ -1,4 +1,4 @@
-import { jsonBody, request } from "./client";
+import { request } from "./client";
 
 export type Level = "entry" | "mid" | "senior";
 
@@ -40,8 +40,4 @@ export interface SavedProfile {
 
 export function fetchProfile(token: string) {
   return request<SavedProfile>("/profile", { token });
-}
-
-export function confirmProfile(token: string, profile: ConfirmedProfile) {
-  return request("/profile/confirm", { method: "POST", token, ...jsonBody(profile) });
 }

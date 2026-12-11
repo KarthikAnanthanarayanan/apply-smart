@@ -4,11 +4,9 @@ import { stillMotion } from "./motion";
 
 export type View = "jobs" | "how" | "profile" | "privacy";
 
-const VIEWS: readonly string[] = ["jobs", "how", "profile", "privacy"] satisfies View[];
-
 export function viewFromHash(hash: string): View {
   const name = hash.replace(/^#/, "");
-  return VIEWS.includes(name) ? (name as View) : "jobs";
+  return ["how", "profile", "privacy"].includes(name) ? (name as View) : "jobs";
 }
 
 // Swaps the page with the View Transitions API: the new page dissolves in over the old one and settles (the timings

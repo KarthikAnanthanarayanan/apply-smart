@@ -2,16 +2,20 @@ import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), [tabindex]:not([tabindex="-1"])';
 
-interface Props {
+// The scrim fades and the panel scales in from .96; it closes faster than it opens. Tab stays inside it.
+export function Modal({
+  closing,
+  closable,
+  focusKey,
+  onClose,
+  children,
+}: {
   closing: boolean; // scaling out
   closable: boolean; // Esc and the scrim close it (a dialog draws its own close button); the parsing dialog can't be closed
   focusKey: string; // focus moves into the dialog again when this changes
   onClose: () => void;
   children: ReactNode;
-}
-
-// The scrim fades and the panel scales in from .96; it closes faster than it opens. Tab stays inside it.
-export function Modal({ closing, closable, focusKey, onClose, children }: Props) {
+}) {
   const dialog = useRef<HTMLDivElement>(null);
 
   useEffect(() => {

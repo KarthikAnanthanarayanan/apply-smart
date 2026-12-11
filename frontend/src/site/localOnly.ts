@@ -1,11 +1,9 @@
 // Outside --mode production the frontend, and the e2e tests that drive it, may only talk to the local Supabase and the
 // local API. The Vite config and the e2e setup call this before anything connects; it mirrors database/env.ts.
 
-const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost"]);
-
 export function isLocalUrl(value: string): boolean {
   try {
-    return LOCAL_HOSTS.has(new URL(value.trim()).hostname.toLowerCase());
+    return new Set(["127.0.0.1", "localhost"]).has(new URL(value.trim()).hostname.toLowerCase());
   } catch {
     return false;
   }

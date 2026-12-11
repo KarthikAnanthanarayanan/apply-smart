@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { STORAGE_KEYS } from "../storage";
 import { visitorClicks } from "../visitorClicks";
 
 describe("visitorClicks", () => {
@@ -10,6 +9,6 @@ describe("visitorClicks", () => {
     localStorage.setItem("applysmart:clicked", JSON.stringify(saved));
     expect(visitorClicks().map((click) => click.job.jobId)).toEqual(["j1"]);
     expect(localStorage.getItem("applysmart:clicked")).toBeNull();
-    expect(JSON.parse(localStorage.getItem(STORAGE_KEYS.visitorClicks)!)).toEqual(saved);
+    expect(JSON.parse(localStorage.getItem("applyahead:clicked")!)).toEqual(saved);
   });
 });

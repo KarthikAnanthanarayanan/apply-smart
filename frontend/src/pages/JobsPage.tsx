@@ -1,28 +1,20 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from "react";
-import type { Job } from "../api/jobs";
+import type { EmploymentType, Job, Stats, WorkMode } from "../api/jobs";
 import type { Match } from "../api/matches";
-import { ArrowIcon, SearchIcon, StarIcon } from "../components/Icons";
+import { ArrowIcon, FilterIcon, SearchIcon, StarIcon } from "../components/Icons";
 import { Typewriter } from "../components/Typewriter";
-import { filterCount, NO_FILTERS, type Filters } from "../features/jobs/filters";
-import { FilterButton, FilterPanel, type JobKinds, type PanelState } from "../features/jobs/FilterPanel";
+import { filterCount, MODES, NO_FILTERS, STATES, toggled, TYPES, type FilterGroup, type Filters } from "../features/jobs/filters";
 import { headlineLines, headlineState } from "../features/jobs/headline";
 import { JobCard } from "../features/jobs/JobCard";
 import { ScoringBanner, type ScoringRun } from "../features/jobs/ScoringBanner";
 import { Tabs } from "../features/jobs/Tabs";
 import { TABS, type Counts, type Tab } from "../features/jobs/useJobList";
 import { dayMonth } from "../lib/format";
+import { EMPLOYMENT, WORK_MODE } from "../lib/jobText";
 import { stillMotion } from "../lib/motion";
 
-const FEED_HEADING: Record<Tab, string> = { yours: "Your jobs", more: "More roles", clicked: "Applied jobs" };
 const PHONE_MAX_PX = 420; // narrower than this, the search prompt is short so it never truncates
-const SKELETON_ROWS = 4;
 const STAT = 78;
-const STAT_MS = 1700;
-const STAT_FIRST_WAIT_MS = 2400; // on the first visit, after the intro, so it isn't missed
-const STAT_WAIT_MS = 600;
-const STAT_POP_MS = 560;
-const FILTERS_OPEN_MS = 300; // the panel's fade in (app.css, 240ms) has finished
-const FILTERS_CLOSE_MS = 160; // the "closing" animation
 
 interface Search {
   query: string;
@@ -35,7 +27,7 @@ interface Search {
 interface FilterBox {
   filters: Filters;
   onFilters: (filters: Filters) => void;
-  kinds: JobKinds;
+  kinds: Stats | null; // the work modes and employment types some job has; null while unknown, which offers them all
   button: RefObject<HTMLButtonElement | null>;
   status: string;
 }
@@ -46,7 +38,7 @@ interface Props {
   search: Search;
   filters: Filters;
   onFilters: (filters: Filters) => void;
-  kinds: JobKinds;
+  kinds: Stats | null;
   tab: Tab;
   onTab: (tab: Tab) => void;
   counts: Counts | null;
@@ -68,23 +60,6 @@ interface Props {
   goHow: () => void;
 }
 
-function useNarrow(): boolean {
-  const [narrow, setNarrow] = useState(() => window.innerWidth < PHONE_MAX_PX);
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const onResize = () => {
-      clearTimeout(timer);
-      timer = setTimeout(() => setNarrow(window.innerWidth < PHONE_MAX_PX), 150);
-    };
-    window.addEventListener("resize", onResize, { passive: true });
-    return () => {
-      clearTimeout(timer);
-      window.removeEventListener("resize", onResize);
-    };
-  }, []);
-  return narrow;
-}
-
 let statRuns = 0;
 
 // The one number in the pitch counts up from 0 each time the Jobs page opens, once it's on screen (and, the first
@@ -94,7 +69,8 @@ function StatPop() {
   const [shown, setShown] = useState(STAT);
   useEffect(() => {
     if (stillMotion()) return;
-    const wait = performance.now() + (statRuns++ === 0 ? STAT_FIRST_WAIT_MS : STAT_WAIT_MS);
+    // On the first visit it waits for the intro to finish, so it isn't missed.
+    const wait = performance.now() + (statRuns++ === 0 ? 2400 : 600);
     let start = 0;
     let raf = 0;
     const step = (now: number) => {
@@ -108,12 +84,12 @@ function StatPop() {
         }
         start = now;
       }
-      const k = Math.min(1, (now - start) / STAT_MS);
+      const k = Math.min(1, (now - start) / 1700);
       setShown(Math.round(STAT * (1 - Math.pow(1 - k, 3))));
       if (k < 1) raf = requestAnimationFrame(step);
       else
         node.animate?.([{ transform: "scale(1)" }, { transform: "scale(1.2)" }, { transform: "scale(1)" }], {
-          duration: STAT_POP_MS,
+          duration: 560,
           easing: "cubic-bezier(.22,1,.36,1)",
         });
     };
@@ -131,7 +107,7 @@ function StatPop() {
 // puts focus back on its button.
 function SearchBox({ id, search, prompt, box }: { id: string; search: Search; prompt: string; box: FilterBox }) {
   const input = useRef<HTMLInputElement>(null);
-  const [panel, setPanel] = useState<PanelState>("closed");
+  const [panel, setPanel] = useState<"closed" | "opening" | "open" | "closing">("closed");
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
   const open = panel === "opening" || panel === "open";
@@ -139,7 +115,16 @@ function SearchBox({ id, search, prompt, box }: { id: string; search: Search; pr
     clearTimeout(timer.current);
     if (stillMotion()) return setPanel(next ? "open" : "closed");
     setPanel(next ? "opening" : "closing");
-    timer.current = setTimeout(() => setPanel(next ? "open" : "closed"), next ? FILTERS_OPEN_MS : FILTERS_CLOSE_MS);
+    // Opening waits for the panel's fade in (app.css, 240ms) to finish; closing, for its "closing" animation.
+    timer.current = setTimeout(() => setPanel(next ? "open" : "closed"), next ? 300 : 160);
+  };
+  const { filters, onFilters, kinds } = box;
+  const n = filterCount(filters);
+  // Location always offers every state; work mode and job type only what some job has.
+  const options: Record<FilterGroup, readonly string[]> = {
+    where: STATES,
+    mode: kinds ? MODES.filter((mode) => kinds.workModes.includes(mode)) : MODES,
+    type: kinds ? TYPES.filter((type) => kinds.employmentTypes.includes(type)) : TYPES,
   };
   return (
     <div
@@ -169,7 +154,24 @@ function SearchBox({ id, search, prompt, box }: { id: string; search: Search; pr
             search.runNow();
           }}
         />
-        <FilterButton ref={box.button} filters={box.filters} state={panel} onToggle={() => setOpen(!open)} />
+        {/* The quiet filter button: brand blue with a count while any filter is on. */}
+        <button
+          ref={box.button}
+          type="button"
+          className="ibtn fbtn"
+          data-on={n > 0}
+          aria-expanded={open}
+          aria-controls="filters"
+          aria-label={`Filters${n ? `, ${n} on` : ""}`}
+          onClick={() => setOpen(!open)}
+        >
+          <FilterIcon />
+          {n > 0 && (
+            <span className="fbtn-n" aria-hidden="true">
+              {n}
+            </span>
+          )}
+        </button>
         <button
           type="button"
           className="ask"
@@ -182,40 +184,54 @@ function SearchBox({ id, search, prompt, box }: { id: string; search: Search; pr
           <ArrowIcon />
         </button>
       </div>
-      <FilterPanel
-        filters={box.filters}
-        onFilters={box.onFilters}
-        kinds={box.kinds}
-        status={box.status}
-        state={panel}
-        onClear={() => {
-          box.onFilters(NO_FILTERS);
-          box.button.current?.focus({ preventScroll: true });
-        }}
-      />
+      <div
+        id="filters"
+        className={`filters${panel === "opening" ? " opening" : panel === "closing" ? " closing" : ""}`}
+        role="group"
+        aria-label="Filter jobs"
+        hidden={panel === "closed"}
+      >
+        {(Object.keys(options) as FilterGroup[])
+          .filter((group) => options[group].length > 0)
+          .map((group) => (
+            <div key={group} className="fgroup">
+              <span className="flabel" id={`fl-${group}`}>
+                {{ where: "Location", mode: "Work mode", type: "Job type" }[group]}
+              </span>
+              <div className="fchips" role="group" aria-labelledby={`fl-${group}`}>
+                {options[group].map((value) => (
+                  <button
+                    key={value}
+                    type="button"
+                    className="fchip"
+                    aria-pressed={(filters[group] as string[]).includes(value)}
+                    onClick={() => onFilters(toggled(filters, group, value))}
+                  >
+                    {group === "mode" ? WORK_MODE[value as WorkMode] : group === "type" ? EMPLOYMENT[value as EmploymentType] : value}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+        {n > 0 && (
+          <div className="ffoot">
+            <button
+              type="button"
+              className="textbtn"
+              onClick={() => {
+                onFilters(NO_FILTERS);
+                box.button.current?.focus({ preventScroll: true });
+              }}
+            >
+              Clear filters
+            </button>
+          </div>
+        )}
+        <span className="sr" role="status">
+          {box.status}
+        </span>
+      </div>
     </div>
-  );
-}
-
-// Rows held in place while the first page loads, so the list doesn't jump when the jobs arrive.
-function SkeletonRows() {
-  return (
-    <>
-      <p className="sr" role="status">
-        Loading jobs
-      </p>
-      {Array.from({ length: SKELETON_ROWS }, (_, i) => (
-        <div key={i} className="skel" aria-hidden="true">
-          <span className="sk-tile" />
-          <span className="sk-body">
-            <i className="sk-t" />
-            <i className="sk-c" />
-            <i className="sk-m" />
-          </span>
-          <span className="sk-btn" />
-        </div>
-      ))}
-    </>
   );
 }
 
@@ -334,14 +350,26 @@ const Top = memo(function Top({
 
 export function JobsPage(props: Props) {
   const { ready, name, search, tab, onTab, counts, items, clickedAt, scoring, arriving, leaving, loading, error, sentinel } = props;
+  const { filters, kinds, onFilters: setFilters } = props;
   const panel = useRef<HTMLDivElement>(null);
-  const narrow = useNarrow();
+  const [narrow, setNarrow] = useState(() => window.innerWidth < PHONE_MAX_PX);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const onResize = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => setNarrow(window.innerWidth < PHONE_MAX_PX), 150);
+    };
+    window.addEventListener("resize", onResize, { passive: true });
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("resize", onResize);
+    };
+  }, []);
   const prompt = narrow ? "Search roles" : ready && name.trim() ? "What’s your next move?" : "What’s your dream role?";
 
   // Once a filter has changed, a polite live region says how many jobs the tab now shows.
   const filterButton = useRef<HTMLButtonElement>(null);
   const [filtered, setFiltered] = useState(false);
-  const { onFilters: setFilters } = props;
   const onFilters = useCallback(
     (next: Filters) => {
       setFiltered(true);
@@ -351,32 +379,10 @@ export function JobsPage(props: Props) {
   );
   const shownCount = counts?.[tab] ?? items.length;
   const status = filtered && !loading ? `${shownCount} ${shownCount === 1 ? "job" : "jobs"} shown` : "";
-  const { filters, kinds } = props;
   const box = useMemo<FilterBox>(() => ({ filters, onFilters, kinds, button: filterButton, status }), [filters, onFilters, kinds, status]);
-  const clearFilters = () => {
-    onFilters(NO_FILTERS);
-    filterButton.current?.focus({ preventScroll: true });
-  };
-
-  const changeTab = (next: Tab) => {
-    if (next === tab) return;
-    const forward = TABS.indexOf(next) > TABS.indexOf(tab);
-    onTab(next);
-    if (stillMotion()) return;
-    requestAnimationFrame(() =>
-      panel.current?.animate?.(
-        [
-          { opacity: 0, transform: `translateX(${forward ? 12 : -12}px)` },
-          { opacity: 1, transform: "none" },
-        ],
-        { duration: 320, easing: "cubic-bezier(.22,1,.36,1)" },
-      ),
-    );
-  };
 
   const waitingForRows = scoring && tab !== "clicked"; // live scoring: an empty list fills as jobs are scored
   const showSkeleton = loading && items.length === 0 && !waitingForRows;
-  const showEmpty = !loading && items.length === 0 && !waitingForRows;
   return (
     <>
       <Top
@@ -391,11 +397,55 @@ export function JobsPage(props: Props) {
       />
       <section className={`feed${ready ? "" : " feed-v"}`}>
         {!ready && <SearchBox id="q-feed" search={search} prompt={prompt} box={box} />}
-        <Tabs tab={tab} onTab={changeTab} counts={counts} />
+        <Tabs
+          tab={tab}
+          onTab={(next) => {
+            if (next === tab) return;
+            const forward = TABS.indexOf(next) > TABS.indexOf(tab);
+            onTab(next);
+            if (stillMotion()) return;
+            requestAnimationFrame(() =>
+              panel.current?.animate?.(
+                [
+                  { opacity: 0, transform: `translateX(${forward ? 12 : -12}px)` },
+                  { opacity: 1, transform: "none" },
+                ],
+                { duration: 320, easing: "cubic-bezier(.22,1,.36,1)" },
+              ),
+            );
+          }}
+          counts={counts}
+        />
         <div id="tab-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} aria-busy={showSkeleton} className="list" ref={panel}>
-          <h2 className="sr">{FEED_HEADING[tab]}</h2>
-          {showSkeleton && <SkeletonRows />}
-          {showEmpty && <Empty props={props} clearFilters={clearFilters} />}
+          <h2 className="sr">{{ yours: "Your jobs", more: "More roles", clicked: "Applied jobs" }[tab]}</h2>
+          {/* Rows held in place while the first page loads, so the list doesn't jump when the jobs arrive. */}
+          {showSkeleton && (
+            <>
+              <p className="sr" role="status">
+                Loading jobs
+              </p>
+              {Array.from({ length: 4 }, (_, i) => (
+                <div key={i} className="skel" aria-hidden="true">
+                  <span className="sk-tile" />
+                  <span className="sk-body">
+                    <i className="sk-t" />
+                    <i className="sk-c" />
+                    <i className="sk-m" />
+                  </span>
+                  <span className="sk-btn" />
+                </div>
+              ))}
+            </>
+          )}
+          {!loading && items.length === 0 && !waitingForRows && (
+            <Empty
+              props={props}
+              clearFilters={() => {
+                onFilters(NO_FILTERS);
+                filterButton.current?.focus({ preventScroll: true });
+              }}
+            />
+          )}
           {items.map((job) => (
             <JobCard
               key={job.jobId}
