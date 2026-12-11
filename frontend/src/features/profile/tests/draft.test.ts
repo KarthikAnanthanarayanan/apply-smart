@@ -123,20 +123,15 @@ describe("education and dates", () => {
 });
 
 describe("draftAfterFailedSave", () => {
-  const before = draftFromProfile(saved);
-  const sent = { ...before, roles: [...before.roles, "Midwife"] };
+  const sent = { ...draftFromProfile(saved), roles: [...draftFromProfile(saved).roles, "Midwife"] };
+  const confirmed = { ...sent };
 
-  it("puts an edit back to the profile as it was saved", () => {
-    expect(draftAfterFailedSave("save", sent, sent, before)).toBe(before);
+  it("keeps the draft it sent, to save again", () => {
+    expect(draftAfterFailedSave(confirmed, confirmed, sent)).toBe(sent);
   });
 
-  it("keeps edits made after the save, to show as unsaved", () => {
+  it("keeps edits made after the save", () => {
     const newer = { ...sent, level: "senior" as const };
-    expect(draftAfterFailedSave("save", newer, sent, before)).toBe(newer);
-  });
-
-  it("keeps a new profile's draft, to try again", () => {
-    expect(draftAfterFailedSave("create", before, sent, before)).toBe(sent);
-    expect(draftAfterFailedSave("confirm", before, sent, before)).toBe(sent);
+    expect(draftAfterFailedSave(newer, confirmed, sent)).toBe(newer);
   });
 });

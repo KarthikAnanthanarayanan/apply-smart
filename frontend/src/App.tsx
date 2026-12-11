@@ -328,9 +328,9 @@ export default function App() {
 
   // --- confirming and saving the profile
 
-  // Saving shows its result at once: the profile is saved as far as the page is concerned, and Jobs (for a new profile)
-  // starts showing the run, which follows the stream once the save is in. If the save fails, everything goes back as it
-  // was (a new profile returns to the page it was confirmed on, with its draft) and the toast says why.
+  // Saving shows its result at once: the profile is saved as far as the page is concerned, and Jobs opens on Yours with
+  // the run, which follows the stream once the save is in; the save bar becomes the scoring banner (app.css). If the save
+  // fails, everything goes back as it was, the profile page returns with the draft to save again, and the toast says why.
   const submitProfile = async (kind: "create" | "confirm" | "save", accessToken: string | null = token, toSave: Draft = draft) => {
     if (toSave.roles.length === 0) {
       const problem = "Add at least one role first";
@@ -350,24 +350,21 @@ export default function App() {
     const run = ++profileSaves.current;
     const before = { saved, original, reviewing };
     const request = confirmProfile(accessToken, body);
-    setSaved((s) => ({ profile: body, matches: s?.matches ?? 0, scoring: true }));
-    setOriginal(confirmed);
-    setDraftState(confirmed);
-    setReviewing(false);
-    setGone(new Set());
-    setFinished(null);
-    forgetShownCards();
-    if (kind === "save") {
-      resumeScoring(request);
-      showToast("Saved. Your jobs have been rescored.");
-    } else {
-      startScoring(request);
-      go("jobs", () => {
-        setTab("yours");
-        setQueryText("");
-        setQ("");
-      });
-    }
+    // Inside the page swap, so the bar the save was made from is still in the old page's picture.
+    go("jobs", () => {
+      setSaved((s) => ({ profile: body, matches: s?.matches ?? 0, scoring: true }));
+      setOriginal(confirmed);
+      setDraftState(confirmed);
+      setReviewing(false);
+      setGone(new Set());
+      setFinished(null);
+      forgetShownCards();
+      if (kind === "save") resumeScoring(request);
+      else startScoring(request);
+      setTab("yours");
+      setQueryText("");
+      setQ("");
+    });
     try {
       await request;
       if (kind === "save" && run === profileSaves.current) reload();
@@ -377,8 +374,8 @@ export default function App() {
       setSaved(before.saved);
       setOriginal(before.original);
       setReviewing(before.reviewing);
-      setDraftState((shown) => draftAfterFailedSave(kind, shown, kind === "save" ? confirmed : toSave, before.original));
-      if (kind !== "save") go("profile");
+      setDraftState((shown) => draftAfterFailedSave(shown, confirmed, toSave));
+      go("profile");
       showToast(errorMessage(err));
     }
   };

@@ -319,7 +319,9 @@ test.describe("click-through", () => {
     await page.getByPlaceholder("Describe the project").fill("BusTime Bot: a Discord bot for Sydney bus arrivals.");
     await page.getByRole("button", { name: "Done" }).click();
     await page.getByRole("button", { name: "Save and rescore" }).click();
-    await expect(page.getByRole("status")).toContainText("Saved. Your jobs have been rescored.");
+    await expect(page).toHaveURL(/#jobs$/); // Jobs opens on Yours, rescoring
+    await expect(page.getByRole("tab", { name: "Yours" })).toHaveAttribute("aria-selected", "true");
+    await expect(page.locator(".scan[data-state=busy]")).toBeVisible();
     await expect(page.locator(".fbar")).toHaveCount(0);
     await expect
       .poll(() => api.confirms[1])
@@ -335,6 +337,7 @@ test.describe("click-through", () => {
         ],
         projects: [{ name: "BusTime Bot", description: "BusTime Bot: a Discord bot for Sydney bus arrivals." }],
       });
+    await menu(page, "Your profile");
     await page.getByRole("button", { name: "Remove Casual Crew Member" }).click();
     await expect(page.locator(".fbar")).toContainText("You have unsaved changes");
     await page.getByRole("button", { name: "Discard" }).click();
@@ -508,7 +511,7 @@ test.describe("instant, and put back when the server says no", () => {
     await expect(analyst).toHaveCount(0);
   });
 
-  test("a profile save shows at once and is put back when it fails; a new profile that fails returns to its draft", async ({ page }) => {
+  test("a profile save opens Jobs at once and returns to its edits if it fails; so does a new profile", async ({ page }) => {
     const api = await mockApi(page);
     await page.goto("/#profile");
     await page.getByRole("button", { name: "No resume handy? Fill in the basics" }).click();
@@ -532,7 +535,7 @@ test.describe("instant, and put back when the server says no", () => {
     await page.getByRole("button", { name: "Create my profile" }).click();
     await expect(page.locator(".scan[data-state=done]")).toBeVisible({ timeout: 30_000 });
 
-    // A role change and a level change, saved: shown at once, put back when the save fails
+    // A role change and a level change, saved: straight to Jobs; when the save fails, back to the edits to save again
     await menu(page, "Your profile");
     await page.getByRole("button", { name: "Add a role" }).click();
     await page.getByLabel("Roles").fill("Data Analyst");
@@ -540,18 +543,19 @@ test.describe("instant, and put back when the server says no", () => {
     await page.getByRole("radio", { name: "Senior" }).click();
     api.failNext("confirm", 1500);
     await page.getByRole("button", { name: "Save and rescore" }).click();
-    await expect(page.locator(".fbar")).toHaveCount(0);
-    await expect(toast(page)).toHaveText("Saved. Your jobs have been rescored.");
+    await expect(page).toHaveURL(/#jobs$/);
+    await expect(page.locator(".scan[data-state=busy]")).toBeVisible();
     await expect(toast(page)).toHaveText("We couldn’t save your profile. Try again in a moment.");
-    await expect(page.locator(".tag")).toHaveText(["Software Engineer"]);
-    await expect(page.getByRole("radio", { name: "Mid" })).toHaveAttribute("aria-checked", "true");
-    await expect(page.locator(".fbar")).toHaveCount(0);
+    await expect(page).toHaveURL(/#profile$/);
+    await expect(page.locator(".tag")).toHaveText(["Software Engineer", "Data Analyst"]);
+    await expect(page.getByRole("radio", { name: "Senior" })).toHaveAttribute("aria-checked", "true");
+    await expect(page.locator(".fbar")).toContainText("You have unsaved changes");
     expect(api.confirms).toHaveLength(1);
 
-    // Edits made while a save is on its way survive its failure, as unsaved changes
-    await page.getByRole("radio", { name: "Senior" }).click();
+    // Edits made back on the profile while a save is on its way survive its failure, as unsaved changes
     api.failNext("confirm", 1500);
     await page.getByRole("button", { name: "Save and rescore" }).click();
+    await menu(page, "Your profile");
     await page.getByRole("radio", { name: "Entry" }).click();
     await expect(toast(page)).toHaveText("We couldn’t save your profile. Try again in a moment.");
     await expect(page.getByRole("radio", { name: "Entry" })).toHaveAttribute("aria-checked", "true");
@@ -581,7 +585,6 @@ test.describe("instant, and put back when the server says no", () => {
     await page.getByRole("radio", { name: "Senior" }).click();
     api.failNext("stream-failed");
     await page.getByRole("button", { name: "Save and rescore" }).click();
-    await nav(page).getByRole("button", { name: "Jobs" }).click();
     await expect(page.locator(".scan[data-state=busy]")).toBeVisible();
     await expect(toast(page)).toHaveText("We couldn’t finish scoring your jobs. Save your profile again to try once more.", {
       timeout: 30_000,

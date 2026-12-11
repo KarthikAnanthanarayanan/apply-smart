@@ -661,6 +661,14 @@ main::after{background:radial-gradient(30% 46% at 22% 24%, color-mix(in srgb, va
 ::view-transition-old(page),::view-transition-new(page){mix-blend-mode:normal}
 ::view-transition-old(page){animation:vt-hold 360ms linear both}
 ::view-transition-new(page){animation:vt-in 360ms var(--ease) both}
+/* saving the profile: the bar it was saved from flies into the scoring banner on Jobs; either one alone moves with the page */
+.fbar,.scan{view-transition-name:rescore}
+::view-transition-group(rescore){animation-duration:560ms;animation-timing-function:var(--ease)}
+::view-transition-old(rescore),::view-transition-new(rescore){mix-blend-mode:normal}
+::view-transition-old(rescore){animation:vt-out 240ms linear both}
+::view-transition-new(rescore){animation:vt-fade 320ms 160ms linear both}
+::view-transition-old(rescore):only-child{animation:vt-hold 360ms linear both}
+::view-transition-new(rescore):only-child{animation:vt-in 360ms var(--ease) both}
 @keyframes vt-out{to{opacity:0}}
 @keyframes vt-fade{from{opacity:0}}
 @keyframes vt-hold{0%,60%{opacity:1}100%{opacity:0}}

@@ -136,7 +136,7 @@ test.describe("accessibility", () => {
       await page.getByRole("button", { name: "Save and rescore" }).click();
       await expect(page.locator(".toast")).toHaveText("We couldn’t save your profile. Try again in a moment.");
       await expectNoViolations(page, "Your profile, with an error in the toast");
-      await expect(page.locator(".fbar")).toHaveCount(0); // the change was put back
+      await expect(page.locator(".fbar")).toContainText("You have unsaved changes"); // the change comes back, to save again
 
       // Reading a resume: the motivating line above the steps (the read held open long enough to check it)
       await page.route("**/api/v1/resume", async (route) => {

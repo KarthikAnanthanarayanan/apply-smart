@@ -141,7 +141,8 @@ test("a visitor browses, signs in, adds a resume, gets scored matches, clicks Ap
   const senior = level.getByRole("radio", { name: "Senior" });
   await level.getByRole("radio", { name: (await senior.getAttribute("aria-checked")) === "true" ? "Mid" : "Senior" }).click();
   await page.getByRole("button", { name: "Save and rescore" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Saved. Your jobs have been rescored." })).toBeVisible();
+  await expect(page).toHaveURL(/#jobs$/); // Jobs opens on Yours, rescoring
+  await expect(page.getByRole("tab", { name: "Yours" })).toHaveAttribute("aria-selected", "true");
 
   await page.getByRole("button", { name: /Account menu/ }).click();
   await page.getByRole("menuitem", { name: "Sign out" }).click();
