@@ -18,37 +18,41 @@ import { companyHost, withHostLock } from "../ingest/ingestJobs.js";
 import { errorMessage } from "../../shared/errors.js";
 import { companyNameFor } from "../companyNames.js";
 
+// Every candidate that's not verified yet
 interface CompanyCandidate {
   job_board: JobBoard;
   company_board_id: string;
 }
 
+// Only after result is Aus do we extract the name and populate this
 interface VerifiedCompany extends CompanyCandidate {
   name: string;
 }
 
 const CC_INDEXES_URL = "https://data.commoncrawl.org/cc-index/collections";
 
-// What to search in common crawl: hosts of company boards and careers pages, not of single job ads. A board's own job
-// pages sit under it, and boardIdFrom reads the company's board id out of each captured URL.
+// What to search in common crawl. boardIdFrom reads the board id out of each captured URL.
 const SOURCES: { query: string; jobBoard: JobBoard }[] = [
-  { query: "boards.greenhouse.io/*", jobBoard: "greenhouse" }, // company boards: boards.greenhouse.io/{company}
-  { query: "job-boards.greenhouse.io/*", jobBoard: "greenhouse" }, // company boards: job-boards.greenhouse.io/{company}
-  { query: "boards.eu.greenhouse.io/*", jobBoard: "greenhouse" }, // EU company boards: boards.eu.greenhouse.io/{company}
-  { query: "job-boards.eu.greenhouse.io/*", jobBoard: "greenhouse" }, // EU company boards: job-boards.eu.greenhouse.io/{company}
-  { query: "jobs.lever.co/*", jobBoard: "lever" }, // company boards: jobs.lever.co/{company}
-  { query: "jobs.eu.lever.co/*", jobBoard: "lever" }, // EU company boards: jobs.eu.lever.co/{company}
-  { query: "jobs.ashbyhq.com/*", jobBoard: "ashby" }, // company boards: jobs.ashbyhq.com/{company}
-  { query: "apply.workable.com/*", jobBoard: "workable" }, // company boards: apply.workable.com/{company}
-  { query: "*.teamtailor.com", jobBoard: "teamtailor" }, // company careers sites: {company}.teamtailor.com
-  { query: "*.bamboohr.com", jobBoard: "bamboohr" }, // company careers pages: {company}.bamboohr.com/careers
-  { query: "careers.smartrecruiters.com/*", jobBoard: "smartrecruiters" }, // company careers pages: careers.smartrecruiters.com/{company}
-  { query: "ats.rippling.com/*", jobBoard: "rippling" }, // company boards: ats.rippling.com/{locale}/{company}/jobs
-  { query: "clientapps.jobadder.com/*", jobBoard: "jobadder" }, // company boards: clientapps.jobadder.com/{client}/{company}
-  { query: "*.myworkdayjobs.com", jobBoard: "workday" }, // company careers sites: {tenant}.wdN.myworkdayjobs.com/{site}
+  // Two different domains for greenhouse for each (normal vs EU)
+  { query: "boards.greenhouse.io/*", jobBoard: "greenhouse" },
+  { query: "job-boards.greenhouse.io/*", jobBoard: "greenhouse" },
+  { query: "boards.eu.greenhouse.io/*", jobBoard: "greenhouse" },
+  { query: "job-boards.eu.greenhouse.io/*", jobBoard: "greenhouse" },
+  // Again, normal vs EU for lever
+  { query: "jobs.lever.co/*", jobBoard: "lever" },
+  { query: "jobs.eu.lever.co/*", jobBoard: "lever" },
+  { query: "jobs.ashbyhq.com/*", jobBoard: "ashby" },
+  { query: "apply.workable.com/*", jobBoard: "workable" },
+  { query: "*.teamtailor.com", jobBoard: "teamtailor" },
+  { query: "*.bamboohr.com", jobBoard: "bamboohr" },
+  // SmartRecruiters' company careers pages; its other host, jobs.smartrecruiters.com, is single job ads
+  { query: "careers.smartrecruiters.com/*", jobBoard: "smartrecruiters" },
+  { query: "ats.rippling.com/*", jobBoard: "rippling" },
+  { query: "clientapps.jobadder.com/*", jobBoard: "jobadder" },
+  { query: "*.myworkdayjobs.com", jobBoard: "workday" },
 ];
 
-// Ensure that the links returned don't include these words (not for company)
+// Ensure that incorrect subdomains are blocked (like help.bamboohr.com)
 const NON_COMPANY_SUBDOMAINS = new Set([
   "www",
   "app",
@@ -74,7 +78,7 @@ const NON_COMPANY_SUBDOMAINS = new Set([
   "mail",
 ]);
 
-// First path segments on the board domains that are site paths, not company boards.
+// Ensure that wrong paths are blocked (like jobs.lever/static)
 const NON_COMPANY_SEGMENTS = new Set([
   "embed",
   "j",
@@ -101,48 +105,50 @@ const NON_COMPANY_SEGMENTS = new Set([
   "privacy",
   "terms",
 ]);
-// Words in a board's name that mean the public can't apply, like acme.wd3.myworkdayjobs.com/InternalCareers. Not
-// "private": on Workday it means an unadvertised ad anyone can apply to (cba.wd3/Private_Ad).
-const PRIVATE_BOARD =
-  /internal|confidential|referral|redeploy|displaced|employees-?only|non-?compet|non-?public|hidden|link-?only/i;
-
-// Checks the board's own name, the id's last part: a Workday site, not its tenant (bpinternational.wd3/bpCareers).
-export function isPrivateBoard(boardId: string): boolean {
-  return PRIVATE_BOARD.test(boardId.split("/").pop()!);
-}
-
 const VALID_SEGMENT = /^[a-z0-9][a-z0-9 ._-]*$/;
 const FILE_EXTENSION =
   /\.(txt|xml|ico|js|css|map|png|jpe?g|gif|svg|webp|json|html?|php)$/;
 
-const CC_DELAY_MS = 1_000;
-const CC_RETRY_DELAY_MS = 5_000;
-const CC_MAX_ATTEMPTS = 5; // a failed block loses every board in it.
-const CC_TIMEOUT_MS = 120_000; // cluster.idx is about 100MB
-const VERIFY_DELAY_MS = 1_000;
-const VERIFY_RETRY_PAUSE_MS = 60_000; // before boards that failed for a passing reason are tried again
+const PRIVATE_BOARD =
+  /internal|confidential|referral|redeploy|displaced|employees-?only|non-?compet|non-?public|hidden|link-?only/i;
 
+// Rate limits for discovering companies from CC
+const COMMON_CRAWL = {
+  delayMs: 1_000,
+  retryDelayMs: 5_000,
+  maxAttempts: 5,
+  timeoutMs: 120_000,
+};
+// Rate limits for verifying companies that include aus jobs only by talking to each job board itself
+const VERIFY = { delayMs: 1_000, retryPauseMs: 60_000 };
+
+// Check whether its private board (e.g. jobs for workday themselves)
+export function isPrivateBoard(boardId: string): boolean {
+  return PRIVATE_BOARD.test(boardId.split("/").pop()!);
+}
+
+// Type of what ccGet returns
 type CcResult =
   | { ok: true; body: Buffer }
   | { ok: false; status: number | null; reason: string };
 
-let lastCcRequestEndedAt = 0;
+let lastCcRequestEndedAt = 0; // global variable for timing for rate-limits
 
-// Sends a GET request to Common Crawl, CC_DELAY_MS apart. Retries, backing off, when the server is busy.
+// Sends a GET request to CC with ratelimits
 async function ccGet(url: string, range?: string): Promise<CcResult> {
   for (let attempt = 1; ; attempt++) {
-    const wait = lastCcRequestEndedAt + CC_DELAY_MS - Date.now();
+    const wait = lastCcRequestEndedAt + COMMON_CRAWL.delayMs - Date.now();
     if (wait > 0) await sleep(wait);
 
     try {
       const res = await fetch(url, {
         headers: range ? { Range: `bytes=${range}` } : {},
-        signal: AbortSignal.timeout(CC_TIMEOUT_MS),
+        signal: AbortSignal.timeout(COMMON_CRAWL.timeoutMs),
       });
-      if (isBusy(res.status) && attempt < CC_MAX_ATTEMPTS) {
+      if (isBusy(res.status) && attempt < COMMON_CRAWL.maxAttempts) {
         console.warn(`Common Crawl ${res.status}, retrying: ${url}`);
         await res.body?.cancel();
-        await sleep(CC_RETRY_DELAY_MS * attempt);
+        await sleep(COMMON_CRAWL.retryDelayMs * attempt);
         continue;
       }
       if (!res.ok) {
@@ -155,16 +161,12 @@ async function ccGet(url: string, range?: string): Promise<CcResult> {
       }
       return { ok: true, body: Buffer.from(await res.arrayBuffer()) };
     } catch (err) {
-      if (attempt < CC_MAX_ATTEMPTS) {
+      if (attempt < COMMON_CRAWL.maxAttempts) {
         console.warn(`Common Crawl request failed, retrying: ${url}`);
-        await sleep(CC_RETRY_DELAY_MS * attempt);
+        await sleep(COMMON_CRAWL.retryDelayMs * attempt);
         continue;
       }
-      return {
-        ok: false,
-        status: null,
-        reason: errorMessage(err),
-      };
+      return { ok: false, status: null, reason: errorMessage(err) };
     } finally {
       lastCcRequestEndedAt = Date.now();
     }
@@ -290,20 +292,34 @@ function boardIdFrom(jobBoard: JobBoard, url: URL): string | null {
   if (jobBoard === "teamtailor" || jobBoard === "bamboohr") {
     const labels = host.split(".");
     const id = labels[0]!;
-    return labels.length === 3 && /^[a-z0-9][a-z0-9-]*$/.test(id) && !NON_COMPANY_SUBDOMAINS.has(id) ? id : null;
+    return labels.length === 3 &&
+      /^[a-z0-9][a-z0-9-]*$/.test(id) &&
+      !NON_COMPANY_SUBDOMAINS.has(id)
+      ? id
+      : null;
   }
 
   if (jobBoard === "workday") {
-    const [, tenant, dataCentre] = host.match(/^([a-z0-9-]+)\.(wd\d+)\.myworkdayjobs\.com$/) ?? [];
-    const site = /^[a-z]{2}(-[a-z]{2})?$/i.test(segments[0] ?? "") ? segments[1] : segments[0];
-    if (!tenant || !site || !/^[A-Za-z0-9_-]+$/.test(site) || site.toLowerCase() === "wday") return null;
+    const [, tenant, dataCentre] =
+      host.match(/^([a-z0-9-]+)\.(wd\d+)\.myworkdayjobs\.com$/) ?? [];
+    const site = /^[a-z]{2}(-[a-z]{2})?$/i.test(segments[0] ?? "")
+      ? segments[1]
+      : segments[0];
+    if (
+      !tenant ||
+      !site ||
+      !/^[A-Za-z0-9_-]+$/.test(site) ||
+      site.toLowerCase() === "wday"
+    )
+      return null;
     return `${tenant}.${dataCentre}/${site}`;
   }
 
   let segment: string | undefined = segments[0];
   let prefix = "";
   if (jobBoard === "rippling") {
-    if (/^[a-z]{2}(-[a-z0-9]{2,3})?$/i.test(segment ?? "")) segment = segments[1];
+    if (/^[a-z]{2}(-[a-z0-9]{2,3})?$/i.test(segment ?? ""))
+      segment = segments[1];
   } else if (jobBoard === "jobadder") {
     if (!segment || !/^\d+$/.test(segment)) return null;
     prefix = `${segment}/`;
@@ -320,7 +336,12 @@ function boardIdFrom(jobBoard: JobBoard, url: URL): string | null {
   } catch {
     return null;
   }
-  if (!VALID_SEGMENT.test(id) || NON_COMPANY_SEGMENTS.has(id) || FILE_EXTENSION.test(id)) return null;
+  if (
+    !VALID_SEGMENT.test(id) ||
+    NON_COMPANY_SEGMENTS.has(id) ||
+    FILE_EXTENSION.test(id)
+  )
+    return null;
   if (jobBoard === "jobadder" && /^\d+$/.test(id)) return null;
   return prefix + id;
 }
@@ -382,8 +403,8 @@ async function discoverCandidates(
 export async function verifyCandidates(
   candidates: CompanyCandidate[],
   fetch: typeof fetchJobs = fetchJobs,
-  delayMs = VERIFY_DELAY_MS,
-  retryPauseMs = VERIFY_RETRY_PAUSE_MS,
+  delayMs = VERIFY.delayMs,
+  retryPauseMs = VERIFY.retryPauseMs,
 ) {
   const kept: VerifiedCompany[] = [];
   const retry: CompanyCandidate[] = [];
@@ -436,7 +457,7 @@ async function verifyEach(
     [...byBoard.values()].map(async (boardCandidates) => {
       let lastStartedAt = 0;
       for (const candidate of boardCandidates) {
-        // VERIFY_DELAY_MS from one request's start to the next, not on top of each request.
+        // VERIFY.delayMs from one request's start to the next, not on top of each request.
         const wait = lastStartedAt + delayMs - Date.now();
         if (wait > 0) await sleep(wait);
         lastStartedAt = Date.now();
