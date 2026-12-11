@@ -17,8 +17,8 @@ const FeedQuerySchema = z.object({
   cursor: z.string().optional(),
 });
 
-// The last row of a page: [posted_at, last_updated, job_id], newest first.
-const CursorSchema = z.tuple([z.iso.datetime({ offset: true }).nullable(), z.iso.datetime({ offset: true }), z.uuid()]);
+// The last row of a page: [posted_at, job_id], newest first.
+const CursorSchema = z.tuple([z.iso.datetime({ offset: true }), z.uuid()]);
 
 // total: null for a user's ungraded jobs, which aren't counted.
 export type FeedPage =
@@ -89,7 +89,7 @@ export async function listFeed(query: Record<string, string[] | undefined>, excl
     })),
     nextCursor:
       rows.length > limit && last
-        ? Buffer.from(JSON.stringify([last.posted_at, last.last_updated, last.job_id])).toString("base64url")
+        ? Buffer.from(JSON.stringify([last.posted_at, last.job_id])).toString("base64url")
         : null,
     total,
   };

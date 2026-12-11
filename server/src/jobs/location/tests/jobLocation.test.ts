@@ -20,11 +20,6 @@ describe("jobLocation", () => {
       assert.equal(jobLocation(city, state, false), null);
   });
 
-  it("counts the other places a job is in", () => {
-    assert.equal(jobLocation("Lismore", "New South Wales", false, 4), "Lismore NSW +4");
-    assert.equal(jobLocation(null, null, false, 2), null);
-  });
-
   it("shows a remote job's place, or says it's remote in Australia when it has none", () => {
     assert.equal(jobLocation("Sydney", "New South Wales", true), "Sydney NSW");
     assert.equal(jobLocation(null, null, true), "Remote (Australia)");

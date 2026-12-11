@@ -16,30 +16,27 @@ export interface FeedRow {
   company: string | null;
   city: string | null;
   state: string | null;
-  more_places: number;
   apply_url: string | null;
-  last_updated: string;
   work_mode: string | null;
   employment_type: string | null;
-  posted_at: string | null;
+  posted_at: string;
   is_fresh: boolean;
   pay: unknown; // raw_data.facts.pay
   logo: string | null; // the logo's path in the logos bucket
 }
 
-// after: the last row of the page before, as [posted_at, last_updated, job_id]. excludeUser: leave out the jobs graded
+// after: the last row of the page before, as [posted_at, job_id]. excludeUser: leave out the jobs graded
 // for this user.
 export async function loadFeedRows(
   filters: JobFilterArgs,
   limit: number,
-  after: [string | null, string, string] | null,
+  after: [string, string] | null,
   excludeUser: string | null = null,
 ): Promise<FeedRow[]> {
   const { data, error } = await supabase.rpc("feed_jobs", {
     p_limit: limit,
     p_after_posted: after?.[0] ?? null,
-    p_after_updated: after?.[1] ?? null,
-    p_after_id: after?.[2] ?? null,
+    p_after_id: after?.[1] ?? null,
     p_exclude_user: excludeUser,
     ...filters,
   });

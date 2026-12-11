@@ -137,8 +137,8 @@ export const titleEmbeddingDeps = {
   loadUnembeddedJobTitles: async () =>
     (
       await query<{ title: string }>(
-        `select distinct j.clean_title as title from jobs j
-         where j.clean_title is not null and not exists (select 1 from title_embeddings t where t.title = j.clean_title)`,
+        `select distinct j.raw_data->>'clean_title' as title from jobs j
+         where j.raw_data ? 'clean_title' and not exists (select 1 from title_embeddings t where t.title = j.raw_data->>'clean_title')`,
         [],
       )
     ).rows.map((row) => row.title),

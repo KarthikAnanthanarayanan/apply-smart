@@ -105,16 +105,6 @@ describe("embedding matching SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't 
     assert.notEqual(await contentOf(first), null, "a save that keeps the key keeps the embedding");
   });
 
-  it("reads a job's level, stage and leads from its board data, as columns", async (t) => {
-    if (!signalsMigrated) return t.skip("migration 0080 isn't applied");
-    const id = await job(`signals ${tag}`);
-    await q("update jobs set raw_data = $2 where id = $1", [id, { facts: { level: "entry", stage: "graduate" } }]);
-    const columns = "select level, stage, leads from jobs where id = $1";
-    assert.deepEqual((await q(columns, [id])).rows[0], { level: "entry", stage: "graduate", leads: null });
-    await q("update jobs set raw_data = $2 where id = $1", [id, { facts: { level: "senior", leads: "exec" } }]);
-    assert.deepEqual((await q(columns, [id])).rows[0], { level: "senior", stage: null, leads: "exec" });
-  });
-
   it("shares one summary embedding among jobs with the same summary, keeping its first 128 dimensions", async (t) => {
     if (!signalsMigrated) return t.skip("migration 0080 isn't applied");
     const summary = `Role: summary ${tag}. Field: other. Level: any.`;

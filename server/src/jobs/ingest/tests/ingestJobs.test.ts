@@ -23,7 +23,7 @@ function job(overrides: Partial<AtsJob>): AtsJob {
 }
 
 describe("filterJobs", () => {
-  it("saves the job's metadata, keeping a posting date stored earlier when the board no longer gives one", () => {
+  it("saves the job's metadata, keeping a posting date stored earlier when the board no longer gives one, else when first stored", () => {
     const metadata = { workMode: "hybrid" as const, employmentType: "graduate" as const, postedAt: null };
     const rows = filterJobs(
       "company",
@@ -35,7 +35,7 @@ describe("filterJobs", () => {
       rows.map((row) => [row.board_job_id, row.work_mode, row.employment_type, row.posted_at]),
       [
         ["1", "hybrid", "graduate", "2026-11-20T00:00:00.000Z"],
-        ["2", "hybrid", "graduate", null],
+        ["2", "hybrid", "graduate", "2026-11-29T00:00:00.000Z"], // no date from the board: dated when first stored
       ],
     );
   });
@@ -184,42 +184,42 @@ describe("filterJobs", () => {
       "company",
       [job({ boardJobId: "old", city: "Sydney" }), job({ boardJobId: "new", city: "Hobart" })],
       NOW,
-      new Map([["old", { lastUpdated: new Date(NOW - 40 * day).toISOString() }]]) as never,
+      new Map([["old", { postedAt: new Date(NOW - 40 * day).toISOString() }]]) as never,
     );
     assert.deepEqual(
       rows.map((row) => row.board_job_id),
       ["old", "new"],
     );
     assert.deepEqual(
-      rows.map((row) => row.last_updated),
+      rows.map((row) => row.posted_at),
       [new Date(NOW - 40 * day).toISOString(), new Date(NOW).toISOString()],
     );
   });
 
   it("keeps an undated job's row and date across nights instead of dropping and re-adding it", () => {
     const day = 24 * 60 * 60 * 1000;
-    let stored = new Map<string, { lastUpdated: string }>();
+    let stored = new Map<string, { postedAt: string }>();
     const dates: string[] = [];
     for (let night = 0; night <= 25; night++) {
       const rows = filterJobs("company", [job({ boardJobId: "listed", city: "Sydney" })], NOW + night * day, stored as never);
-      dates.push(rows[0]?.last_updated ?? "dropped");
+      dates.push(rows[0]?.posted_at ?? "dropped");
       // Ingestion deletes what filterJobs drops, so tomorrow's stored dates are today's rows.
-      stored = new Map(rows.map((row) => [row.board_job_id, { lastUpdated: row.last_updated }]));
+      stored = new Map(rows.map((row) => [row.board_job_id, { postedAt: row.posted_at }]));
     }
     assert.deepEqual(new Set(dates), new Set([new Date(NOW).toISOString()]));
   });
 
-  it("dates a job by the board before the stored date", () => {
+  it("keeps a stored date over the board's later updated date, so the job doesn't move while it's listed", () => {
     const day = 24 * 60 * 60 * 1000;
     const rows = filterJobs(
       "company",
       [job({ boardJobId: "1", city: "Sydney", updatedAt: new Date(NOW - day).toISOString() })],
       NOW,
-      new Map([["1", { lastUpdated: new Date(NOW - 30 * day).toISOString() }]]) as never,
+      new Map([["1", { postedAt: new Date(NOW - 30 * day).toISOString() }]]) as never,
     );
     assert.deepEqual(
-      rows.map((row) => [row.board_job_id, row.last_updated]),
-      [["1", new Date(NOW - day).toISOString()]],
+      rows.map((row) => [row.board_job_id, row.posted_at]),
+      [["1", new Date(NOW - 30 * day).toISOString()]],
     );
   });
 
@@ -238,7 +238,7 @@ describe("filterJobs", () => {
       rows.map((row) => row.board_job_id),
       ["1", "2", "3"],
     );
-    assert.equal(rows[2]!.last_updated, new Date(NOW - 400 * day).toISOString());
+    assert.equal(rows[2]!.posted_at, new Date(NOW - 400 * day).toISOString());
   });
 
   it("keeps the stored description of a job whose listing has none", () => {
@@ -273,7 +273,7 @@ describe("rowsToSave", () => {
       ["1", "2"],
     );
     const stored = new Map(
-      first.map((r) => [r.board_job_id, { duplicateKey: r.duplicate_key, lastUpdated: r.last_updated, contentHash: r.content_hash! }]),
+      first.map((r) => [r.board_job_id, { duplicateKey: r.duplicate_key, contentHash: r.content_hash! }]),
     );
     assert.deepEqual(rowsToSave(rows(), stored as never), []);
   });
@@ -281,7 +281,7 @@ describe("rowsToSave", () => {
   it("saves a job when anything about it changed", () => {
     const first = rowsToSave(rows(), new Map());
     const stored = new Map(
-      first.map((r) => [r.board_job_id, { duplicateKey: r.duplicate_key, lastUpdated: r.last_updated, contentHash: r.content_hash! }]),
+      first.map((r) => [r.board_job_id, { duplicateKey: r.duplicate_key, contentHash: r.content_hash! }]),
     );
     const next = rows();
     next[1]!.raw_data = { description: "edited" };
@@ -297,7 +297,7 @@ describe("rowsToSave", () => {
       rows().map((r) => {
         const { content_hash: _, ...content } = r;
         const hash = createHash("sha256").update(JSON.stringify(content)).digest("hex");
-        return [r.board_job_id, { duplicateKey: r.duplicate_key, lastUpdated: r.last_updated, contentHash: hash }];
+        return [r.board_job_id, { duplicateKey: r.duplicate_key, contentHash: hash }];
       }),
     );
     assert.equal(rowsToSave(rows(), older as never).length, 2);

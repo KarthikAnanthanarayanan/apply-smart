@@ -202,11 +202,11 @@ describe("matching SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn't 
       assert.deepEqual(fresh, posted.slice(0, 20));
 
       // The feed's first page and a later one agree, and job 21 isn't fresh even on a page of its own.
-      const feed = async (limit: number, after: [Date | null, Date, string] | null = null) =>
+      const feed = async (limit: number, after: [Date, string] | null = null) =>
         (
-          await client.query<{ job_id: string; is_fresh: boolean; posted_at: Date | null; last_updated: Date }>(
-            "select job_id, is_fresh, posted_at, last_updated from feed_jobs($1, $2, $3, $4)",
-            [limit, after?.[0] ?? null, after?.[1] ?? null, after?.[2] ?? null],
+          await client.query<{ job_id: string; is_fresh: boolean; posted_at: Date }>(
+            "select job_id, is_fresh, posted_at from feed_jobs($1, $2, $3)",
+            [limit, after?.[0] ?? null, after?.[1] ?? null],
           )
         ).rows;
       const first = await feed(20);
@@ -215,7 +215,7 @@ describe("matching SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn't 
         posted.slice(0, 20).map((id) => [id, true]),
       );
       const last = first.at(-1)!;
-      const [next] = await feed(1, [last.posted_at, last.last_updated, last.job_id]);
+      const [next] = await feed(1, [last.posted_at, last.job_id]);
       assert.deepEqual([next!.job_id, next!.is_fresh], [posted[20], false]);
 
       // A match says the same of its job.

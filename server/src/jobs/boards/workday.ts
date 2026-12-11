@@ -83,7 +83,6 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
                     { text: pathPlace(valid.id) },
                     ...(australia ? [{ address: "Australia" }] : []),
                   ],
-            placeCount: listedPlaces,
           },
           host,
         ),

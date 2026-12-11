@@ -10,13 +10,13 @@ const JOB: Job = {
   company: "Acme",
   city: "Sydney",
   state: "NSW",
-  location: "Sydney NSW +3",
+  location: "Sydney NSW",
   pay: "$78k–$85k",
   logoUrl: null,
   applyUrl: "https://example.com/apply",
   workMode: "hybrid",
   employmentType: "contract",
-  postedAt: null,
+  postedAt: new Date().toISOString(),
   isFresh: false,
   listing: false,
 };
@@ -45,9 +45,10 @@ describe("JobCard's facts", () => {
     expect([...container.querySelectorAll(".mc")].map((tag) => [tag.getAttribute("data-c"), tag.textContent])).toEqual([
       ["blue", "Fixed-term"],
       ["teal", "Hybrid"],
+      ["slate", "Posted Today"],
     ]);
     expect(container.querySelector(".logo-none")!.textContent).toBe("A");
-    expect(screen.getByText("Sydney NSW +3")).toBeTruthy();
+    expect(screen.getByText("Sydney NSW")).toBeTruthy();
   });
 
   it("loads a logo lazily into a fixed 96px box", () => {
@@ -59,7 +60,8 @@ describe("JobCard's facts", () => {
 
   it("leaves out what it doesn't know", () => {
     const { container } = renderCard(false, { ...JOB, pay: null, workMode: null, employmentType: null, company: null });
-    expect(container.querySelector(".meta")).toBeNull();
+    expect(container.querySelector(".pay-t")).toBeNull();
+    expect([...container.querySelectorAll(".mc")].map((tag) => tag.getAttribute("data-c"))).toEqual(["slate"]);
     expect(container.querySelector(".logo")).toBeNull();
   });
 });

@@ -13,8 +13,7 @@ describe("postedText", () => {
     expect(postedText("2026-10-07T10:00:00Z", NOW)).toBe("2+ months ago");
   });
 
-  it("has no tag without a date", () => {
-    expect(postedText(null, NOW)).toBeNull();
+  it("has no tag without a readable date", () => {
     expect(postedText("not a date", NOW)).toBeNull();
   });
 

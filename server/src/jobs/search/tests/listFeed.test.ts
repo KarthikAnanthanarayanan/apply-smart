@@ -21,17 +21,17 @@ describe("listFeed", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () => 
       [`Acme ${run}`, `test-feed-greenhouse-${run}`, `test-feed-prosple-${run}`],
     );
     const [acme, prosple] = companies.map((company) => company.id);
-    // Newest first: 1 and 2 by posting date, then 3 and 4, which have none, by when they were updated.
-    for (const [n, companyId, city, state, morePlaces, workMode, type, postedAt, pay] of [
-      [1, acme, " Sydney ", "New South Wales", 2, null, "internship", "2020-11-21", { min: 78_000, max: 85_000, unit: "year" }],
-      [2, prosple, null, null, 0, "remote", null, "2020-11-20", null],
-      [3, acme, null, null, 0, null, null, null, null],
-      [4, acme, null, null, 0, null, null, null, null],
+    // Newest first by posting date.
+    for (const [n, companyId, city, state, workMode, type, postedAt, pay] of [
+      [1, acme, " Sydney ", "New South Wales", null, "internship", "2020-11-21", { min: 78_000, max: 85_000, unit: "year" }],
+      [2, prosple, null, null, "remote", null, "2020-11-20", null],
+      [3, acme, null, null, null, null, "2020-11-19", null],
+      [4, acme, null, null, null, null, "2020-11-18", null],
     ] as const) {
       const { rows } = await client.query<{ id: string }>(
-        `insert into jobs (company_id, company_name, board_job_id, duplicate_key, title, city, state, more_places, apply_url, raw_data,
-                           last_updated, work_mode, employment_type, posted_at)
-         values ($1, 'Acme', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) returning id`,
+        `insert into jobs (company_id, company_name, board_job_id, duplicate_key, title, city, state, apply_url, raw_data,
+                           work_mode, employment_type, posted_at)
+         values ($1, 'Acme', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) returning id`,
         [
           companyId,
           String(n),
@@ -39,10 +39,8 @@ describe("listFeed", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () => 
           `${word} Job ${n}`,
           city,
           state,
-          morePlaces,
           `https://example.com/${n}`,
           { facts: pay ? { pay } : {} },
-          `2020-12-0${5 - n}T01:02:03.123456Z`,
           workMode,
           type,
           postedAt,
@@ -69,7 +67,7 @@ describe("listFeed", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () => 
       company: "Acme",
       city: "Sydney",
       state: "New South Wales",
-      location: "Sydney NSW +2",
+      location: "Sydney NSW",
       pay: "$78k–$85k",
       applyUrl: "https://example.com/1",
       workMode: null,
@@ -79,9 +77,9 @@ describe("listFeed", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () => 
     });
     const second = page.jobs[1]!;
     assert.deepEqual([second.location, second.pay, second.logoUrl, second.listing], ["Remote (Australia)", null, null, true]);
-    assert.deepEqual(JSON.parse(Buffer.from(page.nextCursor!, "base64url").toString())[2], ids[1]);
+    assert.deepEqual(JSON.parse(Buffer.from(page.nextCursor!, "base64url").toString())[1], ids[1]);
 
-    // On from a job without a posting date, to the last page, which gives no cursor.
+    // On to the last page, which gives no cursor.
     const third = await listFeed({ q: [word], limit: ["1"], cursor: [page.nextCursor!] });
     assert.ok(third.ok);
     assert.deepEqual(
@@ -109,7 +107,7 @@ describe("listFeed", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () => 
     [{ limit: ["two"] }, /must be a number/],
     [{ cursor: ["nope"] }, /cursor isn't valid/],
     [{ cursor: [Buffer.from(JSON.stringify([1, "yesterday", randomUUID()])).toString("base64url")] }, /cursor isn't valid/],
-    [{ cursor: [Buffer.from(JSON.stringify(["2026-12-01T01:02:03Z", randomUUID()])).toString("base64url")] }, /cursor isn't valid/],
+    [{ cursor: [Buffer.from(JSON.stringify(["2026-12-01T01:02:03Z", "2026-12-01T01:02:03Z", randomUUID()])).toString("base64url")] }, /cursor isn't valid/],
     [{ cursor: [Buffer.from(JSON.stringify([0, "2026-12-01T01:02:03Z", randomUUID()])).toString("base64url")] }, /cursor isn't valid/],
     [{ q: ["x".repeat(301)] }, /at most 300/],
   ] as [Record<string, string[]>, RegExp][]) {

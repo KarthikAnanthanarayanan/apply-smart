@@ -256,7 +256,7 @@ export function useJobList({
           const after = rest.findIndex((other) =>
             t === "yours" && isMatch(job) && isMatch(other)
               ? other.matchScore < job.matchScore
-              : (other.postedAt ?? "") < (job.postedAt ?? ""),
+              : other.postedAt < job.postedAt,
           );
           const at = t === "clicked" ? 0 : after === -1 ? rest.length : after;
           if (at === rest.length && l.nextCursor) return [key, { ...l, items: rest }]; // it belongs on a page not loaded yet

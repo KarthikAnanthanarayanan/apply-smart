@@ -99,22 +99,18 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
     ids.set(name, id);
     names.set(id, name);
     await q(
-      `insert into jobs (id, summary_embedding, content_embedding, level, stage, leads, city, state, work_mode,
-                         company_id, title, clean_title)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+      `insert into jobs (id, summary_embedding, content_embedding, raw_data, city, state, work_mode, company_id, title)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
       [
         id,
         summary && vec(summary, 128),
         ad && vec(ad),
-        facts.level ?? null,
-        facts.stage ?? null,
-        facts.leads ?? null,
+        { facts: { level: facts.level, stage: facts.stage, leads: facts.leads }, clean_title: facts.cleanTitle },
         facts.city ?? null,
         facts.state ?? null,
         facts.workMode ?? null,
         facts.company ?? null,
         facts.title ?? null,
-        facts.cleanTitle ?? null,
       ],
     );
   }
@@ -142,8 +138,7 @@ describe("scoring SQL", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
     await client.connect();
     await q("begin");
     await q(`create temporary table jobs (id uuid primary key, summary_embedding halfvec(128), content_embedding vector(768),
-             level text, stage text, leads text, city text, state text, work_mode text, company_id uuid,
-             title text, clean_title text)
+             raw_data jsonb, city text, state text, work_mode text, company_id uuid, title text)
              on commit drop`);
     await q("create temporary table title_embeddings (title text primary key, embedding halfvec(128)) on commit drop");
     await q("create temporary table role_summaries (summary text primary key, embedding halfvec(128)) on commit drop");

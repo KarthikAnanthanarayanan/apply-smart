@@ -35,13 +35,11 @@ export interface JobRow {
   title: string;
   city: string | null;
   state: string | null;
-  more_places: number; // how many other places in Australia it's in
   apply_url: string | null;
   raw_data: Record<string, unknown>;
-  last_updated: string;
   work_mode: string | null;
   employment_type: string | null;
-  posted_at: string | null;
+  posted_at: string;
   content_hash?: string; // set by rowsToSave
 }
 
@@ -242,16 +240,14 @@ export function filterJobs(companyId: string, jobs: AtsJob[], now: number, store
       title: job.title,
       city: job.city,
       state: job.state,
-      more_places: job.morePlaces ?? 0,
       apply_url: webUrlOrNull(job.applyUrl),
       raw_data: storedJob?.description && job.raw.description === undefined ? { ...job.raw, description: storedJob.description } : job.raw,
-      // Every job still listed is kept, however old. One the board gives no date for (BambooHR lists none) is dated
-      // when first stored, so its date stays the same while it's listed.
-      last_updated: job.updatedAt ?? storedJob?.lastUpdated ?? new Date(now).toISOString(),
       work_mode: job.metadata.workMode,
       employment_type: job.metadata.employmentType,
-      // A posting date read on an earlier night, for a board that no longer gives it exactly (Workday's "30+ Days Ago").
-      posted_at: job.metadata.postedAt ?? storedJob?.postedAt ?? null,
+      // The board's posting date, else the one stored on an earlier night (Workday's "30+ Days Ago" is no longer exact),
+      // else when the board last updated it, else (BambooHR gives no dates) when first stored. Every job still listed is
+      // kept, however old.
+      posted_at: job.metadata.postedAt ?? storedJob?.postedAt ?? job.updatedAt ?? new Date(now).toISOString(),
     };
     if (seenKeys.has(row.duplicate_key)) continue;
     seenKeys.add(row.duplicate_key);

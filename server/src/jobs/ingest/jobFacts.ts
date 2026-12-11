@@ -5,7 +5,7 @@ import { jobDescription } from "./jobDescription.js";
 import { PAY_UNITS, readPay, type Pay } from "./pay.js";
 
 // What a job's title and ad say about who can do it, read by regular expressions as the job is saved and kept in
-// raw_data.facts: its level and stage, a graduation window it restricts to and its pay. A fact the ad doesn't state is
+// raw_data.facts: its level, stage and pay. A fact the ad doesn't state is
 // left out, so {} is an ad that states none.
 
 // How senior a title or ad reads, finest first: stored as a level (entry, mid or senior, as profiles have) and, for
@@ -33,8 +33,8 @@ const SENIORITY_STAGE: Partial<Record<Seniority, Stage>> = { intern: "internship
 // The job types (metadata.ts) that make a stage when the title names none.
 const TYPE_STAGE: Record<string, Stage> = { internship: "internship", cadetship: "internship", graduate: "graduate" };
 
-// When candidates must have studied: graduated from..to (inclusive), in their penultimate or final year, or graduated
-// within the last recentYears years. Any one of them is enough.
+// When candidates must have studied, which only sets a level: graduated from..to (inclusive), in their penultimate or
+// final year, or graduated within the last recentYears years. Any one of them is enough.
 interface GraduationWindow {
   from?: number;
   to?: number;
@@ -47,28 +47,14 @@ export interface JobFacts {
   level?: Level;
   stage?: Stage;
   leads?: Leads; // a senior title over people: lead (a team) or exec (head of, director, C-level)
-
-  graduation?: GraduationWindow;
   pay?: Pay; // what the ad says it pays (pay.ts)
 }
 
-// Facts as stored: anything unreadable is dropped rather than failing. A
-// job saved before levels and stages has a seniority instead, read as the level and stage it maps to.
+// Facts as stored: anything unreadable is dropped rather than failing.
 const StoredFactsSchema = z.object({
   level: z.enum(LEVELS).optional().catch(undefined),
   stage: z.enum(STAGES).optional().catch(undefined),
   leads: z.enum(LEADS).optional().catch(undefined),
-  seniority: z.enum(SENIORITIES).optional().catch(undefined),
-  graduation: z
-    .object({
-      from: z.number().int().optional(),
-      to: z.number().int().optional(),
-      penultimate: z.literal(true).optional(),
-      finalYear: z.literal(true).optional(),
-      recentYears: z.number().int().positive().optional(),
-    })
-    .optional()
-    .catch(undefined),
   pay: z
     .object({ min: z.number().positive().optional(), max: z.number().positive().optional(), unit: z.enum(PAY_UNITS) })
     .refine((pay) => pay.min !== undefined || pay.max !== undefined)
@@ -78,29 +64,19 @@ const StoredFactsSchema = z.object({
 
 export function readJobFacts(stored: unknown): JobFacts {
   const parsed = StoredFactsSchema.safeParse(stored ?? {});
-  if (!parsed.success) return {};
-  const { seniority, graduation, pay } = parsed.data;
-  return compact({
-    level: parsed.data.level ?? (seniority && SENIORITY_LEVEL[seniority]),
-    stage: parsed.data.stage ?? (seniority && SENIORITY_STAGE[seniority]),
-    leads: parsed.data.leads ?? (seniority === "lead" || seniority === "exec" ? seniority : undefined),
-    graduation,
-    pay,
-  });
+  return parsed.success ? compact(parsed.data) : {};
 }
 
 // The facts of a job with this title, stored board data and job type (metadata.ts). Its stage is its title's or, when
 // the title names none, its job type's; a job with a stage is entry level unless its title says otherwise.
 export function jobFacts(title: string, raw: unknown, employmentType: string | null = null): JobFacts {
   const statements = adStatements(raw);
-  const graduation = graduationWindow(statements);
-  const graded = seniority(title, textSeniority(statements, graduation));
+  const graded = seniority(title, textSeniority(statements, graduationWindow(statements)));
   const stage = (graded && SENIORITY_STAGE[graded]) ?? (employmentType ? TYPE_STAGE[employmentType] : undefined);
   return compact({
     level: graded ? SENIORITY_LEVEL[graded] : stage ? "entry" : undefined,
     stage,
     leads: graded === "lead" || graded === "exec" ? graded : undefined,
-    graduation,
     pay: readPay(jobDescription(raw, Infinity)) ?? undefined,
   });
 }

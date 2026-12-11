@@ -33,8 +33,8 @@ describe("job search SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn'
       const id = randomUUID();
       jobs[key] = id;
       await client.query(
-        `insert into jobs (id, company_id, company_name, board_job_id, duplicate_key, title, state, work_mode, raw_data, last_updated, posted_at)
-         values ($1::uuid, $2, $3, $1::text, $1::text, $4, $5, $6, '{}', $7, $7)`,
+        `insert into jobs (id, company_id, company_name, board_job_id, duplicate_key, title, state, work_mode, raw_data, posted_at)
+         values ($1::uuid, $2, $3, $1::text, $1::text, $4, $5, $6, '{}', $7)`,
         [id, companyId, company, title, state, workMode, updated],
       );
     }
@@ -52,7 +52,7 @@ describe("job search SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn'
       const id = randomUUID();
       jobs[key] = id;
       await client.query(
-        `insert into jobs (id, company_id, company_name, board_job_id, duplicate_key, title, raw_data, last_updated)
+        `insert into jobs (id, company_id, company_name, board_job_id, duplicate_key, title, raw_data, posted_at)
          values ($1::uuid, coalesce($2::uuid, (select company_id from jobs where id = $5::uuid)), $3, $1::text, $1::text, $4, '{}', now() - $6::interval)`,
         [id, companyId, companyId ? agency : company, title, jobs.welder, ago],
       );
@@ -87,15 +87,15 @@ describe("job search SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn'
     return (await client.query<{ job_id: string }>(sql, [user, ...Object.values(args)])).rows.map((r) => r.job_id);
   };
 
-  it("lists matching jobs newest posted first, jobs without a posting date last, and pages without repeats", async () => {
-    const all = [jobs.welder, jobs.grad, jobs.loose, jobs.remote, jobs.part, jobs.freshGrad, jobs.agencyGrad, jobs.freshGrad2];
+  it("lists matching jobs newest posted first, and pages without repeats", async () => {
+    const all = [jobs.freshGrad, jobs.agencyGrad, jobs.freshGrad2, jobs.welder, jobs.grad, jobs.loose, jobs.remote, jobs.part];
     assert.deepEqual(await feed({ p_words: [`(^|\\W)${tag}`] }), all);
     const paged: string[] = [];
-    let cursor: { posted_at: string | null; last_updated: string; job_id: string } | null = null;
+    let cursor: { posted_at: string; job_id: string } | null = null;
     for (let page = 0; page < 4; page++) {
-      const sql = `select job_id, posted_at, last_updated from feed_jobs(2, p_after_posted => $1, p_after_updated => $2, p_after_id => $3, p_words => $4)`;
-      const result: { job_id: string; posted_at: string | null; last_updated: string }[] = (
-        await client.query(sql, [cursor?.posted_at ?? null, cursor?.last_updated ?? null, cursor?.job_id ?? null, [`(^|\\W)${tag}`]])
+      const sql = `select job_id, posted_at from feed_jobs(2, p_after_posted => $1, p_after_id => $2, p_words => $3)`;
+      const result: { job_id: string; posted_at: string }[] = (
+        await client.query(sql, [cursor?.posted_at ?? null, cursor?.job_id ?? null, [`(^|\\W)${tag}`]])
       ).rows;
       paged.push(...result.map((r) => r.job_id));
       if (result.length === 0) break;
@@ -130,12 +130,11 @@ describe("job search SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn'
   it("pages through the whole unfiltered feed in posting order without repeats", async () => {
     const rows = (await client.query("select job_id from feed_jobs(60)")).rows.map((r) => r.job_id);
     const paged: string[] = [];
-    let cursor: { posted_at: string | null; last_updated: string; job_id: string } | null = null;
+    let cursor: { posted_at: string; job_id: string } | null = null;
     for (let page = 0; page < 4; page++) {
-      const sql =
-        "select job_id, posted_at, last_updated from feed_jobs(15, p_after_posted => $1, p_after_updated => $2, p_after_id => $3)";
-      const result: { job_id: string; posted_at: string | null; last_updated: string }[] = (
-        await client.query(sql, [cursor?.posted_at ?? null, cursor?.last_updated ?? null, cursor?.job_id ?? null])
+      const sql = "select job_id, posted_at from feed_jobs(15, p_after_posted => $1, p_after_id => $2)";
+      const result: { job_id: string; posted_at: string }[] = (
+        await client.query(sql, [cursor?.posted_at ?? null, cursor?.job_id ?? null])
       ).rows;
       paged.push(...result.map((r) => r.job_id));
       cursor = result.at(-1)!;

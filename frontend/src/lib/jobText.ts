@@ -13,8 +13,7 @@ export const WORK_MODE: Record<WorkMode, string> = { on_site: "On-site", hybrid:
 
 // The posted chip: "Today", "1 day ago", "12 days ago" up to 20 days, then weeks up to 8, then "2+ months ago".
 // Screen readers hear "Posted" before it.
-export function postedText(postedAt: string | null, now: number = Date.now()): string | null {
-  if (!postedAt) return null;
+export function postedText(postedAt: string, now: number = Date.now()): string | null {
   const at = Date.parse(postedAt);
   if (Number.isNaN(at)) return null;
   const days = Math.max(0, Math.floor((now - at) / (24 * 60 * 60 * 1000)));

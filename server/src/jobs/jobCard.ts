@@ -7,13 +7,12 @@ import { jobLocation } from "./location/jobLocation.js";
 export function cardDetails(row: {
   city: string | null;
   state: string | null;
-  more_places: number;
   work_mode: string | null;
   pay: unknown; // raw_data.facts.pay
   logo: string | null; // the logo's path in the logos bucket
 }): { location: string | null; pay: string | null; logoUrl: string | null } {
   return {
-    location: jobLocation(row.city, row.state, row.work_mode === "remote", row.more_places),
+    location: jobLocation(row.city, row.state, row.work_mode === "remote"),
     pay: payLabel(readJobFacts({ pay: row.pay }).pay),
     // The logo's address in the public logos bucket.
     logoUrl: row.logo ? `${process.env.SUPABASE_URL?.replace(/\/+$/, "")}/storage/v1/object/public/logos/${encodeURI(row.logo)}` : null,

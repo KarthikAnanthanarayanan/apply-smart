@@ -74,19 +74,17 @@ const LEGAL = plain(`What you'll need
 - 3+ years' post-admission experience in commercial litigation`);
 
 describe("jobFacts", () => {
-  it("reads a tech graduate program's window, and no citizenship or residency, which no longer counts", () => {
+  it("reads a tech graduate program from its window, and no citizenship or residency, which no longer counts", () => {
     assert.deepEqual(jobFacts("Graduate Software Engineer", TECH_GRADUATE), {
       level: "entry",
       stage: "graduate",
-      graduation: { from: 2025, to: 2026 },
     });
   });
 
-  it("reads an internship's penultimate year", () => {
+  it("reads an internship from its penultimate year", () => {
     assert.deepEqual(jobFacts("Software Engineering Intern", TECH_INTERNSHIP), {
       level: "entry",
       stage: "internship",
-      graduation: { penultimate: true },
     });
   });
 
@@ -94,19 +92,17 @@ describe("jobFacts", () => {
     assert.deepEqual(jobFacts("Registered Nurse - Medical Ward", NURSING), { level: "mid" });
   });
 
-  it("reads a graduate nursing window", () => {
+  it("reads a graduate nurse from its window", () => {
     assert.deepEqual(jobFacts("Transition to Practice Registered Nurse", GRADUATE_NURSING), {
       level: "entry",
       stage: "graduate",
-      graduation: { recentYears: 2 },
     });
   });
 
-  it("gives an accounting graduate a final-year-or-recent window", () => {
+  it("reads an accounting graduate from its final-year-or-recent window", () => {
     assert.deepEqual(jobFacts("Graduate Accountant", ACCOUNTING_GRADUATE), {
       level: "entry",
       stage: "graduate",
-      graduation: { finalYear: true, recentYears: 2 },
     });
   });
 
@@ -283,11 +279,6 @@ describe("readJobFacts", () => {
       }),
       { level: "senior" },
     );
-  });
-
-  it("reads a job saved before levels as the level, stage and leads its seniority gives", () => {
-    assert.deepEqual(readJobFacts({ seniority: "intern" }), { level: "entry", stage: "internship" });
-    assert.deepEqual(readJobFacts({ seniority: "exec" }), { level: "senior", leads: "exec" });
   });
 
   it("reads missing or broken facts as none", () => {

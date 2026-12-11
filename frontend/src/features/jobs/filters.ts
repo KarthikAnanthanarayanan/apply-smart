@@ -42,7 +42,7 @@ export function toggled(filters: Filters, group: FilterGroup, value: string): Fi
 }
 
 // The rule the server's job_passes uses too: any value within a group, every group across them. A remote job passes
-// every location, since it can be done from anywhere; otherwise a state is in the job's location ("Sydney NSW +3"), or
+// every location, since it can be done from anywhere; otherwise a state is in the job's location ("Sydney NSW"), or
 // is its state when the location names no town ("Queensland").
 export function passesFilters(job: Job, filters: Filters): boolean {
   const { where, mode, type } = filters;

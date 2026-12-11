@@ -5,7 +5,6 @@ interface Place {
   city: string | null;
   state: string | null; // full name, e.g. "New South Wales"
   country: "Australia" | null; // null = not in Australia
-  morePlaces?: number; // how many other places in Australia the job is in, when it's in more than one
 }
 
 interface LocationCandidate {
@@ -16,15 +15,7 @@ interface LocationCandidate {
 export const MAX_LISTED_PLACES = 50;
 
 export function placeJob(
-  {
-    locations: listed,
-    offices = [],
-    placeCount,
-  }: {
-    locations: LocationCandidate[];
-    offices?: LocationCandidate[];
-    placeCount?: number; // how many places the board says the job is in, when it counts them without naming them
-  },
+  { locations: listed, offices = [] }: { locations: LocationCandidate[]; offices?: LocationCandidate[] },
   companyName?: string,
 ): Place {
   const locations = listed.length > MAX_LISTED_PLACES ? listed.slice(0, 1) : listed;
@@ -49,11 +40,7 @@ export function placeJob(
   }
 
   if (!place) return { city: null, state: null, country: null };
-  // The other Australian cities a job lists besides the one it's placed in, or the board's own count of its places.
-  const city = place.city?.toLowerCase();
-  const others = new Set(parsed.flatMap((p) => (isPlace(p) && p.city && p.city.toLowerCase() !== city ? [p.city.toLowerCase()] : [])));
-  const more = place !== own ? 0 : placeCount !== undefined ? Math.max(0, placeCount - 1) : others.size;
-  return { city: place.city, state: place.state, country: "Australia", ...(more > 0 ? { morePlaces: more } : {}) };
+  return { city: place.city, state: place.state, country: "Australia" };
 }
 
 // Whether a place is clearly outside Australia ("Prato, Italy", "Kuala Lumpur, Malaysia").
