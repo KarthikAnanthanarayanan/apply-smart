@@ -23,18 +23,8 @@ import {
   queueEmbeddingIfSyncsDone,
   runStep,
   scoreIfStale,
-  syncConcurrency,
 } from "../queues.js";
 import type { JobWithMetadata } from "pg-boss";
-
-describe("syncConcurrency", () => {
-  it("syncs as many of a board's companies at once as SYNC_CONCURRENCY says, at most SYNC_CONCURRENCY_MAX", () => {
-    assert.equal(syncConcurrency("workday", null), 5);
-    assert.equal(syncConcurrency("greenhouse", null), 1);
-    assert.equal(syncConcurrency("workday", 2), 2);
-    assert.equal(syncConcurrency("greenhouse", 2), 1);
-  });
-});
 
 describe("Gemini steps' expiry", () => {
   it("outlasts a step's worst case, so pg-boss never starts it again while it's still running", () => {

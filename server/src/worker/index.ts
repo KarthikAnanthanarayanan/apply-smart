@@ -1,4 +1,4 @@
-import { ingestCompany, loadCompanies, type Company } from "../jobs/ingest/ingestJobs.js";
+import { ingestCompany, loadCompanies, syncConcurrency, type Company } from "../jobs/ingest/ingestJobs.js";
 import {
   embedJobContents,
   embedJobSummaries,
@@ -38,7 +38,6 @@ import {
   queueResumeParse,
   runStep,
   startBoss,
-  syncConcurrency,
 } from "./queues.js";
 import type { JobBoard } from "../jobs/boards/shared/http.js";
 import { checkSettings } from "../shared/env.js";
@@ -89,7 +88,7 @@ await boss.work(DISPATCH_JOB_SYNCS, () =>
   }),
 );
 
-// Workers per board queue as SYNC_CONCURRENCY says, at most SYNC_CONCURRENCY_MAX (per company per board)
+// As many workers per board queue as withBoardTurn lets run at once
 for (const [board, queue] of Object.entries(SYNC_JOBS_QUEUES) as [JobBoard, string][]) {
   const options = { includeMetadata: true, localConcurrency: syncConcurrency(board) } as const;
   await boss.work<Company, void, { includeMetadata: true }>(queue, options, ([job]) =>

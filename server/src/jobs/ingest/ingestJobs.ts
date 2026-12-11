@@ -53,15 +53,12 @@ export interface JobRow {
   content_hash?: string; // set by rowsToSave
 }
 
-// When each board's next company may start. All sync workers run in one process, so this global var is accessible/consistent
-const nextSlotAt = new Map<JobBoard, number>();
+// Companies of a board fetched at once: more where each company has its own host (companyHost)
+const BOARD_CONCURRENCY: Partial<Record<JobBoard, number>> = { workday: 5, bamboohr: 5, teamtailor: 5 };
 
-// Takes the board's next start slot before waiting, so concurrent workers never get the same slot.
-async function waitForBoardSlot(board: JobBoard): Promise<void> {
-  const now = Date.now();
-  const slot = Math.max(nextSlotAt.get(board) ?? 0, now);
-  nextSlotAt.set(board, slot + REQUEST_INTERVAL_MS);
-  if (slot > now) await sleep(slot - now);
+// How many of a board's companies are fetched at once, at most SYNC_CONCURRENCY_MAX
+export function syncConcurrency(board: JobBoard, max: number | null = numberSettings.syncConcurrencyMax()): number {
+  return Math.min(BOARD_CONCURRENCY[board] ?? 1, max ?? Infinity);
 }
 
 const OWN_HOST_BOARDS = new Set<JobBoard>(["bamboohr", "teamtailor"]);
@@ -75,13 +72,27 @@ export function companyHost(jobBoard: JobBoard, companyBoardId: string): string 
   return jobBoard;
 }
 
+// All in one process, so the sync's workers and discovery share them
+const boardRuns = new Map<JobBoard, { running: number; waiting: (() => void)[] }>();
 const hostRuns = new Map<string, Promise<void>>(); // host -> the last run queued on it
+const nextSlotAt = new Map<JobBoard, number>();
 
-// Runs fn once every run queued before it on the same host has finished, so concurrent sync workers never send one
-// host more than one company's requests at a time.
-export async function withHostLock<T>(host: string, fn: () => Promise<T>): Promise<T> {
-  const previous = hostRuns.get(host) ?? Promise.resolve();
-  const run = previous.then(fn);
+// Runs fn for one of a board's companies, as the sync and discovery's verify both do: at most syncConcurrency of the
+// board's companies at once, one company per host at a time, and each start REQUEST_INTERVAL_MS after the board's last.
+export async function withBoardTurn<T>(jobBoard: JobBoard, companyBoardId: string, fn: () => Promise<T>): Promise<T> {
+  const board = boardRuns.get(jobBoard) ?? { running: 0, waiting: [] };
+  boardRuns.set(jobBoard, board);
+  if (board.running < syncConcurrency(jobBoard)) board.running++;
+  else await new Promise<void>((resolve) => board.waiting.push(resolve)); // the finishing run hands over its place
+
+  const host = companyHost(jobBoard, companyBoardId);
+  const run = (hostRuns.get(host) ?? Promise.resolve()).then(async () => {
+    const now = Date.now();
+    const slot = Math.max(nextSlotAt.get(jobBoard) ?? 0, now);
+    nextSlotAt.set(jobBoard, slot + REQUEST_INTERVAL_MS);
+    if (slot > now) await sleep(slot - now);
+    return fn();
+  });
   const done = run.then(
     () => {},
     () => {},
@@ -91,6 +102,9 @@ export async function withHostLock<T>(host: string, fn: () => Promise<T>): Promi
     return await run;
   } finally {
     if (hostRuns.get(host) === done) hostRuns.delete(host);
+    const next = board.waiting.shift();
+    if (next) next();
+    else board.running--;
   }
 }
 
@@ -102,7 +116,7 @@ interface IngestOptions {
 
 // ingests jobs for a company in a given job board
 export function ingestCompany(company: Company, lastAttempt = true, options: IngestOptions = {}): Promise<string[]> {
-  return withHostLock(companyHost(company.job_board, company.company_board_id), () => ingestOneCompany(company, lastAttempt, options));
+  return withBoardTurn(company.job_board, company.company_board_id, () => ingestOneCompany(company, lastAttempt, options));
 }
 
 async function ingestOneCompany(company: Company, lastAttempt: boolean, { refetchAds = false }: IngestOptions): Promise<string[]> {
@@ -121,7 +135,6 @@ async function ingestOneCompany(company: Company, lastAttempt: boolean, { refetc
     return errors;
   }
 
-  await waitForBoardSlot(company.job_board);
   const ingestedAt = new Date().toISOString();
   const known = { jobIds: new Set(stored.keys()), wantsName: isPlaceholderName(company) };
   const fetched = await knownBoard.run(known, () => fetchJobs(company.job_board, company.company_board_id));

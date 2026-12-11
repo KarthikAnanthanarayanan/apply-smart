@@ -89,5 +89,5 @@ export const COMMON_CRAWL = {
   maxAttempts: 5,
   timeoutMs: 120_000,
 };
-// Rate limits for verifying companies that include aus jobs only by talking to each job board itself
-export const VERIFY = { delayMs: 1_000, retryPauseMs: 60_000 };
+// The pause before verify tries again the boards that failed for a passing reason
+export const VERIFY = { retryPauseMs: 60_000 };

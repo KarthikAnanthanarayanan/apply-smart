@@ -9,7 +9,8 @@ import {
   filterJobs,
   rowsToSave,
   syncCompanyName,
-  withHostLock,
+  syncConcurrency,
+  withBoardTurn,
   type Company,
   type JobRow,
 } from "../ingestJobs.js";
@@ -339,30 +340,50 @@ describe("companyHost", () => {
   });
 });
 
-describe("withHostLock", () => {
+describe("syncConcurrency", () => {
+  it("syncs as many of a board's companies at once as BOARD_CONCURRENCY says, at most SYNC_CONCURRENCY_MAX", () => {
+    assert.equal(syncConcurrency("workday", null), 5);
+    assert.equal(syncConcurrency("greenhouse", null), 1);
+    assert.equal(syncConcurrency("workday", 2), 2);
+    assert.equal(syncConcurrency("greenhouse", 2), 1);
+  });
+});
+
+describe("withBoardTurn", () => {
   it("runs one company per host at a time, in order, and other hosts alongside", async () => {
     const events: string[] = [];
-    const work = (name: string, ms: number) => async () => {
-      events.push(`${name} start`);
-      await new Promise((r) => setTimeout(r, ms));
-      events.push(`${name} end`);
-      return name;
-    };
-    const results = await Promise.all([
-      withHostLock("a", work("a1", 20)),
-      withHostLock("a", work("a2", 1)),
-      withHostLock("b", work("b1", 5)),
+    let releaseA1 = () => {};
+    await Promise.all([
+      withBoardTurn("workday", "a.wd3/1", async () => {
+        events.push("a1");
+        await new Promise<void>((resolve) => (releaseA1 = resolve));
+      }),
+      withBoardTurn("workday", "a.wd3/2", async () => events.push("a2")),
+      withBoardTurn("workday", "b.wd3/1", async () => (events.push("b1"), releaseA1())),
     ]);
-    assert.deepEqual(results, ["a1", "a2", "b1"]);
-    assert.ok(events.indexOf("a1 end") < events.indexOf("a2 start"));
-    assert.ok(events.indexOf("b1 start") < events.indexOf("a1 end"));
+    assert.deepEqual(events, ["a1", "b1", "a2"]);
+  });
+
+  it("runs no more of a board's companies at once than syncConcurrency, even on different hosts", async () => {
+    process.env.SYNC_CONCURRENCY_MAX = "1";
+    const events: string[] = [];
+    await Promise.all([
+      withBoardTurn("bamboohr", "acme", async () => {
+        events.push("acme start");
+        await new Promise((resolve) => setTimeout(resolve, 1_200)); // past the next start's 1s gap
+        events.push("acme end");
+      }),
+      withBoardTurn("bamboohr", "other", async () => events.push("other start")),
+    ]);
+    delete process.env.SYNC_CONCURRENCY_MAX;
+    assert.deepEqual(events, ["acme start", "acme end", "other start"]);
   });
 
   it("goes on to the next run on a host when one fails", async () => {
-    const failed = withHostLock("c", async () => {
+    const failed = withBoardTurn("greenhouse", "acme", async () => {
       throw new Error("boom");
     });
-    const next = withHostLock("c", async () => "ok");
+    const next = withBoardTurn("greenhouse", "other", async () => "ok");
     await assert.rejects(failed, /boom/);
     assert.equal(await next, "ok");
   });

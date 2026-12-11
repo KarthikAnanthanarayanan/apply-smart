@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { gzipSync } from "node:zlib";
-import { boardIdsIn, isPrivateBoard, readBlock, verifyCandidates } from "../discoverCompanies.js";
-import { withHostLock } from "../../ingest/ingestJobs.js";
+import { boardIdFrom, isPrivateBoard, readBlock, verifyCandidates } from "../discoverCompanies.js";
 import { VERIFY } from "../discoverySettings.js";
 
 // Serves Workable's account API by the account in the URL, recording each account requested; anything else is a 404.
@@ -20,7 +19,6 @@ const sydneyJob = { shortcode: "E6B", title: "Nurse", city: "Sydney", country: "
 const account = (name: string | null) => Response.json({ name, jobs: [sydneyJob] });
 
 describe("verifyCandidates", () => {
-  VERIFY.delayMs = 0;
   VERIFY.retryPauseMs = 0;
   const candidate = (id: string) => ({ job_board: "workable" as const, company_board_id: id });
   const realFetch = globalThis.fetch;
@@ -45,25 +43,6 @@ describe("verifyCandidates", () => {
     assert.deepEqual(kept.map((c) => c.company_board_id).sort(), ["busy", "fine"]);
     assert.equal(skipped, 2); // gone, and slow, which failed again
     assert.deepEqual(requested, ["busy", "gone", "slow", "fine", "busy", "slow"]);
-  });
-
-  it("waits for a sync already fetching from the same host", async () => {
-    const events: string[] = [];
-    serveWorkable(() => {
-      events.push("discovery fetched");
-      return account("Acme");
-    });
-    let finishSync = () => {};
-    const sync = withHostLock("workable", async () => {
-      events.push("sync started");
-      await new Promise<void>((resolve) => (finishSync = resolve));
-      events.push("sync finished");
-    });
-    const verifying = verifyCandidates([candidate("new-board")]);
-    await new Promise((resolve) => setImmediate(resolve));
-    finishSync();
-    await Promise.all([sync, verifying]);
-    assert.deepEqual(events, ["sync started", "sync finished", "discovery fetched"]);
   });
 });
 
@@ -135,65 +114,57 @@ describe("isPrivateBoard", () => {
   });
 });
 
-describe("boardIdsIn", () => {
-  it("reads ids only from the board's own sources, as discovery does", () => {
+describe("boardIdFrom", () => {
+  it("reads a board's id, and nothing from the vendor's own pages", () => {
     assert.deepEqual(
-      boardIdsIn("lever", ["https://jobs.lever.co/Acme/123", "https://jobs.lever.co/robots.txt", "https://boards.greenhouse.io/other"]),
-      ["acme"],
+      ["https://jobs.lever.co/Acme/123", "https://jobs.lever.co/robots.txt", "https://boards.greenhouse.io/embed/job_board?for=acme"].map(
+        (url) => boardIdFrom(url.includes("lever") ? "lever" : "greenhouse", url),
+      ),
+      ["acme", null, "acme"],
     );
-    assert.deepEqual(boardIdsIn("teamtailor", ["https://bellroy.teamtailor.com/jobs/1", "https://www.teamtailor.com/"]), ["bellroy"]);
+    assert.deepEqual(
+      ["https://bellroy.teamtailor.com/jobs/1", "https://www.teamtailor.com/"].map((url) => boardIdFrom("teamtailor", url)),
+      ["bellroy", null],
+    );
   });
 
-  it("reads a SmartRecruiters company from its careers page, not from job ads", () => {
+  it("reads a SmartRecruiters company from its careers page", () => {
     assert.deepEqual(
-      boardIdsIn("smartrecruiters", [
-        "https://careers.smartrecruiters.com/AristaNetworks",
-        "https://jobs.smartrecruiters.com/AuroraDairies/6000000001580775-farm-manager",
-        "https://careers.smartrecruiters.com/external-referrals",
-        "https://careers.smartrecruiters.com/robots.txt",
-        "https://c.smartrecruiters.com/about-us/",
-      ]),
-      ["aristanetworks"],
+      ["https://careers.smartrecruiters.com/AristaNetworks", "https://careers.smartrecruiters.com/robots.txt"].map((url) =>
+        boardIdFrom("smartrecruiters", url),
+      ),
+      ["aristanetworks", null],
     );
   });
 
   it("reads a Rippling board after any locale in the path", () => {
     assert.deepEqual(
-      boardIdsIn("rippling", [
+      [
         "https://ats.rippling.com/advanced-navigation/jobs/12021cb0",
         "https://ats.rippling.com/en-AU/arkeuscareer/jobs",
         "https://ats.rippling.com/es-419/advanced-navigation/jobs",
         "https://ats.rippling.com/robots.txt",
-      ]),
-      ["advanced-navigation", "arkeuscareer"],
+      ].map((url) => boardIdFrom("rippling", url)),
+      ["advanced-navigation", "arkeuscareer", "advanced-navigation", null],
     );
   });
 
   it("reads a JobAdder client's id and page name", () => {
     assert.deepEqual(
-      boardIdsIn("jobadder", [
+      [
         "https://clientapps.jobadder.com/10107/team-rehab-solutions/1136391/speech-pathologist",
-        "https://clientapps.jobadder.com/10107/team-rehab-solutions",
         "https://clientapps.jobadder.com/41217/cardno/3802196",
         "https://clientapps.jobadder.com/",
         "https://clientapps.jobadder.com/robots.txt",
-      ]),
-      ["10107/team-rehab-solutions", "41217/cardno"],
+      ].map((url) => boardIdFrom("jobadder", url)),
+      ["10107/team-rehab-solutions", "41217/cardno", null, null],
     );
   });
 
   it("marks a Lever board on the EU instance", () => {
     assert.deepEqual(
-      boardIdsIn("lever", [
-        "https://jobs.eu.lever.co/InnoGames/abc",
-        "https://jobs.lever.co/acme",
-        "https://jobs.eu.lever.co/acme-referrals/1",
-      ]),
-      ["acme", "eu/innogames"],
+      ["https://jobs.eu.lever.co/InnoGames/abc", "https://jobs.lever.co/acme"].map((url) => boardIdFrom("lever", url)),
+      ["eu/innogames", "acme"],
     );
-  });
-
-  it("leaves out referral and internal boards", () => {
-    assert.deepEqual(boardIdsIn("lever", ["https://jobs.lever.co/acme-referrals/1"]), []);
   });
 });

@@ -4,7 +4,7 @@ import type { JobBoard } from "../jobs/boards/shared/http.js";
 import type { ParseResumeData } from "../resumes/resumes.js";
 import { countUnfinishedJobs, countUnfinishedUserJobs, newestUserJobFailed, replaceQueuedData } from "../../../database/queries/pgboss.js";
 import { errorMessage } from "../shared/errors.js";
-import { numberSettings, requireEnv } from "../shared/env.js";
+import { requireEnv } from "../shared/env.js";
 
 // The nightly chain, each step queued when the one before it finishes:
 //   dispatch-job-syncs (3am) -> sync-{board}-jobs -> embed-jobs -> cleanse-data
@@ -49,18 +49,6 @@ export const SYNC_JOBS_QUEUES: Record<JobBoard, string> = {
   oracle: "sync-oracle-jobs",
   prosple: "sync-prosple-jobs",
 };
-
-// Workers per sync queue to improve speed
-const SYNC_CONCURRENCY: Partial<Record<JobBoard, number>> = {
-  workday: 5,
-  bamboohr: 5,
-  teamtailor: 5,
-};
-
-// How many of a board's companies the worker syncs at once: SYNC_CONCURRENCY's, capped at max.
-export function syncConcurrency(board: JobBoard, max: number | null = numberSettings.syncConcurrencyMax()): number {
-  return Math.min(SYNC_CONCURRENCY[board] ?? 1, max ?? Infinity);
-}
 
 const HOUR = 60 * 60;
 type QueueSettings = Pick<Queue, "policy" | "retryLimit" | "retryDelay" | "expireInSeconds" | "deleteAfterSeconds" | "notify">;

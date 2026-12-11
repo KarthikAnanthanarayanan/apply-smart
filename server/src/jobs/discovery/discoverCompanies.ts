@@ -5,7 +5,7 @@ import { crawlSearched, saveCrawlRun } from "../../../../database/queries/crawlR
 import { fetchJobs } from "../boards/index.js";
 import type { JobBoard } from "../boards/shared/http.js";
 import { isTransientFailure, type FetchJobsResult } from "../boards/shared/http.js";
-import { companyHost, withHostLock } from "../ingest/ingestJobs.js";
+import { withBoardTurn } from "../ingest/ingestJobs.js";
 import { errorMessage } from "../../shared/errors.js";
 import { companyNameFor } from "../companyNames.js";
 import {
@@ -167,11 +167,98 @@ export async function readBlock(indexId: string, block: Block): Promise<{ jobBoa
   return found;
 }
 
-// The board_id (essentially the company name) in a URL captured from jobBoard's sources, or null when it isn't a company's board:
-//   boards.greenhouse.io/acme/jobs/1, boards.greenhouse.io/embed/job_board?for=acme -> "acme"
-//   jobs.eu.lever.co/acme -> "eu/acme" (the EU instance, from the hostname)
-//   acme.teamtailor.com, acme.bamboohr.com -> "acme"
-function boardIdFrom(jobBoard: JobBoard, url: URL): string | null {
+// verifyCandidates names the company boards it keeps
+async function discoverCandidates(indexId: string): Promise<CompanyCandidate[]> {
+  const found: { jobBoard: JobBoard; url: string }[] = [];
+  const failedBlocks: Block[] = [];
+
+  // Get all blocks for every single board hoster -> for each block -> read that block to only keep URLs that are from our sources
+  const blocks = await loadBlocks(indexId);
+  for (const block of new Set(SOURCES.flatMap((s) => blocksFor(blocks, surtPrefix(s.query))))) {
+    const urls = await readBlock(indexId, block);
+    if (urls === null) failedBlocks.push(block);
+    else found.push(...urls);
+  }
+
+  // Retry reading blocks that fail one time (2 sets of expo backoff because ccGet already has it)
+  let recovered = 0;
+  for (const block of failedBlocks) {
+    const urls = await readBlock(indexId, block); // readBlock reads the pointer btw (loadBlocks just gets a list of pointers)
+    if (urls === null) continue;
+    recovered++;
+    found.push(...urls);
+  }
+  // The snapshot isn't recorded as processed, so the queue's retry, or next week's run, searches it again.
+  if (recovered < failedBlocks.length)
+    throw new Error(`${indexId}: ${failedBlocks.length - recovered} of ${failedBlocks.length} failed blocks still failed on retry`);
+
+  const seen = new Set<string>();
+  const candidates: CompanyCandidate[] = [];
+  for (const { jobBoard, url } of found) {
+    const boardId = boardIdFrom(jobBoard, url);
+    if (!boardId || isPrivateBoard(boardId)) continue;
+    const key = `${jobBoard}:${boardId.toLowerCase()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    candidates.push({ job_board: jobBoard, company_board_id: boardId });
+  }
+  return candidates;
+}
+
+// Verify all company/boardHost pairs
+export async function verifyCandidates(candidates: CompanyCandidate[]) {
+  const results: { candidate: CompanyCandidate; result: FetchJobsResult }[] = [];
+  let toFetch = candidates;
+  for (let pass = 1; pass <= 2 && toFetch.length > 0; pass++) {
+    if (pass === 2) {
+      console.log(`${toFetch.length} boards failed for a passing reason, trying them again`);
+      await sleep(VERIFY.retryPauseMs);
+    }
+
+    const retry: CompanyCandidate[] = [];
+    await Promise.all(
+      toFetch.map(async (candidate) => {
+        const { job_board, company_board_id } = candidate;
+        const result = await withBoardTurn(job_board, company_board_id, () => fetchJobs(job_board, company_board_id));
+        if (pass === 1 && !result.ok && isTransientFailure(result)) retry.push(candidate);
+        else results.push({ candidate, result });
+      }),
+    );
+    toFetch = retry;
+  }
+
+  const kept: VerifiedCompany[] = [];
+  let skipped = 0;
+  for (const { candidate, result } of results) {
+    if (!result.ok) skipped++;
+    else if (result.jobs.some((job) => job.country === "Australia")) kept.push({ ...candidate, name: companyNameFor(candidate, result) });
+  }
+  return { kept, skipped };
+}
+
+// Discovers new companies and saves to db
+export async function discoverCompanies(): Promise<void> {
+  const indexId = await getNewestIndexId();
+  if (await crawlSearched(indexId)) {
+    // avoids wasted http calls
+    console.log(`${indexId}: already searched, waiting for a newer snapshot`);
+    return;
+  }
+  const saved = await loadSavedBoards();
+  const candidates = (await discoverCandidates(indexId)).filter((c) => !saved.has(`${c.job_board}:${c.company_board_id.toLowerCase()}`));
+  console.log(`${indexId}: ${candidates.length} boards not in companies yet, verifying`);
+  const { kept, skipped } = await verifyCandidates(candidates);
+  const { inserted, failedBatches, failedRows } = await upsertCompanies(kept);
+  if (failedBatches > 0) throw new Error(`${indexId}: ${failedRows} of ${kept.length} verified boards failed to save`);
+
+  await saveCrawlRun(indexId);
+  console.log(`${indexId}: ${candidates.length} discovered, ${kept.length} with an Australian job, ${skipped} skipped, ${inserted} new`);
+}
+
+// Gets board id (i.e. name of company) from a URL readBlock found under one of jobBoard's sources
+export function boardIdFrom(jobBoard: JobBoard, rawUrl: string): string | null {
+  const url = URL.parse(rawUrl);
+  if (!url) return null;
   const host = url.hostname.toLowerCase();
   const segments = url.pathname.split("/").filter((s) => s !== "");
 
@@ -211,133 +298,4 @@ function boardIdFrom(jobBoard: JobBoard, url: URL): string | null {
   if (!VALID_SEGMENT.test(id) || NON_COMPANY_SEGMENTS.has(id) || FILE_EXTENSION.test(id)) return null;
   if (jobBoard === "jobadder" && /^\d+$/.test(id)) return null;
   return prefix + id;
-}
-
-// verifyCandidates names the company boards it keeps
-async function discoverCandidates(indexId: string): Promise<CompanyCandidate[]> {
-  const found: { jobBoard: JobBoard; url: string }[] = [];
-  const failedBlocks: Block[] = [];
-
-  // Get all blocks for every single board hoster -> for each block -> read that block to only keep URLs that are from our sources
-  const blocks = await loadBlocks(indexId);
-  for (const block of new Set(SOURCES.flatMap((s) => blocksFor(blocks, surtPrefix(s.query))))) {
-    const urls = await readBlock(indexId, block);
-    if (urls === null) failedBlocks.push(block);
-    else found.push(...urls);
-  }
-
-  // Retry reading blocks that fail one time (2 sets of expo backoff because ccGet already has it)
-  let recovered = 0;
-  for (const block of failedBlocks) {
-    const urls = await readBlock(indexId, block); // readBlock reads the pointer btw (loadBlocks just gets a list of pointers)
-    if (urls === null) continue;
-    recovered++;
-    found.push(...urls);
-  }
-  // The snapshot isn't recorded as processed, so the queue's retry, or next week's run, searches it again.
-  if (recovered < failedBlocks.length)
-    throw new Error(`${indexId}: ${failedBlocks.length - recovered} of ${failedBlocks.length} failed blocks still failed on retry`);
-
-  const seen = new Set<string>();
-  const candidates: CompanyCandidate[] = [];
-  for (const { jobBoard, url } of found) {
-    for (const boardId of boardIdsIn(jobBoard, [url])) {
-      const key = `${jobBoard}:${boardId.toLowerCase()}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      candidates.push({ job_board: jobBoard, company_board_id: boardId });
-    }
-  }
-  return candidates;
-}
-
-// Verify all company/boardHost pairs
-export async function verifyCandidates(candidates: CompanyCandidate[]) {
-  const results: { candidate: CompanyCandidate; result: FetchJobsResult }[] = [];
-  let toFetch = candidates;
-  for (let pass = 1; pass <= 2 && toFetch.length > 0; pass++) {
-    if (pass === 2) {
-      console.log(`${toFetch.length} boards failed for a passing reason, trying them again`);
-      await sleep(VERIFY.retryPauseMs);
-    }
-
-    // lever: atlassian, canva...
-    const byBoard = new Map<JobBoard, CompanyCandidate[]>();
-    for (const candidate of toFetch) byBoard.set(candidate.job_board, [...(byBoard.get(candidate.job_board) ?? []), candidate]);
-
-    const retry: CompanyCandidate[] = [];
-    await Promise.all(
-      [...byBoard.values()].map(async (boardCandidates) => {
-        // all jobBoards at one time but one company within at one time
-        let lastStartedAt = 0;
-        for (const candidate of boardCandidates) {
-          // Company delay
-          const wait = lastStartedAt + VERIFY.delayMs - Date.now();
-          if (wait > 0) await sleep(wait);
-          lastStartedAt = Date.now();
-
-          // Behind the nightly sync's requests to the same host, so the two together don't get rate limited.
-          const { job_board, company_board_id } = candidate;
-          const result = await withHostLock(companyHost(job_board, company_board_id), () => fetchJobs(job_board, company_board_id));
-          if (pass === 1 && !result.ok && isTransientFailure(result)) retry.push(candidate);
-          else results.push({ candidate, result });
-        }
-      }),
-    );
-    toFetch = retry;
-  }
-
-  const kept: VerifiedCompany[] = [];
-  let skipped = 0;
-  for (const { candidate, result } of results) {
-    if (!result.ok) skipped++;
-    else if (result.jobs.some((job) => job.country === "Australia")) kept.push({ ...candidate, name: companyNameFor(candidate, result) });
-  }
-  return { kept, skipped };
-}
-
-// Searches Common Crawl's newest snapshot for job boards and saves those with an Australian job. Stops without
-// querying the index when a run already finished searching that snapshot (crawl_runs): Common Crawl publishes about
-// monthly and discovery runs weekly. Boards already in companies are left out before anything is fetched.
-export async function discoverCompanies(): Promise<void> {
-  const indexId = await getNewestIndexId();
-  if (await crawlSearched(indexId)) {
-    console.log(`${indexId}: already searched, waiting for a newer snapshot`);
-    return;
-  }
-  const saved = await loadSavedBoards();
-  const candidates = (await discoverCandidates(indexId)).filter((c) => !saved.has(`${c.job_board}:${c.company_board_id.toLowerCase()}`));
-  console.log(`${indexId}: ${candidates.length} boards not in companies yet, verifying`);
-  const { kept, skipped } = await verifyCandidates(candidates);
-  const { inserted, failedBatches, failedRows } = await upsertCompanies(kept);
-  if (failedBatches > 0) throw new Error(`${indexId}: ${failedRows} of ${kept.length} verified boards failed to save`);
-
-  await saveCrawlRun(indexId);
-  console.log(`${indexId}: ${candidates.length} discovered, ${kept.length} with an Australian job, ${skipped} skipped, ${inserted} new`);
-}
-
-// The board ids in urls captured from jobBoard's sources, as discovery reads them.
-export function boardIdsIn(jobBoard: JobBoard, urls: string[]): string[] {
-  const ids = new Set<string>();
-  for (const source of SOURCES.filter((s) => s.jobBoard === jobBoard)) {
-    for (const url of urls) {
-      let parsed: URL;
-      try {
-        parsed = new URL(url);
-      } catch {
-        continue;
-      }
-      if (!matchesQuery(parsed, source.query)) continue;
-      const id = boardIdFrom(jobBoard, parsed);
-      if (id && !isPrivateBoard(id)) ids.add(id);
-    }
-  }
-  return [...ids];
-}
-
-function matchesQuery(url: URL, query: string): boolean {
-  const host = url.hostname.toLowerCase();
-  if (query.startsWith("*.")) return host.endsWith(query.slice(1));
-  const [queryHost, ...path] = query.replace(/\/\*$/, "").split("/");
-  return host === queryHost && url.pathname.startsWith(`/${path.join("/")}`);
 }
