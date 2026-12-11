@@ -8,7 +8,7 @@ import {
   saveParsedProfile,
   type ResumeRow,
 } from "../../../database/queries/resumes.js";
-import { buildResumeParsingInstruction } from "../ai/prompts/resumeParsing.js";
+import { buildResumeParsingInstruction } from "./resumeParsing.js";
 import { baseTitle } from "../jobs/ingest/baseTitle.js";
 import { personStage } from "../matching/factChecks.js";
 import { GeminiDailyQuotaError, GeminiRefusedError } from "../ai/llm/client/errors.js";

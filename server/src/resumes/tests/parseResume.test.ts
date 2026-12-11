@@ -8,7 +8,7 @@ import { supabase } from "../../../../database/client.js";
 import { downloadResumeFile, uploadResumeFile, type ResumeRow } from "../../../../database/queries/resumes.js";
 import { internshipsOnly, parseResume, readProfile } from "../parseResume.js";
 import { academicYear } from "../../matching/factChecks.js";
-import { buildResumeParsingInstruction } from "../../ai/prompts/resumeParsing.js";
+import { buildResumeParsingInstruction } from "../resumeParsing.js";
 import { pdfWith, RESUME_TEXT } from "./resumeText.js";
 
 const { DATABASE_URL } = process.env;

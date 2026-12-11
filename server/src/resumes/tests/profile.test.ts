@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { z } from "zod";
 import { ParsedResumeSchema, ResumeProfileSchema } from "../profile.js";
-import { buildResumeParsingInstruction } from "../../ai/prompts/resumeParsing.js";
+import { buildResumeParsingInstruction } from "../resumeParsing.js";
 
 const RESUME_PARSING_INSTRUCTION = buildResumeParsingInstruction(new Date("2026-12-02T00:00:00Z"));
 

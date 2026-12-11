@@ -1,4 +1,4 @@
-import { academicYear } from "../../matching/factChecks.js";
+import { academicYear } from "../matching/factChecks.js";
 
 const SYDNEY_DATE = new Intl.DateTimeFormat("en-AU", {
   day: "numeric",
