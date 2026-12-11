@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { stillMotion } from "../lib/motion";
+import { stillMotion } from "../../lib/motion";
 
 // States that have played this session: coming back to one shows its last line without typing it again.
 const played = new Set<string>();

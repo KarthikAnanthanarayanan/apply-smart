@@ -1,5 +1,5 @@
-import type { Job } from "../api/jobs";
-import { readStored, writeStored } from "./storage";
+import type { Job } from "../../api/jobs";
+import { readStored, writeStored } from "../../lib/storage";
 
 const KEY = "applyahead:clicked";
 // Kept under this key before the product was renamed ApplyAhead; moved to the new key the first time it's read.

@@ -2,7 +2,7 @@ import { memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties,
 import type { Job } from "../../api/jobs";
 import { isMatch, type Match } from "../../api/matches";
 import { OutIcon, TickIcon } from "../../components/Icons";
-import { EMPLOYMENT, WORK_MODE } from "../../lib/jobText";
+import { EMPLOYMENT, WORK_MODE } from "./jobText";
 import { stillMotion } from "../../lib/motion";
 
 const CIRCUMFERENCE = 188.5;

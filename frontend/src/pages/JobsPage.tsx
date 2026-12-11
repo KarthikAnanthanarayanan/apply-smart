@@ -2,12 +2,12 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type 
 import type { EmploymentType, Job, Stats, WorkMode } from "../api/jobs";
 import type { Match } from "../api/matches";
 import { ArrowIcon, FilterIcon, SearchIcon, StarIcon } from "../components/Icons";
-import { Typewriter } from "../components/Typewriter";
+import { Typewriter } from "../features/jobs/Typewriter";
 import { filterCount, MODES, NO_FILTERS, STATES, TYPES, type Filters } from "../features/jobs/filters";
 import { headlineLines } from "../features/jobs/headline";
 import { JobCard } from "../features/jobs/JobCard";
 import { ScoringBanner, type ScoringRun } from "../features/jobs/ScoringBanner";
-import { EMPLOYMENT, WORK_MODE } from "../lib/jobText";
+import { EMPLOYMENT, WORK_MODE } from "../features/jobs/jobText";
 import { stillMotion } from "../lib/motion";
 
 export type Tab = "yours" | "more" | "clicked";

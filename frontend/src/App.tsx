@@ -24,7 +24,7 @@ import { initialsOf } from "./lib/format";
 import { stillMotion, wait } from "./lib/motion";
 import { viewFromHash, type View } from "./lib/router";
 import { readStored, writeStored } from "./lib/storage";
-import { saveVisitorClick, visitorClicks } from "./lib/visitorClicks";
+import { saveVisitorClick, visitorClicks } from "./features/jobs/visitorClicks";
 import { JobsPage, TABS, type Tab } from "./pages/JobsPage";
 
 // Jobs comes with the page; the others load when first opened, or once the page has settled, so they're there in time.
