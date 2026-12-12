@@ -26,8 +26,8 @@ const q = (sql: string, params: unknown[] = []) => client.query(sql, params);
 async function job(title: string): Promise<string> {
   const id = randomUUID();
   await q(
-    `insert into jobs (id, company_id, company_name, board_job_id, duplicate_key, title, raw_data)
-     values ($1::uuid, $2, 'Acme', $1::text, $1::text, $3, '{}')`,
+    `insert into jobs (id, company_id, company_name, board_job_id, title, raw_data)
+     values ($1::uuid, $2, 'Acme', $1::text, $3, '{}')`,
     [id, company, title],
   );
   return id;

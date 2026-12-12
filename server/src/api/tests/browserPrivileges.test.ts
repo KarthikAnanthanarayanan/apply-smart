@@ -39,12 +39,8 @@ describe("browser privileges", { skip: !DATABASE_URL && "DATABASE_URL isn't set"
         `test-${user}`,
       ])
     ).rows[0].id;
-    job = (
-      await client.query("insert into jobs (company_id, board_job_id, duplicate_key, title) values ($1, 'j1', $2, 'Nurse') returning id", [
-        company,
-        `test-${user}`,
-      ])
-    ).rows[0].id;
+    job = (await client.query("insert into jobs (company_id, board_job_id, title) values ($1, 'j1', 'Nurse') returning id", [company]))
+      .rows[0].id;
     await client.query("insert into job_matches (user_id, job_id, match_score) values ($1, $3, 80), ($2, $3, 60)", [user, other, job]);
     await client.query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify({ sub: user, role: "authenticated" })]);
     await client.query("set local role authenticated");

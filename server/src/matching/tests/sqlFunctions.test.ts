@@ -82,8 +82,8 @@ describe("matching SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn't 
       const id = randomUUID();
       jobs[key] = id;
       await client.query(
-        `insert into jobs (id, company_id, company_name, board_job_id, duplicate_key, title, state, work_mode, raw_data)
-         values ($1::uuid, $2, 'Acme', $1::text, $1::text, $5, $3, $4, '{}')`,
+        `insert into jobs (id, company_id, company_name, board_job_id, title, state, work_mode, raw_data)
+         values ($1::uuid, $2, 'Acme', $1::text, $5, $3, $4, '{}')`,
         [id, company, state, workMode, title],
       );
     }
@@ -207,8 +207,8 @@ describe("matching SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn't 
       const posted: string[] = [];
       for (let i = 0; i < 21; i++) {
         const { rows } = await client.query(
-          `insert into jobs (company_id, company_name, board_job_id, duplicate_key, title, raw_data, posted_at)
-           values ($1, 'Acme', $2, $2, $3, '{}', now() + interval '1 day' - $4 * interval '1 minute') returning id`,
+          `insert into jobs (company_id, company_name, board_job_id, title, raw_data, posted_at)
+           values ($1, 'Acme', $2, $3, '{}', now() + interval '1 day' - $4 * interval '1 minute') returning id`,
           [company, randomUUID(), `fresh job ${i} ${alice}`, i],
         );
         posted.push(rows[0].id);

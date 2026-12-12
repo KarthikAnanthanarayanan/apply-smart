@@ -29,12 +29,11 @@ describe("listFeed", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () => 
       [4, acme, null, null, null, null, "2020-11-18", null],
     ] as const) {
       const { rows } = await client.query<{ id: string }>(
-        `insert into jobs (company_id, company_name, board_job_id, duplicate_key, title, city, state, apply_url, raw_data,
+        `insert into jobs (company_id, company_name, board_job_id, title, city, state, apply_url, raw_data,
                            work_mode, employment_type, posted_at)
-         values ($1, 'Acme', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) returning id`,
+         values ($1, 'Acme', $2, $3, $4, $5, $6, $7, $8, $9, $10) returning id`,
         [
           companyId,
-          String(n),
           `${word}-${n}`,
           `${word} Job ${n}`,
           city,

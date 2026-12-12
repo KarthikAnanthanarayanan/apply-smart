@@ -23,10 +23,6 @@ export async function fetchJobs(companyBoardId: string, knownIds?: Set<string>):
     const valid = validJob(job.id, job.title);
     if (!valid) return [];
     const location = isRecord(job.location) ? stringOrNull(job.location.name) : null;
-    const sharedId =
-      typeof job.internal_job_id === "number" && Number.isFinite(job.internal_job_id)
-        ? String(job.internal_job_id)
-        : stringOrNull(job.internal_job_id);
     return [
       {
         boardJobId: valid.id,
@@ -44,8 +40,6 @@ export async function fetchJobs(companyBoardId: string, knownIds?: Set<string>):
         applyUrl: stringOrNull(job.absolute_url),
         // updated_at moves when the job is edited or reposted; first_published is the original posting date.
         updatedAt: jobDate(job.updated_at, job.first_published),
-        // One job posted under several titles keeps this id.
-        sharedId: sharedId ? `greenhouse:${sharedId}` : null,
         raw: job,
       },
     ];

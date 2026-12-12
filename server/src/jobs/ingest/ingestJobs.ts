@@ -4,7 +4,6 @@ import {
   deleteCompanyJobs,
   deleteCompanyJobsById,
   loadStoredJobs,
-  rekeyJob,
   upsertJobRows,
   type StoredJobs,
 } from "../../../../database/queries/jobs.js";
@@ -30,7 +29,6 @@ export interface JobRow {
   company_id: string;
   company_name?: string | null;
   board_job_id: string;
-  duplicate_key: string; // is this same job as another row?
   title: string;
   city: string | null;
   state: string | null;
@@ -86,20 +84,6 @@ export async function ingestCompany(company: Company, lastAttempt: boolean): Pro
     }
   }
   rows = rows.filter((row) => !saysApplicationsClosed(row.raw_data));
-
-  // Re-key job if duplicate_key has changed DUE to location change etc. (i.e. just upsert the new key)
-  try {
-    const failures: string[] = [];
-    for (const row of rows) {
-      const storedJob = stored.get(row.board_job_id); // storedJob only has that company's job so board_job_id is unique
-      if (storedJob === undefined || storedJob.duplicateKey === row.duplicate_key) continue;
-      const error = await rekeyJob(company.id, row.board_job_id, row.duplicate_key);
-      if (error) failures.push(`job ${row.board_job_id}: ${error}`);
-    }
-    if (failures.length > 0) errors.push(`${label}: matching stored jobs failed: ${failures.join("; ")}`);
-  } catch (err) {
-    errors.push(`${label}: matching stored jobs failed: ${errorMessage(err)}`);
-  }
 
   const changed = rowsToSave(rows, stored);
 
@@ -207,20 +191,15 @@ export async function fillDescriptions(company: Company, board: DescriptionBoard
 }
 
 export function filterJobs(companyId: string, jobs: AtsJob[], now: number, stored: StoredJobs = new Map()): JobRow[] {
-  const seenKeys = new Set<string>();
   const rows: JobRow[] = [];
   for (const job of jobs) {
     // A job outside Australia, or with no link to apply through, isn't listed.
     if (job.country === null || webUrlOrNull(job.applyUrl) === null) continue;
     const storedJob = stored.get(job.boardJobId);
-    const place = job.locationText ?? (job.city ? `${job.city}, ${job.state}` : job.state) ?? "";
     const row: JobRow = {
       company_id: companyId,
       ...(job.companyName !== undefined ? { company_name: job.companyName } : {}),
       board_job_id: job.boardJobId,
-      duplicate_key: createHash("sha256")
-        .update((job.sharedId ?? job.title.toLowerCase()) + companyId + place.toLowerCase())
-        .digest("hex"),
       title: job.title,
       city: job.city,
       state: job.state,
@@ -231,8 +210,6 @@ export function filterJobs(companyId: string, jobs: AtsJob[], now: number, store
       // The board's posting date, else the one stored on an earlier night (Workday's "30+ Days Ago" is no longer exact),
       posted_at: job.metadata.postedAt ?? storedJob?.postedAt ?? job.updatedAt ?? new Date(now).toISOString(),
     };
-    if (seenKeys.has(row.duplicate_key)) continue;
-    seenKeys.add(row.duplicate_key);
     rows.push(row);
   }
   return rows;

@@ -61,8 +61,8 @@ describe("job search SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn'
       const id = randomUUID();
       jobs[key] = id;
       await client.query(
-        `insert into jobs (id, company_id, company_name, board_job_id, duplicate_key, title, state, work_mode, raw_data, posted_at)
-         values ($1::uuid, $2, $3, $1::text, $1::text, $4, $5, $6, '{}', $7)`,
+        `insert into jobs (id, company_id, company_name, board_job_id, title, state, work_mode, raw_data, posted_at)
+         values ($1::uuid, $2, $3, $1::text, $4, $5, $6, '{}', $7)`,
         [id, companyId, company, title, state, workMode, updated],
       );
     }
@@ -80,8 +80,8 @@ describe("job search SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn'
       const id = randomUUID();
       jobs[key] = id;
       await client.query(
-        `insert into jobs (id, company_id, company_name, board_job_id, duplicate_key, title, raw_data, posted_at)
-         values ($1::uuid, coalesce($2::uuid, (select company_id from jobs where id = $5::uuid)), $3, $1::text, $1::text, $4, '{}', now() - $6::interval)`,
+        `insert into jobs (id, company_id, company_name, board_job_id, title, raw_data, posted_at)
+         values ($1::uuid, coalesce($2::uuid, (select company_id from jobs where id = $5::uuid)), $3, $1::text, $4, '{}', now() - $6::interval)`,
         [id, companyId, companyId ? agency : company, title, jobs.welder, ago],
       );
     }

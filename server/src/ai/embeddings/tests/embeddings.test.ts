@@ -48,8 +48,8 @@ async function addJobs(jobs: { title: string; raw_data: Record<string, unknown> 
   const ids: string[] = [];
   for (const [n, job] of jobs.entries()) {
     const { rows } = await client.query<{ id: string }>(
-      `insert into jobs (company_id, company_name, board_job_id, duplicate_key, title, apply_url, raw_data)
-       values ($1, 'Acme', $2, $2, $3, 'https://example.com', $4) returning id`,
+      `insert into jobs (company_id, company_name, board_job_id, title, apply_url, raw_data)
+       values ($1, 'Acme', $2, $3, 'https://example.com', $4) returning id`,
       [companyId, `${run}-${randomUUID()}-${n}`, job.title, job.raw_data],
     );
     ids.push(rows[0]!.id);

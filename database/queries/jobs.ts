@@ -5,7 +5,6 @@ import { allPages } from "./pages.js";
 export type StoredJobs = Map<
   string,
   {
-    duplicateKey: string;
     postedAt: string;
     description?: string | null;
     contentHash: string | null;
@@ -13,7 +12,7 @@ export type StoredJobs = Map<
 >;
 
 export async function loadStoredJobs(companyId: string, withDescriptions = false): Promise<StoredJobs> {
-  const columns = `board_job_id, duplicate_key, posted_at, content_hash${withDescriptions ? ", description:raw_data->>description" : ""}`;
+  const columns = `board_job_id, posted_at, content_hash${withDescriptions ? ", description:raw_data->>description" : ""}`;
   const rows = await allPages("stored jobs", (from, to) =>
     supabase.from("jobs").select(columns).eq("company_id", companyId).order("board_job_id").range(from, to),
   );
@@ -21,7 +20,6 @@ export async function loadStoredJobs(companyId: string, withDescriptions = false
     (rows as unknown as Record<string, string | null>[]).map((row) => [
       row.board_job_id!,
       {
-        duplicateKey: row.duplicate_key!,
         postedAt: row.posted_at!,
         description: row.description,
         contentHash: row.content_hash,
@@ -30,19 +28,9 @@ export async function loadStoredJobs(companyId: string, withDescriptions = false
   );
 }
 
-// The error's message, or null when it saved.
-export async function rekeyJob(companyId: string, boardJobId: string, duplicateKey: string): Promise<string | null> {
-  const { error } = await supabase
-    .from("jobs")
-    .update({ duplicate_key: duplicateKey })
-    .eq("company_id", companyId)
-    .eq("board_job_id", boardJobId);
-  return error ? error.message : null;
-}
-
 // The error's message, or null when they saved.
 export async function upsertJobRows(rows: object[]): Promise<string | null> {
-  const { error } = await supabase.from("jobs").upsert(rows, { onConflict: "duplicate_key" }); // When a job is reposted etc. just update it instead of adding a new entry/erroring.
+  const { error } = await supabase.from("jobs").upsert(rows, { onConflict: "company_id,board_job_id" });
   return error ? error.message : null;
 }
 

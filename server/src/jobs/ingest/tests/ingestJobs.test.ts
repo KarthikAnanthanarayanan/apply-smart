@@ -39,7 +39,7 @@ describe("filterJobs", () => {
     );
   });
 
-  it("keeps only located, unique jobs, old ones included", () => {
+  it("keeps every located job, old ones included", () => {
     const rows = filterJobs(
       "company",
       [
@@ -52,7 +52,7 @@ describe("filterJobs", () => {
     );
     assert.deepEqual(
       rows.map((row) => row.board_job_id),
-      ["1", "3"],
+      ["1", "3", "4"],
     );
   });
 
@@ -86,93 +86,6 @@ describe("filterJobs", () => {
     assert.deepEqual(
       rows.map((row) => row.board_job_id),
       ["1", "2", "3"],
-    );
-  });
-
-  it("keeps postings in different states apart when neither has a city", () => {
-    // Databricks: "Queensland, Australia" and "Australia" are separate Solutions Architect postings.
-    const rows = filterJobs("company", [job({ boardJobId: "1", state: "Queensland" }), job({ boardJobId: "2" })], NOW);
-    assert.deepEqual(
-      rows.map((row) => row.board_job_id),
-      ["1", "2"],
-    );
-  });
-
-  it("keeps postings at different sites apart when no city could be read", () => {
-    // Anglicare on Workday: the same title at two aged-care homes, neither a known city.
-    const rows = filterJobs(
-      "company",
-      [
-        job({ boardJobId: "1", locationText: "Roden Cutler Lodge, Gordon" }),
-        job({ boardJobId: "2", locationText: "Elizabeth Lodge, Rushcutters Bay" }),
-        job({ boardJobId: "3", locationText: "Elizabeth Lodge, Rushcutters Bay" }),
-      ],
-      NOW,
-    );
-    assert.deepEqual(
-      rows.map((row) => row.board_job_id),
-      ["1", "2"],
-    );
-  });
-
-  it("treats one Greenhouse job posted under different titles as the same job", () => {
-    // Ogilvy: "PR Corporate Account Manager" and "Corporate Account Manager" are internal job 4456653005.
-    const rows = filterJobs(
-      "company",
-      [
-        job({ boardJobId: "1", title: "PR Corporate Account Manager", city: "Perth", sharedId: "greenhouse:4456653005" }),
-        job({ boardJobId: "2", title: "Corporate Account Manager", city: "Perth", sharedId: "greenhouse:4456653005" }),
-      ],
-      NOW,
-    );
-    assert.deepEqual(
-      rows.map((row) => row.board_job_id),
-      ["1"],
-    );
-  });
-
-  it("keeps same-named cities in different states apart", () => {
-    // Genuine Parts: "Hamilton, Victoria" and "Hamilton, New South Wales".
-    const rows = filterJobs(
-      "company",
-      [job({ boardJobId: "1", city: "Hamilton", state: "Victoria" }), job({ boardJobId: "2", city: "Hamilton", state: "New South Wales" })],
-      NOW,
-    );
-    assert.deepEqual(
-      rows.map((row) => row.board_job_id),
-      ["1", "2"],
-    );
-  });
-
-  it("keeps sites in one city apart when the board names them", () => {
-    // GenesisCare on Workday: "St Leonards, Sydney" and "Campbelltown, Sydney" both read as Sydney.
-    const rows = filterJobs(
-      "company",
-      [
-        job({ boardJobId: "1", city: "Sydney", state: "New South Wales", locationText: "St Leonards, Sydney" }),
-        job({ boardJobId: "2", city: "Sydney", state: "New South Wales", locationText: "Campbelltown, Sydney" }),
-      ],
-      NOW,
-    );
-    assert.deepEqual(
-      rows.map((row) => row.board_job_id),
-      ["1", "2"],
-    );
-  });
-
-  it("treats one Workday requisition listed twice in a fetch as the same job", () => {
-    // KION: Trade Assistant JR-0099033 under two paths.
-    const rows = filterJobs(
-      "company",
-      [
-        job({ boardJobId: "1", locationText: "Belrose, NSW, Australia", sharedId: "workday:kiongroup:JR-0099033" }),
-        job({ boardJobId: "2", locationText: "Belrose, NSW, Australia", sharedId: "workday:kiongroup:JR-0099033" }),
-      ],
-      NOW,
-    );
-    assert.deepEqual(
-      rows.map((row) => row.board_job_id),
-      ["1"],
     );
   });
 
@@ -273,13 +186,13 @@ describe("rowsToSave", () => {
       first.map((r) => r.board_job_id),
       ["1", "2"],
     );
-    const stored = new Map(first.map((r) => [r.board_job_id, { duplicateKey: r.duplicate_key, contentHash: r.content_hash! }]));
+    const stored = new Map(first.map((r) => [r.board_job_id, { contentHash: r.content_hash! }]));
     assert.deepEqual(rowsToSave(twoRows(), stored as never), []);
   });
 
   it("saves a job when anything about it changed", () => {
     const first = rowsToSave(twoRows(), new Map());
-    const stored = new Map(first.map((r) => [r.board_job_id, { duplicateKey: r.duplicate_key, contentHash: r.content_hash! }]));
+    const stored = new Map(first.map((r) => [r.board_job_id, { contentHash: r.content_hash! }]));
     const next = twoRows();
     next[1]!.raw_data = { description: "edited" };
     assert.deepEqual(
