@@ -16,7 +16,7 @@ export function geminiClient(): GoogleGenAI {
         const signal = init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
         const res = await globalThis.fetch(input, { ...init, signal });
         if (res.status !== 429 && res.status !== 503) return res;
-        throw new GeminiBusyError(res.status, res.headers.get("retry-after"), await res.text());
+        throw new GeminiBusyError(res.status, await res.text());
       },
     },
   });

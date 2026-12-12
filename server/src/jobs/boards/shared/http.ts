@@ -1,5 +1,4 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import { retryAfterHeaderMs, retryWaitMs } from "../../../shared/retryAfter.js";
 import { errorMessage } from "../../../shared/errors.js";
 import { oneLine } from "../../../shared/text.js";
 import { tidyTitle } from "../../ingest/tidyTitle.js";
@@ -79,10 +78,8 @@ export async function request(
       return { ok: false, reason: `${NETWORK_ERROR}: ${errorMessage(err)}` };
     }
     if (once || (res.status !== 429 && res.status !== 503) || attempt >= settings.boardRequestRetries) break;
-    const wait = retryWaitMs(attempt, retryAfterHeaderMs(res.headers.get("retry-after")));
-    if (wait === null) break;
     await res.body?.cancel();
-    await sleep(wait);
+    await sleep(2_000 * 2 ** attempt);
   }
 
   // An unread body holds its connection until it's garbage collected.

@@ -40,7 +40,7 @@ export async function generateContent(
           );
         } catch (err) {
           if (!(err instanceof GeminiBusyError)) throw err;
-          const wait = retryAfterMs(err.retryAfter, err.body);
+          const wait = retryAfterMs(err.body);
           if (err.status === 429) {
             if (err.daily) throw useUpDailyQuota("generation", model);
             if (retriedQuickly || (wait ?? 0) > MAX_QUICK_RETRY_MS) throw err;

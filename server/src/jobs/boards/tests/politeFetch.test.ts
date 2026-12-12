@@ -115,11 +115,7 @@ describe("politeGet", () => {
   it("retries a 429, then succeeds", async () => {
     let calls = 0;
     serve((url) =>
-      url.endsWith("/robots.txt")
-        ? new Response("")
-        : ++calls === 1
-          ? new Response("", { status: 429, headers: { "retry-after": "0" } })
-          : new Response("ok"),
+      url.endsWith("/robots.txt") ? new Response("") : ++calls === 1 ? new Response("", { status: 429 }) : new Response("ok"),
     );
     const res = await politeGet("https://f.example.com/x");
     assert.equal(res.ok, true);

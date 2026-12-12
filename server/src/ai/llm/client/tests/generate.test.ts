@@ -69,7 +69,7 @@ describe("generateContent", () => {
   it("retries a 503 on the same model with backoff (an overloaded model isn't failed over) and returns the answer", async () => {
     let overloaded = 0;
     const models = byModel({
-      "primary-model": () => (overloaded++ === 0 ? new Response("overloaded", { status: 503, headers: { "retry-after": "0" } }) : answer()),
+      "primary-model": () => (overloaded++ === 0 ? new Response("overloaded", { status: 503 }) : answer()),
       "fallback-model": answer,
     });
     assert.equal((await generateContent({ contents: "hi" })).text, "[]");

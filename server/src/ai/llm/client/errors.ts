@@ -6,7 +6,6 @@ export class GeminiBusyError extends Error {
   readonly daily: boolean; // a per-day quota, which no backoff within the run will clear
   constructor(
     readonly status: number,
-    readonly retryAfter: string | null, // the Retry-After header
     readonly body: string,
   ) {
     super(`Gemini returned HTTP ${status}: ${body.slice(0, 300)}`);

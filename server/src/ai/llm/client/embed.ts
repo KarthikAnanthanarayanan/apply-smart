@@ -103,7 +103,7 @@ export async function embedContent(texts: string[], onDemand: boolean): Promise<
       sent.push({ at: Date.now(), count: perMinute });
       if (err.daily) throw useUpDailyQuota("embedding");
       if (attempt === MAX_ATTEMPTS) throw err;
-      await sleep(retryDelayMs(attempt, retryAfterMs(err.retryAfter, err.body)));
+      await sleep(retryDelayMs(attempt, retryAfterMs(err.body)));
     }
   }
 }

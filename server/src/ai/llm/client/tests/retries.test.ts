@@ -3,18 +3,12 @@ import { describe, it } from "node:test";
 import { retryAfterMs, retryDelayMs } from "../retries.js";
 
 describe("retryAfterMs", () => {
-  it("reads Retry-After in seconds or as a date", () => {
-    assert.equal(retryAfterMs("7", ""), 7000);
-    const inTenSeconds = retryAfterMs(new Date(Date.now() + 10_000).toUTCString(), "")!;
-    assert.ok(inTenSeconds > 8_000 && inTenSeconds <= 10_000);
-  });
-
-  it("falls back to Gemini's retryDelay in the error body", () => {
+  it("reads Gemini's retryDelay in the error body", () => {
     const body = JSON.stringify({
       error: { code: 429, details: [{ retryDelay: "23s" }] },
     });
-    assert.equal(retryAfterMs(null, body), 23_000);
-    assert.equal(retryAfterMs(null, "{}"), null);
+    assert.equal(retryAfterMs(body), 23_000);
+    assert.equal(retryAfterMs("{}"), null);
   });
 });
 

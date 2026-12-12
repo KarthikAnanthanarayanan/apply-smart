@@ -1,5 +1,4 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import { retryAfterHeaderMs, retryWaitMs } from "../../../shared/retryAfter.js";
 import { errorMessage } from "../../../shared/errors.js";
 import { NETWORK_ERROR, TIMED_OUT } from "./http.js";
 
@@ -201,9 +200,8 @@ export async function politeGet(url: string, options: PoliteOptions = {}): Promi
     const target = current;
     let res = await limited(hostKey(target), () => send(target.href, options), robots.crawlDelayMs);
     for (let attempt = 0; ; attempt++) {
-      const wait = "redirect" in res ? null : retryWaitMs(attempt, res.retryAfterMs ?? null);
-      if ("redirect" in res || res.ok || !res.transient || res.status === undefined || attempt >= RETRIES || wait === null) break;
-      await sleep(wait);
+      if ("redirect" in res || res.ok || !res.transient || res.status === undefined || attempt >= RETRIES) break;
+      await sleep(2_000 * 2 ** attempt); // 2s, 4s, 8s
       res = await limited(hostKey(target), () => send(target.href, options), robots.crawlDelayMs);
     }
     if (!("redirect" in res)) return res;
@@ -217,7 +215,7 @@ async function send(
   url: string,
   options: PoliteOptions,
   timeoutMs = TIMEOUT_MS,
-): Promise<(PoliteResult & { retryAfterMs?: number }) | { redirect: URL; status: number }> {
+): Promise<PoliteResult | { redirect: URL; status: number }> {
   let res: Response;
   try {
     const headers: Record<string, string> = { ...options.headers };
@@ -256,7 +254,6 @@ async function send(
       reason: `HTTP ${res.status}`,
       transient,
       ...(errorBody ? { errorBody } : {}),
-      retryAfterMs: retryAfterHeaderMs(res.headers.get("retry-after")) ?? undefined,
     };
   }
   const declared = Number(res.headers.get("content-length") ?? 0);

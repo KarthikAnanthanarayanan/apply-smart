@@ -1,37 +1,26 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { isTransientFailure, request, webUrlOrNull } from "../shared/http.js";
-import { retryWaitMs } from "../../../shared/retryAfter.js";
 
 const realFetch = globalThis.fetch;
 afterEach(() => {
   globalThis.fetch = realFetch;
 });
 
-describe("retryWaitMs", () => {
-  it("backs off 2s, 4s, 8s, waiting longer when the board asks, up to a minute", () => {
-    assert.equal(retryWaitMs(0, null), 2_000);
-    assert.equal(retryWaitMs(2, null), 8_000);
-    assert.equal(retryWaitMs(0, 30_000), 30_000);
-    assert.equal(retryWaitMs(0, 60_000), 60_000);
-    assert.equal(retryWaitMs(0, 3_600_000), null, "asking for more than a minute: tried the next night instead");
-  });
-});
-
 describe("request", () => {
-  it("reads Retry-After from a 429 and retries", { timeout: 10_000 }, async () => {
+  it("retries a 429 after 2s", { timeout: 10_000 }, async () => {
     let calls = 0;
     globalThis.fetch = (async () => {
       calls++;
       return calls === 1
-        ? new Response("slow down", { status: 429, headers: { "retry-after": "1" } })
+        ? new Response("slow down", { status: 429 })
         : new Response("{}", { headers: { "content-type": "application/json" } });
     }) as typeof fetch;
     const started = Date.now();
     const res = await request("https://board.example/jobs");
     assert.ok(res.ok);
     assert.equal(calls, 2);
-    assert.ok(Date.now() - started >= 1_900); // the 2s backoff, which is longer than the 1s asked for
+    assert.ok(Date.now() - started >= 1_900);
   });
 
   it("releases the body of a failed response", async () => {
