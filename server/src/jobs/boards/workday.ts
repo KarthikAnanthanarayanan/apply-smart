@@ -64,7 +64,12 @@ export async function fetchJobs(companyBoardId: string, knownIds?: Set<string>):
       {
         boardJobId: valid.id,
         title: valid.title,
-        ...placeJob({ locations: [{ text: locationText }] }, host),
+        // locationsText is one place ("Sydney, Australia") or a count ("3 Locations"), when the path names the primary
+        // one (/job/Melbourne/...). Under the Australian facet every job is in Australia.
+        ...placeJob(
+          { locations: [{ text: locationText }, { text: pathPlace(valid.id) }, ...(australia ? [{ address: "Australia" }] : [])] },
+          host,
+        ),
         locationText,
         ...withMetadata("workday", posting, valid.title, postedOn),
         applyUrl: `${origin}/${site}${valid.id}`,
@@ -109,6 +114,17 @@ function parseBoardId(companyBoardId: string): { ok: true; host: string; site: s
     return { ok: false, reason: `invalid board id "${companyBoardId}", expected "host.wd5/site"` };
   }
   return { ok: true, host, site, origin: `https://${host}.${dataCentre}.myworkdayjobs.com` };
+}
+
+// "/job/Sydney-NSW-Australia/Nurse_JR1" -> "Sydney NSW Australia".
+export function pathPlace(externalPath: string): string | null {
+  const [, segment] = externalPath.match(/^\/job\/([^/]+)\//) ?? [];
+  if (!segment) return null;
+  const parts = segment
+    .split("---")
+    .map((part) => part.replace(/-+/g, " ").trim())
+    .filter(Boolean);
+  return parts.join(" - ") || null;
 }
 
 // HTTP wrapper
