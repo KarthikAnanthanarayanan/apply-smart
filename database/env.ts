@@ -3,7 +3,7 @@ import dotenv from "dotenv";
 
 // Which project/config/env/server/.env.<name> the server, worker, scripts and tests load: local (the Docker Supabase) unless
 // APP_ENV names production. Imported for its side effect before anything reads process.env or connects.
-export const appEnv = process.env.APP_ENV?.trim() || "local";
+const appEnv = process.env.APP_ENV?.trim() || "local";
 if (appEnv !== "local" && appEnv !== "production") throw new Error(`APP_ENV must be local or production, got "${appEnv}"`);
 export const envFile = path.resolve(import.meta.dirname, `../project/config/env/server/.env.${appEnv}`);
 
