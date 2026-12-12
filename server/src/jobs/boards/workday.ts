@@ -30,32 +30,37 @@ export async function fetchJobs(companyBoardId: string, knownIds?: Set<string>):
   const first = await fetchPage(url, {}, 0); // its facets say which location values are Australian so we must fetch it first
   if (!first.ok) return first;
 
-  const locations = first.facets
-    .flatMap((facet) => facetValues(String(facet.facetParameter), facet.values))
-    .filter((value) => /location|country/i.test(value.parameter));
-  const australian = locations.filter((value) => explicitlyAustralian(value.descriptor));
-  const parameter = australian[0]?.parameter;
+  // Turns nested facet data structure into a flat map
+  const locations = facetValues("", first.facets).filter((value) => /location|country/i.test(value.parameter));
+
+  // [
+  //   { parameter: "locationCountry", id: "au",  descriptor: "Australia" },
+  //   { parameter: "locations",       id: "syd", descriptor: "Sydney, Australia" }
+  // ]
+  const australian = locations.filter((value) => explicitlyAustralian(value.descriptor)); // only get AUS facet as seen above
+  const parameter = australian[0]?.parameter; // keep only the first param
   const australia: Facets | null = parameter
     ? { [parameter]: australian.filter((value) => value.parameter === parameter).map((value) => value.id) }
-    : null;
-  if (!australia && locations.length > 0) return { ok: true, jobs: [] };
+    : null; // { locationCountry: ["au"] }
+  if (!australia && locations.length > 0) return { ok: true, jobs: [] }; // no aus jobs
 
-  // total is only right on the first page (later pages say 0), so keep it and page by offset until it's reached.
+  // fetches page witht he given facet
   const start = australia ? await fetchPage(url, australia, 0) : first;
   if (!start.ok) return start;
   const postings = [...start.postings];
-  for (let offset = PAGE_SIZE; offset < Math.min(start.total, MAX_POSTINGS); offset += PAGE_SIZE) {
+  const limit = Math.min(start.total, MAX_POSTINGS);
+  for (let offset = PAGE_SIZE; offset < limit; offset += PAGE_SIZE) {
     await waitForBoardSlot("workday");
     const page = await fetchPage(url, australia ?? {}, offset);
     if (!page.ok) return page;
-    if (page.postings.length === 0) break;
+    if (!page.postings.length) break;
     postings.push(...page.postings);
   }
 
   const jobs = postings.flatMap((posting): AtsJob[] => {
     const valid = validJob(posting.externalPath, posting.title);
     if (!valid) return [];
-    // Without postedOn ("Posted 3 Days Ago"), which changes every night, so an unchanged job isn't saved again.
+    // Just remove posted_on when it is lkike posted 3 days ago as that will change every night and thus content_hash will change so we refetch unessasaryily
     const { postedOn: _, ...raw } = posting;
     const postedOn = stringOrNull(posting.postedOn);
     const postedPlus = postedOn?.match(/(\d+)\s*\+\s+days?\s+ago/i);
@@ -64,8 +69,7 @@ export async function fetchJobs(companyBoardId: string, knownIds?: Set<string>):
       {
         boardJobId: valid.id,
         title: valid.title,
-        // locationsText is one place ("Sydney, Australia") or a count ("3 Locations"), when the path names the primary
-        // one (/job/Melbourne/...). Under the Australian facet every job is in Australia.
+        // locationsText is one place ("Sydney, Australia") or a count ("3 Locations"). When its a count,
         ...placeJob({
           locations: [
             { text: locationText }, // "Sydney, Australia", or only a count: "3 Locations"
@@ -76,13 +80,12 @@ export async function fetchJobs(companyBoardId: string, knownIds?: Set<string>):
         locationText,
         ...withMetadata("workday", posting, valid.title, postedOn),
         applyUrl: `${origin}/${site}${valid.id}`,
-        // "30+ Days Ago" is only a bound that moves every night: a new job is dated 31 days back, a stored one keeps its
-        // date (null) so it isn't saved again as changed.
-        updatedAt: !postedPlus
-          ? postedDaysAgo(postedOn)
-          : knownIds?.has(valid.id)
+        // if it has + in itand if the company has known job ids, then say null becuase its already stored, if not guess its plus 1
+        updatedAt: postedPlus
+          ? knownIds?.has(valid.id)
             ? null
-            : postedDaysAgo(`${Number(postedPlus[1]) + 1} days ago`),
+            : postedDaysAgo(`${Number(postedPlus[1]) + 1} days ago`)
+          : postedDaysAgo(postedOn),
         raw,
       },
     ];
@@ -91,11 +94,36 @@ export async function fetchJobs(companyBoardId: string, knownIds?: Set<string>):
   return withCompanyName("workday", jobs, [nameOnPage(`${origin}/${site}`, pageName)], knownIds);
 }
 
-// Facets nest: { facetParameter, values: [{ id, descriptor } | facet] }.
+// DFS destructuring
+// Flattens nested facets (DFS), tagging each option with the nearest filter name above it.
+//
+// in:
+// [
+//   { facetParameter: "locationMainGroup", values: [
+//       { facetParameter: "locationRegion", values: [
+//           { values: [                                   // no name → keeps "locationRegion"
+//               { facetParameter: "locationCountry", values: [
+//                   { id: "au", descriptor: "Australia" },
+//                   { id: "nz", descriptor: "New Zealand" }
+//               ]},
+//               { id: "apac", descriptor: "Asia Pacific" }
+//           ]}
+//       ]},
+//       { id: "rem", descriptor: "Remote" }
+//   ]}
+// ]
+//
+// out:
+// [
+//   { parameter: "locationCountry",   id: "au",   descriptor: "Australia" },
+//   { parameter: "locationCountry",   id: "nz",   descriptor: "New Zealand" },
+//   { parameter: "locationRegion",    id: "apac", descriptor: "Asia Pacific" },
+//   { parameter: "locationMainGroup", id: "rem",  descriptor: "Remote" }
+// ]
 function facetValues(parameter: string, list: unknown): { parameter: string; id: string; descriptor: string }[] {
   return records(list).flatMap((value) => {
     if (Array.isArray(value.values)) return facetValues(String(value.facetParameter ?? parameter), value.values);
-    if (typeof value.id !== "string" || typeof value.descriptor !== "string") return [];
+    if (typeof value.id !== "string" || typeof value.descriptor !== "string") return []; // drop if id, descriptor NOT STRING
     return [{ parameter, id: value.id, descriptor: value.descriptor }];
   });
 }
@@ -121,7 +149,7 @@ function parseBoardId(companyBoardId: string): { ok: true; host: string; site: s
 
 // "/job/Sydney-NSW-Australia/Nurse_JR1" -> "Sydney NSW Australia".
 export function pathPlace(externalPath: string): string | null {
-  const [, segment] = externalPath.match(/^\/job\/([^/]+)\//) ?? [];
+  const [, segment] = externalPath.match(/^\/job\/([^/]+)\//) ?? []; // gets places out by following workday's URL format
   if (!segment) return null;
   const parts = segment
     .split("---")
