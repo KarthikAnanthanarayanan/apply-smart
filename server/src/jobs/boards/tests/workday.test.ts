@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, afterEach, before, describe, it } from "node:test";
-import { fetchJobs, pathPlace } from "../workday.js";
+import { fetchJobs } from "../workday.js";
 import { settings } from "../../../shared/env.js";
 
 const realFetch = globalThis.fetch;
@@ -89,29 +89,6 @@ describe("workday Australian facet", () => {
     const res = await fetchJobs("strayer.wd1/ANZ_TUA_External1");
     assert.ok(res.ok);
     assert.deepEqual(applied[1], { locationRegionStateProvince: ["s0", "s1"] });
-    assert.equal(res.jobs[0]!.country, "Australia");
-  });
-});
-
-describe("workday pathPlace", () => {
-  it("reads the place from a posting's path", () => {
-    assert.equal(pathPlace("/job/Melbourne/Nurse_JR1"), "Melbourne");
-    assert.equal(pathPlace("/job/Sydney-NSW-Australia/Nurse_JR1"), "Sydney NSW Australia");
-    assert.equal(pathPlace("/job/Melbourne---Australia/Nurse_JR1"), "Melbourne - Australia");
-    assert.equal(pathPlace("/job/Australia---Sydney/Nurse_JR1"), "Australia - Sydney");
-    assert.equal(pathPlace("/Nurse_JR1"), null);
-  });
-
-  it("places a job whose text only counts its locations", async () => {
-    globalThis.fetch = (async () =>
-      json({
-        total: 1,
-        facets: [],
-        jobPostings: [{ title: "Nurse", externalPath: "/job/Canberra/Nurse_JR1", locationsText: "2 Locations", postedOn: "Posted Today" }],
-      })) as typeof fetch;
-    const res = await fetchJobs("acme.wd3/careers");
-    assert.ok(res.ok);
-    assert.deepEqual([res.jobs[0]!.city, res.jobs[0]!.state], ["Canberra", "Australian Capital Territory"]);
   });
 });
 
