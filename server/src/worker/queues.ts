@@ -84,7 +84,7 @@ export const QUEUE_SETTINGS: Record<string, QueueSettings> = {
 
 // Production's DATABASE_URL is Supabase's session pooler, which keeps LISTEN (the transaction pooler wouldn't) and lets
 // SESSION_POOLER_CLIENTS clients in at once across every process. The worker and the API stay SCRIPT_CLIENTS below
-// it, so npm run migrate still gets in; at pg-boss's default pool of 10 a busy worker didn't.
+// it, so a migration applied by hand still gets in; at pg-boss's default pool of 10 a busy worker didn't.
 export const SESSION_POOLER_CLIENTS = 15;
 export const SCRIPT_CLIENTS = 2;
 

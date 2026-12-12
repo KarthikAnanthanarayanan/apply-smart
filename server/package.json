@@ -9,9 +9,6 @@
     "worker": "tsx src/worker/index.ts",
     "api": "tsx src/api/index.ts",
     "typecheck": "tsc --noEmit -p project/config/tsconfig.json",
-    "migrate": "tsx src/maintenance/migrate.ts",
-    "retrain": "tsx src/maintenance/retrain.ts",
-    "reread": "tsx src/maintenance/rereadJobs.ts",
     "test": "APP_ENV=local tsx --test 'src/**/*.test.ts'"
   },
   "dependencies": {
