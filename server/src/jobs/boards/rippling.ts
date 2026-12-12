@@ -17,8 +17,8 @@ import { withCompanyName } from "./shared/names.js";
 import { joinAddress, placeJob } from "../location/normalise.js";
 import { settings } from "../../shared/env.js";
 
-const PAGE_SIZE = 1000;
-const MAX_PAGES = 20;
+const PAGE_SIZE = 1_000;
+const MAX_PAGES = 20; // 20,000 jobs
 const API = "https://api.rippling.com/platform/api/ats/v2/board";
 
 type Failure = { ok: false; reason: string; status?: number };

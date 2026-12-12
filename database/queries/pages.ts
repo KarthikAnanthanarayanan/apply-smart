@@ -1,4 +1,4 @@
-const PAGE_SIZE = 1_000; // Supabase's most rows per request
+export const PAGE_SIZE = 1_000; // Supabase's most rows per request
 
 // Every row a paged query returns. build asks for rows from to to, inclusive; what names the rows in an error.
 export async function allPages<T>(

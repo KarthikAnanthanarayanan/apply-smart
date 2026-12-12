@@ -16,7 +16,7 @@ export const ENDPOINT = "https://gateway.prosple.com/graphql";
 const SITE_ORIGINS: Record<string, string> = { "6": "https://au.prosple.com" };
 // Prosple answers at most 250 fields a request: 8 roles of the fields below stay under it however they're counted.
 const PAGE_SIZE = 8;
-const MAX_PAGES = 1_000;
+const MAX_PAGES = 1_000; // 8,000 roles
 // A run that reads far fewer roles than Prosple said it has stopped early: it fails, so nothing is closed for it.
 const MIN_READ_SHARE = 0.9;
 

@@ -1,7 +1,6 @@
 import { supabase } from "../client.js";
-import { allPages } from "./pages.js";
+import { allPages, PAGE_SIZE } from "./pages.js";
 
-const PAGE_SIZE = 1_000;
 const UPSERT_BATCH_SIZE = 50;
 
 // Up to limit companies (all when null), by id.

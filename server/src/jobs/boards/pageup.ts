@@ -10,8 +10,8 @@ import { politeGet } from "./shared/politeFetch.js";
 // with a "More Jobs" button while there are more. The board id is "{client}/{site}" ("513/cw"). Every request goes
 // through the robots-obeying client; careers.pageuppeople.com's robots.txt disallows only its test sites.
 const HOST = "https://careers.pageuppeople.com";
-const PAGE_ITEMS = 100;
-const MAX_PAGES = 20;
+const PAGE_SIZE = 100;
+const MAX_PAGES = 20; // 2,000 jobs
 const BOARD_ID = /^(\d+)\/([a-z0-9]+)$/i;
 
 export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult> {
@@ -23,7 +23,7 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
   let companyName: string | undefined;
   for (let page = 1; ; page++) {
     // A page that doesn't load fails the fetch: a job on it must not be closed for it.
-    const res = await politeGet(`${base}/listing/?page=${page}&page-items=${PAGE_ITEMS}`, { accept: "text/html" });
+    const res = await politeGet(`${base}/listing/?page=${page}&page-items=${PAGE_SIZE}`, { accept: "text/html" });
     if (!res.ok) return { ok: false, reason: res.reason, status: res.status };
     if (page === 1) {
       if (!/id="search-results-content"/.test(res.text)) return { ok: false, reason: "not a PageUp job listing" };
@@ -45,7 +45,7 @@ export async function fetchJobs(companyBoardId: string): Promise<FetchJobsResult
     }
     // The page's "More Jobs" button offers the next page.
     if (!new RegExp(`\\bmore-link\\b[^>]*\\bdata-page\\s*=\\s*["']${page + 1}["']`, "i").test(res.text)) break;
-    if (page >= MAX_PAGES) return { ok: false, reason: `more than ${MAX_PAGES * PAGE_ITEMS} jobs` };
+    if (page >= MAX_PAGES) return { ok: false, reason: `more than ${MAX_PAGES * PAGE_SIZE} jobs` };
   }
   // PageUp clients name their own sites' places ("Clayton campus", "Parkville"): on a board with jobs placed in
   // Australia, a place that isn't clearly abroad is read as Australian.

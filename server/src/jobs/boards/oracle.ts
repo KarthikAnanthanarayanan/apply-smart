@@ -15,7 +15,7 @@ import { politeGet } from "./shared/politeFetch.js";
 // page that reads the site's jobs from Oracle's public REST API, 100 at a time. The board id is "{pod}/{site}"
 // ("ebuu.fa.ap1/CX", Westpac's). Every request goes through the robots-obeying client.
 const PAGE_SIZE = 100;
-const MAX_PAGES = 50;
+const MAX_PAGES = 50; // 5,000 jobs
 const BOARD_ID = /^([a-z0-9-]+(?:\.[a-z0-9-]+){1,3})\/([A-Za-z0-9_]+)$/i;
 
 function api(pod: string): string {
