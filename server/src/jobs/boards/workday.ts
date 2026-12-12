@@ -67,7 +67,11 @@ export async function fetchJobs(companyBoardId: string, knownIds?: Set<string>):
         // locationsText is one place ("Sydney, Australia") or a count ("3 Locations"), when the path names the primary
         // one (/job/Melbourne/...). Under the Australian facet every job is in Australia.
         ...placeJob({
-          locations: [{ text: locationText }, { text: pathPlace(valid.id) }, ...(australia ? [{ address: "Australia" }] : [])],
+          locations: [
+            { text: locationText }, // "Sydney, Australia", or only a count: "3 Locations"
+            { text: pathPlace(valid.id) }, // "/job/Sydney-NSW-Australia/..." -> "Sydney NSW Australia"
+            { address: australia ? "Australia" : null }, // every job under the Australian facet is in Australia
+          ],
         }),
         locationText,
         ...withMetadata("workday", posting, valid.title, postedOn),
