@@ -31,6 +31,7 @@ const FETCHERS: Record<JobBoard, (companyBoardId: string, knownIds?: Set<string>
 };
 
 // A fetcher that throws on a board's unexpected data (a malformed URL in it...) fails AND doesn't throw
+// It just connects us to the specific fetcher function
 export async function fetchJobs(jobBoard: JobBoard, companyBoardId: string, knownIds?: Set<string>): Promise<FetchJobsResult> {
   try {
     return await FETCHERS[jobBoard](companyBoardId, knownIds);
@@ -39,7 +40,7 @@ export async function fetchJobs(jobBoard: JobBoard, companyBoardId: string, know
   }
 }
 
-// Boards whose listing has no descriptions, so each job's is fetched from its own page and kept in raw_data.description.
+// Nested description fetchers
 export const DESCRIPTION_FETCHERS = {
   workday: workday.fetchDescription,
   bamboohr: bamboohr.fetchDescription,
