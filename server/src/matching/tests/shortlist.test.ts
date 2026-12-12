@@ -598,7 +598,7 @@ describe("inParallel", () => {
 
 describe("scoreChanged", () => {
   it("saves and tells the changed matches in batches of 100, so each event fits a notification", async () => {
-    const kept = Array.from({ length: 250 }, (_, i) => [randomUUID(), 90, true]);
+    const kept = Array.from({ length: 250 }, () => [randomUUID(), 90, true]);
     const saved: number[] = [];
     const db = {
       queryAll: async () => ({ rows: [{ at: new Date(), scored: 400, kept }] }) as never,
