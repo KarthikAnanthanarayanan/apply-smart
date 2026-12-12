@@ -120,17 +120,18 @@ describe("ashby company name", () => {
       jobs: [{ id: "a", title: "Engineer", location: "Sydney, Australia", jobUrl: "https://jobs.ashbyhq.com/lorikeet/a" }],
     });
 
-  it("is the hiring organisation on a job's page", async () => {
+  it("is the hiring organisation on a job's page, with its logo", async () => {
     serve([
       [/posting-api\/job-board\/lorikeet$/, board],
       [
         /jobs\.ashbyhq\.com\/lorikeet\/a$/,
-        () => html(jsonLd({ "@type": "JobPosting", hiringOrganization: { "@type": "Organization", name: "Lorikeet" } })),
+        () => html(jsonLd({ "@type": "JobPosting", hiringOrganization: { name: "Lorikeet", logo: "/logo.png" } })),
       ],
     ]);
     const res = await fetchJobs("ashby", "lorikeet");
     assert.ok(res.ok);
     assert.equal(res.companyName, "Lorikeet");
+    assert.equal(res.logoUrl, "https://jobs.ashbyhq.com/logo.png");
   });
 
   it("then the hosted board's organisation", async () => {

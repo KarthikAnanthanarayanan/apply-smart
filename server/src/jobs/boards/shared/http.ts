@@ -47,8 +47,9 @@ export interface AtsJob {
 }
 
 export type FetchJobsResult =
-  // companyName: the company's name ("Bellroy"), when one was found (discovery only).
-  { ok: true; jobs: AtsJob[]; companyName?: string } | { ok: false; reason: string; status?: number };
+  // companyName: the company's name ("Bellroy"), when one was found (discovery only); logoUrl: its logo, when the page
+  // that named it gave one.
+  { ok: true; jobs: AtsJob[]; companyName?: string; logoUrl?: string } | { ok: false; reason: string; status?: number };
 
 // A job's description HTML from its detail page, for boards whose listing has none. null when the page has none.
 export type FetchDescriptionResult = { ok: true; description: string | null } | { ok: false; reason: string; status?: number };

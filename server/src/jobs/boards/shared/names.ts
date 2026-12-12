@@ -4,16 +4,16 @@ import { decodeEntities } from "../../ingest/jobDescription.js";
 import { isRecord, request, stringOrNull, type AtsJob, type FetchJobsResult } from "./http.js";
 import { settings } from "../../../shared/env.js";
 
-// A request for the name read from url's page: pageName for a careers page, hiringOrganization for a job's. Tried once:
-// no fetch fails over a board's name.
-export function nameOnPage(url: string, read: (html: string) => string | null): () => Promise<string | null> {
+// A request for the name read from url's page (pageName for a careers page, hiringOrganization for a job's) and the
+// page's logo. Tried once: no fetch fails over a board's name.
+export function nameOnPage(url: string, read: (html: string) => string | null): () => Promise<Found> {
   return async () => {
     const res = await request(url, { text: true, once: true });
-    return res.ok ? read(String(res.body)) : null;
+    return res.ok ? { name: read(String(res.body)), logo: pageLogo(String(res.body), url) } : null;
   };
 }
 
-type Found = string | null | undefined;
+type Found = string | null | undefined | { name: string | null; logo: string | null };
 
 // The jobs with the first acceptable name from sources, tried in order: a name the board already gave, or a request for
 // one. A request waits BOARD_PAGE_INTERVAL_MS first, so the host still gets at most one a second, and is only sent while
@@ -27,8 +27,9 @@ export async function withCompanyName(
   if (knownIds || !jobs.some((job) => job.country !== null)) return { ok: true, jobs };
   for (const source of sources) {
     if (typeof source === "function") await sleep(settings.boardPageIntervalMs);
-    const companyName = acceptName(typeof source === "function" ? await source().catch(() => null) : source);
-    if (companyName) return { ok: true, jobs, companyName };
+    const found = typeof source === "function" ? await source().catch(() => null) : source;
+    const companyName = acceptName(isRecord(found) ? found.name : found);
+    if (companyName) return { ok: true, jobs, companyName, logoUrl: (isRecord(found) && found.logo) || undefined };
   }
   return { ok: true, jobs };
 }
@@ -97,8 +98,8 @@ export function pageName(html: string): string | null {
   return null;
 }
 
-// The hiring organisation's name in a job page's schema.org JSON-LD (one node, a list or an @graph), or null.
-export function hiringOrganization(html: string): string | null {
+// The nodes of a page's schema.org JSON-LD (one node, a list or an @graph a script).
+function* jsonLdNodes(html: string): Generator<Record<string, unknown>> {
   for (const { open, inner } of elements(html, "script")) {
     if (inner === null || !/application\/ld\+json/i.test(open)) continue;
     let data: unknown;
@@ -108,11 +109,28 @@ export function hiringOrganization(html: string): string | null {
       continue;
     }
     for (const node of Array.isArray(data) ? data : isRecord(data) && Array.isArray(data["@graph"]) ? data["@graph"] : [data]) {
-      if (!isRecord(node)) continue;
-      const org = node.hiringOrganization;
-      const name = isRecord(org) ? stringOrNull(org.name) : stringOrNull(org);
-      if (name) return name;
+      if (isRecord(node)) yield node;
     }
+  }
+}
+
+// The hiring organisation's name in a job page's JSON-LD, or null.
+export function hiringOrganization(html: string): string | null {
+  for (const node of jsonLdNodes(html)) {
+    const org = node.hiringOrganization;
+    const name = isRecord(org) ? stringOrNull(org.name) : stringOrNull(org);
+    if (name) return name;
+  }
+  return null;
+}
+
+// The https logo a page's JSON-LD gives a job's hiring organisation or the page's own organisation, or null.
+function pageLogo(html: string, pageUrl: string): string | null {
+  for (const node of jsonLdNodes(html)) {
+    const org = isRecord(node.hiringOrganization) ? node.hiringOrganization : node;
+    const raw = stringOrNull(isRecord(org.logo) ? org.logo.url : org.logo);
+    const logo = raw && URL.parse(raw, pageUrl);
+    if (logo && logo.protocol === "https:") return logo.href;
   }
   return null;
 }

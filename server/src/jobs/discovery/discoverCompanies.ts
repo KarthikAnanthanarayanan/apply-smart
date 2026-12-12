@@ -164,7 +164,7 @@ export async function readBlock(
 
 // Verify every candidate board (job_board, company_board_id).
 export async function verifyCandidates(candidates: { job_board: JobBoard; company_board_id: string }[]) {
-  const kept: { job_board: JobBoard; company_board_id: string; name: string }[] = [];
+  const kept: { job_board: JobBoard; company_board_id: string; name: string; logo_path: string | null }[] = [];
   let skipped = 0;
   let toFetch = candidates;
   for (let pass = 1; pass <= 2 && toFetch.length > 0; pass++) {
@@ -189,7 +189,9 @@ export async function verifyCandidates(candidates: { job_board: JobBoard; compan
             .split(/\s+/)
             .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
             .join(" ");
-          kept.push({ ...candidate, name: (result.companyName && normaliseCompanyName(result.companyName)) || tidied });
+          const name = (result.companyName && normaliseCompanyName(result.companyName)) || tidied;
+          // The board's own logo, when the name's page gave one that fits logo_path's 200 characters.
+          kept.push({ ...candidate, name, logo_path: result.logoUrl && result.logoUrl.length <= 200 ? result.logoUrl : null });
         }
       }),
     );

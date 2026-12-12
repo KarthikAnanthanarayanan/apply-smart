@@ -22,7 +22,7 @@ interface FeedRow {
   posted_at: string;
   is_fresh: boolean;
   pay: unknown; // raw_data.facts.pay
-  logo: string | null; // the logo's path in the logos bucket
+  logo: string | null; // the logo's path in the logos bucket, or a board's own logo's https URL
 }
 
 // after: the last row of the page before, as [posted_at, job_id]. excludeUser: leave out the jobs graded

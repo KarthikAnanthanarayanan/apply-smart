@@ -17,7 +17,7 @@ export interface MatchRow {
   posted_at: string;
   is_fresh: boolean;
   pay: unknown; // raw_data.facts.pay
-  logo: string | null; // the logo's path in the logos bucket
+  logo: string | null; // the logo's path in the logos bucket, or a board's own logo's https URL
 }
 
 // open and yours: every match not applied to, whatever its score; applied: the user's Clicked list. ("more" lists no
