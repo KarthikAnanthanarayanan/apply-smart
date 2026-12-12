@@ -1,4 +1,4 @@
-import { setTimeout as sleep } from "node:timers/promises";
+import { waitForBoardSlot } from "./shared/boardTurn.js";
 import {
   isRecord,
   NOT_JSON,
@@ -14,7 +14,6 @@ import {
 import { withMetadata } from "../metadata.js";
 import { nameOnPage, pageName, withCompanyName } from "./shared/names.js";
 import { joinAddress, placeJob } from "../location/normalise.js";
-import { settings } from "../../shared/env.js";
 
 const careersUrl = (companyBoardId: string) => `https://${encodeURIComponent(companyBoardId)}.bamboohr.com/careers`;
 
@@ -35,7 +34,7 @@ export async function fetchJobs(companyBoardId: string, knownIds?: Set<string>):
     let raw = job;
     let detailAddress: string | null = null;
     if (!stringOrNull(ats.country) && !stringOrNull(location.state) && stringOrNull(location.city)) {
-      await sleep(settings.boardPageIntervalMs);
+      await waitForBoardSlot("bamboohr");
       const detail = await fetchOpening(companyBoardId, valid.id);
       if (detail.ok) {
         const place = isRecord(detail.opening.location) ? detail.opening.location : {};
@@ -68,6 +67,7 @@ export async function fetchJobs(companyBoardId: string, knownIds?: Set<string>):
   // BambooHR's job pages have no JSON-LD. The careers company info ({ result: { name: "Hapana" } }), then the careers
   // page's og:site_name.
   return withCompanyName(
+    "bamboohr",
     jobs,
     [
       async () => {

@@ -48,6 +48,7 @@ export async function fetchJobs(companyBoardId: string, knownIds?: Set<string>):
   // board's GraphQL API names the organisation, and the board's page is titled "Lorikeet Jobs".
   const jobPage = jobPageOn(jobs, "jobs.ashbyhq.com");
   return withCompanyName(
+    "ashby",
     jobs,
     [
       jobPage && nameOnPage(jobPage, hiringOrganization),

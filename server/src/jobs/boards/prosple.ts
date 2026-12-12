@@ -1,4 +1,4 @@
-import { setTimeout as sleep } from "node:timers/promises";
+import { waitForBoardSlot } from "./shared/boardTurn.js";
 import { isoDateOrNull, isRecord, records, stringOrNull, validJob, type AtsJob, type FetchJobsResult } from "./shared/http.js";
 import { normaliseCompanyName } from "../companyNames.js";
 import { withMetadata } from "../metadata.js";
@@ -57,7 +57,7 @@ export async function fetchJobs(siteId: string): Promise<FetchJobsResult> {
   let after: string[] | null = null;
   for (let page = 0; ; page++) {
     if (page >= MAX_PAGES) return { ok: false, reason: `more than ${MAX_PAGES * PAGE_SIZE} roles` };
-    if (page > 0) await sleep(settings.boardPageIntervalMs);
+    if (page > 0) await waitForBoardSlot("prosple");
     const parameters = {
       siteID: siteId,
       opportunityTypes: ["GRADUATE_JOB", "INTERNSHIP"],

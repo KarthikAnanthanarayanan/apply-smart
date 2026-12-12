@@ -56,6 +56,7 @@ export async function fetchJobs(companyBoardId: string, knownIds?: Set<string>):
   // Greenhouse's job pages have no JSON-LD. Each job gives the board's company_name; the board's info has it too
   // ({ name: "Bellroy" }), and its hosted page is titled "Jobs at Bellroy".
   return withCompanyName(
+    "greenhouse",
     jobs,
     [
       records(res.body.jobs)

@@ -1,4 +1,4 @@
-import { setTimeout as sleep } from "node:timers/promises";
+import { waitForBoardSlot } from "./shared/boardTurn.js";
 import {
   isRecord,
   jobDate,
@@ -13,7 +13,6 @@ import {
 import { withMetadata } from "../metadata.js";
 import { hiringOrganization, jobPageOn, nameOnPage, pageName, withCompanyName } from "./shared/names.js";
 import { joinAddress, placeJob } from "../location/normalise.js";
-import { settings } from "../../shared/env.js";
 
 // A page of postings: the whole list of a big board (Jobgether's is 55MB) took longer than the request timeout.
 const PAGE_SIZE = 100;
@@ -29,7 +28,7 @@ export async function fetchJobs(companyBoardId: string, knownIds?: Set<string>):
   const postings = new Map<unknown, Record<string, unknown>>(); // by id: one that moved between pages comes twice
   for (let page = 0; ; page++) {
     if (page >= MAX_PAGES) return { ok: false, reason: `more than ${MAX_PAGES * PAGE_SIZE} jobs` }; // closing the rest would be wrong
-    if (page > 0) await sleep(settings.boardPageIntervalMs);
+    if (page > 0) await waitForBoardSlot("lever");
     const url = `https://${api}/v0/postings/${encodeURIComponent(slug)}?mode=json&skip=${page * PAGE_SIZE}&limit=${PAGE_SIZE}`;
     // Lever builds a big board's list before sending its first page, even a page of it: Jobgether's took 26s.
     const res = await request(url, { timeoutMs: 60_000 });
@@ -70,6 +69,7 @@ export async function fetchJobs(companyBoardId: string, knownIds?: Set<string>):
   // page is titled with it: <title>Megaport</title>.
   const jobPage = jobPageOn(jobs, jobsHost);
   return withCompanyName(
+    "lever",
     jobs,
     [jobPage && nameOnPage(jobPage, hiringOrganization), nameOnPage(`https://${jobsHost}/${encodeURIComponent(slug)}`, pageName)],
     knownIds,

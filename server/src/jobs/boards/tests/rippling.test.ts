@@ -4,9 +4,9 @@ import { fetchDescription, fetchJobs } from "../rippling.js";
 import { settings } from "../../../shared/env.js";
 
 const realFetch = globalThis.fetch;
-const pageInterval = settings.boardPageIntervalMs;
-before(() => (settings.boardPageIntervalMs = 0));
-after(() => (settings.boardPageIntervalMs = pageInterval));
+const pageInterval = settings.syncStartIntervalMs;
+before(() => (settings.syncStartIntervalMs = 0));
+after(() => (settings.syncStartIntervalMs = pageInterval));
 const realError = console.error;
 afterEach(() => {
   globalThis.fetch = realFetch;

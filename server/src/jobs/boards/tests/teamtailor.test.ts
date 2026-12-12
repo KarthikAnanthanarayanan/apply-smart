@@ -4,9 +4,9 @@ import { fetchJobs } from "../teamtailor.js";
 import { settings } from "../../../shared/env.js";
 
 const realFetch = globalThis.fetch;
-const pageInterval = settings.boardPageIntervalMs;
-before(() => (settings.boardPageIntervalMs = 0));
-after(() => (settings.boardPageIntervalMs = pageInterval));
+const pageInterval = settings.syncStartIntervalMs;
+before(() => (settings.syncStartIntervalMs = 0));
+after(() => (settings.syncStartIntervalMs = pageInterval));
 afterEach(() => {
   globalThis.fetch = realFetch;
 });

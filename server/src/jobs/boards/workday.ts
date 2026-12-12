@@ -1,4 +1,4 @@
-import { setTimeout as sleep } from "node:timers/promises";
+import { waitForBoardSlot } from "./shared/boardTurn.js";
 import {
   isRecord,
   records,
@@ -13,7 +13,6 @@ import {
 import { postedDaysAgo, withMetadata } from "../metadata.js";
 import { nameOnPage, pageName, withCompanyName } from "./shared/names.js";
 import { explicitlyAustralian, placeJob } from "../location/normalise.js";
-import { settings } from "../../shared/env.js";
 
 const PAGE_SIZE = 20; // Workday rejects a larger limit with 400.
 const MAX_POSTINGS = 2_000; // Workday's total stops here
@@ -46,7 +45,7 @@ export async function fetchJobs(companyBoardId: string, knownIds?: Set<string>):
   if (!start.ok) return start;
   const postings = [...start.postings];
   for (let offset = PAGE_SIZE; offset < Math.min(start.total, MAX_POSTINGS); offset += PAGE_SIZE) {
-    await sleep(settings.boardPageIntervalMs);
+    await waitForBoardSlot("workday");
     const page = await fetchPage(url, australia ?? {}, offset);
     if (!page.ok) return page;
     if (page.postings.length === 0) break;
@@ -86,7 +85,7 @@ export async function fetchJobs(companyBoardId: string, knownIds?: Set<string>):
     ];
   });
 
-  return withCompanyName(jobs, [nameOnPage(`${origin}/${site}`, pageName)], knownIds);
+  return withCompanyName("workday", jobs, [nameOnPage(`${origin}/${site}`, pageName)], knownIds);
 }
 
 // Facets nest: { facetParameter, values: [{ id, descriptor } | facet] }.

@@ -1,8 +1,7 @@
-import { setTimeout as sleep } from "node:timers/promises";
 import { elements } from "./html.js";
 import { decodeEntities } from "../../ingest/jobDescription.js";
-import { isRecord, request, stringOrNull, type AtsJob, type FetchJobsResult } from "./http.js";
-import { settings } from "../../../shared/env.js";
+import { isRecord, request, stringOrNull, type AtsJob, type FetchJobsResult, type JobBoard } from "./http.js";
+import { waitForBoardSlot } from "./boardTurn.js";
 
 // A request for the name read from url's page (pageName for a careers page, hiringOrganization for a job's) and the
 // page's logo. Tried once: no fetch fails over a board's name.
@@ -16,17 +15,17 @@ export function nameOnPage(url: string, read: (html: string) => string | null): 
 type Found = string | null | undefined | { name: string | null; logo: string | null };
 
 // The jobs with the first acceptable name from sources, tried in order: a name the board already gave, or a request for
-// one. A request waits BOARD_PAGE_INTERVAL_MS first, so the host still gets at most one a second, and is only sent while
-// no earlier source gave a name. Only for discovery, and a board with an Australian job: the nightly sync keeps the
-// name discovery gave.
+// one. A request waits for the board's next slot (waitForBoardSlot), and is only sent while no earlier source gave a
+// name. Only for discovery, and a board with an Australian job: the nightly sync keeps the name discovery gave.
 export async function withCompanyName(
+  board: JobBoard,
   jobs: AtsJob[],
   sources: (Found | (() => Promise<Found>))[],
   knownIds?: Set<string>,
 ): Promise<FetchJobsResult> {
   if (knownIds || !jobs.some((job) => job.country !== null)) return { ok: true, jobs };
   for (const source of sources) {
-    if (typeof source === "function") await sleep(settings.boardPageIntervalMs);
+    if (typeof source === "function") await waitForBoardSlot(board);
     const found = typeof source === "function" ? await source().catch(() => null) : source;
     const companyName = acceptName(isRecord(found) ? found.name : found);
     if (companyName) return { ok: true, jobs, companyName, logoUrl: (isRecord(found) && found.logo) || undefined };

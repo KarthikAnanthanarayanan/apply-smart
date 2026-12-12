@@ -13,7 +13,7 @@ const ORIGIN = "https://au.prosple.com";
 const realFetch = globalThis.fetch;
 const real = { ...settings };
 before(() => {
-  settings.boardPageIntervalMs = 0;
+  settings.syncStartIntervalMs = 0;
   settings.prospleClientId = "id-1";
   settings.prospleClientSecret = "secret-1";
 });

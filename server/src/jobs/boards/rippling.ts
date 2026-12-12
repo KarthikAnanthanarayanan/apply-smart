@@ -1,4 +1,4 @@
-import { setTimeout as sleep } from "node:timers/promises";
+import { waitForBoardSlot } from "./shared/boardTurn.js";
 import {
   isRecord,
   NOT_JSON,
@@ -15,7 +15,6 @@ import {
 import { withMetadata } from "../metadata.js";
 import { withCompanyName } from "./shared/names.js";
 import { joinAddress, placeJob } from "../location/normalise.js";
-import { settings } from "../../shared/env.js";
 
 const PAGE_SIZE = 1_000;
 const MAX_PAGES = 20; // 20,000 jobs
@@ -42,7 +41,7 @@ export async function fetchJobs(companyBoardId: string, knownIds?: Set<string>):
   const items: Record<string, unknown>[] = [];
   for (let page = 0; ; page++) {
     if (page >= MAX_PAGES) return { ok: false, reason: `more than ${MAX_PAGES * PAGE_SIZE} jobs` }; // closing the rest would be wrong
-    if (page > 0) await sleep(settings.boardPageIntervalMs);
+    if (page > 0) await waitForBoardSlot("rippling");
     const url = `${API}/${encodeURIComponent(companyBoardId)}/jobs?pageSize=${PAGE_SIZE}&page=${page}`;
     const res = await request(url);
     if (!res.ok) return changedApi(res, url);
@@ -84,6 +83,7 @@ export async function fetchJobs(companyBoardId: string, knownIds?: Set<string>):
   // The list has no company name; a job's detail does.
   const australian = jobs.find((job) => job.country !== null);
   return withCompanyName(
+    "rippling",
     jobs,
     [
       australian &&

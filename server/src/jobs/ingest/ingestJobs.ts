@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import { setTimeout as sleep } from "node:timers/promises";
 import { loadFetchFailures, updateCompany } from "../../../../database/queries/companies.js";
 import {
   deleteCompanyJobs,
@@ -121,9 +120,8 @@ export async function ingestCompany(company: Company, lastAttempt: boolean): Pro
   for (const row of changed)
     row.raw_data = storedRaw(row.title, row.raw_data, { employmentType: row.employment_type, repeated: boilerplate.get(row) });
 
-  // Save in batches with a time interval b/w them for db breather
+  // Save in batches
   for (let start = 0; start < changed.length; start += settings.ingestSaveBatchSize) {
-    if (start > 0 && settings.ingestSavePauseMs > 0) await sleep(settings.ingestSavePauseMs);
     const batch = changed.slice(start, start + settings.ingestSaveBatchSize);
     if (!(await upsertJobRows(batch).catch(errorMessage))) continue; // don't avoid all batches failing if one messed up
     for (const row of batch) {

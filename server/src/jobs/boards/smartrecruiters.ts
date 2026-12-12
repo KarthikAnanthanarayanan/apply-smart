@@ -1,4 +1,4 @@
-import { setTimeout as sleep } from "node:timers/promises";
+import { waitForBoardSlot } from "./shared/boardTurn.js";
 import {
   isRecord,
   jobDate,
@@ -14,7 +14,6 @@ import {
 import { withMetadata } from "../metadata.js";
 import { withCompanyName } from "./shared/names.js";
 import { joinAddress, placeJob } from "../location/normalise.js";
-import { settings } from "../../shared/env.js";
 
 const PAGE_SIZE = 100;
 const MAX_PAGES = 100; // 10,000 postings
@@ -26,7 +25,7 @@ export async function fetchJobs(companyBoardId: string, knownIds?: Set<string>):
   const postings: Record<string, unknown>[] = [];
   for (let page = 0; ; page++) {
     if (page >= MAX_PAGES) return { ok: false, reason: `more than ${MAX_PAGES * PAGE_SIZE} jobs` }; // closing the rest would be wrong
-    if (page > 0) await sleep(settings.boardPageIntervalMs);
+    if (page > 0) await waitForBoardSlot("smartrecruiters");
     const res = await request(
       `${API}/${encodeURIComponent(companyBoardId)}/postings?country=au&limit=${PAGE_SIZE}&offset=${page * PAGE_SIZE}`,
     );
@@ -60,7 +59,7 @@ export async function fetchJobs(companyBoardId: string, knownIds?: Set<string>):
       },
     ];
   });
-  return withCompanyName(jobs, [boardName], knownIds);
+  return withCompanyName("smartrecruiters", jobs, [boardName], knownIds);
 }
 
 // The list has no descriptions; a posting's detail has the ad in sections. The company's own blurb is left out.
