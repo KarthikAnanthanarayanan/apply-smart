@@ -14,15 +14,12 @@ interface LocationCandidate {
 
 const MAX_LISTED_PLACES = 50;
 
-export function placeJob(
-  { locations: listed, offices = [] }: { locations: LocationCandidate[]; offices?: LocationCandidate[] },
-  companyName?: string,
-): Place {
+export function placeJob({ locations: listed, offices = [] }: { locations: LocationCandidate[]; offices?: LocationCandidate[] }): Place {
   const locations = listed.length > MAX_LISTED_PLACES ? listed.slice(0, 1) : listed;
   const parsed = [...locations, ...offices].map(
     (candidate) =>
-      parseLocation(candidate.address ?? null, companyName) ?? // address first
-      parseLocation(candidate.text ?? null, companyName), // text only if the address says nothing
+      parseLocation(candidate.address ?? null) ?? // address first
+      parseLocation(candidate.text ?? null), // text only if the address says nothing
   );
   const parsedOffices = parsed.splice(locations.length);
   const own = parsed.find(isPlace);
@@ -44,7 +41,7 @@ export function placeJob(
     const cities: { key: string; cities: City[] }[] = [];
     const suburbs: string[] = [];
     for (const piece of locations.flatMap(({ address, text }) => [...pieces(address ?? ""), ...pieces(text ?? "")])) {
-      if (typeof parseOneLocation(piece.trim(), "", false) === "string") continue; // elsewhere, unconfirmed or a namesake
+      if (typeof parseOneLocation(piece.trim(), false) === "string") continue; // elsewhere, unconfirmed or a namesake
       for (const segment of piece.split(SEPARATORS)) {
         const key = toKey(segment)
           .replace(/^.*\bat\s+/, "")
@@ -132,14 +129,13 @@ function pieces(text: string): string[] {
     .filter((piece) => piece.trim() !== "");
 }
 
-function parseLocation(text: string | null, companyName?: string): Parsed {
+function parseLocation(text: string | null): Parsed {
   if (!text) return null;
-  const company = toKey(companyName ?? "").replace(/[^a-z0-9]/g, "");
   const locations = pieces(text).map((location) => location.trim());
 
-  let results = locations.map((location) => parseOneLocation(location, company, true));
+  let results = locations.map((location) => parseOneLocation(location, true));
   // A foreign location in the list: re-parse strictly.
-  if (results.includes(ELSEWHERE)) results = locations.map((location) => parseOneLocation(location, company, false));
+  if (results.includes(ELSEWHERE)) results = locations.map((location) => parseOneLocation(location, false));
 
   const australian = results.find(isPlace);
   if (australian) return australian; // any Australian location wins
@@ -149,7 +145,6 @@ function parseLocation(text: string | null, companyName?: string): Parsed {
 
 function parseOneLocation(
   text: string,
-  company: string,
   trustRegionCodes: boolean, // false when the same text lists a clearly foreign location
 ): Parsed {
   if (/\b[A-Z]\d[A-Z]\s?\d[A-Z]\d\b/.test(text)) return ELSEWHERE; // Canadian postcode
@@ -293,12 +288,6 @@ function parseOneLocation(
   }
 
   const bareSuburb = !namesAustralia && !city!.major;
-  if (bareSuburb && parts.length === 1) {
-    const name = toKey(parts[0]!).replace(/[^a-z0-9]/g, "");
-    // "Atwell" for atwellgroup is the company, not a place
-    if (name && (company === name || company.replace(/(group|careers|jobs|australia|au|inc|ltd|pty|hq)$/, "") === name)) return null;
-  }
-
   return {
     city: city?.name ?? null,
     state: (state ?? (city && statesByAdminCode.get(city.adminCode)))?.name ?? null,

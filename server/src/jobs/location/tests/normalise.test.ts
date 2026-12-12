@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { explicitlyAustralian, isTownName, placeJob } from "../normalise.js";
 
-const place = (text: string, company?: string) => placeJob({ locations: [{ text }] }, company);
-const isAustralian = (text: string, company?: string) => place(text, company).country === "Australia";
+const place = (text: string) => placeJob({ locations: [{ text }] });
+const isAustralian = (text: string) => place(text).country === "Australia";
 
 describe("placeJob with a 5-digit number before the place", () => {
   it("keeps it when the text says Australia (a Leidos site code)", () => {
@@ -68,10 +68,6 @@ describe("placeJob keeps Australian locations", () => {
   ]) {
     it(text, () => assert.equal(isAustralian(text), true));
   }
-
-  it("a suburb that shares the company's name still counts with a state", () => {
-    assert.equal(isAustralian("Atwell, WA 6164", "atwellgroup"), true);
-  });
 });
 
 describe("placeJob reads a place followed by area words", () => {
@@ -159,10 +155,6 @@ describe("placeJob rejects places outside Australia", () => {
   ]) {
     it(text, () => assert.equal(isAustralian(text), false));
   }
-
-  it("a location that is just the company's name (Atwell, a Perth suburb, for atwellgroup)", () => {
-    assert.equal(isAustralian("Atwell", "atwellgroup"), false);
-  });
 });
 
 describe("placeJob leaves ambiguous locations rejected", () => {

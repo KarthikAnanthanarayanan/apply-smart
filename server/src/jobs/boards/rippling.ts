@@ -60,26 +60,21 @@ export async function fetchJobs(companyBoardId: string, knownIds?: Set<string>):
     byId.set(valid.id, entry);
   }
 
-  const jobs = [...byId.entries()].map(
-    ([id, { title, item, places }]): AtsJob => ({
-      boardJobId: id,
-      title,
-      ...placeJob(
-        {
-          locations: places.map((place) => ({
-            address: joinAddress(place.city, place.state, place.country),
-            text: stringOrNull(place.name),
-          })),
-        },
-        companyBoardId,
-      ),
-      ...withMetadata("rippling", { locations: places }, title),
-      applyUrl: webUrlOrNull(item.url),
-      // The list gives no dates: a job is dated when first stored.
-      updatedAt: null,
-      raw: { ...item, locations: places },
+  const jobs = [...byId.entries()].map(([id, { title, item, places }]): AtsJob => ({
+    boardJobId: id,
+    title,
+    ...placeJob({
+      locations: places.map((place) => ({
+        address: joinAddress(place.city, place.state, place.country),
+        text: stringOrNull(place.name),
+      })),
     }),
-  );
+    ...withMetadata("rippling", { locations: places }, title),
+    applyUrl: webUrlOrNull(item.url),
+    // The list gives no dates: a job is dated when first stored.
+    updatedAt: null,
+    raw: { ...item, locations: places },
+  }));
   // The list has no company name; a job's detail does.
   const australian = jobs.find((job) => job.country !== null);
   return withCompanyName(

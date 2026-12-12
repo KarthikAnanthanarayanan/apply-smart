@@ -33,14 +33,11 @@ export async function fetchJobs(companyBoardId: string, knownIds?: Set<string>):
     return {
       boardJobId: valid.id,
       title: valid.title,
-      ...placeJob(
-        {
-          locations: locations.map((location) => ({
-            address: joinAddress(location.city, location.region ?? location.state, location.country),
-          })),
-        },
-        companyBoardId,
-      ),
+      ...placeJob({
+        locations: locations.map((location) => ({
+          address: joinAddress(location.city, location.region ?? location.state, location.country),
+        })),
+      }),
       ...withMetadata("workable", job, valid.title),
       applyUrl: stringOrNull(job.url),
       // Workable gives posting dates only.

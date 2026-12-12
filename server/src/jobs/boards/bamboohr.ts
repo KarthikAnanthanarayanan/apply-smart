@@ -46,17 +46,14 @@ export async function fetchJobs(companyBoardId: string, knownIds?: Set<string>):
     jobs.push({
       boardJobId: valid.id,
       title: valid.title,
-      ...placeJob(
-        {
-          locations: [
-            {
-              address: detailAddress ?? joinAddress(ats.city, stringOrNull(ats.state) ?? ats.province, ats.country),
-              text: detailAddress ? null : joinAddress(location.city, location.state),
-            },
-          ],
-        },
-        companyBoardId,
-      ),
+      ...placeJob({
+        locations: [
+          {
+            address: detailAddress ?? joinAddress(ats.city, stringOrNull(ats.state) ?? ats.province, ats.country),
+            text: detailAddress ? null : joinAddress(location.city, location.state),
+          },
+        ],
+      }),
       ...withMetadata("bamboohr", raw, valid.title),
       applyUrl: `${base}/${encodeURIComponent(valid.id)}`,
       // BambooHR's list gives no dates.

@@ -51,12 +51,9 @@ export async function fetchJobs(companyBoardId: string, knownIds?: Set<string>):
       {
         boardJobId: valid.id,
         title: valid.title,
-        ...placeJob(
-          {
-            locations: [{ address: country && joinAddress(location, country), text: location }, ...allLocations.map((text) => ({ text }))],
-          },
-          companyBoardId,
-        ),
+        ...placeJob({
+          locations: [{ address: country && joinAddress(location, country), text: location }, ...allLocations.map((text) => ({ text }))],
+        }),
         ...withMetadata("lever", job, valid.title),
         applyUrl: stringOrNull(job.hostedUrl),
         // Lever gives only createdAt, the posting date.

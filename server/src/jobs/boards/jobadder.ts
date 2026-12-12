@@ -21,7 +21,7 @@ export async function fetchJobs(companyBoardId: string, knownIds?: Set<string>):
     return {
       boardJobId: id,
       title,
-      ...placeJob({ locations: [{ text: location }] }, companyBoardId),
+      ...placeJob({ locations: [{ text: location }] }),
       ...withMetadata("jobadder", { date, details }, title),
       applyUrl: `${HOST}/${companyBoardId}/${id}`,
       updatedAt: jobDate(null, date),

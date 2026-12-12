@@ -34,7 +34,7 @@ export async function fetchJobs(companyBoardId: string, knownIds?: Set<string>):
       {
         boardJobId: valid.id,
         title: valid.title,
-        ...placeJob({ locations }, companyBoardId),
+        ...placeJob({ locations }),
         // isRemote is also true for hybrid jobs, so use workplaceType.
         ...withMetadata("ashby", job, valid.title),
         applyUrl: stringOrNull(job.jobUrl),

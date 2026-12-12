@@ -46,19 +46,16 @@ export async function fetchJobs(companyBoardId: string, knownIds?: Set<string>):
       {
         boardJobId: valid.id,
         title: valid.title,
-        ...placeJob(
-          {
-            locations: [
-              ...addresses.map((address) => ({
-                address: joinAddress(address.addressLocality, address.addressRegion, address.addressCountry),
-              })),
-              ...records(posting.applicantLocationRequirements).map((country) => ({
-                address: stringOrNull(country.name),
-              })),
-            ],
-          },
-          companyBoardId,
-        ),
+        ...placeJob({
+          locations: [
+            ...addresses.map((address) => ({
+              address: joinAddress(address.addressLocality, address.addressRegion, address.addressCountry),
+            })),
+            ...records(posting.applicantLocationRequirements).map((country) => ({
+              address: stringOrNull(country.name),
+            })),
+          ],
+        }),
         ...withMetadata("teamtailor", item, valid.title),
         applyUrl: stringOrNull(item.url),
         updatedAt: jobDate(item.date_modified, item.date_published),
