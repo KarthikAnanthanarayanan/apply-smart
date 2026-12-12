@@ -30,10 +30,7 @@ const FETCHERS: Record<JobBoard, (companyBoardId: string, knownIds?: Set<string>
   prosple: prosple.fetchJobs,
 };
 
-// A fetcher that throws on a board's unexpected data (a malformed URL in it...) fails that board's fetch like any other
-// failure, instead of the whole sync or discovery run.
-// knownIds: the ids of the jobs the nightly sync already stored for the company, so a fetcher sends no request it doesn't
-// need. Discovery fetches without them.
+// A fetcher that throws on a board's unexpected data (a malformed URL in it...) fails AND doesn't throw
 export async function fetchJobs(jobBoard: JobBoard, companyBoardId: string, knownIds?: Set<string>): Promise<FetchJobsResult> {
   try {
     return await FETCHERS[jobBoard](companyBoardId, knownIds);

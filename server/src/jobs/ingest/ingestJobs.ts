@@ -24,14 +24,14 @@ export interface Company {
   name: string;
   job_board: JobBoard;
   company_board_id: string;
-  emptied_at?: string | null; // for deleting companies that show no jobs (1 day grace)
+  emptied_at?: string | null; // for deleting companies that show no jobs (1 day grace + follow-through)
 }
 
 export interface JobRow {
   company_id: string;
   company_name?: string | null;
   board_job_id: string;
-  duplicate_key: string;
+  duplicate_key: string; // is this same job as another row?
   title: string;
   city: string | null;
   state: string | null;
@@ -40,7 +40,7 @@ export interface JobRow {
   work_mode: string | null;
   employment_type: string | null;
   posted_at: string;
-  content_hash?: string; // set by rowsToSave
+  content_hash?: string; // has this job's description changed since last time?
 }
 
 // worker function that runs for every board queue (the caller takes the board's turn, withBoardTurn)
@@ -51,7 +51,7 @@ export async function ingestCompany(company: Company, lastAttempt: boolean): Pro
   // jobs already stored in the db
   let stored: StoredJobs = new Map();
   try {
-    stored = await loadStoredJobs(company.id, hasSeparateDescriptions(company.job_board));
+    stored = await loadStoredJobs(company.id, hasSeparateDescriptions(company.job_board)); // for selecting how to load descriptions in the db
   } catch (err) {
     // a database failure says nothing about the board, so it doesn't count towards fetch_failures
     errors.push(`${label}: ${errorMessage(err)}`);
@@ -59,38 +59,40 @@ export async function ingestCompany(company: Company, lastAttempt: boolean): Pro
   }
 
   const ingestedAt = new Date().toISOString();
+  // fetch existing JobIds for current knownBoard stored in localStorage for the current async workers
   const fetched = await fetchJobs(company.job_board, company.company_board_id, new Set(stored.keys()));
   if (!fetched.ok) {
     const fetchError = `${label}: fetch failed: ${fetched.reason}`;
     if (!lastAttempt) return [fetchError];
-    const countError = await addFetchFailure(company.id);
+    const countError = await addFetchFailure(company.id); // again if it fails on last attempt, we count as a fetchError
     return countError ? [fetchError, `${label}: counting the failure failed: ${countError}`] : [fetchError];
   }
 
-  let rows = filterJobs(company.id, fetched.jobs, Date.parse(ingestedAt), stored);
-  // A Prosple role keeps the employer it names, else Prosple; every other board's jobs are the company's own.
-  for (const row of rows) row.company_name ||= company.name;
+  let rows = filterJobs(company.id, fetched.jobs, Date.parse(ingestedAt), stored); // Australia/null filter, no valid apply link and dups
+  // A Prosple role keeps the employer it names, else Prosple as backup and every other job is company's own
+  for (const row of rows) row.company_name ||= company.name; // company.name IS WHERE PROSPLE comes from as backup
 
   const statusError = await updateCompany(company.id, { fetch_failures: 0 }).catch(errorMessage);
   if (statusError) errors.push(`${label}: recording the fetch failed: ${statusError}`);
 
-  // Fetch nested descriptions for any that don't have one yet. The fetcher read each job's metadata before its ad was
-  // fetched: what the ad says outright fills what the board's fields and title left empty.
+  // Fetch nested descriptions for any that don't have one yet and the fetcher read each job's metadata before its ad is fetched
   if (hasSeparateDescriptions(company.job_board)) {
     await fillDescriptions(company, company.job_board, rows);
     for (const row of rows) {
       if (row.work_mode !== null && row.employment_type !== null) continue;
       const ad = adMetadata(row.raw_data);
+      // rewrite metadata after re-fetching nested
       row.work_mode ??= ad.workMode;
       row.employment_type ??= ad.employmentType;
     }
   }
   rows = rows.filter((row) => !saysApplicationsClosed(row.raw_data));
 
+  // Re-key job if duplicate_key has changed DUE to location change etc. (i.e. just upsert the new key)
   try {
     const failures: string[] = [];
     for (const row of rows) {
-      const storedJob = stored.get(row.board_job_id);
+      const storedJob = stored.get(row.board_job_id); // storedJob only has that company's job so board_job_id is unique
       if (storedJob === undefined || storedJob.duplicateKey === row.duplicate_key) continue;
       const error = await rekeyJob(company.id, row.board_job_id, row.duplicate_key);
       if (error) failures.push(`job ${row.board_job_id}: ${error}`);
@@ -101,54 +103,52 @@ export async function ingestCompany(company: Company, lastAttempt: boolean): Pro
   }
 
   const changed = rowsToSave(rows, stored);
-  // Read after hashing, so an unchanged job doesn't look changed: what's read from it is the same as when it was saved.
-  // The hash covers every board field, so a change to one that isn't kept still saves the job again. A job's cleaned
-  // ad leaves out the paragraphs its employer (the one a Prosple role names, else the company) repeats across the ads
-  // fetched now.
+
+  // Employer: job1, job2 ... (employer is only there because of Prosple)
   const ads = new Map<string, JobRow[]>();
   for (const row of rows) {
     const employer = row.company_name!.trim().toLowerCase();
     if (!ads.has(employer)) ads.set(employer, []);
     ads.get(employer)!.push(row);
   }
-  const repeated = new Map(
-    [...ads.values()].flatMap((group) => {
-      const paragraphs = repeatedParagraphs(group.map((row) => row.raw_data));
-      return group.map((row) => [row, paragraphs] as const);
-    }),
-  );
+  // job: its employer's boilerplate (paragraphs repeated across that employer's ads)
+  const boilerplate = new Map<JobRow, Set<string>>();
+  for (const jobs of ads.values()) {
+    const paragraphs = repeatedParagraphs(jobs.map((job) => job.raw_data));
+    for (const job of jobs) boilerplate.set(job, paragraphs);
+  }
+  // clean all raw_jobs using that boilerplate (jobs have raw_data rewritten)
   for (const row of changed)
-    row.raw_data = storedRaw(row.title, row.raw_data, { employmentType: row.employment_type, repeated: repeated.get(row) });
+    row.raw_data = storedRaw(row.title, row.raw_data, { employmentType: row.employment_type, repeated: boilerplate.get(row) });
+
+  // Save in batches with a time interval b/w them for db breather
   for (let start = 0; start < changed.length; start += settings.ingestSaveBatchSize) {
     if (start > 0 && settings.ingestSavePauseMs > 0) await sleep(settings.ingestSavePauseMs);
     const batch = changed.slice(start, start + settings.ingestSaveBatchSize);
-    if (!(await upsertJobRows(batch).catch(errorMessage))) continue;
-    // Retried one row at a time, so a bad row doesn't stop the rest of the batch saving.
-    const rowErrors: string[] = [];
+    if (!(await upsertJobRows(batch).catch(errorMessage))) continue; // don't avoid all batches failing if one messed up
     for (const row of batch) {
-      const rowError = await upsertJobRows([row]).catch(errorMessage);
-      if (rowError) rowErrors.push(`job ${row.board_job_id} ("${row.title}"): ${rowError}`);
+      const rowError = await upsertJobRows([row]).catch(errorMessage); // fallback is to save one job at a time
+      if (rowError) errors.push(`${label}: saving job ${row.board_job_id} ("${row.title}") failed: ${rowError}`);
     }
-    if (rowErrors.length > 0) errors.push(`${label}: saving jobs failed: ${rowErrors.join("; ")}`);
   }
 
-  // Only the rows just saved are live (i.e. were fetched today). A listing with no open job while jobs are stored may
-  // be the board's fault (an outage, a changed format): the jobs stay up and the night is noted (emptied_at), and
-  // they're deleted when the next listing is empty too. company is as it was queued, so a retry the same night still
-  // sees the night before's emptied_at.
+  // Cleanup jobs that have closed using tonight as the source of truth
   const liveIds = new Set(rows.map((row) => row.board_job_id));
   let deleteError: string | null = null;
   try {
     if (liveIds.size === 0 && stored.size > 0 && !company.emptied_at) {
-      console.warn(`${label}: listed no open job, keeping its jobs until it lists none again`);
+      console.warn(`${label}: listed no open job, keeping its jobs until it lists none again`); // 1 day grace for emptied_at
       deleteError = await updateCompany(company.id, { emptied_at: ingestedAt });
     } else if (liveIds.size === 0) {
-      await deleteCompanyJobs(company.id);
+      await deleteCompanyJobs(company.id); // dekete company jobs after grace period
     } else {
-      if (company.emptied_at) deleteError = await updateCompany(company.id, { emptied_at: null });
+      if (company.emptied_at) deleteError = await updateCompany(company.id, { emptied_at: null }); // reset emptied_at
       if (!deleteError) {
         const storedIds = [...(await loadStoredJobs(company.id)).keys()];
-        await deleteCompanyJobsById(company.id, storedIds.filter((id) => !liveIds.has(id)));
+        await deleteCompanyJobsById(
+          company.id,
+          storedIds.filter((id) => !liveIds.has(id)),
+        );
       }
     }
   } catch (err) {
@@ -173,9 +173,10 @@ async function addFetchFailure(companyId: string): Promise<string | null> {
 
 const MAX_LIMITED_IN_A_ROW = 5;
 
+// Nested fetch for descrption
 export async function fillDescriptions(company: Company, board: DescriptionBoard, rows: JobRow[]): Promise<void> {
   const label = `${company.job_board}/${company.company_board_id}`;
-  const missing = rows.filter((row) => typeof row.raw_data.description !== "string");
+  const missing = rows.filter((row) => typeof row.raw_data.description !== "string"); // see if raw_description is missing
   if (missing.length === 0) return;
 
   let fetched = 0;
@@ -184,8 +185,7 @@ export async function fillDescriptions(company: Company, board: DescriptionBoard
   for (const [i, row] of missing.entries()) {
     await waitForBoardSlot(board);
     const res = await DESCRIPTION_FETCHERS[board](company.company_board_id, row.board_job_id);
-    // A host still refusing after each request's own retries won't let the rest through tonight either, and each
-    // refusal costs a minute of backoff: the sync would outlast its queue's expiry.
+    // Expo backoff
     limitedInARow = !res.ok && (res.status === 429 || res.status === 503) ? limitedInARow + 1 : 0;
     if (limitedInARow >= MAX_LIMITED_IN_A_ROW) {
       failures.push(
@@ -212,8 +212,7 @@ export function filterJobs(companyId: string, jobs: AtsJob[], now: number, store
   const seenKeys = new Set<string>();
   const rows: JobRow[] = [];
   for (const job of jobs) {
-    // A job outside Australia, or with no link to apply through, isn't listed. (A job with no title never gets here:
-    // every fetcher drops one, validJob.)
+    // A job outside Australia, or with no link to apply through, isn't listed.
     if (job.country === null || webUrlOrNull(job.applyUrl) === null) continue;
     const storedJob = stored.get(job.boardJobId);
     const place = job.locationText ?? (job.city ? `${job.city}, ${job.state}` : job.state) ?? "";
@@ -232,8 +231,6 @@ export function filterJobs(companyId: string, jobs: AtsJob[], now: number, store
       work_mode: job.metadata.workMode,
       employment_type: job.metadata.employmentType,
       // The board's posting date, else the one stored on an earlier night (Workday's "30+ Days Ago" is no longer exact),
-      // else when the board last updated it, else (BambooHR gives no dates) when first stored. Every job still listed is
-      // kept, however old.
       posted_at: job.metadata.postedAt ?? storedJob?.postedAt ?? job.updatedAt ?? new Date(now).toISOString(),
     };
     if (seenKeys.has(row.duplicate_key)) continue;
@@ -243,8 +240,7 @@ export function filterJobs(companyId: string, jobs: AtsJob[], now: number, store
   return rows;
 }
 
-// The rows that differ from what was saved last time, each with its content_hash set. Saving an unchanged job would
-// rewrite it and its index entries for nothing.
+// Converts to db writable rows
 export function rowsToSave(rows: JobRow[], stored: StoredJobs): JobRow[] {
   return rows.filter((row) => {
     const { content_hash: _, ...content } = row;

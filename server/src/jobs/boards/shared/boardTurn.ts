@@ -14,8 +14,7 @@ export function syncConcurrency(board: JobBoard): number {
 const boardRuns = new Map<JobBoard, { running: number; waiting: (() => void)[] }>();
 const nextSlotAt = new Map<JobBoard, number>();
 
-// Waits for the board's next slot: its company starts and description requests go SYNC_START_INTERVAL_MS apart, across every
-// company of the board.
+// Waits for the board's next slot: its company starts and description requests go SYNC_START_INTERVAL_MS apart (already in sempahore below so dw about sync-concurrency)
 export async function waitForBoardSlot(jobBoard: JobBoard): Promise<void> {
   const now = Date.now();
   const slot = Math.max(nextSlotAt.get(jobBoard) ?? now, now);
