@@ -9,9 +9,9 @@ import { ConfirmedProfileSchema } from "../profile.js";
 
 const { DATABASE_URL } = process.env;
 
-describe("ConfirmedProfileSchema messages", () => {
-  const messages = (input: unknown) => ConfirmedProfileSchema.safeParse(input).error!.issues.map((i) => i.message);
+const messages = (input: unknown) => ConfirmedProfileSchema.safeParse(input).error!.issues.map((i) => i.message);
 
+describe("ConfirmedProfileSchema messages", () => {
   it("names the field in every message", () => {
     assert.deepEqual(messages([1, 2]), ["The body must be a JSON object."]);
     assert.deepEqual(messages({ wanted_roles: [], level: "boss" }), [
@@ -22,21 +22,41 @@ describe("ConfirmedProfileSchema messages", () => {
   });
 });
 
+const client = new pg.Client({ connectionString: DATABASE_URL });
+const users: string[] = [];
+const realFetch = globalThis.fetch;
+const PARSED = {
+  education: [{ qualification: "Bachelor of Accounting", institution: "UTS", graduation_year: 2021, completed: true }],
+  experience: [
+    { title: "Graduate Accountant", company: "Hartley & Co", start: "2021-02", end: "2022-01", highlights: ["Prepared statements"] },
+  ],
+  projects: [],
+};
+const ACCOUNTANT = { wanted_roles: ["Accountant"], level: "mid" as const, ...PARSED };
+const { education: _e, experience: _x, projects: _p, ...WITHOUT_DETAILS } = ACCOUNTANT;
+
+// A user with a parsed resume, and confirm, which records the runs it queues. lastRunFailed: their newest run failed.
+async function newUser(lastRunFailed = false) {
+  const user = randomUUID();
+  users.push(user);
+  await client.query("insert into auth.users (id, email) values ($1, $2)", [user, `${user}@example.test`]);
+  await client.query("insert into profiles (id) values ($1)", [user]);
+  const resume = { summary: "Accountant.", level: "mid", years_experience: 1, suggested_roles: ["Accountant"], skills: [], ...PARSED };
+  await client.query(
+    `insert into resumes (user_id, file_path, file_hash, parse_status, gemini_profile) values ($1, $2, 'h', 'ready', $3)`,
+    [user, `${user}/Resume.pdf`, resume],
+  );
+  const queued: string[] = [];
+  const queue: ScoringQueue = { queue: async (userId) => void queued.push(userId), lastRunFailed: async () => lastRunFailed };
+  return { queued, confirm: (body: unknown) => confirmProfile(queue, user, body), saved: () => profileOf(user) };
+}
+
+async function profileOf(user: string) {
+  return (await client.query("select wanted_roles, level, education, experience, projects from profiles where id = $1", [user])).rows[0];
+}
+
 // Against the database, each test with a user of its own, Gemini's embeddings stubbed.
 describe("confirmProfile", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () => {
-  const client = new pg.Client({ connectionString: DATABASE_URL });
-  const users: string[] = [];
-  const realFetch = globalThis.fetch;
-  const PARSED = {
-    education: [{ qualification: "Bachelor of Accounting", institution: "UTS", graduation_year: 2021, completed: true }],
-    experience: [
-      { title: "Graduate Accountant", company: "Hartley & Co", start: "2021-02", end: "2022-01", highlights: ["Prepared statements"] },
-    ],
-    projects: [],
-  };
-  const ACCOUNTANT = { wanted_roles: ["Accountant"], level: "mid" as const, ...PARSED };
-  const { education: _e, experience: _x, projects: _p, ...WITHOUT_DETAILS } = ACCOUNTANT;
-
   before(() => client.connect());
   beforeEach(() => {
     // Every text embedded as the same unit vector.
@@ -53,24 +73,6 @@ describe("confirmProfile", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, 
     await client.query("delete from auth.users where id = any($1::uuid[])", [users]);
     await client.end();
   });
-
-  // A user with a parsed resume, and confirm, which records the runs it queues. lastRunFailed: their newest run failed.
-  const newUser = async (lastRunFailed = false) => {
-    const user = randomUUID();
-    users.push(user);
-    await client.query("insert into auth.users (id, email) values ($1, $2)", [user, `${user}@example.test`]);
-    await client.query("insert into profiles (id) values ($1)", [user]);
-    const resume = { summary: "Accountant.", level: "mid", years_experience: 1, suggested_roles: ["Accountant"], skills: [], ...PARSED };
-    await client.query(
-      `insert into resumes (user_id, file_path, file_hash, parse_status, gemini_profile) values ($1, $2, 'h', 'ready', $3)`,
-      [user, `${user}/Resume.pdf`, resume],
-    );
-    const queued: string[] = [];
-    const queue: ScoringQueue = { queue: async (userId) => void queued.push(userId), lastRunFailed: async () => lastRunFailed };
-    return { queued, confirm: (body: unknown) => confirmProfile(queue, user, body), saved: () => profileOf(user) };
-  };
-  const profileOf = async (user: string) =>
-    (await client.query("select wanted_roles, level, education, experience, projects from profiles where id = $1", [user])).rows[0];
 
   it("saves the details the user confirmed, or the newest parse's when the body leaves them out", async () => {
     const { confirm, saved } = await newUser();
@@ -149,20 +151,22 @@ describe("confirmProfile", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, 
   });
 });
 
-describe("ConfirmedProfileSchema text", () => {
-  const confirm = (overrides: object) => ConfirmedProfileSchema.safeParse({ wanted_roles: ["Nurse"], level: "mid", ...overrides });
+function parseWith(overrides: object) {
+  return ConfirmedProfileSchema.safeParse({ wanted_roles: ["Nurse"], level: "mid", ...overrides });
+}
 
+describe("ConfirmedProfileSchema text", () => {
   it("refuses NUL, other control characters and broken unicode, which the database can't store", () => {
     for (const bad of [{ wanted_roles: ["Nur\u0000se"] }, { wanted_roles: ["Nur\u0007se"] }, { wanted_roles: ["Nurse \ud800"] }]) {
-      const parsed = confirm(bad);
+      const parsed = parseWith(bad);
       assert.equal(parsed.success, false, JSON.stringify(bad));
       assert.match(validationMessage(parsed.error!), /control characters/);
     }
   });
 
   it("keeps a role to one line and 100 characters", () => {
-    assert.deepEqual(confirm({ wanted_roles: ["Nurse\tICU"] }).data?.wanted_roles, ["Nurse ICU"]);
-    assert.equal(confirm({ wanted_roles: ["x".repeat(101)] }).success, false);
-    assert.equal(confirm({ wanted_roles: ["Café manager 👩‍🍳"] }).success, true);
+    assert.deepEqual(parseWith({ wanted_roles: ["Nurse\tICU"] }).data?.wanted_roles, ["Nurse ICU"]);
+    assert.equal(parseWith({ wanted_roles: ["x".repeat(101)] }).success, false);
+    assert.equal(parseWith({ wanted_roles: ["Café manager 👩‍🍳"] }).success, true);
   });
 });

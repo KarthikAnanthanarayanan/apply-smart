@@ -12,12 +12,34 @@ const { DATABASE_URL } = process.env;
 const PDF = new Uint8Array(Buffer.from("%PDF-1.7\nresume"));
 const PDF_HASH = createHash("sha256").update(PDF).digest("hex");
 
+const client = new pg.Client({ connectionString: DATABASE_URL });
+const users: string[] = [];
+const realFetch = globalThis.fetch;
+
+const newUser = async () => {
+  const user = randomUUID();
+  users.push(user);
+  await client.query("insert into auth.users (id, email) values ($1, $2)", [user, `${user}@example.test`]);
+  await client.query("insert into profiles (id) values ($1)", [user]);
+  return user;
+};
+// A resume of the user's, uploaded age ago.
+const stored = async (user: string, status: string, hash = PDF_HASH, age = "1 hour", name = "Resume.pdf") =>
+  (
+    await client.query<{ id: string }>(
+      `insert into resumes (user_id, file_path, file_hash, uploaded_at, parse_status)
+       values ($1, $2, $3, now() - $4::interval, $5) returning id`,
+      [user, `${user}/${name}`, hash, age, status],
+    )
+  ).rows[0]!.id;
+const rows = async (user: string) => {
+  const sql = "select id, parse_status from resumes where user_id = $1 order by uploaded_at";
+  return (await client.query<{ id: string; parse_status: string }>(sql, [user])).rows;
+};
+const isStored = async (path: string) => (await downloadResumeFile(path)) !== null;
+
 // Against the database and Storage, each test with a user of its own, deleted after with their files.
 describe("uploadResume", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () => {
-  const client = new pg.Client({ connectionString: DATABASE_URL });
-  const users: string[] = [];
-  const realFetch = globalThis.fetch;
-
   before(() => client.connect());
   afterEach(() => {
     globalThis.fetch = realFetch;
@@ -30,28 +52,6 @@ describe("uploadResume", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, ()
     await client.query("delete from auth.users where id = any($1::uuid[])", [users]);
     await client.end();
   });
-
-  const newUser = async () => {
-    const user = randomUUID();
-    users.push(user);
-    await client.query("insert into auth.users (id, email) values ($1, $2)", [user, `${user}@example.test`]);
-    await client.query("insert into profiles (id) values ($1)", [user]);
-    return user;
-  };
-  // A resume of the user's, uploaded age ago.
-  const stored = async (user: string, status: string, hash = PDF_HASH, age = "1 hour", name = "Resume.pdf") =>
-    (
-      await client.query<{ id: string }>(
-        `insert into resumes (user_id, file_path, file_hash, uploaded_at, parse_status)
-         values ($1, $2, $3, now() - $4::interval, $5) returning id`,
-        [user, `${user}/${name}`, hash, age, status],
-      )
-    ).rows[0]!.id;
-  const rows = async (user: string) => {
-    const sql = "select id, parse_status from resumes where user_id = $1 order by uploaded_at";
-    return (await client.query<{ id: string; parse_status: string }>(sql, [user])).rows;
-  };
-  const isStored = async (path: string) => (await downloadResumeFile(path)) !== null;
 
   describe("of a file already uploaded", () => {
     it("queues the latest resume's parse again when it's still parsing (its parse may be lost), storing its file again", async () => {
@@ -136,7 +136,10 @@ describe("uploadResume", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, ()
         String(input instanceof Request ? input.url : input).includes("/storage/v1/object/resumes/")
           ? Response.json({ statusCode: "500", error: "Internal", message: "storage is down" }, { status: 500 })
           : realFetch(input, init)) as typeof fetch;
-      await assert.rejects(uploadResume(async () => assert.fail("nothing is queued"), user, PDF, "a.pdf"), /storage is down/);
+      await assert.rejects(
+        uploadResume(async () => assert.fail("nothing is queued"), user, PDF, "a.pdf"),
+        /storage is down/,
+      );
       assert.deepEqual(await rows(user), []);
     });
   });

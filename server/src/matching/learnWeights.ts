@@ -77,20 +77,22 @@ const OFF_THE_LIST = Number.MAX_SAFE_INTEGER;
 // pairs in the wrong order, plus the share of GOOD-OKAY pairs in the wrong order. A tie counts half a mistake, and a
 // mistake whose GOOD job is off the list altogether counts double.
 export function mistakeScore(labelled: { id: string; label: Label }[], places: Map<string, number>): number {
-  const placeOf = (id: string) => places.get(id) ?? OFF_THE_LIST;
   const goods = labelled.filter((job) => job.label === "GOOD");
   let total = 0;
   for (const other of ["BAD", "OKAY"] as const) {
     const others = labelled.filter((job) => job.label === other);
     let mistakes = 0;
     let pairs = 0;
-    for (const good of goods)
+    for (const good of goods) {
+      const goodPlace = places.get(good.id) ?? OFF_THE_LIST;
       for (const job of others) {
         pairs++;
-        const right = placeOf(good.id) < placeOf(job.id) ? 1 : placeOf(good.id) === placeOf(job.id) ? 0.5 : 0;
-        const offTheList = placeOf(good.id) === OFF_THE_LIST;
+        const jobPlace = places.get(job.id) ?? OFF_THE_LIST;
+        const right = goodPlace < jobPlace ? 1 : goodPlace === jobPlace ? 0.5 : 0;
+        const offTheList = goodPlace === OFF_THE_LIST;
         mistakes += (1 - right) * (offTheList ? 2 : 1);
       }
+    }
     if (pairs > 0) total += mistakes / pairs;
   }
   return total;
@@ -98,16 +100,17 @@ export function mistakeScore(labelled: { id: string; label: Label }[], places: M
 
 // ---- Keeping learning safe
 
+function withinReach(value: number, current: number) {
+  const reach = Math.abs(current) * 0.2;
+  return Math.min(current + reach, Math.max(current - reach, value));
+}
+
 // The new weights with each number kept within 20% of the weights in use now, so one retrain can only change the
 // ranking a little. A weight in use now of 0 can't move. A sign-limited weight keeps its sign.
 export function limitEachMove<T extends Pick<MatchFormula, "startingPoint" | "weights">>(
   next: T,
   now: Pick<MatchFormula, "startingPoint" | "weights">,
 ): T {
-  const withinReach = (value: number, current: number) => {
-    const reach = Math.abs(current) * 0.2;
-    return Math.min(current + reach, Math.max(current - reach, value));
-  };
   const weights = { ...next.weights };
   for (const feature of FEATURES) weights[feature] = withinReach(next.weights[feature], now.weights[feature]);
   return keepSigns({ ...next, startingPoint: withinReach(next.startingPoint, now.startingPoint), weights });

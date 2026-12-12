@@ -146,8 +146,11 @@ const LEVEL_FACTS = {
   exec: { level: "senior", leads: "exec" },
 } as const;
 
+function years(n: number) {
+  return plain(`Requirements\n- You must have at least ${n} years of experience in a similar role`);
+}
+
 describe("jobFacts seniority from title words", () => {
-  const years = (n: number) => plain(`Requirements\n- You must have at least ${n} years of experience in a similar role`);
   const noExperience = plain(`About you\n- No experience necessary, full training provided`);
 
   for (const [title, ad, level, why] of [

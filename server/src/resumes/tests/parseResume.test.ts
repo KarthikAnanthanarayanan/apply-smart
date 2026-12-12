@@ -63,11 +63,26 @@ const PROFILE = {
   candidate_name: null,
 };
 
+const client = new pg.Client({ connectionString: DATABASE_URL });
+const user = randomUUID();
+
+// A resume of the user's, still parsing, uploaded at, with the file stored unless it's null.
+const resume = async (name: string, file: Uint8Array | null, uploadedAt = new Date().toISOString()): Promise<ResumeRow> => {
+  const path = `${user}/${name}`;
+  if (file) await uploadResumeFile(path, file, "application/pdf");
+  const { rows } = await client.query<ResumeRow>(
+    `insert into resumes (user_id, file_path, file_hash, uploaded_at, parse_status) values ($1, $2, $3, $4, 'parsing')
+     returning id, user_id, file_path, file_hash, uploaded_at::text, parse_status`,
+    [user, path, randomUUID(), uploadedAt],
+  );
+  return rows[0]!;
+};
+const statusOf = async (row: ResumeRow) =>
+  (await client.query<{ parse_status: string }>("select parse_status from resumes where id = $1", [row.id])).rows[0]?.parse_status;
+const parse = (row: ResumeRow) => quietly(() => parseResume(async () => {}, { userId: user, resumeId: row.id }, false));
+
 // Against the database and Storage: a user's resumes, each with its file stored, parsed with Gemini's answers stubbed.
 describe("parseResume", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () => {
-  const client = new pg.Client({ connectionString: DATABASE_URL });
-  const user = randomUUID();
-
   before(async () => {
     await client.connect();
     await client.query("insert into auth.users (id, email) values ($1, $2)", [user, `${user}@example.test`]);
@@ -80,21 +95,6 @@ describe("parseResume", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
     await client.query("delete from auth.users where id = $1", [user]);
     await client.end();
   });
-
-  // A resume of the user's, still parsing, uploaded at, with the file stored unless it's null.
-  const resume = async (name: string, file: Uint8Array | null, uploadedAt = new Date().toISOString()): Promise<ResumeRow> => {
-    const path = `${user}/${name}`;
-    if (file) await uploadResumeFile(path, file, "application/pdf");
-    const { rows } = await client.query<ResumeRow>(
-      `insert into resumes (user_id, file_path, file_hash, uploaded_at, parse_status) values ($1, $2, $3, $4, 'parsing')
-       returning id, user_id, file_path, file_hash, uploaded_at::text, parse_status`,
-      [user, path, randomUUID(), uploadedAt],
-    );
-    return rows[0]!;
-  };
-  const statusOf = async (row: ResumeRow) =>
-    (await client.query<{ parse_status: string }>("select parse_status from resumes where id = $1", [row.id])).rows[0]?.parse_status;
-  const parse = (row: ResumeRow) => quietly(() => parseResume(async () => {}, { userId: user, resumeId: row.id }, false));
 
   it("deletes the file once its parse is saved, keeping only the parse and the file's path for its name", async () => {
     const calls = gemini(() => answerWith(PROFILE));
@@ -151,22 +151,23 @@ describe("parseResume", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () 
   });
 });
 
+const parsed = (graduationYear: number, roles: string[]) => ({
+  summary: "Studies computer science.",
+  level: "entry",
+  years_experience: 0,
+  suggested_roles: roles,
+  skills: [],
+  experience: [],
+  education: [{ qualification: "Bachelor of Computer Science", institution: null, graduation_year: graduationYear, completed: false }],
+  projects: [],
+  candidate_name: null,
+});
+const roles = async (graduationYear: number, suggested: string[]) => {
+  gemini(() => answerWith(parsed(graduationYear, suggested)));
+  return (await readProfile("Resume: ...")).suggested_roles;
+};
+
 describe("a student's suggested roles", () => {
-  const parsed = (graduationYear: number, roles: string[]) => ({
-    summary: "Studies computer science.",
-    level: "entry",
-    years_experience: 0,
-    suggested_roles: roles,
-    skills: [],
-    experience: [],
-    education: [{ qualification: "Bachelor of Computer Science", institution: null, graduation_year: graduationYear, completed: false }],
-    projects: [],
-    candidate_name: null,
-  });
-  const roles = async (graduationYear: number, suggested: string[]) => {
-    gemini(() => answerWith(parsed(graduationYear, suggested)));
-    return (await readProfile("Resume: ...")).suggested_roles;
-  };
   const thisAcademicYear = academicYear(new Date());
 
   it("are internships only, more than a year from finishing: a plain, graduate or junior title becomes its internship", async () => {

@@ -10,6 +10,22 @@ const MAX_SEEN = 50; // job ids in one POST /matches/seen
 
 const SeenSchema = z.object({ jobIds: z.array(z.uuid()).min(1).max(MAX_SEEN) });
 
+// Marks the user's own match applied (POST) or moves it back to their open matches (DELETE).
+const setApplied = (deps: ApiDeps, applied: boolean) => async (c: Context<ApiEnv>) => {
+  const jobId = z.uuid().safeParse(c.req.param("jobId"));
+  if (!jobId.success) return c.json({ error: "jobId must be a job's id." }, 400);
+  const userId = c.get("userId");
+  const appliedAt = await deps.setApplied(userId, jobId.data, applied);
+  if (appliedAt === undefined) return c.json({ error: "That job is no longer open." }, 404);
+  // Apply takes a job out of Yours and Undo or Move back puts one in: a scoring run tops Yours back up to its size
+  // rule (or trims it) at once. A failure to queue it is logged.
+  await deps.topUpYours(userId).catch((err: unknown) => console.error("Queueing a top-up of Yours failed:", err));
+  // An apply is recorded for retraining (an Undo or Move back only clears applied_at); a failure is logged and never
+  // fails the move.
+  if (applied) await deps.feedback.applied(userId, jobId.data).catch((err: unknown) => console.error("Recording an apply failed:", err));
+  return c.json({ jobId: jobId.data, appliedAt });
+};
+
 export function matchesRoutes(deps: ApiDeps): Hono<ApiEnv> {
   const routes = new Hono<ApiEnv>();
 
@@ -31,24 +47,9 @@ export function matchesRoutes(deps: ApiDeps): Hono<ApiEnv> {
     return c.json({ jobs: page.jobs, nextCursor: page.nextCursor });
   });
 
-  // Marks the user's own match applied (POST) or moves it back to their open matches (DELETE).
   const appliedRate = rateLimit({ name: "applied", limit: 120, windowMs: 60_000 });
-  const setApplied = (applied: boolean) => async (c: Context<ApiEnv>) => {
-    const jobId = z.uuid().safeParse(c.req.param("jobId"));
-    if (!jobId.success) return c.json({ error: "jobId must be a job's id." }, 400);
-    const userId = c.get("userId");
-    const appliedAt = await deps.setApplied(userId, jobId.data, applied);
-    if (appliedAt === undefined) return c.json({ error: "That job is no longer open." }, 404);
-    // Apply takes a job out of Yours and Undo or Move back puts one in: a scoring run tops Yours back up to its size
-    // rule (or trims it) at once. A failure to queue it is logged.
-    await deps.topUpYours(userId).catch((err: unknown) => console.error("Queueing a top-up of Yours failed:", err));
-    // An apply is recorded for retraining (an Undo or Move back only clears applied_at); a failure is logged and never
-    // fails the move.
-    if (applied) await deps.feedback.applied(userId, jobId.data).catch((err: unknown) => console.error("Recording an apply failed:", err));
-    return c.json({ jobId: jobId.data, appliedAt });
-  };
-  routes.post("/matches/:jobId/applied", appliedRate, setApplied(true));
-  routes.delete("/matches/:jobId/applied", appliedRate, setApplied(false));
+  routes.post("/matches/:jobId/applied", appliedRate, setApplied(deps, true));
+  routes.delete("/matches/:jobId/applied", appliedRate, setApplied(deps, false));
 
   // The jobs of Yours the user has just seen (in its top 20, at least half on screen for 800ms, each once a session),
   // sent in batches by the page. Only jobs in the top 20 of the user's own Yours list are recorded.

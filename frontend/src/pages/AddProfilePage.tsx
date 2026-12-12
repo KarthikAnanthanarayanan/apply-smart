@@ -34,23 +34,6 @@ export function AddProfilePage({
     return () => clearTimeout(timer);
   }, [open, closing]);
 
-  const toggle = () => {
-    if (!open) {
-      openedByHand.current = true;
-      setOpen(true);
-      return;
-    }
-    if (stillMotion()) {
-      setOpen(false);
-      return;
-    }
-    setClosing(true);
-    setTimeout(() => {
-      setOpen(false);
-      setClosing(false);
-    }, 160);
-  };
-
   return (
     <section className="profile" aria-labelledby="ap-h">
       <div className="card">
@@ -66,7 +49,28 @@ export function AddProfilePage({
             Choose your resume
             <input type="file" className="sr" accept={RESUME_ACCEPT} onChange={onFile} />
           </label>
-          <button type="button" className="textbtn" aria-expanded={open} aria-controls="basics" onClick={toggle}>
+          <button
+            type="button"
+            className="textbtn"
+            aria-expanded={open}
+            aria-controls="basics"
+            onClick={() => {
+              if (!open) {
+                openedByHand.current = true;
+                setOpen(true);
+                return;
+              }
+              if (stillMotion()) {
+                setOpen(false);
+                return;
+              }
+              setClosing(true);
+              setTimeout(() => {
+                setOpen(false);
+                setClosing(false);
+              }, 160);
+            }}
+          >
             {open ? "Hide the basics" : "No resume handy? Fill in the basics"}
           </button>
         </div>

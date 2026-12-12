@@ -6,6 +6,66 @@ const played = new Set<string>();
 const widths = new Map<string, number>();
 let canvas: CanvasRenderingContext2D | null = null;
 
+type Run = {
+  shown: string;
+  target: string;
+  index: number;
+  mode: "type" | "hold" | "delete";
+  done: boolean;
+  state: string;
+  lines: string[];
+  settle: boolean;
+};
+type SetFrame = (frame: Pick<Run, "shown" | "mode" | "done">) => void;
+
+function paint(r: Run, setFrame: SetFrame) {
+  setFrame({ shown: r.shown, mode: r.mode, done: r.done });
+}
+
+function tick(r: Run, setFrame: SetFrame, timer: { id?: ReturnType<typeof setTimeout> }) {
+  if (r.mode === "delete") {
+    const next = r.lines[r.index % r.lines.length] ?? "";
+    if (r.shown && !next.startsWith(r.shown)) {
+      r.shown = r.shown.slice(0, -1);
+      paint(r, setFrame);
+      timer.id = setTimeout(() => tick(r, setFrame, timer), 20);
+      return;
+    }
+    r.mode = "type";
+    r.target = next;
+    paint(r, setFrame);
+    timer.id = setTimeout(() => tick(r, setFrame, timer), 160);
+    return;
+  }
+  if (r.mode === "type") {
+    if (!r.target.startsWith(r.shown)) {
+      r.mode = "delete";
+      tick(r, setFrame, timer);
+      return;
+    }
+    if (r.shown.length < r.target.length) {
+      r.shown = r.target.slice(0, r.shown.length + 1);
+      paint(r, setFrame);
+      const typed = r.shown.slice(-1);
+      timer.id = setTimeout(() => tick(r, setFrame, timer), typed === "," ? 150 : typed === " " ? 50 : 28 + Math.random() * 26);
+      return;
+    }
+    r.mode = "hold";
+    if (r.settle && r.index === r.lines.length - 1) {
+      r.done = true;
+      played.add(r.state);
+      paint(r, setFrame);
+      return;
+    }
+    paint(r, setFrame);
+    timer.id = setTimeout(() => tick(r, setFrame, timer), r.index % r.lines.length === 0 ? 2100 : 1800);
+    return;
+  }
+  r.index = (r.index + 1) % r.lines.length;
+  r.mode = "delete";
+  tick(r, setFrame, timer);
+}
+
 // A heading that types a line, holds it, deletes back to what the next line shares and types the rest. It plays a
 // state once and settles on its last line. It stays on one line: its size comes from the longest line, so nothing
 // under it moves as it types. Screen readers get one steady line (the last, or the first while it keeps going), and
@@ -27,11 +87,11 @@ export function Typewriter({
   const still = stillMotion();
   const heading = useRef<HTMLHeadingElement>(null);
   const seen = played.has(state);
-  const run = useRef({
+  const run = useRef<Run>({
     shown: seen ? steady : "",
     target: "",
     index: 0,
-    mode: (seen ? "hold" : "type") as "type" | "hold" | "delete",
+    mode: seen ? "hold" : "type",
     done: seen,
     state: "",
     lines,
@@ -72,23 +132,29 @@ export function Typewriter({
 
   useEffect(() => {
     let raf = 0;
-    const onResize = () => {
-      if (raf) return;
-      raf = requestAnimationFrame(() => {
-        raf = 0;
+    const listening = new AbortController();
+    window.addEventListener(
+      "resize",
+      () => {
+        if (raf) return;
+        raf = requestAnimationFrame(() => {
+          raf = 0;
+          fit();
+        });
+      },
+      { passive: true, signal: listening.signal },
+    );
+    document.fonts?.addEventListener(
+      "loadingdone",
+      () => {
+        widths.clear();
         fit();
-      });
-    };
-    const onFonts = () => {
-      widths.clear();
-      fit();
-    };
-    window.addEventListener("resize", onResize, { passive: true });
-    document.fonts?.addEventListener("loadingdone", onFonts);
+      },
+      { signal: listening.signal },
+    );
     void document.fonts?.ready.then(fit);
     return () => {
-      window.removeEventListener("resize", onResize);
-      document.fonts?.removeEventListener("loadingdone", onFonts);
+      listening.abort();
       cancelAnimationFrame(raf);
     };
   }, [fit]);
@@ -96,51 +162,7 @@ export function Typewriter({
   useEffect(() => {
     if (still) return;
     const r = run.current;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const paint = () => setFrame({ shown: r.shown, mode: r.mode, done: r.done });
-    const tick = () => {
-      if (r.mode === "delete") {
-        const next = r.lines[r.index % r.lines.length] ?? "";
-        if (r.shown && !next.startsWith(r.shown)) {
-          r.shown = r.shown.slice(0, -1);
-          paint();
-          timer = setTimeout(tick, 20);
-          return;
-        }
-        r.mode = "type";
-        r.target = next;
-        paint();
-        timer = setTimeout(tick, 160);
-        return;
-      }
-      if (r.mode === "type") {
-        if (!r.target.startsWith(r.shown)) {
-          r.mode = "delete";
-          tick();
-          return;
-        }
-        if (r.shown.length < r.target.length) {
-          r.shown = r.target.slice(0, r.shown.length + 1);
-          paint();
-          const typed = r.shown.slice(-1);
-          timer = setTimeout(tick, typed === "," ? 150 : typed === " " ? 50 : 28 + Math.random() * 26);
-          return;
-        }
-        r.mode = "hold";
-        if (r.settle && r.index === r.lines.length - 1) {
-          r.done = true;
-          played.add(r.state);
-          paint();
-          return;
-        }
-        paint();
-        timer = setTimeout(tick, r.index % r.lines.length === 0 ? 2100 : 1800);
-        return;
-      }
-      r.index = (r.index + 1) % r.lines.length;
-      r.mode = "delete";
-      tick();
-    };
+    const timer: { id?: ReturnType<typeof setTimeout> } = {};
     if (r.state !== state) {
       r.state = state;
       if (played.has(state)) {
@@ -148,7 +170,7 @@ export function Typewriter({
         r.shown = r.lines[r.index] ?? "";
         r.mode = "hold";
         r.done = true;
-        paint();
+        paint(r, setFrame);
         return;
       }
       r.index = 0;
@@ -156,8 +178,8 @@ export function Typewriter({
       r.mode = r.shown ? "delete" : "type";
       r.done = false;
     }
-    if (!r.done) tick();
-    return () => clearTimeout(timer);
+    if (!r.done) tick(r, setFrame, timer);
+    return () => clearTimeout(timer.id);
   }, [state, still]);
 
   const busy = !still && frame.mode !== "hold";

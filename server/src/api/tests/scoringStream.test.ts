@@ -4,7 +4,7 @@ import type { Match } from "../../matching/listMatches.js";
 import type { ScoringEvent } from "../../matching/scoringEvents.js";
 import { createApp } from "../app.js";
 import { addressReader } from "../clientAddress.js";
-import { RUN_FAILED, ScoringRelay, type ScoringStreamDeps } from "../scoringStream.js";
+import { RUN_FAILED, ScoringRelay } from "../scoringStream.js";
 
 const COUNTS = { yours: 260, more: 640, applied: 2 };
 
@@ -19,49 +19,54 @@ type Sent = ScoringEvent extends infer E
     : never
   : never;
 
-function setup(over: Partial<ScoringStreamDeps> = {}) {
-  const relay = new ScoringRelay();
-  const loads: string[][] = [];
-  let scoring = true;
-  let failed = false;
-  const scoringDeps: ScoringStreamDeps = {
-    runs: relay,
-    isScoring: async () => scoring,
-    lastRunFailed: async () => failed,
-    matchCards: async (_userId, jobIds) => {
-      loads.push(jobIds);
-      return jobIds.map(card).sort((a, b) => b.matchScore! - a.matchScore!);
-    },
-    countMatchViews: async () => COUNTS,
-    ...over,
-  };
-  const app = createApp({
-    userIdFromToken: async (token) => (token === "alice-token" ? "alice" : null),
-    loadResumeStatus: async () => null,
-    uploadResume: async () => ({ ok: true, resumeId: "r", status: "parsing" }),
-    confirmProfile: async () => ({ ok: true, unmappedRoles: [], errors: [] }),
-    listMatches: async () => ({ ok: true, matches: [], nextCursor: null, counts: COUNTS }),
-    listOtherJobs: async () => ({ ok: true, jobs: [], nextCursor: null, total: null }),
-    setApplied: async () => undefined,
-    topUpYours: async () => {},
-    feedback: { seen: async () => 0, applied: async () => {} },
-    loadProfile: async () => ({ profile: null, matches: 0, scoring: false }),
-    scoring: scoringDeps,
-    listFeed: async () => ({ ok: true, jobs: [], nextCursor: null, total: 0 }),
-    loadStats: async () => ({ jobs: 3, employers: 2, workModes: [], employmentTypes: [] }),
-    clientAddress: addressReader(0),
-  });
-  const send = (event: Sent) => relay.handle({ userId: "alice", runId: "run-1", ...event } as ScoringEvent);
-  return {
-    relay,
-    loads,
-    send,
-    end: (didFail = false) => {
-      scoring = false;
-      failed = didFail;
-    },
-    open: (token = "alice-token") => app.request("/api/v1/matches/stream", { headers: { authorization: `Bearer ${token}` } }),
-  };
+// The stream route over a relay the test sends a worker's events to, with fakes for the run's state and match cards.
+class Stream {
+  readonly relay = new ScoringRelay();
+  readonly loads: string[][] = [];
+  scoring = true;
+  failed = false;
+  readonly app: ReturnType<typeof createApp>;
+
+  constructor() {
+    this.app = createApp({
+      userIdFromToken: async (token) => (token === "alice-token" ? "alice" : null),
+      loadResumeStatus: async () => null,
+      uploadResume: async () => ({ ok: true, resumeId: "r", status: "parsing" }),
+      confirmProfile: async () => ({ ok: true, unmappedRoles: [], errors: [] }),
+      listMatches: async () => ({ ok: true, matches: [], nextCursor: null, counts: COUNTS }),
+      listOtherJobs: async () => ({ ok: true, jobs: [], nextCursor: null, total: null }),
+      setApplied: async () => undefined,
+      topUpYours: async () => {},
+      feedback: { seen: async () => 0, applied: async () => {} },
+      loadProfile: async () => ({ profile: null, matches: 0, scoring: false }),
+      scoring: {
+        runs: this.relay,
+        isScoring: async () => this.scoring,
+        lastRunFailed: async () => this.failed,
+        matchCards: async (_userId, jobIds) => {
+          this.loads.push(jobIds);
+          return jobIds.map(card).sort((a, b) => b.matchScore! - a.matchScore!);
+        },
+        countMatchViews: async () => COUNTS,
+      },
+      listFeed: async () => ({ ok: true, jobs: [], nextCursor: null, total: 0 }),
+      loadStats: async () => ({ jobs: 3, employers: 2, workModes: [], employmentTypes: [] }),
+      clientAddress: addressReader(0),
+    });
+  }
+
+  send(event: Sent) {
+    return this.relay.handle({ userId: "alice", runId: "run-1", ...event } as ScoringEvent);
+  }
+
+  end(didFail = false) {
+    this.scoring = false;
+    this.failed = didFail;
+  }
+
+  open(token = "alice-token") {
+    return this.app.request("/api/v1/matches/stream", { headers: { authorization: `Bearer ${token}` } });
+  }
 }
 
 interface Received {
@@ -99,12 +104,12 @@ const shape = (events: Received[]) =>
 
 describe("GET /api/v1/matches/stream", () => {
   it("needs a token", async () => {
-    const res = await setup().open("forged");
+    const res = await new Stream().open("forged");
     assert.equal(res.status, 401);
   });
 
   it("sends done with the counts straight away when no run is going", async () => {
-    const s = setup();
+    const s = new Stream();
     s.end();
     const res = await s.open();
     assert.equal(res.status, 200);
@@ -114,7 +119,7 @@ describe("GET /api/v1/matches/stream", () => {
   });
 
   it("streams a run: progress, the best 30 first, the rest as saved, best first in each event, then done and closes", async () => {
-    const s = setup();
+    const s = new Stream();
     const res = await s.open();
     await tick(20);
     s.send({ kind: "progress", scored: 0, total: 900, found: 0 });
@@ -135,7 +140,7 @@ describe("GET /api/v1/matches/stream", () => {
   });
 
   it("sends the run's last progress before done once 250ms have passed", async () => {
-    const s = setup();
+    const s = new Stream();
     const res = await s.open();
     await tick(20);
     s.send({ kind: "progress", scored: 0, total: 900, found: 0 });
@@ -155,7 +160,7 @@ describe("GET /api/v1/matches/stream", () => {
   });
 
   it("sends progress at most every 250ms", async () => {
-    const s = setup();
+    const s = new Stream();
     const res = await s.open();
     await tick(20);
     const sending = (async () => {
@@ -179,7 +184,7 @@ describe("GET /api/v1/matches/stream", () => {
   });
 
   it("gives a stream joining a run going its progress and the matches saved so far, then the rest live, each once", async () => {
-    const s = setup();
+    const s = new Stream();
     s.send({ kind: "progress", scored: 0, total: 900, found: 0 });
     s.send({ kind: "saved", jobIds: ids(0, 30) });
     s.send({ kind: "saved", jobIds: ids(30, 40) });
@@ -197,7 +202,7 @@ describe("GET /api/v1/matches/stream", () => {
   });
 
   it("sends a calm sentence when the run fails, and closes", async () => {
-    const s = setup();
+    const s = new Stream();
     const res = await s.open();
     await tick(20);
     s.send({ kind: "progress", scored: 0, total: 900, found: 0 });
@@ -211,7 +216,7 @@ describe("GET /api/v1/matches/stream", () => {
 
   it("ends by pg-boss's account when the run's last event never comes", async () => {
     for (const failed of [false, true]) {
-      const s = setup();
+      const s = new Stream();
       const res = await s.open();
       await tick(20);
       s.send({ kind: "progress", scored: 0, total: 900, found: 0 });
@@ -221,7 +226,7 @@ describe("GET /api/v1/matches/stream", () => {
   });
 
   it("only hears its own user's run", async () => {
-    const s = setup();
+    const s = new Stream();
     const res = await s.open();
     await tick(20);
     s.send({ userId: "bob", kind: "saved", jobIds: ids(0, 5) });
@@ -233,7 +238,7 @@ describe("GET /api/v1/matches/stream", () => {
   });
 
   it("stops listening when the client goes", async () => {
-    const s = setup();
+    const s = new Stream();
     const res = await s.open();
     await tick(20);
     await res.body!.cancel();

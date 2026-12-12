@@ -155,7 +155,7 @@ export function cleanName(value: unknown): string | null {
 }
 
 // The content of an HTML page's <meta property="og:title"> (or name=), or null.
-export function metaContent(html: string, property: string): string | null {
+function metaContent(html: string, property: string): string | null {
   const escaped = property.replace(/[.:]/g, "\\$&");
   const tag = html.match(new RegExp(`<meta[^>]+(?:property|name)=["']${escaped}["'][^>]*>`, "i"))?.[0];
   return tag?.match(/content=(["'])(.*?)\1/i)?.[2] ?? null;
@@ -166,7 +166,7 @@ export function pageTitle(html: string): string | null {
   return html.match(/<title[^>]*>([^<]*)<\/title>/i)?.[1] ?? null;
 }
 
-export const MAX_NAME_WORDS = 6;
+const MAX_NAME_WORDS = 6;
 
 // The first run of words in texts that spells key ("Shell Energy" for "shellenergy"), or with prefix, the longest that
 // spells at least MIN_PREFIX characters of its start ("Teneo" for "teneolinkedin"). Null when none does.
@@ -209,6 +209,6 @@ export function wordKey(word: string): string {
 }
 
 // "Welcome to Simpro!" matched "Simpro!", and "Abbott's" is "Abbott".
-export function trimPunctuation(name: string): string {
+function trimPunctuation(name: string): string {
   return name.replace(/['’]s$/i, "").replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N})]+$/gu, "");
 }

@@ -8,18 +8,18 @@ import { listenForScoring, scoreAndTell, type ScoringEvent } from "../scoringEve
 
 const { DATABASE_URL } = process.env;
 
-describe("scoring events", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () => {
-  const client = new pg.Client({ connectionString: DATABASE_URL });
-  const runId = randomUUID();
-  const heard: ScoringEvent[] = [];
-  let listener: ReturnType<typeof listenForScoring>;
-  const notify = (payload: string) => client.query("select pg_notify('scoring', $1)", [payload]);
-  // What's been heard by the time the events sent so far arrive.
-  const heardSoFar = async (count: number) => {
-    for (let i = 0; i < 50 && heard.length < count; i++) await new Promise((resolve) => setTimeout(resolve, 20));
-    return heard.splice(0);
-  };
+const client = new pg.Client({ connectionString: DATABASE_URL });
+const runId = randomUUID();
+const heard: ScoringEvent[] = [];
+let listener: ReturnType<typeof listenForScoring>;
+const notify = (payload: string) => client.query("select pg_notify('scoring', $1)", [payload]);
+// What's been heard by the time the events sent so far arrive.
+const heardSoFar = async (count: number) => {
+  for (let i = 0; i < 50 && heard.length < count; i++) await new Promise((resolve) => setTimeout(resolve, 20));
+  return heard.splice(0);
+};
 
+describe("scoring events", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () => {
   before(async () => {
     await client.connect();
     listener = listenForScoring((event) => event.runId === runId && heard.push(event));

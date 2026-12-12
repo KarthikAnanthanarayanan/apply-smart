@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { admin, signInAs } from "./session";
 
 // A made-up resume for the tests to upload and parse.
@@ -66,6 +66,17 @@ async function feedbackOf(jobId: string) {
   return { row: rows.find((r) => r.job_id === jobId) ?? null, seen: rows.filter((r) => r.seen_count > 0).length };
 }
 
+// Apply opens the job's page in a new tab and moves the job to Applied.
+async function applyFirst(page: Page) {
+  const opened = page.context().waitForEvent("page");
+  await page
+    .locator("article.job")
+    .first()
+    .getByRole("link", { name: /^Apply/ })
+    .click();
+  await (await opened).close();
+}
+
 // Against the real local API, worker, database and Gemini (the resume parse and the embeddings when the profile is
 // confirmed); scoring streams to the page. Moving a job shows at once, and what the user sees and does is recorded.
 test("a visitor browses, signs in, adds a resume, gets scored matches, clicks Apply and undoes, edits the profile, signs out and logs in again", async ({
@@ -123,17 +134,7 @@ test("a visitor browses, signs in, adds a resume, gets scored matches, clicks Ap
   await page.waitForTimeout(1_000); // the top jobs on screen long enough to count as seen
   const firstTitle = (await page.locator("article.job h3").first().textContent())!;
   const firstId = (await page.locator("article.job").first().getAttribute("data-id"))!;
-  // Apply opens the job's page in a new tab and moves the job to Applied.
-  const applyFirst = async () => {
-    const opened = page.context().waitForEvent("page");
-    await page
-      .locator("article.job")
-      .first()
-      .getByRole("link", { name: /^Apply/ })
-      .click();
-    await (await opened).close();
-  };
-  await applyFirst();
+  await applyFirst(page);
   const toast = page.getByRole("status").filter({ hasText: "Saved to Applied." });
   await expect(toast).toBeVisible();
   // By its id: other jobs can have the same title ("Electrician").
@@ -141,7 +142,7 @@ test("a visitor browses, signs in, adds a resume, gets scored matches, clicks Ap
   await toast.getByRole("button", { name: "Undo" }).click();
   await expect(page.locator("article.job").first()).toHaveAttribute("data-id", firstId, { timeout: 1_000 });
   await expect.poll(async () => (await feedbackOf(firstId)).row?.outcome).toBe(0); // Undo clears the apply
-  await applyFirst();
+  await applyFirst(page);
   await page.getByRole("tab", { name: "Applied" }).click(); // leaving Yours sends the jobs seen there
   await expect
     .poll(async () => feedbackOf(firstId))

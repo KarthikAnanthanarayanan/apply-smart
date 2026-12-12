@@ -17,8 +17,9 @@ function serveWorkable(respond: (account: string) => Response): string[] {
 const sydneyJob = { shortcode: "E6B", title: "Nurse", city: "Sydney", country: "Australia" };
 const account = (name: string | null) => Response.json({ name, jobs: [sydneyJob] });
 
+const candidate = (id: string) => ({ job_board: "workable" as const, company_board_id: id });
+
 describe("verifyCandidates", () => {
-  const candidate = (id: string) => ({ job_board: "workable" as const, company_board_id: id });
   const realFetch = globalThis.fetch;
   afterEach(() => {
     globalThis.fetch = realFetch;
@@ -31,11 +32,12 @@ describe("verifyCandidates", () => {
   });
 });
 
+function respond(body: Buffer) {
+  globalThis.fetch = (async () => new Response(new Uint8Array(body), { status: 206 })) as typeof fetch;
+}
+
 describe("readBlock", () => {
   const block = { key: "com,lever,jobs)/", file: "cdx-00001.gz", offset: 0, length: 10 };
-  const respond = (body: Buffer) => {
-    globalThis.fetch = (async () => new Response(new Uint8Array(body), { status: 206 })) as typeof fetch;
-  };
   const realFetch = globalThis.fetch;
 
   it("reads the urls under every source's prefix, with that source's job board", async () => {

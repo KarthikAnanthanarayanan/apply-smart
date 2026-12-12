@@ -15,14 +15,14 @@ const row = (over: Partial<FeedbackRow>): FeedbackRow => ({
   ...over,
 });
 
-describe("what users did, as lessons", () => {
-  // The lessons of job j1 for a user who also has a GOOD and a BAD, so their lessons are kept.
-  const others = [row({ job_id: "bad", outcome: 0, seen_count: 2, best_pos: 1 }), row({ job_id: "good", outcome: 1, best_pos: 1 })];
-  const lessonsOf = (over: Partial<FeedbackRow>) =>
-    lessonsByUser([...others, row(over)], NOW)
-      .get("u1")
-      ?.filter((lesson) => lesson.jobId === "j1");
+// The lessons of job j1 for a user who also has a GOOD and a BAD, so their lessons are kept.
+const others = [row({ job_id: "bad", outcome: 0, seen_count: 2, best_pos: 1 }), row({ job_id: "good", outcome: 1, best_pos: 1 })];
+const lessonsOf = (over: Partial<FeedbackRow>) =>
+  lessonsByUser([...others, row(over)], NOW)
+    .get("u1")
+    ?.filter((lesson) => lesson.jobId === "j1");
 
+describe("what users did, as lessons", () => {
   it("makes an apply kept GOOD, weighted by how far down it was found", () => {
     assert.deepEqual(
       lessonsOf({ outcome: 1, best_pos: 1 })?.map((lesson) => [lesson.label, lesson.weight]),
@@ -42,9 +42,9 @@ describe("what users did, as lessons", () => {
   });
 });
 
-describe("safety guards", () => {
-  const at = (seconds: number) => new Date(Date.UTC(2026, 11, 1, 0, 0, seconds));
+const at = (seconds: number) => new Date(Date.UTC(2026, 11, 1, 0, 0, seconds));
 
+describe("safety guards", () => {
   it("drops applies made in a burst (more than 3 within a minute), keeping spaced-out ones", () => {
     const rows = [0, 10, 20, 30, 300].map((s, i) => row({ job_id: `j${i}`, updated_at: at(s) }));
     assert.deepEqual([...appliesInABurst(rows)].sort(), ["j0", "j1", "j2", "j3"]);

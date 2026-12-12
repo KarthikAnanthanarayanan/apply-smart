@@ -3,9 +3,9 @@ import { describe, it } from "node:test";
 import { saysApplicationsClosed } from "../notAnOpening.js";
 import { DAY_MS } from "../../../shared/time.js";
 
-describe("saysApplicationsClosed", () => {
-  const html = (text: string) => ({ content: `&lt;p&gt;${text}&lt;/p&gt;` }); // Greenhouse, escaped once more
+const html = (text: string) => ({ content: `&lt;p&gt;${text}&lt;/p&gt;` }); // Greenhouse, escaped once more
 
+describe("saysApplicationsClosed", () => {
   it("finds an ad that says applications are closed or the role is filled", () => {
     assert.equal(
       saysApplicationsClosed(html("Please note, our formal applications for Graduate opportunities are currently closed.")),
@@ -32,8 +32,9 @@ describe("saysApplicationsClosed", () => {
   });
 });
 
+const ad = (text: string) => ({ descriptionPlain: text });
+
 describe("saysApplicationsClosed with a closing date", () => {
-  const ad = (text: string) => ({ descriptionPlain: text });
   const yesterday = new Date(Date.now() - DAY_MS).toLocaleDateString("en-AU", { day: "numeric", month: "long", year: "numeric" });
 
   for (const text of [

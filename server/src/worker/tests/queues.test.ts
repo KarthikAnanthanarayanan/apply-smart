@@ -81,6 +81,11 @@ describe("schedules", () => {
   });
 });
 
+// How many jobs of this name pg-boss holds.
+async function jobCount(boss: PgBoss, name: string) {
+  return ((await boss.getDb().executeSql("select count(*)::int as n from pgboss.job where name = $1", [name])).rows[0] as { n: number }).n;
+}
+
 // Two workers (two pg-boss instances) against the database, on throwaway queues that are deleted afterwards.
 describe("queueEmbeddingIfSyncsDone", { skip: !process.env.DATABASE_URL && "DATABASE_URL isn't set" }, () => {
   const suffix = randomUUID().slice(0, 8);
@@ -105,9 +110,6 @@ describe("queueEmbeddingIfSyncsDone", { skip: !process.env.DATABASE_URL && "DATA
     for (const boss of bosses) await boss.stop({ graceful: false });
   });
 
-  const tagJobs = async () =>
-    ((await bosses[0]!.getDb().executeSql("select count(*)::int as n from pgboss.job where name = $1", [tag])).rows[0] as { n: number }).n;
-
   it("queues embedding once when the last two syncs finish together on different workers", async () => {
     await bosses[0]!.insert(sync, [{ data: {} }, { data: {} }]);
     // Each worker takes one job, so both are active before either finishes.
@@ -117,7 +119,7 @@ describe("queueEmbeddingIfSyncsDone", { skip: !process.env.DATABASE_URL && "DATA
       queueEmbeddingIfSyncsDone(bosses[0]!, { ...first, name: sync }, null, [sync], tag),
       queueEmbeddingIfSyncsDone(bosses[1]!, { ...second, name: sync }, new Error("board down"), [sync], tag),
     ]);
-    assert.equal(await tagJobs(), 1);
+    assert.equal(await jobCount(bosses[0]!, tag), 1);
   });
 
   it("waits while another sync is still running", async () => {
@@ -125,7 +127,7 @@ describe("queueEmbeddingIfSyncsDone", { skip: !process.env.DATABASE_URL && "DATA
     await bosses[0]!.insert(sync, [{ data: {} }, { data: {} }]);
     const [[first]] = [await bosses[0]!.fetch(sync)];
     assert.equal(await queueEmbeddingIfSyncsDone(bosses[0]!, { ...first!, name: sync }, null, [sync], tag), false);
-    assert.equal(await tagJobs(), 0);
+    assert.equal(await jobCount(bosses[0]!, tag), 0);
   });
 });
 
@@ -164,6 +166,10 @@ describe("a parse queued", { skip: !process.env.DATABASE_URL && "DATABASE_URL is
     }
   });
 });
+
+function setJobState(boss: PgBoss, jobId: string | null, state: string) {
+  return boss.getDb().executeSql("update pgboss.job set state = $2::pgboss.job_state where id = $1", [jobId, state]);
+}
 
 describe("queueForUser, scoring", { skip: !process.env.DATABASE_URL && "DATABASE_URL isn't set" }, () => {
   const queue = `test-score-${randomUUID().slice(0, 8)}`;
@@ -208,25 +214,26 @@ describe("queueForUser, scoring", { skip: !process.env.DATABASE_URL && "DATABASE
   });
 
   it("says a user's last run failed only while their newest job is the failed one", async () => {
-    const setState = (jobId: string | null, state: string) =>
-      boss.getDb().executeSql("update pgboss.job set state = $2::pgboss.job_state where id = $1", [jobId, state]);
     assert.equal(await newestUserJobFailed(boss.getDb(), queue, "u5"), false, "no run yet");
     const first = await boss.send(queue, { userId: "u5" }, { singletonKey: "user:u5" });
-    await setState(first, "failed");
+    await setJobState(boss, first, "failed");
     assert.equal(await newestUserJobFailed(boss.getDb(), queue, "u5"), true);
     assert.equal(await newestUserJobFailed(boss.getDb(), queue, "u6"), false, "another user's failure");
     const second = await boss.send(queue, { userId: "u5" }, { singletonKey: "user:u5" });
     assert.equal(await newestUserJobFailed(boss.getDb(), queue, "u5"), false, "a run queued after it");
-    await setState(second, "completed");
+    await setJobState(boss, second, "completed");
     assert.equal(await newestUserJobFailed(boss.getDb(), queue, "u5"), false, "a run that finished after it");
   });
 });
 
+// The data of a user's jobs in the queue.
+async function userJobs(boss: PgBoss, queue: string, userId: string) {
+  return (await boss.getDb().executeSql("select data from pgboss.job where name = $1 and data->>'userId' = $2", [queue, userId])).rows;
+}
+
 describe("scoreIfStale", { skip: !process.env.DATABASE_URL && "DATABASE_URL isn't set" }, () => {
   const queue = `test-stale-${randomUUID().slice(0, 8)}`;
   let boss: PgBoss;
-  const jobs = async (userId: string) =>
-    (await boss.getDb().executeSql("select data from pgboss.job where name = $1 and data->>'userId' = $2", [queue, userId])).rows;
 
   before(async () => {
     boss = new PgBoss({ connectionString: process.env.DATABASE_URL!, max: 2, supervise: false, schedule: false });
@@ -242,38 +249,44 @@ describe("scoreIfStale", { skip: !process.env.DATABASE_URL && "DATABASE_URL isn'
 
   it("queues an incremental run for a user whose matches are stale", async () => {
     assert.equal(await scoreIfStale(boss, "s1", async () => true, queue), true);
-    assert.deepEqual(await jobs("s1"), [{ data: { userId: "s1", incremental: true } }]);
+    assert.deepEqual(await userJobs(boss, queue, "s1"), [{ data: { userId: "s1", incremental: true } }]);
   });
 
   it("queues nothing for a user whose matches are up to date", async () => {
     assert.equal(await scoreIfStale(boss, "s2", async () => false, queue), false);
-    assert.deepEqual(await jobs("s2"), []);
+    assert.deepEqual(await userJobs(boss, queue, "s2"), []);
   });
 
   it("queues one run however many tabs open at once, and none while one is queued or going", async () => {
     let checked = 0;
-    const stale = async () => (checked++, true);
-    assert.deepEqual(await Promise.all([1, 2, 3].map(() => scoreIfStale(boss, "s3", stale, queue))), [true, true, true]);
-    assert.equal((await jobs("s3")).length, 1);
+    assert.deepEqual(await Promise.all([1, 2, 3].map(() => scoreIfStale(boss, "s3", async () => (checked++, true), queue))), [
+      true,
+      true,
+      true,
+    ]);
+    assert.equal((await userJobs(boss, queue, "s3")).length, 1);
     const before = checked;
-    assert.equal(await scoreIfStale(boss, "s3", stale, queue), true);
+    assert.equal(await scoreIfStale(boss, "s3", async () => (checked++, true), queue), true);
     assert.equal(checked, before, "a run already queued isn't checked again");
-    assert.equal((await jobs("s3")).length, 1);
+    assert.equal((await userJobs(boss, queue, "s3")).length, 1);
   });
 });
 
-describe("runStep", () => {
-  const attempt = (retryCount: number) => ({ name: "embed-jobs", retryCount, retryLimit: 1 }) as JobWithMetadata<unknown>;
-  const quietly = async (run: () => Promise<void>) => {
-    const error = console.error;
-    console.error = () => {};
-    try {
-      await run();
-    } finally {
-      console.error = error;
-    }
-  };
+function attempt(retryCount: number) {
+  return { name: "embed-jobs", retryCount, retryLimit: 1 } as JobWithMetadata<unknown>;
+}
 
+async function quietly(run: () => Promise<void>) {
+  const error = console.error;
+  console.error = () => {};
+  try {
+    await run();
+  } finally {
+    console.error = error;
+  }
+}
+
+describe("runStep", () => {
   it("queues the next step after the step succeeds", async () => {
     const queued: unknown[] = [];
     await runStep(
@@ -332,6 +345,11 @@ describe("runStep", () => {
   });
 });
 
+// The n of each job, sorted.
+function sortedNs(jobs: { data: object }[]) {
+  return jobs.map((job) => (job.data as { n: number }).n).sort();
+}
+
 // However many workers poll and however many jobs each takes at once, a user is scored, or has a resume parsed, once at
 // a time: their next job waits until the running one is done, retries included, while other users' run.
 describe("one job a user at a time", { skip: !process.env.DATABASE_URL && "DATABASE_URL isn't set" }, () => {
@@ -347,13 +365,12 @@ describe("one job a user at a time", { skip: !process.env.DATABASE_URL && "DATAB
       const [first, second] = workers as [PgBoss, PgBoss];
       const { policy, retryLimit } = QUEUE_SETTINGS[real]!;
       await first.createQueue(queue, { policy, retryLimit, retryDelay: 0 });
-      const n = (jobs: { data: object }[]) => jobs.map((job) => (job.data as { n: number }).n).sort();
       try {
         const running = await first.send(queue, { n: 1 }, { singletonKey: "user:a" });
-        assert.deepEqual(n(await first.fetch(queue, { batchSize: 5 })), [1]);
+        assert.deepEqual(sortedNs(await first.fetch(queue, { batchSize: 5 })), [1]);
         await first.send(queue, { n: 2 }, { singletonKey: "user:a" });
         await first.send(queue, { n: 3 }, { singletonKey: "user:b" });
-        assert.deepEqual(n(await second.fetch(queue, { batchSize: 5 })), [3], "user a's second job waits");
+        assert.deepEqual(sortedNs(await second.fetch(queue, { batchSize: 5 })), [3], "user a's second job waits");
 
         await first.fail(queue, running!, new Error("try again"));
         const next = await second.fetch(queue, { batchSize: 5 });

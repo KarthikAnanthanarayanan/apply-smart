@@ -6,11 +6,25 @@ import pg from "pg";
 
 const { DATABASE_URL } = process.env;
 
+const client = new pg.Client({ connectionString: DATABASE_URL });
+const user = randomUUID();
+
+const add = async (hash: string, limit = 5) =>
+  (await client.query("select * from add_resume($1, $2, $3, $4)", [user, `${user}/${hash}.pdf`, hash, limit])).rows[0] ?? null;
+const rows = async () =>
+  (await client.query("select file_hash, parse_status, gemini_profile from resumes where user_id = $1 order by file_hash", [user])).rows;
+
+// A resume of the user's, uploaded age ago.
+function insert(hash: string, path: string, status: string, age: string) {
+  return client.query(
+    `insert into resumes (user_id, file_path, file_hash, parse_status, gemini_profile, uploaded_at)
+     values ($1, $2, $3, $4, '{"summary": "s"}', now() - $5::interval) returning id`,
+    [user, `${user}/${path}`, hash, status, age],
+  );
+}
+
 // The resume functions of migration 0097 against the database, inside a transaction that is rolled back.
 describe("resume SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () => {
-  const client = new pg.Client({ connectionString: DATABASE_URL });
-  const user = randomUUID();
-
   before(async () => {
     await client.connect();
     await client.query("begin");
@@ -22,11 +36,6 @@ describe("resume SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn't se
     await client.query("rollback");
     await client.end();
   });
-
-  const add = async (hash: string, limit = 5) =>
-    (await client.query("select * from add_resume($1, $2, $3, $4)", [user, `${user}/${hash}.pdf`, hash, limit])).rows[0] ?? null;
-  const rows = async () =>
-    (await client.query("select file_hash, parse_status, gemini_profile from resumes where user_id = $1 order by file_hash", [user])).rows;
 
   it("counts the uploads of the last 24 hours, each a row, against the day's limit", async () => {
     await client.query("savepoint s");
@@ -54,12 +63,6 @@ describe("resume SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn't se
 
   it("retires the resumes before one: deleted after a day, kept failed without their parse until then", async () => {
     await client.query("savepoint s");
-    const insert = (hash: string, path: string, status: string, age: string) =>
-      client.query(
-        `insert into resumes (user_id, file_path, file_hash, parse_status, gemini_profile, uploaded_at)
-         values ($1, $2, $3, $4, '{"summary": "s"}', now() - $5::interval) returning id`,
-        [user, `${user}/${path}`, hash, status, age],
-      );
     await insert("expired", "Old.pdf", "ready", "3 days");
     await insert("recent", "Recent.pdf", "ready", "3 hours");
     await insert("same", "Same.pdf", "failed", "2 hours");

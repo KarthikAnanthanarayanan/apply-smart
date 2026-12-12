@@ -6,15 +6,61 @@ import pg from "pg";
 
 const { DATABASE_URL } = process.env;
 
+const client = new pg.Client({ connectionString: DATABASE_URL });
+const alice = randomUUID();
+const bob = randomUUID();
+const title = `test title ${alice}`;
+const jobs: Record<string, string> = {};
+let company: string;
+
+const list = async (userId: string, limit: number, after: [number, string] | null = null) =>
+  (
+    await client.query<{ job_id: string; match_score: number }>(
+      "select * from list_matches($1, $2, p_after_score => $3, p_after_job_id => $4)",
+      [userId, limit, after?.[0] ?? null, after?.[1] ?? null],
+    )
+  ).rows;
+// Alice's two jobs scoring 70, by job id, highest first.
+const tied = () => [jobs.remote!, jobs.unknown!].sort().reverse();
+
+// Alice's matches in a view, applied ones paged by date.
+async function appliedView(name: string, limit = 10, after: [string, string] | null = null) {
+  return (
+    await client.query<{ job_id: string; applied_at: Date | null }>(
+      "select job_id, applied_at from list_matches($1, $2, $3, p_after_applied_at => $4, p_after_job_id => $5)",
+      [alice, limit, name, after?.[0] ?? null, after?.[1] ?? null],
+    )
+  ).rows;
+}
+
+// The job ids of Alice's matches in a view.
+async function viewIds(name: string) {
+  return (await client.query<{ job_id: string }>("select job_id from list_matches($1, 10, $2)", [alice, name])).rows.map((r) => r.job_id);
+}
+
+// The test's jobs in the feed, leaving out those graded for exclude.
+async function feedIds(exclude: string | null) {
+  return (
+    await client.query<{ job_id: string }>("select job_id from feed_jobs(100000, p_words => $1, p_exclude_user => $2)", [
+      [`(^|\\W)${title}`],
+      exclude,
+    ])
+  ).rows
+    .map((r) => r.job_id)
+    .sort();
+}
+
+async function feedPage(limit: number, after: [Date, string] | null = null) {
+  return (
+    await client.query<{ job_id: string; is_fresh: boolean; posted_at: Date }>(
+      "select job_id, is_fresh, posted_at from feed_jobs($1, $2, $3)",
+      [limit, after?.[0] ?? null, after?.[1] ?? null],
+    )
+  ).rows;
+}
+
 // Runs list_matches and the feed's functions against the database inside a transaction that is rolled back.
 describe("matching SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () => {
-  const client = new pg.Client({ connectionString: DATABASE_URL });
-  const alice = randomUUID();
-  const bob = randomUUID();
-  const title = `test title ${alice}`;
-  const jobs: Record<string, string> = {};
-  let company: string;
-
   before(async () => {
     await client.connect();
     await client.query("begin");
@@ -53,16 +99,6 @@ describe("matching SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn't 
     await client.end();
   });
 
-  const list = async (userId: string, limit: number, after: [number, string] | null = null) =>
-    (
-      await client.query<{ job_id: string; match_score: number }>(
-        "select * from list_matches($1, $2, p_after_score => $3, p_after_job_id => $4)",
-        [userId, limit, after?.[0] ?? null, after?.[1] ?? null],
-      )
-    ).rows;
-  // Alice's two jobs scoring 70, by job id, highest first.
-  const tied = () => [jobs.remote!, jobs.unknown!].sort().reverse();
-
   it("lists only the user's matches, best score first, then by job id", async () => {
     assert.deepEqual(
       (await list(alice, 10)).map((r) => r.job_id),
@@ -90,27 +126,20 @@ describe("matching SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn't 
     try {
       await client.query("update job_matches set applied_at = $3 where user_id = $1 and job_id = $2", [alice, jobs.inState, "2026-12-01"]);
       await client.query("update job_matches set applied_at = $3 where user_id = $1 and job_id = $2", [alice, jobs.remote, "2026-12-02"]);
-      const view = async (name: string, limit = 10, after: [string, string] | null = null) =>
-        (
-          await client.query<{ job_id: string; applied_at: Date | null }>(
-            "select job_id, applied_at from list_matches($1, $2, $3, p_after_applied_at => $4, p_after_job_id => $5)",
-            [alice, limit, name, after?.[0] ?? null, after?.[1] ?? null],
-          )
-        ).rows;
       assert.deepEqual(
-        (await view("open")).map((r) => r.job_id),
+        (await appliedView("open")).map((r) => r.job_id),
         [jobs.unknown],
       );
       assert.deepEqual(
-        (await view("applied")).map((r) => r.job_id),
+        (await appliedView("applied")).map((r) => r.job_id),
         [jobs.remote, jobs.inState],
       );
-      const [first] = await view("applied", 1);
+      const [first] = await appliedView("applied", 1);
       assert.deepEqual(
-        (await view("applied", 10, [first!.applied_at!.toISOString(), first!.job_id])).map((r) => r.job_id),
+        (await appliedView("applied", 10, [first!.applied_at!.toISOString(), first!.job_id])).map((r) => r.job_id),
         [jobs.inState],
       );
-      assert.deepEqual(await view("anything else"), []);
+      assert.deepEqual(await appliedView("anything else"), []);
     } finally {
       await client.query("rollback to savepoint views");
     }
@@ -123,10 +152,8 @@ describe("matching SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn't 
         "update job_matches set match_score = null, seen_count = 2, feedback_at = now() where user_id = $1 and job_id = $2",
         [alice, jobs.unknown],
       );
-      const view = async (name: string) =>
-        (await client.query<{ job_id: string }>("select job_id from list_matches($1, 10, $2)", [alice, name])).rows.map((r) => r.job_id);
-      assert.ok(!(await view("yours")).includes(jobs.unknown!));
-      assert.ok(!(await view("applied")).includes(jobs.unknown!));
+      assert.ok(!(await viewIds("yours")).includes(jobs.unknown!));
+      assert.ok(!(await viewIds("applied")).includes(jobs.unknown!));
       const { rows } = await client.query("select yours::int, more::int, applied::int from match_view_counts($1)", [alice]);
       const all = (await client.query<{ n: number }>("select count(*)::int as n from jobs")).rows[0]!.n;
       assert.deepEqual(rows, [{ yours: 2, more: all - 2, applied: 0 }]);
@@ -147,11 +174,9 @@ describe("matching SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn't 
     try {
       await client.query("update job_matches set match_score = 12 where user_id = $1 and job_id = $2", [alice, jobs.unknown]);
       await client.query("update job_matches set applied_at = now() where user_id = $1 and job_id = $2", [alice, jobs.remote]);
-      const view = async (name: string) =>
-        (await client.query<{ job_id: string }>("select job_id from list_matches($1, 10, $2)", [alice, name])).rows.map((r) => r.job_id);
-      assert.deepEqual(await view("yours"), [jobs.inState, jobs.unknown]);
-      assert.deepEqual(await view("more"), []);
-      assert.deepEqual(await view("applied"), [jobs.remote]);
+      assert.deepEqual(await viewIds("yours"), [jobs.inState, jobs.unknown]);
+      assert.deepEqual(await viewIds("more"), []);
+      assert.deepEqual(await viewIds("applied"), [jobs.remote]);
       const others = (
         await client.query<{ n: number }>(
           "select count(*)::int as n from jobs j where j.id not in (select job_id from job_matches where user_id = $1)",
@@ -166,20 +191,11 @@ describe("matching SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn't 
   });
 
   it("leaves a user's graded jobs, applied ones included, out of the feed for their More roles", async () => {
-    const feed = async (exclude: string | null) =>
-      (
-        await client.query<{ job_id: string }>("select job_id from feed_jobs(100000, p_words => $1, p_exclude_user => $2)", [
-          [`(^|\\W)${title}`],
-          exclude,
-        ])
-      ).rows
-        .map((r) => r.job_id)
-        .sort();
     const all = Object.values(jobs).sort();
-    assert.deepEqual(await feed(null), all);
-    assert.deepEqual(await feed(alice), [jobs.elsewhere]);
+    assert.deepEqual(await feedIds(null), all);
+    assert.deepEqual(await feedIds(alice), [jobs.elsewhere]);
     assert.deepEqual(
-      await feed(bob),
+      await feedIds(bob),
       all.filter((id) => id !== jobs.elsewhere),
     );
   });
@@ -202,20 +218,13 @@ describe("matching SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn't 
       assert.deepEqual(fresh, posted.slice(0, 20));
 
       // The feed's first page and a later one agree, and job 21 isn't fresh even on a page of its own.
-      const feed = async (limit: number, after: [Date, string] | null = null) =>
-        (
-          await client.query<{ job_id: string; is_fresh: boolean; posted_at: Date }>(
-            "select job_id, is_fresh, posted_at from feed_jobs($1, $2, $3)",
-            [limit, after?.[0] ?? null, after?.[1] ?? null],
-          )
-        ).rows;
-      const first = await feed(20);
+      const first = await feedPage(20);
       assert.deepEqual(
         first.map((r) => [r.job_id, r.is_fresh]),
         posted.slice(0, 20).map((id) => [id, true]),
       );
       const last = first.at(-1)!;
-      const [next] = await feed(1, [last.posted_at, last.job_id]);
+      const [next] = await feedPage(1, [last.posted_at, last.job_id]);
       assert.deepEqual([next!.job_id, next!.is_fresh], [posted[20], false]);
 
       // A match says the same of its job.
@@ -272,19 +281,24 @@ describe("matching SQL functions", { skip: !DATABASE_URL && "DATABASE_URL isn't 
   });
 });
 
+async function stale(client: pg.Client, user: string) {
+  return (await client.query<{ s: boolean }>("select matches_stale($1) as s", [user])).rows[0]!.s;
+}
+
+// The user's last run read the jobs this long after the newest job change or saved model.
+function scoredAfterNewest(client: pg.Client, user: string, interval: string) {
+  return client.query(
+    `update profiles set scored_state = jsonb_build_object('key', 'k', 'at', greatest(
+       (select max(changed_at) from jobs), (select max(trained_at) from match_models), '-infinity') + $2::interval)
+     where id = $1`,
+    [user, interval],
+  );
+}
+
 // matches_stale against the database, inside a transaction that is rolled back.
 describe("matches_stale", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () => {
   const client = new pg.Client({ connectionString: DATABASE_URL });
   const user = randomUUID();
-  const stale = async () => (await client.query<{ s: boolean }>("select matches_stale($1) as s", [user])).rows[0]!.s;
-  // The user's last run read the jobs this long after the newest job change or saved model.
-  const scoredAfterNewest = (interval: string) =>
-    client.query(
-      `update profiles set scored_state = jsonb_build_object('key', 'k', 'at', greatest(
-         (select max(changed_at) from jobs), (select max(trained_at) from match_models), '-infinity') + $2::interval)
-       where id = $1`,
-      [user, interval],
-    );
 
   before(async () => {
     await client.connect();
@@ -299,7 +313,7 @@ describe("matches_stale", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, (
   });
 
   it("is false for a user without a confirmed profile", async () => {
-    assert.equal(await stale(), false);
+    assert.equal(await stale(client, user), false);
     assert.equal((await client.query("select matches_stale($1) as s", [randomUUID()])).rows[0].s, false);
   });
 
@@ -308,23 +322,23 @@ describe("matches_stale", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, (
       "update profiles set level = 'mid', wanted_roles = '{Nurse}', role_summaries = '{NULL}', scored_state = null where id = $1",
       [user],
     );
-    assert.equal(await stale(), true);
+    assert.equal(await stale(client, user), true);
   });
 
   it("is false when nothing changed since their last run read the jobs, and true once a job did", async () => {
-    await scoredAfterNewest("1 second");
-    assert.equal(await stale(), false);
-    await scoredAfterNewest("-1 second");
-    assert.equal(await stale(), true);
+    await scoredAfterNewest(client, user, "1 second");
+    assert.equal(await stale(client, user), false);
+    await scoredAfterNewest(client, user, "-1 second");
+    assert.equal(await stale(client, user), true);
   });
 
   it("is true once a newer match model is saved", async () => {
-    await scoredAfterNewest("1 second");
+    await scoredAfterNewest(client, user, "1 second");
     await client.query(
       `insert into match_models (version, trained_at, starting_point, weights)
        values ((select coalesce(max(version), 0) + 1 from match_models), now() + interval '1 hour', 0, '{}')`,
     );
-    assert.equal(await stale(), true);
+    assert.equal(await stale(client, user), true);
   });
 });
 

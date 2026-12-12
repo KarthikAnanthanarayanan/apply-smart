@@ -70,6 +70,8 @@ describe("profile draft", () => {
   });
 });
 
+const role = (start: string | null, end: string | null) => ({ title: "Nurse", company: null, start, end, highlights: [] });
+
 describe("education and dates", () => {
   it("writes the first education back as its parts, leaving out an empty one", () => {
     const draft = draftFromProfile(saved);
@@ -85,7 +87,6 @@ describe("education and dates", () => {
   });
 
   it("shows dates as month and year, with Present for the current role", () => {
-    const role = (start: string | null, end: string | null) => ({ title: "Nurse", company: null, start, end, highlights: [] });
     const draft = draftFromProfile({
       ...saved,
       experience: [role("2026-07", null), role("2019", "2021-12"), role(null, "2026"), role(null, null)],

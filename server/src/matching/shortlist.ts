@@ -80,15 +80,17 @@ const GRADES = `case when f.stage is not null then int4range(0, 0, '[]') when f.
     when f.level = 'mid' then int4range(2, 2, '[]') when f.leads = 'exec' then int4range(5, 5, '[]')
     when f.leads = 'lead' then int4range(4, 4, '[]') when f.level = 'senior' then int4range(3, 3, '[]') end`;
 
+// make's text for each of roleCount roles, joined.
+const eachRole = (roleCount: number, make: (i: number) => string, join = ",\n") =>
+  Array.from({ length: roleCount }, (_, i) => make(i)).join(join);
+
 // The statement's common part: params, applied, then graded: every open job with its features, evidence, chance
 // and score.
 // Since: only the jobs changed after the last full run, graded against its averages (an incremental run).
 function scoredCtes(roleCount: number, since = false): string {
-  const roles = Array.from({ length: roleCount }, (_, i) => i);
-  const each = (make: (i: number) => string, join = ",\n") => roles.map(make).join(join);
   const comma = roleCount > 0 ? "," : "";
-  const roleMatch = roleCount === 0 ? "0.0::float8" : `coalesce(greatest(${each((i) => `s.s${i}`, ", ")}), 0.0)`;
-  const titleMatch = roleCount === 0 ? "0.0::float8" : `coalesce(greatest(${each((i) => `s.t${i}`, ", ")}), 0.0)`;
+  const roleMatch = roleCount === 0 ? "0.0::float8" : `coalesce(greatest(${eachRole(roleCount, (i) => `s.s${i}`, ", ")}), 0.0)`;
+  const titleMatch = roleCount === 0 ? "0.0::float8" : `coalesce(greatest(${eachRole(roleCount, (i) => `s.t${i}`, ", ")}), 0.0)`;
   const grade = fixedParam("grade");
   // SCORE_CURVE's score for an evidence total, as matchScore works it out.
   const pieces = SCORE_PIECES.toReversed().map(
@@ -108,8 +110,8 @@ sims as materialized (
   select j.id, f.stage,
          case when grades.g is null then null when lower(grades.g) > ${grade} then lower(grades.g) - ${grade}
               when upper(grades.g) - 1 < ${grade} then upper(grades.g) - 1 - ${grade} else 0 end as level_gap,
-         ${each((i) => `1 - (j.summary_embedding <=> (select r.embedding from role_summaries r where r.summary = $${FIRST_ROLE + i}::text)) as s${i}`)}${comma}
-         ${each((i) => `1 - (te.embedding <=> (select t.embedding from title_embeddings t where t.title = $${FIRST_ROLE + roleCount + i}::text)) as t${i}`)}${comma}
+         ${eachRole(roleCount, (i) => `1 - (j.summary_embedding <=> (select r.embedding from role_summaries r where r.summary = $${FIRST_ROLE + i}::text)) as s${i}`)}${comma}
+         ${eachRole(roleCount, (i) => `1 - (te.embedding <=> (select t.embedding from title_embeddings t where t.title = $${FIRST_ROLE + roleCount + i}::text)) as t${i}`)}${comma}
          1 - (j.content_embedding <=> (select p.profile_embedding from profiles p where p.id = ${fixedParam("user_id")} and ${fixedParam("use_profile")})) as resume
   from jobs j cross join lateral jsonb_to_record(j.raw_data->'facts') as f(level text, stage text, leads text)
   cross join lateral (select ${GRADES} as g) grades
@@ -121,7 +123,7 @@ own as (
     since
       ? `select ${sinceParam(roleCount, 1)}::float8 as resume_mean, ${sinceParam(roleCount, 2)}::float8 as resume_sd`
       : `select count(s.resume)::int as ads, avg(s.resume order by s.id) as resume_mean, stddev_pop(s.resume order by s.id) as resume_sd${comma}
-         ${each((i) => `max(s.s${i}) as best${i}`)}
+         ${eachRole(roleCount, (i) => `max(s.s${i}) as best${i}`)}
   from sims s`
   }
 ),
@@ -263,14 +265,10 @@ from own o`,
   const batches = [kept.slice(0, Math.min(FIRST_SAVED, yours))];
   for (let start = batches[0]!.length; start < kept.length; start += BATCH) batches.push(kept.slice(start, start + BATCH));
   let saved = 0;
-  let found = 0;
-  const tell = async (batch: Kept[]) => {
-    found += batch.length;
-    await onSaved({ scored: stats.scored, saved: batch, found });
-  };
+  let found = batches[0]!.length;
 
   saved += await saveMatches(db, args.userId, batches[0]!);
-  await tell(batches[0]!);
+  await onSaved({ scored: stats.scored, saved: batches[0]!, found });
   // The rest, and the deletion, share the pool: up to concurrency statements at once, each batch told as it's saved.
   let removed = 0;
   const tasks: (() => Promise<void>)[] = [
@@ -281,7 +279,8 @@ from own o`,
     ...batches.slice(1).map((batch) => async () => {
       const written = await saveMatches(db, args.userId, batch); // not saved += await: the batches run at once
       saved += written;
-      await tell(batch);
+      found += batch.length;
+      await onSaved({ scored: stats.scored, saved: batch, found });
     }),
   ];
   await inParallel(tasks, concurrency);

@@ -23,6 +23,10 @@ const JOB: Job = {
 
 const MATCH: Match = { ...JOB, matchScore: 82, appliedAt: null };
 
+const ago = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000 - 60_000).toISOString();
+const posted = (postedAt: string) =>
+  renderCard(false, { ...JOB, jobId: postedAt, postedAt }).container.querySelector('.mc[data-c="slate"]')?.textContent ?? null;
+
 function renderCard(locked: boolean, job: Job | Match = JOB, appliedOn: string | null = null) {
   return render(
     <JobCard
@@ -59,9 +63,6 @@ describe("JobCard's facts", () => {
   });
 
   it("says when it was posted: whole days up to 20, then weeks, then 2+ months", () => {
-    const ago = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000 - 60_000).toISOString();
-    const posted = (postedAt: string) =>
-      renderCard(false, { ...JOB, jobId: postedAt, postedAt }).container.querySelector('.mc[data-c="slate"]')?.textContent ?? null;
     expect(posted(ago(0))).toBe("Posted Today");
     expect(posted(ago(1))).toBe("Posted 1 day ago");
     expect(posted(ago(20))).toBe("Posted 20 days ago");

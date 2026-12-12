@@ -40,6 +40,10 @@ describe("cleanTitle", () => {
   }
 });
 
+function accountantLevel(facts: Parameters<typeof jobSummaryText>[1]) {
+  return jobSummaryText("accountant", facts).match(/Level: (\w+)/)![1];
+}
+
 describe("summaries", () => {
   it("give a job's role, field and level", () => {
     assert.equal(
@@ -53,13 +57,12 @@ describe("summaries", () => {
   });
 
   it("give a senior job leading a team or an organisation as lead or executive", () => {
-    const level = (facts: Parameters<typeof jobSummaryText>[1]) => jobSummaryText("accountant", facts).match(/Level: (\w+)/)![1];
     assert.deepEqual(
       [
-        level({ level: "entry", stage: "internship" }),
-        level({ level: "mid" }),
-        level({ level: "senior", leads: "lead" }),
-        level({ level: "senior", leads: "exec" }),
+        accountantLevel({ level: "entry", stage: "internship" }),
+        accountantLevel({ level: "mid" }),
+        accountantLevel({ level: "senior", leads: "lead" }),
+        accountantLevel({ level: "senior", leads: "exec" }),
       ],
       ["entry", "mid", "lead", "executive"],
     );

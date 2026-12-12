@@ -24,9 +24,12 @@ describe("elements", () => {
   });
 });
 
+function inner(html: string, tag: string) {
+  return [...elements(html, tag)].map((e) => e.inner);
+}
+
 describe("reading hostile pages", () => {
   const MB = 1_000_000;
-  const inner = (html: string, tag: string) => [...elements(html, tag)].map((e) => e.inner);
   it("takes linear time on unclosed, unended and nested tags", () => {
     fast("unclosed <a>", () => inner(`<a href="/x">`.repeat(MB / 12), "a"));
     fast("unended <a", () => inner(`<a href="/x" `.repeat(MB / 12), "a"));

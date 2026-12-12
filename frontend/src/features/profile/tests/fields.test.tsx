@@ -1,12 +1,11 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { useState } from "react";
+import { useReducer } from "react";
 import { describe, expect, it } from "vitest";
 import { blankDraft, type Draft } from "../draft";
 import { EducationField, LevelField, RolesField } from "../fields";
 
 function Harness({ start, field }: { start: Partial<Draft>; field: "level" | "roles" | "education" }) {
-  const [draft, setDraftState] = useState<Draft>({ ...blankDraft, ...start });
-  const setDraft = (patch: Partial<Draft>) => setDraftState((d) => ({ ...d, ...patch }));
+  const [draft, setDraft] = useReducer((d: Draft, patch: Partial<Draft>) => ({ ...d, ...patch }), { ...blankDraft, ...start });
   if (field === "education") return <EducationField prefix="e" draft={draft} setDraft={setDraft} label />;
   return field === "level" ? (
     <LevelField draft={draft} setDraft={setDraft} />

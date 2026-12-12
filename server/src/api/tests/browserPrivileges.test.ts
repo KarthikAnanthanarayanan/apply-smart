@@ -6,14 +6,27 @@ import pg from "pg";
 
 const { DATABASE_URL } = process.env;
 
+const client = new pg.Client({ connectionString: DATABASE_URL });
+const user = randomUUID();
+const other = randomUUID();
+let job = "";
+
+// Each attempt in a savepoint, so a refused one doesn't abort the transaction.
+async function attempt(sql: string, params: unknown[] = []): Promise<string | null> {
+  await client.query("savepoint attempt");
+  try {
+    await client.query(sql, params);
+    await client.query("release savepoint attempt");
+    return null;
+  } catch (err) {
+    await client.query("rollback to savepoint attempt");
+    return (err as Error).message;
+  }
+}
+
 // What a signed-in browser can do straight through the Data API, as the authenticated role, inside a transaction that
 // is rolled back.
 describe("browser privileges", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () => {
-  const client = new pg.Client({ connectionString: DATABASE_URL });
-  const user = randomUUID();
-  const other = randomUUID();
-  let job = "";
-
   before(async () => {
     await client.connect();
     await client.query("begin");
@@ -41,19 +54,6 @@ describe("browser privileges", { skip: !DATABASE_URL && "DATABASE_URL isn't set"
     await client.query("rollback");
     await client.end();
   });
-
-  // Each attempt in a savepoint, so a refused one doesn't abort the transaction.
-  async function attempt(sql: string, params: unknown[] = []): Promise<string | null> {
-    await client.query("savepoint attempt");
-    try {
-      await client.query(sql, params);
-      await client.query("release savepoint attempt");
-      return null;
-    } catch (err) {
-      await client.query("rollback to savepoint attempt");
-      return (err as Error).message;
-    }
-  }
 
   it("reads nothing straight from the database, its own matches included: the API reads it", async () => {
     for (const table of ["job_matches", "profiles", "resumes", "companies", "jobs", "role_summaries", "title_embeddings", "match_models"])

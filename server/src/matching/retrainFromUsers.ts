@@ -55,6 +55,8 @@ const signalsOf = (job: ScoredJob) => {
   return FEATURES.map((feature) => features[feature]);
 };
 
+const lessonKey = (lesson: Lesson) => `${lesson.userId}|${lesson.jobId}`;
+
 // The average mistake score of these weights over the users with something to compare in the lessons the filter lets
 // through (lower is better).
 function averageMistakes(users: UserForLearning[], formula: MatchFormula, include: (lesson: Lesson) => boolean): number {
@@ -131,17 +133,14 @@ export async function retrainFromUsers(): Promise<{
   const cut = Math.round(oldestFirst.length * (1 - CHECK_SHARE));
   const [learnFrom, checkOn] = [oldestFirst.slice(0, cut), oldestFirst.slice(cut)];
   if (learnFrom.length === 0 || checkOn.length === 0) return { outcome: "no usable lessons", details: [seen] };
-  const key = (lesson: Lesson) => `${lesson.userId}|${lesson.jobId}`;
-  const forLearning = new Set(learnFrom.map(key));
-  const isForLearning = (lesson: Lesson) => forLearning.has(key(lesson));
-  const isForChecking = (lesson: Lesson) => !forLearning.has(key(lesson));
+  const forLearning = new Set(learnFrom.map(lessonKey));
 
   // Each user as learning sees them: every open job's signals, and only the lessons to learn from.
   const learned = learnWeights(
     users.map((user) => ({
       signals: user.jobs.map(signalsOf),
       labelled: user.lessons
-        .filter(isForLearning)
+        .filter((lesson) => forLearning.has(lessonKey(lesson)))
         .map((lesson) => ({ job: user.placeOfJob.get(lesson.jobId)!, label: lesson.label, weight: lesson.weight })),
     })),
     { ...MODEL.learnedWith, yoursSize: inUse.minYours },
@@ -150,8 +149,8 @@ export async function retrainFromUsers(): Promise<{
 
   const check = {
     name: "newest 20% of feedback",
-    next: averageMistakes(users, limited, isForChecking),
-    now: averageMistakes(users, inUse, isForChecking),
+    next: averageMistakes(users, limited, (lesson) => !forLearning.has(lessonKey(lesson))),
+    now: averageMistakes(users, inUse, (lesson) => !forLearning.has(lessonKey(lesson))),
   };
   const decision = keepOnlyIfBetter([check]);
   const details = [

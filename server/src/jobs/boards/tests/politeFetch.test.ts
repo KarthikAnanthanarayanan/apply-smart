@@ -290,8 +290,11 @@ describe("from the security review", () => {
   });
 
   it("refuses a body whose declared length is past the size limit", async () => {
-    const big = () => new Response(new Uint8Array(6_000_000).fill(97), { headers: { "content-length": "6000000" } });
-    serve((url) => (url.endsWith("/robots.txt") ? new Response("") : big()));
+    serve((url) =>
+      url.endsWith("/robots.txt")
+        ? new Response("")
+        : new Response(new Uint8Array(6_000_000).fill(97), { headers: { "content-length": "6000000" } }),
+    );
     assert.equal((await politeGet("https://acme.com.au/six")).ok, false);
   });
 

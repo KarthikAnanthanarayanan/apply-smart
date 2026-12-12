@@ -10,14 +10,21 @@ import type { ScoredState } from "../shortlist.js";
 
 const { DATABASE_URL } = process.env;
 
+const client = new pg.Client({ connectionString: DATABASE_URL });
+const user = randomUUID();
+const state = async () =>
+  (await client.query<{ s: ScoredState | null }>("select scored_state as s from profiles where id = $1", [user])).rows[0]!.s;
+
+// The events an incremental run tells.
+async function told() {
+  const events: RunEvent[] = [];
+  await scoreMatches(user, { incremental: true, onEvent: (event) => events.push(event) });
+  return events.length;
+}
+
 // Against the local database: a user committed for it, scored against every open job there, and deleted after with
 // their matches.
 describe("scoreMatches", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () => {
-  const client = new pg.Client({ connectionString: DATABASE_URL });
-  const user = randomUUID();
-  const state = async () =>
-    (await client.query<{ s: ScoredState | null }>("select scored_state as s from profiles where id = $1", [user])).rows[0]!.s;
-
   before(async () => {
     await client.connect();
     await client.query("insert into auth.users (id, email) values ($1, $2)", [user, `${user}@example.test`]);
@@ -55,11 +62,6 @@ describe("scoreMatches", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, ()
   it("grades only the changed jobs on an incremental run with the last full run's key, and every job when anything changed", async () => {
     // A full run tells its start and at least its first save; an incremental one with no job changed since only its start.
     const full = (await state())!;
-    const told = async () => {
-      const events: RunEvent[] = [];
-      await scoreMatches(user, { incremental: true, onEvent: (event) => events.push(event) });
-      return events.length;
-    };
     assert.equal(await told(), 1);
     assert.equal((await state())!.key, full.key);
 

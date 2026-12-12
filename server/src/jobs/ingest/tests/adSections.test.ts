@@ -135,9 +135,8 @@ describe("cleanAd", () => {
   });
 
   it("keeps an ad of exactly 300 characters and drops one of 299", () => {
-    const at = (n: number) => plain("x".repeat(n));
-    assert.equal(cleanAd(at(MIN_AD_CHARS))?.length, MIN_AD_CHARS);
-    assert.equal(cleanAd(at(MIN_AD_CHARS - 1)), null);
+    assert.equal(cleanAd(plain("x".repeat(MIN_AD_CHARS)))?.length, MIN_AD_CHARS);
+    assert.equal(cleanAd(plain("x".repeat(MIN_AD_CHARS - 1))), null);
   });
 
   it("cuts a long ad at its last whole line within 6,000 characters", () => {
@@ -168,12 +167,15 @@ describe("cleanAd", () => {
   });
 });
 
+function companyAd(own: string) {
+  return plain("About us", para("Mission"), "The role", para(own));
+}
+
 describe("repeatedParagraphs", () => {
   it("finds the paragraphs in 3 or more of a company's ads, not counting an ad listed twice or headings", () => {
-    const ad = (own: string) => plain("About us", para("Mission"), "The role", para(own));
-    const twice = repeatedParagraphs([ad("A"), ad("B"), ad("B")]);
+    const twice = repeatedParagraphs([companyAd("A"), companyAd("B"), companyAd("B")]);
     assert.equal(twice.size, 0);
-    const three = repeatedParagraphs([ad("A"), ad("B"), ad("C")]);
+    const three = repeatedParagraphs([companyAd("A"), companyAd("B"), companyAd("C")]);
     assert.deepEqual([...three], [paragraphKey(para("Mission"))]);
   });
 

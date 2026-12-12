@@ -6,6 +6,13 @@ import pg from "pg";
 
 const { DATABASE_URL } = process.env;
 
+// A user's Yours and Applied counts.
+async function views(id: string) {
+  const { countMatchViews } = await import("../../../../database/queries/matches.js");
+  const { yours, applied } = await countMatchViews(id);
+  return { yours, applied };
+}
+
 // Runs the real queries through Supabase, so it can't sit in a rolled-back transaction: the throwaway user it makes
 // (with their profile and matches) is deleted afterwards whatever happens.
 describe("applied history", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () => {
@@ -36,11 +43,6 @@ describe("applied history", { skip: !DATABASE_URL && "DATABASE_URL isn't set" },
   });
 
   it("counts each user's Yours and Applied apart", async () => {
-    const { countMatchViews } = await import("../../../../database/queries/matches.js");
-    const views = async (id: string) => {
-      const { yours, applied } = await countMatchViews(id);
-      return { yours, applied };
-    };
     assert.deepEqual(await views(user), { yours: 2, applied: 1 });
     assert.deepEqual(await views(other), { yours: 1, applied: 0 });
   });

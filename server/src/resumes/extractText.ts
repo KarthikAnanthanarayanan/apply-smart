@@ -1,4 +1,6 @@
+import { once } from "node:events";
 import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
 import { inflateRawSync } from "node:zlib";
@@ -165,30 +167,28 @@ class ReaderPool {
 
   async read(bytes: Uint8Array, format: ResumeFormat): Promise<string> {
     const reader = await this.take();
-    return new Promise<string>((resolve, reject) => {
-      let settled = false;
-      const finish = (keep: boolean, settle: () => void) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        reader.off("message", onMessage).off("error", onError).off("exit", onExit);
-        if (keep) this.give(reader);
-        else void reader.terminate();
-        settle();
-      };
-      const onMessage = (result: ReaderResult) => finish(true, () => (result.ok ? resolve(result.text) : reject(new Error(result.reason))));
-      const onError = (err: Error) =>
-        finish(false, () =>
-          reject((err as NodeJS.ErrnoException).code === "ERR_WORKER_OUT_OF_MEMORY" ? new Error("it needed too much memory") : err),
-        );
-      const onExit = () => finish(false, () => reject(new Error("the reader stopped without an answer")));
-      const timer = setTimeout(
-        () => finish(false, () => reject(new Error(`reading it took longer than ${ISOLATED_TIMEOUT_MS / 1000}s`))),
-        ISOLATED_TIMEOUT_MS,
-      );
-      reader.once("message", onMessage).once("error", onError).once("exit", onExit);
-      reader.postMessage({ bytes, format });
-    });
+    const settled = new AbortController();
+    const { signal } = settled;
+    const answer = Promise.race([
+      once(reader, "message", { signal }) as Promise<[ReaderResult]>,
+      once(reader, "exit", { signal }).then(() => Promise.reject(new Error("the reader stopped without an answer"))),
+      sleep(ISOLATED_TIMEOUT_MS, undefined, { signal }).then(() =>
+        Promise.reject(new Error(`reading it took longer than ${ISOLATED_TIMEOUT_MS / 1000}s`)),
+      ),
+    ]);
+    reader.postMessage({ bytes, format });
+    let result: ReaderResult;
+    try {
+      [result] = await answer;
+    } catch (err) {
+      void reader.terminate();
+      throw (err as NodeJS.ErrnoException).code === "ERR_WORKER_OUT_OF_MEMORY" ? new Error("it needed too much memory") : err;
+    } finally {
+      settled.abort();
+    }
+    this.give(reader);
+    if (!result.ok) throw new Error(result.reason);
+    return result.text;
   }
 }
 

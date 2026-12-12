@@ -25,6 +25,33 @@ interface Search {
 
 let statRuns = 0;
 
+function statFrame(
+  now: number,
+  wait: number,
+  el: RefObject<HTMLElement | null>,
+  setShown: (n: number) => void,
+  count: { start: number; raf: number },
+) {
+  const node = el.current;
+  if (!node) return;
+  if (!count.start) {
+    const box = node.getBoundingClientRect();
+    if (now < wait || document.hidden || box.bottom < 0 || box.top > window.innerHeight) {
+      count.raf = requestAnimationFrame((t) => statFrame(t, wait, el, setShown, count));
+      return;
+    }
+    count.start = now;
+  }
+  const k = Math.min(1, (now - count.start) / 1700);
+  setShown(Math.round(STAT * (1 - Math.pow(1 - k, 3))));
+  if (k < 1) count.raf = requestAnimationFrame((t) => statFrame(t, wait, el, setShown, count));
+  else
+    node.animate?.([{ transform: "scale(1)" }, { transform: "scale(1.2)" }, { transform: "scale(1)" }], {
+      duration: 560,
+      easing: "cubic-bezier(.22,1,.36,1)",
+    });
+}
+
 // The one number in the pitch counts up from 0 each time the Jobs page opens, once it's on screen (and, the first
 // time, once the intro has finished), then lands with a small pop.
 function StatPop() {
@@ -34,36 +61,27 @@ function StatPop() {
     if (stillMotion()) return;
     // On the first visit it waits for the intro to finish, so it isn't missed.
     const wait = performance.now() + (statRuns++ === 0 ? 2400 : 600);
-    let start = 0;
-    let raf = 0;
-    const step = (now: number) => {
-      const node = el.current;
-      if (!node) return;
-      if (!start) {
-        const box = node.getBoundingClientRect();
-        if (now < wait || document.hidden || box.bottom < 0 || box.top > window.innerHeight) {
-          raf = requestAnimationFrame(step);
-          return;
-        }
-        start = now;
-      }
-      const k = Math.min(1, (now - start) / 1700);
-      setShown(Math.round(STAT * (1 - Math.pow(1 - k, 3))));
-      if (k < 1) raf = requestAnimationFrame(step);
-      else
-        node.animate?.([{ transform: "scale(1)" }, { transform: "scale(1.2)" }, { transform: "scale(1)" }], {
-          duration: 560,
-          easing: "cubic-bezier(.22,1,.36,1)",
-        });
-    };
-    raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
+    const count = { start: 0, raf: 0 };
+    count.raf = requestAnimationFrame((now) => statFrame(now, wait, el, setShown, count));
+    return () => cancelAnimationFrame(count.raf);
   }, []);
   return (
     <strong ref={el} className="stat-pop">
       {shown}%
     </strong>
   );
+}
+
+function setPanelOpen(
+  next: boolean,
+  timer: RefObject<ReturnType<typeof setTimeout> | undefined>,
+  setPanel: (panel: "closed" | "opening" | "open" | "closing") => void,
+) {
+  clearTimeout(timer.current);
+  if (stillMotion()) return setPanel(next ? "open" : "closed");
+  setPanel(next ? "opening" : "closing");
+  // Opening waits for the panel's fade in (app.css, 240ms) to finish; closing, for its "closing" animation.
+  timer.current = setTimeout(() => setPanel(next ? "open" : "closed"), next ? 300 : 160);
 }
 
 // The search box, with the filter button inside it and the filter panel opening under it. Escape closes the panel and
@@ -91,13 +109,6 @@ function SearchBox({
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
   const open = panel === "opening" || panel === "open";
-  const setOpen = (next: boolean) => {
-    clearTimeout(timer.current);
-    if (stillMotion()) return setPanel(next ? "open" : "closed");
-    setPanel(next ? "opening" : "closing");
-    // Opening waits for the panel's fade in (app.css, 240ms) to finish; closing, for its "closing" animation.
-    timer.current = setTimeout(() => setPanel(next ? "open" : "closed"), next ? 300 : 160);
-  };
   const { filters, onFilters, kinds } = box;
   const n = filterCount(filters);
   // Location always offers every state; work mode and job type only what some job has.
@@ -112,7 +123,7 @@ function SearchBox({
       onKeyDown={(e) => {
         if (e.key !== "Escape" || !open) return;
         e.preventDefault();
-        setOpen(false);
+        setPanelOpen(false, timer, setPanel);
         box.button.current?.focus();
       }}
     >
@@ -143,7 +154,7 @@ function SearchBox({
           aria-expanded={open}
           aria-controls="filters"
           aria-label={`Filters${n ? `, ${n} on` : ""}`}
-          onClick={() => setOpen(!open)}
+          onClick={() => setPanelOpen(!open, timer, setPanel)}
         >
           <FilterIcon />
           {n > 0 && (
@@ -218,6 +229,22 @@ function SearchBox({
   );
 }
 
+function switchTab(next: Tab, tab: Tab, onTab: (tab: Tab) => void, panel: RefObject<HTMLDivElement | null>) {
+  if (next === tab) return;
+  const forward = TABS.indexOf(next) > TABS.indexOf(tab);
+  onTab(next);
+  if (stillMotion()) return;
+  requestAnimationFrame(() =>
+    panel.current?.animate?.(
+      [
+        { opacity: 0, transform: `translateX(${forward ? 12 : -12}px)` },
+        { opacity: 1, transform: "none" },
+      ],
+      { duration: 320, easing: "cubic-bezier(.22,1,.36,1)" },
+    ),
+  );
+}
+
 export function JobsPage(props: {
   ready: boolean; // a confirmed profile
   name: string;
@@ -251,14 +278,18 @@ export function JobsPage(props: {
   const [narrow, setNarrow] = useState(() => window.innerWidth < PHONE_MAX_PX);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const onResize = () => {
-      clearTimeout(timer);
-      timer = setTimeout(() => setNarrow(window.innerWidth < PHONE_MAX_PX), 150);
-    };
-    window.addEventListener("resize", onResize, { passive: true });
+    const listening = new AbortController();
+    window.addEventListener(
+      "resize",
+      () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => setNarrow(window.innerWidth < PHONE_MAX_PX), 150);
+      },
+      { passive: true, signal: listening.signal },
+    );
     return () => {
       clearTimeout(timer);
-      window.removeEventListener("resize", onResize);
+      listening.abort();
     };
   }, []);
   const prompt = narrow ? "Search roles" : ready && name.trim() ? "What’s your next move?" : "What’s your dream role?";
@@ -266,13 +297,18 @@ export function JobsPage(props: {
   // Once a filter has changed, a polite live region says how many jobs the tab now shows.
   const filterButton = useRef<HTMLButtonElement>(null);
   const [filtered, setFiltered] = useState(false);
-  const onFilters = (next: Filters) => {
-    setFiltered(true);
-    setFilters(next);
-  };
   const shownCount = counts?.[tab] ?? items.length;
   const status = filtered && !loading ? `${shownCount} ${shownCount === 1 ? "job" : "jobs"} shown` : "";
-  const box = { filters, onFilters, kinds, button: filterButton, status };
+  const box = {
+    filters,
+    onFilters: (next: Filters) => {
+      setFiltered(true);
+      setFilters(next);
+    },
+    kinds,
+    button: filterButton,
+    status,
+  };
 
   // Three equal tabs: the selected one sits on a white pill that only ever slides (a transform), never resizes. Each has
   // a blue count, counted without the search filter so it never goes stale while typing.
@@ -313,22 +349,6 @@ export function JobsPage(props: {
     follow.observe(el);
     return () => follow.disconnect();
   }, []);
-
-  const switchTab = (next: Tab) => {
-    if (next === tab) return;
-    const forward = TABS.indexOf(next) > TABS.indexOf(tab);
-    onTab(next);
-    if (stillMotion()) return;
-    requestAnimationFrame(() =>
-      panel.current?.animate?.(
-        [
-          { opacity: 0, transform: `translateX(${forward ? 12 : -12}px)` },
-          { opacity: 1, transform: "none" },
-        ],
-        { duration: 320, easing: "cubic-bezier(.22,1,.36,1)" },
-      ),
-    );
-  };
 
   const lines = headlineLines({ ready, scoring: run.running, totalJobs: props.totalJobs, found: run.found });
   // A change of state starts the headline again from its first line; a changed count waits for its line to come round.
@@ -385,7 +405,7 @@ export function JobsPage(props: {
             if (to === undefined) return;
             event.preventDefault();
             const next = TABS[(to + TABS.length) % TABS.length]!;
-            switchTab(next);
+            switchTab(next, tab, onTab, panel);
             tabList.current?.querySelector<HTMLElement>(`[data-tab="${next}"]`)?.focus();
           }}
         >
@@ -402,7 +422,7 @@ export function JobsPage(props: {
               aria-controls="tab-panel"
               tabIndex={tab === id ? 0 : -1}
               onClick={(event) => {
-                switchTab(id);
+                switchTab(id, tab, onTab, panel);
                 event.currentTarget.focus({ preventScroll: true });
               }}
             >
@@ -469,7 +489,7 @@ export function JobsPage(props: {
                   type="button"
                   className="ghost"
                   onClick={() => {
-                    onFilters(NO_FILTERS);
+                    box.onFilters(NO_FILTERS);
                     filterButton.current?.focus({ preventScroll: true });
                   }}
                 >

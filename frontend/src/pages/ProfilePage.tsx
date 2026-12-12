@@ -48,6 +48,25 @@ const SECTION_ICONS = {
   Projects: icon(<path d="M8 8l-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14" />),
 };
 
+function changeRole(roles: RoleDraft[], setDraft: (patch: Partial<Draft>) => void, i: number, patch: Partial<RoleDraft>) {
+  setDraft({ experience: roles.map((r, j) => (j === i ? { ...r, ...patch } : r)) });
+}
+
+function removeRole(roles: RoleDraft[], setDraft: (patch: Partial<Draft>) => void, setEditing: (i: number | null) => void, i: number) {
+  setDraft({ experience: roles.filter((_, j) => j !== i) });
+  setEditing(null);
+}
+
+function removeProject(
+  projects: Draft["projects"],
+  setDraft: (patch: Partial<Draft>) => void,
+  setEditing: (i: number | null) => void,
+  i: number,
+) {
+  setDraft({ projects: projects.filter((_, j) => j !== i) });
+  setEditing(null);
+}
+
 // One section of the profile: its name and icon on the left, its content on the right.
 function Section({ title, children }: { title: keyof typeof SECTION_ICONS; children: ReactNode }) {
   return (
@@ -88,18 +107,8 @@ export function ProfilePage({
 }) {
   const [editingRole, setEditingRole] = useState<number | null>(null);
   const roles = draft.experience;
-  const changeRole = (i: number, patch: Partial<RoleDraft>) =>
-    setDraft({ experience: roles.map((r, j) => (j === i ? { ...r, ...patch } : r)) });
-  const removeRole = (i: number) => {
-    setDraft({ experience: roles.filter((_, j) => j !== i) });
-    setEditingRole(null);
-  };
   const [editingProject, setEditingProject] = useState<number | null>(null);
   const projects = draft.projects;
-  const removeProject = (i: number) => {
-    setDraft({ projects: projects.filter((_, j) => j !== i) });
-    setEditingProject(null);
-  };
   return (
     <section className="profile" aria-labelledby="pr-h">
       <div className="card phead">
@@ -164,7 +173,7 @@ export function ProfilePage({
                       id={`e${i}t`}
                       placeholder="Job title"
                       value={role.title}
-                      onChange={(e) => changeRole(i, { title: e.target.value })}
+                      onChange={(e) => changeRole(roles, setDraft, i, { title: e.target.value })}
                     />
                     <label className="sr" htmlFor={`e${i}c`}>
                       Company
@@ -174,7 +183,7 @@ export function ProfilePage({
                       id={`e${i}c`}
                       placeholder="Company"
                       value={role.company}
-                      onChange={(e) => changeRole(i, { company: e.target.value })}
+                      onChange={(e) => changeRole(roles, setDraft, i, { company: e.target.value })}
                     />
                     <label className="sr" htmlFor={`e${i}d`}>
                       Dates
@@ -184,7 +193,7 @@ export function ProfilePage({
                       id={`e${i}d`}
                       placeholder="e.g. Feb 2024 – present"
                       value={role.dates}
-                      onChange={(e) => changeRole(i, { dates: e.target.value })}
+                      onChange={(e) => changeRole(roles, setDraft, i, { dates: e.target.value })}
                     />
                   </div>
                   <label className="sr" htmlFor={`e${i}p`}>
@@ -196,10 +205,10 @@ export function ProfilePage({
                     rows={4}
                     placeholder="What you did, one per line"
                     value={role.points.join("\n")}
-                    onChange={(e) => changeRole(i, { points: e.target.value.split("\n") })}
+                    onChange={(e) => changeRole(roles, setDraft, i, { points: e.target.value.split("\n") })}
                   />
                   <div className="row-end">
-                    <button type="button" className="ibtn" onClick={() => removeRole(i)}>
+                    <button type="button" className="ibtn" onClick={() => removeRole(roles, setDraft, setEditingRole, i)}>
                       <BinIcon />
                       Remove
                     </button>
@@ -225,7 +234,12 @@ export function ProfilePage({
                       <button type="button" className="ibtn" aria-label={`Edit ${role.title || "role"}`} onClick={() => setEditingRole(i)}>
                         <EditIcon />
                       </button>
-                      <button type="button" className="ibtn" aria-label={`Remove ${role.title || "role"}`} onClick={() => removeRole(i)}>
+                      <button
+                        type="button"
+                        className="ibtn"
+                        aria-label={`Remove ${role.title || "role"}`}
+                        onClick={() => removeRole(roles, setDraft, setEditingRole, i)}
+                      >
                         <BinIcon />
                       </button>
                     </div>
@@ -277,7 +291,7 @@ export function ProfilePage({
                     onChange={(e) => setDraft({ projects: projects.map((p, j) => (j === i ? { ...p, desc: e.target.value } : p)) })}
                   />
                   <div className="row-end">
-                    <button type="button" className="ibtn" onClick={() => removeProject(i)}>
+                    <button type="button" className="ibtn" onClick={() => removeProject(projects, setDraft, setEditingProject, i)}>
                       <BinIcon />
                       Remove
                     </button>
@@ -303,7 +317,12 @@ export function ProfilePage({
                       <button type="button" className="ibtn" aria-label={`Edit project ${i + 1}`} onClick={() => setEditingProject(i)}>
                         <EditIcon />
                       </button>
-                      <button type="button" className="ibtn" aria-label={`Remove project ${i + 1}`} onClick={() => removeProject(i)}>
+                      <button
+                        type="button"
+                        className="ibtn"
+                        aria-label={`Remove project ${i + 1}`}
+                        onClick={() => removeProject(projects, setDraft, setEditingProject, i)}
+                      >
                         <BinIcon />
                       </button>
                     </div>

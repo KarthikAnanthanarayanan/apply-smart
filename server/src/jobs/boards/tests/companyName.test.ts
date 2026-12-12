@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { after, afterEach, before, describe, it } from "node:test";
 import { fetchJobs } from "../index.js";
 import { acceptName, cleanName, hiringOrganization, pageName } from "../shared/names.js";
-import { nameMatchingBoard, workdayCompanyName } from "../workday.js";
 import { settings } from "../../../shared/env.js";
 
 const realFetch = globalThis.fetch;
@@ -114,15 +113,15 @@ describe("greenhouse company name", () => {
   });
 });
 
-describe("ashby company name", () => {
-  const board = () =>
-    json({
-      jobs: [{ id: "a", title: "Engineer", location: "Sydney, Australia", jobUrl: "https://jobs.ashbyhq.com/lorikeet/a" }],
-    });
+const ashbyBoard = () =>
+  json({
+    jobs: [{ id: "a", title: "Engineer", location: "Sydney, Australia", jobUrl: "https://jobs.ashbyhq.com/lorikeet/a" }],
+  });
 
+describe("ashby company name", () => {
   it("is the hiring organisation on a job's page, with its logo", async () => {
     serve([
-      [/posting-api\/job-board\/lorikeet$/, board],
+      [/posting-api\/job-board\/lorikeet$/, ashbyBoard],
       [
         /jobs\.ashbyhq\.com\/lorikeet\/a$/,
         () => html(jsonLd({ "@type": "JobPosting", hiringOrganization: { name: "Lorikeet", logo: "/logo.png" } })),
@@ -137,7 +136,7 @@ describe("ashby company name", () => {
   it("then the hosted board's organisation", async () => {
     let sent: unknown;
     serve([
-      [/posting-api\/job-board\/lorikeet$/, board],
+      [/posting-api\/job-board\/lorikeet$/, ashbyBoard],
       [
         /non-user-graphql/,
         (init) => {
@@ -153,15 +152,15 @@ describe("ashby company name", () => {
   });
 });
 
-describe("lever company name", () => {
-  const postings = () =>
-    json([
-      { id: "1", text: "NOC Engineer", country: "AU", categories: { location: "Sydney" }, hostedUrl: "https://jobs.lever.co/megaport/1" },
-    ]);
+const leverPostings = () =>
+  json([
+    { id: "1", text: "NOC Engineer", country: "AU", categories: { location: "Sydney" }, hostedUrl: "https://jobs.lever.co/megaport/1" },
+  ]);
 
+describe("lever company name", () => {
   it("is the hiring organisation on a job's page, then the board page's title", async () => {
     serve([
-      [/api\.lever\.co/, postings],
+      [/api\.lever\.co/, leverPostings],
       [/jobs\.lever\.co\/megaport\/1$/, () => html(jsonLd({ "@type": "JobPosting", hiringOrganization: { name: "Megaport" } }))],
     ]);
     let res = await fetchJobs("lever", "megaport");
@@ -169,7 +168,7 @@ describe("lever company name", () => {
     assert.equal(res.companyName, "Megaport");
 
     serve([
-      [/api\.lever\.co/, postings],
+      [/api\.lever\.co/, leverPostings],
       [/jobs\.lever\.co\/megaport$/, () => html('<title>Megaport</title><meta property="og:title" content="Megaport jobs" />')],
     ]);
     res = await fetchJobs("lever", "megaport");
@@ -215,22 +214,22 @@ describe("workable company name", () => {
   });
 });
 
-describe("bamboohr company name", () => {
-  const list = () =>
-    json({
-      result: [
-        {
-          id: "109",
-          jobOpeningName: "Coach",
-          location: { city: "Sydney", state: "New South Wales" },
-          atsLocation: { country: "Australia" },
-        },
-      ],
-    });
+const bamboohrList = () =>
+  json({
+    result: [
+      {
+        id: "109",
+        jobOpeningName: "Coach",
+        location: { city: "Sydney", state: "New South Wales" },
+        atsLocation: { country: "Australia" },
+      },
+    ],
+  });
 
+describe("bamboohr company name", () => {
   it("is the careers company info, then the careers page's og:site_name", async () => {
     serve([
-      [/careers\/list$/, list],
+      [/careers\/list$/, bamboohrList],
       [/careers\/company-info$/, () => json({ meta: [], result: { name: "Hapana", id: "618965" } })],
     ]);
     let res = await fetchJobs("bamboohr", "hapana");
@@ -238,7 +237,7 @@ describe("bamboohr company name", () => {
     assert.equal(res.companyName, "Hapana");
 
     serve([
-      [/careers\/list$/, list],
+      [/careers\/list$/, bamboohrList],
       [
         /hapana\.bamboohr\.com\/careers$/,
         () => html('<meta property="og:title" content="Current Openings"><meta property="og:site_name" content="Hapana">'),
@@ -251,7 +250,7 @@ describe("bamboohr company name", () => {
 });
 
 describe("workday company name", () => {
-  it("fetches a job's page for its hiring organisation and the site's page to confirm it", async () => {
+  it("reads the site's page for its name", async () => {
     serve([
       [
         /\/jobs$/,
@@ -262,102 +261,11 @@ describe("workday company name", () => {
             jobPostings: [{ title: "Scientist", externalPath: "/job/Sydney/Scientist_1", locationsText: "Sydney, Australia" }],
           }),
       ],
-      [/abbottcareers\/job\/Sydney\/Scientist_1$/, () => html(jsonLd({ hiringOrganization: { name: "1225 Abbott Australasia Pty Ltd" } }))],
-      [/abbottcareers$/, () => html('<meta property="og:description" content="Abbott is about the power of health."/>')],
+      [/abbottcareers$/, () => html('<meta property="og:site_name" content="Abbott"/>')],
     ]);
     const res = await fetchJobs("workday", "abbott.wd5/abbottcareers");
     assert.ok(res.ok);
     assert.equal(res.companyName, "Abbott");
-  });
-
-  it("keeps the hiring organisation's words that the site's page uses or that spell the board", () => {
-    assert.equal(workdayCompanyName("Australia: Mastercard Asia/Pacific (Australia) Pty Ltd", [], "mastercard", "CorporateCareers"), "Mastercard");
-    assert.equal(
-      workdayCompanyName("0000050573 Royal Bank of Canada, Sydney branch", ["Royal Bank of Canada is a global bank"], "rbc", "RBCGLOBAL1"),
-      "Royal Bank of Canada",
-    );
-    assert.equal(
-      workdayCompanyName("7515-Johnson & Johnson Medical Pty Ltd Legal Entity", ["At Johnson &amp;amp; Johnson, we believe"], "jj", "JJ"),
-      "Johnson & Johnson",
-    );
-    assert.equal(workdayCompanyName("Commonwealth Bank of Australia", [], "cba", "Private_Ad"), "Commonwealth Bank of Australia");
-  });
-
-  it("prefers a fuller name on the page that contains or expands the hiring organisation's", () => {
-    assert.equal(workdayCompanyName("Estia Investments Pty Ltd", ["Careers at Estia Health"], "estiahealth", "Estia_Health_Careers"), "Estia Health");
-    assert.equal(workdayCompanyName("04 MS Australia Ltd", ["Careers", "At Morgan Stanley, we advise"], "ms", "External"), "Morgan Stanley");
-  });
-
-  it("rejects a hiring organisation the board doesn't confirm, for the page's spelling of the board", () => {
-    assert.equal(workdayCompanyName("Default Company for Australia", ["At Bank of America"], "ghr", "lateral-apac"), null);
-    assert.equal(workdayCompanyName("BPT The Birdanco Practice Trust", ["At RSM, we believe"], "rsmaus", "RSMCareers"), "RSM");
-    assert.equal(workdayCompanyName("Spamil", ["Join Us", "Welcome to Sparke Helmore"], "sparke", "SHL"), "Sparke");
-  });
-
-  it("matches what a site id runs together, the start of the host and a company's initials", () => {
-    assert.equal(workdayCompanyName(null, [null, "Levi Strauss &amp;amp; Co. Careers"], "levistraussandco", "External"), "Levi Strauss & Co");
-    assert.equal(workdayCompanyName("00604 Citigroup Pty Limited", [], "citi", "2"), "Citigroup");
-    assert.equal(workdayCompanyName("5002 WME Asia Pacific Pty Ltd", [], "wmeimg", "PRIVATE"), "WME");
-    assert.equal(
-      workdayCompanyName(null, [null, null, null, "Our purpose at Kohl&#39;s is to take care of families"], "kohls", "kohlscareers"),
-      "Kohl's",
-    );
-    assert.equal(workdayCompanyName(null, [null, null, null, "RTX is an aerospace and defense company"], "globalhr", "REC_RTX_Ext_Gateway"), "RTX");
-    assert.equal(workdayCompanyName(null, [null, null, null, "At BDO we are always looking ahead"], "bdoau", "BDOEarlyCareers"), "BDO");
-    assert.equal(
-      workdayCompanyName(null, [null, null, null, "We are Universal Music Group, the world's leading music company"], "umusic", "UMGAPAC"),
-      "Universal Music Group",
-    );
-    assert.equal(workdayCompanyName(null, [null, null, null, "VF Corporation habille les consommateurs"], "vfc", "vfc_careers"), "VF Corporation");
-    assert.equal(workdayCompanyName("Fortuity Pty. Ltd.", [null, "WW Careers"], "ww", "careers"), "WW");
-    assert.equal(workdayCompanyName(null, [null, "Careers at dentsu"], "dentsuaegis", "DAN_GLOBAL"), "dentsu");
-  });
-
-  it("confirms by the page only a run from the organisation's first naming word, written the same way there", () => {
-    assert.equal(
-      workdayCompanyName("Maersk Logistics & Services Australia Pty Ltd", ["Maersk Logistics careers"], "maersk", "Maersk_Careers"),
-      "Maersk Logistics",
-    );
-    assert.equal(workdayCompanyName("Maersk Logistics Australia Pty Ltd", ["Join Logistics"], "xyz", "Careers"), null);
-    assert.equal(workdayCompanyName("Arxada Protect Pty Ltd", ["Innovative solutions that protect our world"], "lsi", "Careers"), null);
-    assert.equal(
-      workdayCompanyName("Travel and Leisure Australia Pty Ltd", ["Travel + Leisure Co. is the world's leading"], "wynd", "External"),
-      "Travel and Leisure",
-    );
-    assert.equal(
-      workdayCompanyName("Fisher & Paykel Australia Pty Ltd", ["Fisher &amp;amp; Paykel Australia has been designing"], "haier", "Careers"),
-      "Fisher & Paykel",
-    );
-    assert.equal(
-      workdayCompanyName("Estate Master Pty Limited", ["the most influential Commercial Real Estate firms"], "altusgroup", "AltusGroup"),
-      null,
-    );
-    assert.equal(workdayCompanyName("7-Eleven Stores Pty Ltd", [], "7eleven", "7elevenv2"), "7-Eleven");
-    assert.equal(
-      workdayCompanyName("University of Sydney", ["University of Sydney Career Site"], "usyd", "USYD_EXTERNAL_CAREER_SITE"),
-      "University of Sydney",
-    );
-    assert.equal(workdayCompanyName("SOTIAUS Pty Ltd", [], "soti", "Careers"), null);
-    assert.equal(workdayCompanyName("CARLYLE INVESTMENT MANAGEMENT", ["Carlyle is a global investment firm"], "carlyle", "Carlyle"), "Carlyle");
-  });
-
-  it("takes no lower-case word for a name, nor a site's slogan", () => {
-    assert.equal(workdayCompanyName(null, [null, null, null, "A new healthcare company with a rich history"], "healthcare", "Search"), null);
-    assert.equal(workdayCompanyName(null, ["Innovative solutions that protect our world"], "lsi", "Arxada_Careers"), null);
-    assert.equal(workdayCompanyName(null, ["Wolters Kluwer", "Join us at Wolters Kluwer"], "wk", "External"), "Wolters Kluwer");
-  });
-});
-
-describe("workday nameMatchingBoard", () => {
-  it("takes the words that spell the host or the site id, in their own case", () => {
-    assert.equal(nameMatchingBoard(["Shell Energy Operations Pty Ltd careers"], "shellenergy", "shellenergy-aus"), "Shell Energy");
-    assert.equal(
-      nameMatchingBoard(["Careers", null, "Welcome to Simpro! Together with AroFlo"], "simpro", "Simpro_External_Careers"),
-      "Simpro",
-    );
-    assert.equal(nameMatchingBoard(["Careers at Kraft Heinz", "Heinz"], "heinz", "KraftHeinz_Careers"), "Kraft Heinz");
-    assert.equal(nameMatchingBoard(["Better Together", "Mars careers"], "mars", "bettertogether"), "Mars");
-    assert.equal(nameMatchingBoard(["Careers", "Jobs Portal"], "cc", "ChanelCareers"), null);
   });
 });
 

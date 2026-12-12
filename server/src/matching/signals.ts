@@ -91,10 +91,14 @@ export function cleanTitle(title: string): string {
 // Whether a part of a title names only places, states and how the work is done (NOISE), or towns ("pacific paradise",
 // "epping & boronia") that aren't also kinds of work ("cook").
 function onlyWhereOrHow(part: string): boolean {
-  const meaningful = (text: string) => text.split(/[^a-z0-9]+/).filter((word) => word && !NOISE.has(word) && !/^\d+$/.test(word));
   return part
     .split(/\s*[/&]\s*|\s+and\s+/)
-    .map((piece) => meaningful(piece).join(" "))
+    .map((piece) =>
+      piece
+        .split(/[^a-z0-9]+/)
+        .filter((word) => word && !NOISE.has(word) && !/^\d+$/.test(word))
+        .join(" "),
+    )
     .every((rest) => rest === "" || (isTownName(rest) && titleField(rest) === "other"));
 }
 

@@ -40,9 +40,10 @@ export function filterKey(filters: Filters): string {
 // is its state when the location names no town ("Queensland").
 export function passesFilters(job: Job, filters: Filters): boolean {
   const { where, mode, type } = filters;
-  const inState = (code: StateCode) => new RegExp(`\\b${code}\\b`).test(job.location ?? "") || job.state === STATE_NAMES[code];
   return (
-    (!where.length || job.workMode === "remote" || where.some(inState)) &&
+    (!where.length ||
+      job.workMode === "remote" ||
+      where.some((code) => new RegExp(`\\b${code}\\b`).test(job.location ?? "") || job.state === STATE_NAMES[code])) &&
     (!mode.length || (!!job.workMode && mode.includes(job.workMode))) &&
     (!type.length || (!!job.employmentType && type.includes(job.employmentType)))
   );

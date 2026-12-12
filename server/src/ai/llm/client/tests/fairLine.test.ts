@@ -4,55 +4,61 @@ import { describe, it } from "node:test";
 import { FairLine, type Requester } from "../fairLine.js";
 
 // Requests that finish only when the test says so, recording the order they started in.
-function harness(maxInFlight: number) {
-  const line = new FairLine(() => ({ maxInFlight, perWindow: 1_000 }));
-  const started: string[] = [];
-  const finishers = new Map<string, () => void>();
-  const send = (name: string, requester: Requester) =>
-    line.run(
+class Harness {
+  readonly started: string[] = [];
+  readonly finishers = new Map<string, () => void>();
+  readonly line: FairLine;
+
+  constructor(maxInFlight: number) {
+    this.line = new FairLine(() => ({ maxInFlight, perWindow: 1_000 }));
+  }
+
+  send(name: string, requester: Requester) {
+    return this.line.run(
       requester,
       () =>
         new Promise<void>((resolve) => {
-          started.push(name);
-          finishers.set(name, resolve);
+          this.started.push(name);
+          this.finishers.set(name, resolve);
         }),
     );
-  const finish = async (name: string) => {
-    finishers.get(name)!();
+  }
+
+  async finish(name: string) {
+    this.finishers.get(name)!();
     await sleep(0);
-  };
-  return { started, send, finish };
+  }
 }
 
 describe("FairLine", () => {
   it("sends one request per user at a time, letting other users' go meanwhile", async () => {
-    const { started, send, finish } = harness(3);
-    const done = [send("a1", { key: "a" }), send("a2", { key: "a" }), send("b1", { key: "b" })];
+    const h = new Harness(3);
+    const done = [h.send("a1", { key: "a" }), h.send("a2", { key: "a" }), h.send("b1", { key: "b" })];
     await sleep(0);
-    assert.deepEqual(started, ["a1", "b1"]); // a slot is free, but a2 waits for a1
-    await finish("a1");
-    assert.deepEqual(started, ["a1", "b1", "a2"]);
-    await finish("a2");
-    await finish("b1");
+    assert.deepEqual(h.started, ["a1", "b1"]); // a slot is free, but a2 waits for a1
+    await h.finish("a1");
+    assert.deepEqual(h.started, ["a1", "b1", "a2"]);
+    await h.finish("a2");
+    await h.finish("b1");
     await Promise.all(done);
   });
 
   it("sends first tries before retries, and users take turns within each", async () => {
-    const { started, send, finish } = harness(1);
+    const h = new Harness(1);
     const done = [
-      send("x", { key: "x" }), // holds the only slot while the rest arrive
-      send("a-retry", { key: "a", again: true }),
-      send("b1", { key: "b" }),
-      send("b2", { key: "b" }),
-      send("a1", { key: "a" }),
-      send("c1", { key: "c" }),
-      send("c-retry", { key: "c", again: true }),
+      h.send("x", { key: "x" }), // holds the only slot while the rest arrive
+      h.send("a-retry", { key: "a", again: true }),
+      h.send("b1", { key: "b" }),
+      h.send("b2", { key: "b" }),
+      h.send("a1", { key: "a" }),
+      h.send("c1", { key: "c" }),
+      h.send("c-retry", { key: "c", again: true }),
     ];
     await sleep(0);
-    for (const name of ["x", "b1", "a1", "c1", "b2", "a-retry", "c-retry"]) await finish(name);
+    for (const name of ["x", "b1", "a1", "c1", "b2", "a-retry", "c-retry"]) await h.finish(name);
     await Promise.all(done);
     // b's second waits behind a's and c's first; the retries wait behind every first try, a's arrived first.
-    assert.deepEqual(started, ["x", "b1", "a1", "c1", "b2", "a-retry", "c-retry"]);
+    assert.deepEqual(h.started, ["x", "b1", "a1", "c1", "b2", "a-retry", "c-retry"]);
   });
 
   it("frees a request's place when it fails", async () => {

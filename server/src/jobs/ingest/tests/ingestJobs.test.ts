@@ -262,39 +262,39 @@ describe("filterJobs", () => {
   });
 });
 
-describe("rowsToSave", () => {
-  const rows = () => filterJobs("company", [job({ boardJobId: "1", city: "Sydney" }), job({ boardJobId: "2", city: "Perth" })], NOW);
+function twoRows() {
+  return filterJobs("company", [job({ boardJobId: "1", city: "Sydney" }), job({ boardJobId: "2", city: "Perth" })], NOW);
+}
 
+describe("rowsToSave", () => {
   it("saves new jobs, and skips the ones saved unchanged last time", () => {
-    const first = rowsToSave(rows(), new Map());
+    const first = rowsToSave(twoRows(), new Map());
     assert.deepEqual(
       first.map((r) => r.board_job_id),
       ["1", "2"],
     );
-    const stored = new Map(
-      first.map((r) => [r.board_job_id, { duplicateKey: r.duplicate_key, contentHash: r.content_hash! }]),
-    );
-    assert.deepEqual(rowsToSave(rows(), stored as never), []);
+    const stored = new Map(first.map((r) => [r.board_job_id, { duplicateKey: r.duplicate_key, contentHash: r.content_hash! }]));
+    assert.deepEqual(rowsToSave(twoRows(), stored as never), []);
   });
 
   it("saves a job when anything about it changed", () => {
-    const first = rowsToSave(rows(), new Map());
-    const stored = new Map(
-      first.map((r) => [r.board_job_id, { duplicateKey: r.duplicate_key, contentHash: r.content_hash! }]),
-    );
-    const next = rows();
+    const first = rowsToSave(twoRows(), new Map());
+    const stored = new Map(first.map((r) => [r.board_job_id, { duplicateKey: r.duplicate_key, contentHash: r.content_hash! }]));
+    const next = twoRows();
     next[1]!.raw_data = { description: "edited" };
     assert.deepEqual(
       rowsToSave(next, stored as never).map((r) => r.board_job_id),
       ["2"],
     );
   });
-
 });
+
+function rowsOf(n: number) {
+  return Array.from({ length: n }, (_, i) => ({ board_job_id: `/job/j${i}`, raw_data: {} }) as unknown as JobRow);
+}
 
 describe("fillDescriptions", () => {
   const company = { id: "c1", job_board: "workday", company_board_id: "acme.wd3/careers", name: "Acme" } as Company;
-  const rowsOf = (n: number) => Array.from({ length: n }, (_, i) => ({ board_job_id: `/job/j${i}`, raw_data: {} }) as unknown as JobRow);
   const realFetch = globalThis.fetch;
   const quiet = [console.log, console.warn];
   const saved = [settings.syncStartIntervalMs, settings.boardRequestRetries];

@@ -19,6 +19,11 @@ const OLDER_PROFILE = {
   education: [{ qualification: "Bachelor of IT", institution: "UTS", graduation_year: 2025, completed: true }],
 };
 
+// A role with this title and these highlights and nothing else.
+function untitledRole(title: string, highlights: string[]) {
+  return { title, company: null, start: null, end: null, highlights };
+}
+
 describe("ResumeProfileSchema", () => {
   it("reads a profile parsed before projects were asked for", () => {
     assert.deepEqual(ResumeProfileSchema.parse(OLDER_PROFILE).projects, []);
@@ -69,10 +74,9 @@ describe("ResumeProfileSchema", () => {
   });
 
   it("drops a role with no highlights only when it has no title either", () => {
-    const role = (title: string, highlights: string[]) => ({ title, company: null, start: null, end: null, highlights });
     const parsed = ResumeProfileSchema.parse({
       ...OLDER_PROFILE,
-      experience: [role("Nurse", ["", " "]), role(" ", ["Ran night shifts"]), role(" ", ["", " "])],
+      experience: [untitledRole("Nurse", ["", " "]), untitledRole(" ", ["Ran night shifts"]), untitledRole(" ", ["", " "])],
     });
     assert.deepEqual(
       parsed.experience.map((r) => [r.title, r.highlights]),

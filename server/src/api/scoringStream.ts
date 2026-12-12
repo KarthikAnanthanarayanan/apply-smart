@@ -79,85 +79,110 @@ export const RUN_FAILED =
 
 type Item = ScoringEvent | { kind: "check" } | { kind: "flush" } | { kind: "closed" };
 
+interface Stream {
+  sse: SSEStreamingApi;
+  userId: string;
+  deps: ScoringStreamDeps;
+  items: Item[];
+  wake: (() => void) | null;
+  flushTimer: NodeJS.Timeout | undefined;
+  sent: Set<string>;
+  progressSentAt: number;
+  pending: Progress | null;
+}
+
+function push(stream: Stream, item: Item) {
+  stream.items.push(item);
+  stream.wake?.();
+}
+
+async function next(stream: Stream): Promise<Item> {
+  while (stream.items.length === 0) await new Promise<void>((resolve) => (stream.wake = resolve));
+  stream.wake = null;
+  return stream.items.shift()!;
+}
+
+async function send(stream: Stream, event: string, data: unknown) {
+  return stream.sse.writeSSE({ event, data: JSON.stringify(data) });
+}
+
+async function sendProgress(stream: Stream) {
+  if (!stream.pending) return;
+  const progress = stream.pending;
+  stream.pending = null;
+  stream.progressSentAt = Date.now();
+  await send(stream, "progress", progress);
+}
+
+async function progress(stream: Stream, latest: Progress) {
+  stream.pending = latest;
+  const wait = stream.progressSentAt + PROGRESS_MS - Date.now();
+  if (wait <= 0) await sendProgress(stream);
+  else stream.flushTimer ??= setTimeout(() => ((stream.flushTimer = undefined), push(stream, { kind: "flush" })), wait);
+}
+
+async function matches(stream: Stream, jobIds: string[]) {
+  const fresh = jobIds.filter((id) => !stream.sent.has(id));
+  if (fresh.length === 0) return;
+  for (const id of fresh) stream.sent.add(id);
+  const cards = await stream.deps.matchCards(stream.userId, fresh);
+  if (cards.length > 0) await send(stream, "matches", { matches: cards });
+}
+
+// The run's last progress goes first unless one was sent within PROGRESS_MS: done doesn't wait for it.
+async function finish(stream: Stream, failed: boolean) {
+  if (Date.now() - stream.progressSentAt >= PROGRESS_MS) await sendProgress(stream);
+  if (failed) await send(stream, "failed", { error: RUN_FAILED });
+  else await send(stream, "done", { counts: await stream.deps.countMatchViews(stream.userId) });
+}
+
+// Whether the run is over by pg-boss's account, finishing the stream if so.
+async function ended(stream: Stream) {
+  if (await stream.deps.isScoring(stream.userId)) return false;
+  await finish(stream, await stream.deps.lastRunFailed(stream.userId));
+  return true;
+}
+
 // Streams the user's run until it ends: progress, the matches saved so far (on joining a run already going), then each
 // batch of matches as it's saved, and done or failed. With no run going it sends done straight away.
 export async function streamScoring(sse: SSEStreamingApi, userId: string, deps: ScoringStreamDeps): Promise<void> {
-  const items: Item[] = [];
-  let wake: (() => void) | null = null;
-  const push = (item: Item) => {
-    items.push(item);
-    wake?.();
+  const stream: Stream = {
+    sse,
+    userId,
+    deps,
+    items: [],
+    wake: null,
+    flushTimer: undefined,
+    sent: new Set(),
+    progressSentAt: -Infinity,
+    pending: null,
   };
-  const next = async (): Promise<Item> => {
-    while (items.length === 0) await new Promise<void>((resolve) => (wake = resolve));
-    wake = null;
-    return items.shift()!;
-  };
-
-  const unsubscribe = deps.runs.subscribe(userId, push);
-  sse.onAbort(() => push({ kind: "closed" }));
-  const check = setInterval(() => push({ kind: "check" }), CHECK_MS);
+  const unsubscribe = deps.runs.subscribe(userId, (event) => push(stream, event));
+  sse.onAbort(() => push(stream, { kind: "closed" }));
+  const check = setInterval(() => push(stream, { kind: "check" }), CHECK_MS);
   const keepAlive = setInterval(() => void sse.write(": keep-alive\n\n").catch(() => {}), KEEP_ALIVE_MS);
-  let flushTimer: NodeJS.Timeout | undefined;
-
-  const sent = new Set<string>();
-  let progressSentAt = -Infinity;
-  let pending: Progress | null = null;
-  const send = async (event: string, data: unknown) => sse.writeSSE({ event, data: JSON.stringify(data) });
-  const sendProgress = async () => {
-    if (!pending) return;
-    const progress = pending;
-    pending = null;
-    progressSentAt = Date.now();
-    await send("progress", progress);
-  };
-  const progress = async (latest: Progress) => {
-    pending = latest;
-    const wait = progressSentAt + PROGRESS_MS - Date.now();
-    if (wait <= 0) await sendProgress();
-    else flushTimer ??= setTimeout(() => ((flushTimer = undefined), push({ kind: "flush" })), wait);
-  };
-  const matches = async (jobIds: string[]) => {
-    const fresh = jobIds.filter((id) => !sent.has(id));
-    if (fresh.length === 0) return;
-    for (const id of fresh) sent.add(id);
-    const cards = await deps.matchCards(userId, fresh);
-    if (cards.length > 0) await send("matches", { matches: cards });
-  };
-  // The run's last progress goes first unless one was sent within PROGRESS_MS: done doesn't wait for it.
-  const finish = async (failed: boolean) => {
-    if (Date.now() - progressSentAt >= PROGRESS_MS) await sendProgress();
-    if (failed) await send("failed", { error: RUN_FAILED });
-    else await send("done", { counts: await deps.countMatchViews(userId) });
-  };
-  // Whether the run is over by pg-boss's account, finishing the stream if so.
-  const ended = async () => {
-    if (await deps.isScoring(userId)) return false;
-    await finish(await deps.lastRunFailed(userId));
-    return true;
-  };
 
   try {
     const run = deps.runs.current(userId);
     if (run) {
-      if (run.progress) await progress(run.progress);
-      await matches(run.saved);
-    } else if (await ended()) return;
+      if (run.progress) await progress(stream, run.progress);
+      await matches(stream, run.saved);
+    } else if (await ended(stream)) return;
 
     for (;;) {
-      const item = await next();
+      const item = await next(stream);
       if (item.kind === "closed") return;
       if (item.kind === "check") {
-        if (await ended()) return;
-      } else if (item.kind === "flush") await sendProgress();
-      else if (item.kind === "progress") await progress({ scored: item.scored, total: item.total, found: item.found });
-      else if (item.kind === "saved") await matches(item.jobIds);
-      else return await finish(item.kind === "failed");
+        if (await ended(stream)) return;
+      } else if (item.kind === "flush") await sendProgress(stream);
+      else if (item.kind === "progress") await progress(stream, { scored: item.scored, total: item.total, found: item.found });
+      else if (item.kind === "saved") await matches(stream, item.jobIds);
+      else return await finish(stream, item.kind === "failed");
     }
   } finally {
     unsubscribe();
     clearInterval(check);
     clearInterval(keepAlive);
-    clearTimeout(flushTimer);
+    clearTimeout(stream.flushTimer);
   }
 }

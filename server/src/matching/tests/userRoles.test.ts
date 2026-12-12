@@ -32,19 +32,22 @@ function gemini(failing = false) {
   }) as typeof fetch;
 }
 
+// The user's saved roles, summaries and profile hash.
+async function saved(client: pg.Client, user: string) {
+  return (
+    await client.query<{ wanted_roles: string[]; role_summaries: (string | null)[]; profile_hash: string | null }>(
+      "select wanted_roles, role_summaries, profile_hash from profiles where id = $1",
+      [user],
+    )
+  ).rows[0]!;
+}
+
 describe("prepareScoring", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () => {
   const client = new pg.Client({ connectionString: DATABASE_URL });
   const user = randomUUID();
   const run = `t${user.replace(/-/g, "").slice(0, 10)}`; // in every role, so the summaries and titles are this test's own
   const profile = { ...PROFILE, wanted_roles: [`Registered Nurse ${run}`, `Midwife ${run}`, `registered  nurse ${run}`] };
   const hash = profileHash(profileText(profileDetails(profile, null)));
-  const saved = async () =>
-    (
-      await client.query<{ wanted_roles: string[]; role_summaries: (string | null)[]; profile_hash: string | null }>(
-        "select wanted_roles, role_summaries, profile_hash from profiles where id = $1",
-        [user],
-      )
-    ).rows[0]!;
 
   before(async () => {
     await client.connect();
@@ -66,7 +69,7 @@ describe("prepareScoring", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, 
   it("saves the roles as the user wrote them, in their order, each with its summary at their level, embedding what's new", async () => {
     gemini();
     assert.deepEqual(await prepareScoring(user, profile, null, false), { changed: true, errors: [] });
-    const { wanted_roles, role_summaries, profile_hash } = await saved();
+    const { wanted_roles, role_summaries, profile_hash } = await saved(client, user);
     assert.deepEqual(wanted_roles, profile.wanted_roles);
     const [nurse, midwife] = role_summaries;
     assert.match(nurse!, new RegExp(`^Role: registered nurse ${run}\\..* Level: entry\\.$`), "entry, with no resume's years");
@@ -78,7 +81,7 @@ describe("prepareScoring", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, 
 
   it("changes nothing a run sees when the summaries and the profile's text are as saved", async () => {
     gemini();
-    assert.deepEqual(await prepareScoring(user, profile, await saved(), false), { changed: false, errors: [] });
+    assert.deepEqual(await prepareScoring(user, profile, await saved(client, user), false), { changed: false, errors: [] });
     assert.deepEqual(asked, []);
   });
 
@@ -92,12 +95,13 @@ describe("prepareScoring", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, 
       false,
     );
     assert.equal(result.changed, false);
-    assert.deepEqual(
-      result.errors.map((error) => error.split(" failed")[0]).sort(),
-      ["embedding their profile", "embedding their role summaries", "embedding their role titles"],
-    );
-    assert.deepEqual((await saved()).role_summaries, [null]);
-    assert.equal((await saved()).profile_hash, hash);
+    assert.deepEqual(result.errors.map((error) => error.split(" failed")[0]).sort(), [
+      "embedding their profile",
+      "embedding their role summaries",
+      "embedding their role titles",
+    ]);
+    assert.deepEqual((await saved(client, user)).role_summaries, [null]);
+    assert.equal((await saved(client, user)).profile_hash, hash);
   });
 });
 

@@ -7,22 +7,22 @@ import { deleteFeedbackBefore, recordApply, recordJobsSeen } from "../../../../d
 
 const { DATABASE_URL } = process.env;
 
+const client = new pg.Client({ connectionString: DATABASE_URL });
+const user = randomUUID();
+let jobs: string[] = []; // in their Yours order: jobs[0] is first
+const rows = async () =>
+  (
+    await client.query<{ job_id: string; best_pos: number | null; seen_count: number; outcome: number }>(
+      `select job_id, best_pos, seen_count, (applied_at is not null)::int as outcome
+       from job_matches where user_id = $1 and feedback_at is not null`,
+      [user],
+    )
+  ).rows;
+const rowOf = async (jobId: string) => (await rows()).find((row) => row.job_id === jobId);
+
 // Against the database (job_matches' feedback, migrations 0105 and 0107), through the API's own calls: a user committed with 25
 // matches on open jobs, deleted after (their feedback goes with them). outcome is read as retraining reads it.
 describe("job_matches' feedback", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () => {
-  const client = new pg.Client({ connectionString: DATABASE_URL });
-  const user = randomUUID();
-  let jobs: string[] = []; // in their Yours order: jobs[0] is first
-  const rows = async () =>
-    (
-      await client.query<{ job_id: string; best_pos: number | null; seen_count: number; outcome: number }>(
-        `select job_id, best_pos, seen_count, (applied_at is not null)::int as outcome
-         from job_matches where user_id = $1 and feedback_at is not null`,
-        [user],
-      )
-    ).rows;
-  const rowOf = async (jobId: string) => (await rows()).find((row) => row.job_id === jobId);
-
   before(async () => {
     await client.connect();
     await client.query("insert into auth.users (id, email) values ($1, $2)", [user, `${user}@example.test`]);

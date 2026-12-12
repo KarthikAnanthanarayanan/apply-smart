@@ -58,6 +58,19 @@ export function scoringInputs(loaded: unknown, parsed: ResumeProfile | null, now
   };
 }
 
+// Tells of a save: its Yours matches, then the run's progress with the Yours matches saved so far.
+async function tellSaved(onEvent: (event: RunEvent) => unknown, run: { found: number }, progress: SavingProgress) {
+  const yours = progress.saved.filter((match) => match.inYours).map((match) => match.id);
+  run.found += yours.length;
+  if (yours.length > 0) await onEvent({ kind: "saved", jobIds: yours });
+  await onEvent({ kind: "progress", scored: progress.scored, total: progress.scored, found: run.found });
+}
+
+const saveState = (userId: string, state: ScoredState | null) =>
+  query("update profiles set scored_state = $2 where id = $1", [userId, state]);
+
+const n = (value: number | null) => (value === null ? "none" : value.toFixed(3));
+
 // Scores every open job for the user and saves their matches (shortlist.ts: Yours and the jobs they applied to; the
 // API tells their feed of each). Every profile change runs it again over the whole list. A run with
 // errors fails its queue job (worker/index.ts), so pg-boss tries it again.
@@ -87,34 +100,29 @@ export async function scoreMatches(
 
   try {
     await onEvent({ kind: "progress", scored: 0, total, found: 0 });
-    let found = 0; // Yours matches saved so far
-    const onSaved = async (progress: SavingProgress) => {
-      const yours = progress.saved.filter((match) => match.inYours).map((match) => match.id);
-      found += yours.length;
-      if (yours.length > 0) await onEvent({ kind: "saved", jobIds: yours });
-      await onEvent({ kind: "progress", scored: progress.scored, total: progress.scored, found });
-    };
+    const run = { found: 0 }; // Yours matches saved so far
     // The model in use, read once a run (modelInUse.ts), so every job in it is graded by one version.
     const args = scoringArgs(userId, inputs, (await modelInUse()).formula);
     // The scoring statement may use parallel workers; the saves after it share the pool.
     const db = { queryAll: queryInParallel, query };
-    const saveState = (state: ScoredState | null) => query("update profiles set scored_state = $2 where id = $1", [userId, state]);
     // An incremental run (a stale user opening the app) whose inputs and model are those of the last full run grades
     // only the jobs changed since; any other run scores every job and leaves its state for the incremental runs after it.
     const state = incremental
       ? ((await query<{ s: ScoredState | null }>("select scored_state as s from profiles where id = $1", [userId])).rows[0]?.s ?? null)
       : null;
     if (state && state.key === scoringKey(args)) {
-      const stats = await scoreChanged(db, args, state, { onSaved });
-      await saveState({ ...state, at: stats.at! });
+      const stats = await scoreChanged(db, args, state, { onSaved: (progress) => tellSaved(onEvent, run, progress) });
+      await saveState(userId, { ...state, at: stats.at! });
       console.log(`user ${userId}: changed jobs only, ${stats.saved} matches saved`);
       return { outcome: "scored", stats, errors };
     }
-    await saveState(null); // a run that fails part way leaves no state to build on
+    await saveState(userId, null); // a run that fails part way leaves no state to build on
     // One save fewer than the statement's connections at once, so another run can still score.
-    const stats = await scoreAndSave(db, args, { onSaved, concurrency: Math.max(1, SCORING_CONNECTIONS - 1) });
-    if (stats.at) await saveState({ key: scoringKey(args), at: stats.at, resumeMean: stats.resumeMean, resumeSd: stats.resumeSd });
-    const n = (value: number | null) => (value === null ? "none" : value.toFixed(3));
+    const stats = await scoreAndSave(db, args, {
+      onSaved: (progress) => tellSaved(onEvent, run, progress),
+      concurrency: Math.max(1, SCORING_CONNECTIONS - 1),
+    });
+    if (stats.at) await saveState(userId, { key: scoringKey(args), at: stats.at, resumeMean: stats.resumeMean, resumeSd: stats.resumeSd });
     const best = inputs.roles.map((role, i) => `"${role.title}" best ${n(stats.best[i] ?? null)}`).join(", ");
     console.log(
       `user ${userId}: ${stats.yours} in Yours (${stats.overCutoff} at the cutoff or more), ${stats.applied} applied to; ` +
@@ -134,7 +142,10 @@ export function scoringArgs(userId: string, inputs: ScoringInputs, formula: Matc
     userId,
     roles,
     useProfile,
-    grade: personGrade(candidate, roles.map((role) => role.title)),
+    grade: personGrade(
+      candidate,
+      roles.map((role) => role.title),
+    ),
     stage: candidate.stage,
     formula,
   };

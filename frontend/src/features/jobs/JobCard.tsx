@@ -48,6 +48,12 @@ const watchRows = watcher({ threshold: 0.08, rootMargin: "0px 0px -6% 0px" });
 const watchRings = watcher({ threshold: 0.6 });
 const watchTeasers = watcher({ threshold: 0.9 });
 
+function countRing(now: number, start: number, score: { current: number }, setCounted: (n: number) => void, raf: { id: number }) {
+  const k = Math.min(1, Math.max(0, (now - start - 120) / 900)); // the arc starts sweeping first
+  setCounted(Math.round(score.current * (1 - Math.pow(1 - k, 4))));
+  if (k < 1) raf.id = requestAnimationFrame((t) => countRing(t, start, score, setCounted, raf));
+}
+
 // A scored job's ring: 52px, brand (blue) from 70 (the GOOD band, the server's SCORE_CURVE), slate below, faded under 50.
 // The first time it comes into view in a visit, its arc sweeps round from empty to the score (the .sweep animation in
 // app.css: 1400ms after 100ms) while the number counts up with it (quartic, 900ms, after 120ms). After that the ring is
@@ -77,18 +83,13 @@ function ScoreRing({ jobId, score }: { jobId: string; score: number }) {
 
   useEffect(() => {
     if (phase !== "sweeping") return;
-    let raf = 0;
     const start = performance.now();
-    const step = (now: number) => {
-      const k = Math.min(1, Math.max(0, (now - start - 120) / 900)); // the arc starts sweeping first
-      setCounted(Math.round(latestScore.current * (1 - Math.pow(1 - k, 4))));
-      if (k < 1) raf = requestAnimationFrame(step);
-    };
-    raf = requestAnimationFrame(step);
+    const raf = { id: 0 };
+    raf.id = requestAnimationFrame((now) => countRing(now, start, latestScore, setCounted, raf));
     // Still once the arc has finished too, so a later score shows at once rather than counting up again.
     const done = setTimeout(() => setPhase("still"), 1500); // app.css: .tile .ring.sweep .arc
     return () => {
-      cancelAnimationFrame(raf);
+      cancelAnimationFrame(raf.id);
       clearTimeout(done);
     };
   }, [phase]);
@@ -169,6 +170,17 @@ function Teaser({ title, onClick }: { title: string; onClick: () => void }) {
   );
 }
 
+function appliedChip(place: "applied-d" | "applied-m", appliedOn: string | null) {
+  return (
+    appliedOn !== null && (
+      <span className={`mc ${place}`} data-c="done">
+        <TickIcon />
+        Applied {appliedOn}
+      </span>
+    )
+  );
+}
+
 // Two zones. Left: what the job is: a title held to two lines, the employer and location held to one, and one line of
 // facts (pay, type, mode, posted) where anything unknown is simply left out. Right: the action. The same in every tab,
 // however messy the data.
@@ -232,13 +244,6 @@ export const JobCard = memo(function JobCard({
             : "2+ months ago";
   const applied = appliedOn !== null;
   const where = job.listing ? "the job listing" : "the employer’s site";
-  const chip = (place: "applied-d" | "applied-m") =>
-    applied && (
-      <span className={`mc ${place}`} data-c="done">
-        <TickIcon />
-        Applied {appliedOn}
-      </span>
-    );
 
   const classes = ["job", arriving && "arrive", phase !== "waiting" && "in", phase === "instant" && "instant", leaving && "leaving"];
   return (
@@ -254,7 +259,7 @@ export const JobCard = memo(function JobCard({
         <div className="jt">
           <div className="jt-top">
             <h3 title={job.title}>{job.title}</h3>
-            {chip("applied-d")}
+            {appliedChip("applied-d", appliedOn)}
           </div>
           {(company || job.location) && (
             <p className="co">
@@ -334,7 +339,7 @@ export const JobCard = memo(function JobCard({
               <OutIcon />
             </a>
           )}
-          {chip("applied-m")}
+          {appliedChip("applied-m", appliedOn)}
           {applied && (
             <button type="button" className="textbtn meta-undo" onClick={() => onMoveBack(job)}>
               Move back<span className="sr"> {job.title} to your jobs</span>

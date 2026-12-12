@@ -22,42 +22,42 @@ describe("normaliseTitle", () => {
 
 const { DATABASE_URL } = process.env;
 
+const client = new pg.Client({ connectionString: DATABASE_URL });
+const run = randomUUID().slice(0, 8);
+const realFetch = globalThis.fetch;
+// A 768-dimension embedding whose kth component is k, so what's kept of it shows.
+const kept = `[${Array.from({ length: SUMMARY_DIMENSIONS }, (_, k) => k).join(",")}]`;
+let companyId: string;
+let asked: string[][];
+
+// Gemini, answering each embedContent request with one embedding per text, and remembering the texts. The database
+// is still asked through fetch.
+function geminiEmbeds() {
+  asked = [];
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    if (!String(input).includes(":batchEmbedContents")) return realFetch(input, init);
+    const texts = (JSON.parse(String(init!.body)).requests as { content: { parts: { text: string }[] } }[]).map(
+      (request) => request.content.parts[0]!.text,
+    );
+    asked.push(texts);
+    return Response.json({ embeddings: texts.map(() => ({ values: Array.from({ length: 768 }, (_, k) => k) })) });
+  }) as typeof fetch;
+}
+
+async function addJobs(jobs: { title: string; raw_data: Record<string, unknown> }[]): Promise<string[]> {
+  const ids: string[] = [];
+  for (const [n, job] of jobs.entries()) {
+    const { rows } = await client.query<{ id: string }>(
+      `insert into jobs (company_id, company_name, board_job_id, duplicate_key, title, apply_url, raw_data)
+       values ($1, 'Acme', $2, $2, $3, 'https://example.com', $4) returning id`,
+      [companyId, `${run}-${randomUUID()}-${n}`, job.title, job.raw_data],
+    );
+    ids.push(rows[0]!.id);
+  }
+  return ids;
+}
+
 describe("embedding", { skip: !DATABASE_URL && "DATABASE_URL isn't set" }, () => {
-  const client = new pg.Client({ connectionString: DATABASE_URL });
-  const run = randomUUID().slice(0, 8);
-  const realFetch = globalThis.fetch;
-  // A 768-dimension embedding whose kth component is k, so what's kept of it shows.
-  const kept = `[${Array.from({ length: SUMMARY_DIMENSIONS }, (_, k) => k).join(",")}]`;
-  let companyId: string;
-  let asked: string[][];
-
-  // Gemini, answering each embedContent request with one embedding per text, and remembering the texts. The database
-  // is still asked through fetch.
-  function geminiEmbeds() {
-    asked = [];
-    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
-      if (!String(input).includes(":batchEmbedContents")) return realFetch(input, init);
-      const texts = (JSON.parse(String(init!.body)).requests as { content: { parts: { text: string }[] } }[]).map(
-        (request) => request.content.parts[0]!.text,
-      );
-      asked.push(texts);
-      return Response.json({ embeddings: texts.map(() => ({ values: Array.from({ length: 768 }, (_, k) => k) })) });
-    }) as typeof fetch;
-  }
-
-  async function addJobs(jobs: { title: string; raw_data: Record<string, unknown> }[]): Promise<string[]> {
-    const ids: string[] = [];
-    for (const [n, job] of jobs.entries()) {
-      const { rows } = await client.query<{ id: string }>(
-        `insert into jobs (company_id, company_name, board_job_id, duplicate_key, title, apply_url, raw_data)
-         values ($1, 'Acme', $2, $2, $3, 'https://example.com', $4) returning id`,
-        [companyId, `${run}-${randomUUID()}-${n}`, job.title, job.raw_data],
-      );
-      ids.push(rows[0]!.id);
-    }
-    return ids;
-  }
-
   before(async () => {
     await client.connect();
     const { rows } = await client.query<{ id: string }>(

@@ -115,15 +115,16 @@ describe("GET /api/v1/resume", () => {
   });
 });
 
+function upload(deps: Partial<ApiDeps>, bytes: Uint8Array | string, name = "resume.pdf") {
+  const form = new FormData();
+  form.set("file", new File([bytes as BlobPart], name));
+  return app(deps).request("/api/v1/resume", { method: "POST", headers: auth("alice-token"), body: form });
+}
+
 describe("POST /api/v1/resume", () => {
   // The real uploadResume: an unusable file is rejected before it touches storage, the database or pg-boss.
   const realUpload: Partial<ApiDeps> = {
     uploadResume: (userId, bytes) => uploadResume(undefined as never, userId, bytes),
-  };
-  const upload = (deps: Partial<ApiDeps>, bytes: Uint8Array | string, name = "resume.pdf") => {
-    const form = new FormData();
-    form.set("file", new File([bytes as BlobPart], name));
-    return app(deps).request("/api/v1/resume", { method: "POST", headers: auth("alice-token"), body: form });
   };
 
   it("rejects a file that isn't a PDF or .docx, whatever its name says", async () => {
@@ -254,73 +255,75 @@ describe("POST /api/v1/profile/confirm", () => {
   });
 });
 
-describe("GET /api/v1/matches", () => {
-  // Both users' matches in one table, as in job_matches; the fakes filter by user as list_matches and setApplied do.
-  const row = (user: string, job: string, score: number, appliedAt: string | null = null) => ({
-    user,
-    job_id: `00000000-0000-4000-8000-00000000000${job}`,
-    title: `${user} job ${job}`,
-    company: "Acme",
-    city: "Sydney",
-    state: "New South Wales",
-    apply_url: null,
-    match_score: score,
-    applied_at: appliedAt,
-    work_mode: "hybrid",
-    employment_type: "graduate",
-    posted_at: "2026-11-28T00:00:00+00:00",
-    is_fresh: job === "1",
-    pay: job === "1" ? { min: 40, max: 40, unit: "hour" } : null,
-    logo: null,
-  });
-  const fresh = () => [
-    row("alice", "1", 90),
-    row("bob", "2", 99),
-    row("alice", "3", 80),
-    row("bob", "4", 70),
-    row("alice", "5", 60),
-    row("alice", "6", 95, "2026-12-01T00:00:00+00:00"),
-    row("alice", "7", 50, "2026-12-02T00:00:00+00:00"),
-  ];
-  let table = fresh();
-  const asked: string[] = [];
-  const load: LoadMatchRows = async ({ userId, view, limit, after }) => {
-    asked.push(userId);
-    const mine = table.filter((r) => r.user === userId && (view === "applied") === (r.applied_at !== null));
-    if (view === "applied")
-      return mine
-        .filter((r) => !after || ("appliedAt" in after && r.applied_at! < after.appliedAt))
-        .sort((x, y) => y.applied_at!.localeCompare(x.applied_at!))
-        .slice(0, limit);
+// Both users' matches in one table, as in job_matches; the fakes filter by user as list_matches and setApplied do.
+const row = (user: string, job: string, score: number, appliedAt: string | null = null) => ({
+  user,
+  job_id: `00000000-0000-4000-8000-00000000000${job}`,
+  title: `${user} job ${job}`,
+  company: "Acme",
+  city: "Sydney",
+  state: "New South Wales",
+  apply_url: null,
+  match_score: score,
+  applied_at: appliedAt,
+  work_mode: "hybrid",
+  employment_type: "graduate",
+  posted_at: "2026-11-28T00:00:00+00:00",
+  is_fresh: job === "1",
+  pay: job === "1" ? { min: 40, max: 40, unit: "hour" } : null,
+  logo: null,
+});
+const fresh = () => [
+  row("alice", "1", 90),
+  row("bob", "2", 99),
+  row("alice", "3", 80),
+  row("bob", "4", 70),
+  row("alice", "5", 60),
+  row("alice", "6", 95, "2026-12-01T00:00:00+00:00"),
+  row("alice", "7", 50, "2026-12-02T00:00:00+00:00"),
+];
+let table = fresh();
+const asked: string[] = [];
+const load: LoadMatchRows = async ({ userId, view, limit, after }) => {
+  asked.push(userId);
+  const mine = table.filter((r) => r.user === userId && (view === "applied") === (r.applied_at !== null));
+  if (view === "applied")
     return mine
-      .filter((r) => !after || ("score" in after && r.match_score < after.score))
-      .sort((x, y) => y.match_score - x.match_score)
+      .filter((r) => !after || ("appliedAt" in after && r.applied_at! < after.appliedAt))
+      .sort((x, y) => y.applied_at!.localeCompare(x.applied_at!))
       .slice(0, limit);
-  };
-  const counts = async (userId: string) => ({
-    yours: table.filter((r) => r.user === userId && r.applied_at === null).length,
-    more: 0, // the feed's jobs not graded for the user, which this table doesn't hold
-    applied: table.filter((r) => r.user === userId && r.applied_at !== null).length,
+  return mine
+    .filter((r) => !after || ("score" in after && r.match_score < after.score))
+    .sort((x, y) => y.match_score - x.match_score)
+    .slice(0, limit);
+};
+const counts = async (userId: string) => ({
+  yours: table.filter((r) => r.user === userId && r.applied_at === null).length,
+  more: 0, // the feed's jobs not graded for the user, which this table doesn't hold
+  applied: table.filter((r) => r.user === userId && r.applied_at !== null).length,
+});
+const setApplied = async (userId: string, jobId: string, applied: boolean) => {
+  const match = table.find((r) => r.user === userId && r.job_id === jobId);
+  if (!match) return undefined;
+  match.applied_at = applied ? "2026-12-04T00:00:00+00:00" : null;
+  return match.applied_at;
+};
+const matchesApp = () =>
+  app({
+    listMatches: (userId, query, filterQuery) => listMatches(userId, query, load, filterQuery, counts, async () => new Set()),
+    setApplied,
   });
-  const setApplied = async (userId: string, jobId: string, applied: boolean) => {
-    const match = table.find((r) => r.user === userId && r.job_id === jobId);
-    if (!match) return undefined;
-    match.applied_at = applied ? "2026-12-04T00:00:00+00:00" : null;
-    return match.applied_at;
-  };
-  const matchesApp = () =>
-    app({
-      listMatches: (userId, query, filterQuery) => listMatches(userId, query, load, filterQuery, counts, async () => new Set()),
-      setApplied,
-    });
-  type Page = {
-    matches: { title: string; appliedAt: string | null }[];
-    nextCursor: string | null;
-    counts: { yours: number; more: number; applied: number };
-  };
-  const get = async (path: string, token = "alice-token") =>
-    (await (await matchesApp().request(path, { headers: auth(token) })).json()) as Page;
+type Page = {
+  matches: { title: string; appliedAt: string | null }[];
+  nextCursor: string | null;
+  counts: { yours: number; more: number; applied: number };
+};
+const get = async (path: string, token = "alice-token") =>
+  (await (await matchesApp().request(path, { headers: auth(token) })).json()) as Page;
 
+const cursor = (value: unknown) => `cursor=${Buffer.from(JSON.stringify(value)).toString("base64url")}`;
+
+describe("GET /api/v1/matches", () => {
   it("never returns another user's matches, however the request names them", async () => {
     table = fresh();
     asked.length = 0;
@@ -487,7 +490,6 @@ describe("GET /api/v1/matches", () => {
     );
   });
 
-  const cursor = (value: unknown) => `cursor=${Buffer.from(JSON.stringify(value)).toString("base64url")}`;
   const job = "00000000-0000-4000-8000-000000000001";
   for (const query of [
     "limit=0",
@@ -517,6 +519,10 @@ describe("GET /api/v1/matches", () => {
   }
 });
 
+function listJobs(api: ReturnType<typeof app>, address: string) {
+  return api.request("/api/v1/jobs", { headers: { "x-forwarded-for": `${address}, 10.0.0.1` } });
+}
+
 describe("public routes", () => {
   it("serve the job list and stats without a token, while signed-in routes still need one", async () => {
     const api = app();
@@ -528,11 +534,12 @@ describe("public routes", () => {
 
   it("passes the query to the job list and returns its page", async () => {
     let seen: Record<string, string[] | undefined> = {};
-    const listFeed = async (query: Record<string, string[] | undefined>) => {
-      seen = { ...query };
-      return { ok: true as const, jobs: [], nextCursor: "next", total: 9 };
-    };
-    const res = await app({ listFeed }).request("/api/v1/jobs?q=react&limit=5");
+    const res = await app({
+      listFeed: async (query) => {
+        seen = { ...query };
+        return { ok: true as const, jobs: [], nextCursor: "next", total: 9 };
+      },
+    }).request("/api/v1/jobs?q=react&limit=5");
     assert.deepEqual(await res.json(), { jobs: [], nextCursor: "next", total: 9 });
     assert.deepEqual(seen, { q: ["react"], limit: ["5"] });
   });
@@ -569,27 +576,27 @@ describe("public routes", () => {
 
   it("limits job list requests per address, so one address can't use up another's", async () => {
     const api = app();
-    const list = (address: string) => api.request("/api/v1/jobs", { headers: { "x-forwarded-for": `${address}, 10.0.0.1` } });
-    for (let i = 0; i < 120; i++) assert.equal((await list("1.1.1.1")).status, 200);
-    const limited = await list("1.1.1.1");
+    for (let i = 0; i < 120; i++) assert.equal((await listJobs(api, "1.1.1.1")).status, 200);
+    const limited = await listJobs(api, "1.1.1.1");
     assert.equal(limited.status, 429);
     assert.ok(Number(limited.headers.get("retry-after")) > 0);
-    assert.equal((await list("2.2.2.2")).status, 200);
+    assert.equal((await listJobs(api, "2.2.2.2")).status, 200);
   });
 });
 
 describe("GET /profile", () => {
   it("returns the signed-in user's saved profile, match count and whether scoring is running", async () => {
     const seen: string[] = [];
-    const loadProfile = async (userId: string) => {
-      seen.push(userId);
-      return {
-        profile: { wanted_roles: ["Electrician"], level: "mid" as const },
-        matches: 4,
-        scoring: true,
-      };
-    };
-    const res = await app({ loadProfile }).request("/api/v1/profile", { headers: auth("bob-token") });
+    const res = await app({
+      loadProfile: async (userId) => {
+        seen.push(userId);
+        return {
+          profile: { wanted_roles: ["Electrician"], level: "mid" as const },
+          matches: 4,
+          scoring: true,
+        };
+      },
+    }).request("/api/v1/profile", { headers: auth("bob-token") });
     assert.equal(res.status, 200);
     assert.deepEqual(await res.json(), {
       profile: { wanted_roles: ["Electrician"], level: "mid" },
@@ -603,44 +610,52 @@ describe("GET /profile", () => {
 describe("GET /matches filters", () => {
   it("passes the filters in the query on with the user's id", async () => {
     let seen: unknown[] = [];
-    const listMatches = async (userId: string, query: unknown, filterQuery: Record<string, string[] | undefined>) => {
-      seen = [userId, { ...(query as object) }, { ...filterQuery }];
-      return { ok: true as const, matches: [], nextCursor: null, counts: { yours: 0, more: 0, applied: 0 } };
-    };
-    await app({ listMatches }).request("/api/v1/matches?limit=5&q=react", { headers: auth("alice-token") });
+    await app({
+      listMatches: async (userId, query, filterQuery) => {
+        seen = [userId, { ...(query as object) }, { ...filterQuery }];
+        return { ok: true as const, matches: [], nextCursor: null, counts: { yours: 0, more: 0, applied: 0 } };
+      },
+    }).request("/api/v1/matches?limit=5&q=react", { headers: auth("alice-token") });
     assert.deepEqual(seen, ["alice", { limit: "5", q: "react" }, { limit: ["5"], q: ["react"] }]);
   });
 });
 
-describe("client address", () => {
-  const seen = async (hops: number, forwarded?: string) => {
-    const api = createApp({
-      ...({} as ApiDeps & PublicDeps),
-      loadStats: async () => ({ jobs: 0, employers: 0, workModes: [], employmentTypes: [] }),
-      clientAddress: addressReader(hops),
-    });
-    let address = "";
-    api.use("/probe", async (c) => {
-      address = addressReader(hops)(c);
-      return c.text("ok");
-    });
-    await api.request("/probe", { headers: forwarded ? { "x-forwarded-for": forwarded } : {} });
-    return address;
-  };
+async function seenAddress(hops: number, forwarded?: string) {
+  const api = createApp({
+    ...({} as ApiDeps & PublicDeps),
+    loadStats: async () => ({ jobs: 0, employers: 0, workModes: [], employmentTypes: [] }),
+    clientAddress: addressReader(hops),
+  });
+  let address = "";
+  api.use("/probe", async (c) => {
+    address = addressReader(hops)(c);
+    return c.text("ok");
+  });
+  await api.request("/probe", { headers: forwarded ? { "x-forwarded-for": forwarded } : {} });
+  return address;
+}
 
+describe("client address", () => {
   it("ignores X-Forwarded-For with no trusted proxy, so a client can't pick its own address", async () => {
-    assert.equal(await seen(0, "6.6.6.6"), "unknown");
+    assert.equal(await seenAddress(0, "6.6.6.6"), "unknown");
   });
 
   it("takes the address the outermost trusted proxy saw, not one the client added in front", async () => {
-    assert.equal(await seen(1, "6.6.6.6, 1.2.3.4"), "1.2.3.4");
-    assert.equal(await seen(2, "6.6.6.6, 1.2.3.4, 10.0.0.1"), "1.2.3.4");
+    assert.equal(await seenAddress(1, "6.6.6.6, 1.2.3.4"), "1.2.3.4");
+    assert.equal(await seenAddress(2, "6.6.6.6, 1.2.3.4, 10.0.0.1"), "1.2.3.4");
   });
 
   it("falls back to the connection when the header is shorter than the proxy chain", async () => {
-    assert.equal(await seen(2, "1.2.3.4"), "unknown");
+    assert.equal(await seenAddress(2, "1.2.3.4"), "unknown");
   });
 });
+
+function preflight(api: ReturnType<typeof app>, origin: string) {
+  return api.request("/api/v1/matches", {
+    method: "OPTIONS",
+    headers: { origin, "access-control-request-method": "GET", "access-control-request-headers": "authorization" },
+  });
+}
 
 describe("hardening", () => {
   it("sends security headers on every response", async () => {
@@ -656,15 +671,10 @@ describe("hardening", () => {
 
   it("allows only the configured origins to call it from another origin", async () => {
     const api = app({}, { corsOrigins: ["https://applyahead.example"] });
-    const preflight = (origin: string) =>
-      api.request("/api/v1/matches", {
-        method: "OPTIONS",
-        headers: { origin, "access-control-request-method": "GET", "access-control-request-headers": "authorization" },
-      });
-    const allowed = await preflight("https://applyahead.example");
+    const allowed = await preflight(api, "https://applyahead.example");
     assert.equal(allowed.headers.get("access-control-allow-origin"), "https://applyahead.example");
     assert.match(allowed.headers.get("access-control-allow-headers") ?? "", /Authorization/i);
-    assert.equal((await preflight("https://evil.example")).headers.get("access-control-allow-origin"), null);
+    assert.equal((await preflight(api, "https://evil.example")).headers.get("access-control-allow-origin"), null);
     const list = await api.request("/api/v1/jobs", { headers: { origin: "https://applyahead.example" } });
     assert.equal(list.headers.get("access-control-allow-origin"), "https://applyahead.example");
   });
@@ -737,21 +747,33 @@ describe("GET /api/v1/matches/others", () => {
   });
 });
 
+function recorder(record: (userId: string, jobId: string) => Promise<void> = async () => {}) {
+  const outcomes: [string, string][] = [];
+  const seen: [string, string[]][] = [];
+  const feedback = {
+    seen: async (userId: string, jobIds: string[]) => (seen.push([userId, jobIds]), jobIds.length),
+    applied: async (userId: string, jobId: string) => {
+      outcomes.push([userId, jobId]);
+      await record(userId, jobId);
+    },
+  };
+  return { outcomes, seen, feedback };
+}
+
+function settle() {
+  return new Promise((resolve) => setImmediate(resolve));
+}
+
+function postSeen(feedback: ApiDeps["feedback"], body: unknown, headers: Record<string, string> = auth("alice-token")) {
+  return app({ feedback }).request("/api/v1/matches/seen", {
+    method: "POST",
+    headers: { ...headers, "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
 describe("feedback for retraining", () => {
   const JOB = "00000000-0000-4000-8000-000000000001";
-  const recorder = (record: (userId: string, jobId: string) => Promise<void> = async () => {}) => {
-    const outcomes: [string, string][] = [];
-    const seen: [string, string[]][] = [];
-    const feedback = {
-      seen: async (userId: string, jobIds: string[]) => (seen.push([userId, jobIds]), jobIds.length),
-      applied: async (userId: string, jobId: string) => {
-        outcomes.push([userId, jobId]);
-        await record(userId, jobId);
-      },
-    };
-    return { outcomes, seen, feedback };
-  };
-  const settle = () => new Promise((resolve) => setImmediate(resolve));
 
   it("records an Apply for the signed-in user, and nothing for Undo or Move back", async () => {
     const { outcomes, feedback } = recorder();
@@ -825,17 +847,11 @@ describe("feedback for retraining", () => {
 
   it("refuses a seen batch without a token, with bad ids, or of more than 50", async () => {
     const { seen, feedback } = recorder();
-    const post = (body: unknown, headers: Record<string, string> = auth("alice-token")) =>
-      app({ feedback }).request("/api/v1/matches/seen", {
-        method: "POST",
-        headers: { ...headers, "content-type": "application/json" },
-        body: JSON.stringify(body),
-      });
-    assert.equal((await post({ jobIds: [JOB] }, {})).status, 401);
-    assert.equal((await post({ jobIds: [] })).status, 400);
-    assert.equal((await post({ jobIds: ["not-a-job"] })).status, 400);
+    assert.equal((await postSeen(feedback, { jobIds: [JOB] }, {})).status, 401);
+    assert.equal((await postSeen(feedback, { jobIds: [] })).status, 400);
+    assert.equal((await postSeen(feedback, { jobIds: ["not-a-job"] })).status, 400);
     const many = Array.from({ length: 51 }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`);
-    assert.equal((await post({ jobIds: many })).status, 400);
+    assert.equal((await postSeen(feedback, { jobIds: many })).status, 400);
     assert.deepEqual(seen, []);
   });
 });

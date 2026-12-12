@@ -5,16 +5,19 @@ import { Hono } from "hono";
 import { rateLimit } from "../rateLimit.js";
 import type { ApiEnv } from "../../types.js";
 
+const limited = new Hono<ApiEnv>();
+limited.use("*", async (c, next) => {
+  c.set("userId", c.req.header("x-test-user")!);
+  await next();
+});
+limited.post("/", rateLimit({ name: "upload", limit: 2, windowMs: 500 }), (c) => c.json({ ok: true }));
+
+function post(user: string) {
+  return limited.request("/", { method: "POST", headers: { "x-test-user": user } });
+}
+
 describe("rateLimit", () => {
   it("limits each user separately, and lets them in again once the window passes", async () => {
-    const limited = new Hono<ApiEnv>();
-    limited.use("*", async (c, next) => {
-      c.set("userId", c.req.header("x-test-user")!);
-      await next();
-    });
-    limited.post("/", rateLimit({ name: "upload", limit: 2, windowMs: 500 }), (c) => c.json({ ok: true }));
-    const post = (user: string) => limited.request("/", { method: "POST", headers: { "x-test-user": user } });
-
     assert.equal((await post("alice")).status, 200);
     assert.equal((await post("alice")).status, 200);
     const third = await post("alice");

@@ -18,39 +18,40 @@ describe("summaryNamesCandidate", () => {
   });
 });
 
+// Gemini answers each request with the next of these summaries, in a profile naming Jane Citizen.
+const gemini = (...summaries: string[]) => {
+  const calls = { count: 0 };
+  globalThis.fetch = (async () => {
+    const profile = {
+      summary: summaries[calls.count++],
+      level: "mid",
+      years_experience: 4,
+      suggested_roles: ["Accountant"],
+      skills: [],
+      experience: [],
+      education: [],
+      projects: [],
+      candidate_name: "Jane Citizen",
+    };
+    return Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(profile) }] } }] });
+  }) as typeof fetch;
+  return calls;
+};
+const quietly = async <T>(run: () => Promise<T>): Promise<T> => {
+  const warn = console.warn;
+  console.warn = () => {};
+  try {
+    return await run();
+  } finally {
+    console.warn = warn;
+  }
+};
+
 describe("readProfile", () => {
   const realFetch = globalThis.fetch;
   afterEach(() => {
     globalThis.fetch = realFetch;
   });
-  // Gemini answers each request with the next of these summaries, in a profile naming Jane Citizen.
-  const gemini = (...summaries: string[]) => {
-    const calls = { count: 0 };
-    globalThis.fetch = (async () => {
-      const profile = {
-        summary: summaries[calls.count++],
-        level: "mid",
-        years_experience: 4,
-        suggested_roles: ["Accountant"],
-        skills: [],
-        experience: [],
-        education: [],
-        projects: [],
-        candidate_name: "Jane Citizen",
-      };
-      return Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(profile) }] } }] });
-    }) as typeof fetch;
-    return calls;
-  };
-  const quietly = async <T>(run: () => Promise<T>): Promise<T> => {
-    const warn = console.warn;
-    console.warn = () => {};
-    try {
-      return await run();
-    } finally {
-      console.warn = warn;
-    }
-  };
 
   it("asks once when the summary leaves the name out, and never stores the name", async () => {
     const calls = gemini("CPA in retail. Strongest at close.");

@@ -368,9 +368,9 @@ describe("placeJob with a town that's also overseas and a short state that's als
   }
 });
 
-describe("placeJob finds the place in an Australian location's words", () => {
-  const inAustralia = (text: string) => placeJob({ locations: [{ text }, { address: "Australia" }] });
+const inAustralia = (text: string) => placeJob({ locations: [{ text }, { address: "Australia" }] });
 
+describe("placeJob finds the place in an Australian location's words", () => {
   for (const [text, city, state] of [
     ["Sydney-New South Wales-Australia", "Sydney", "New South Wales"],
     ["Coffs Harbour-New South Wales-Australia", "Coffs Harbour", "New South Wales"],

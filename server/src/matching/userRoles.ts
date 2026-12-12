@@ -16,6 +16,19 @@ import { cleanTitle, GRADE_WORDS, summaryText } from "./signals.js";
 // (cleanTitle) in title_embeddings, each with its embedding, made once for every user with it; the user's roles with
 // their summaries on their profile, in their order; and the embedding of their profile's text.
 
+// What role_summaries or title_embeddings has after embedding: every error said, none of them on a failure.
+const storedAfter = (errors: string[], what: string, embedding: Promise<{ errors: string[]; stored: Set<string> }>) =>
+  embedding.then(
+    (result) => {
+      errors.push(...result.errors.map((error) => `embedding their ${what} failed: ${error}`));
+      return result.stored;
+    },
+    (err) => {
+      errors.push(`embedding their ${what} failed: ${errorMessage(err)}`);
+      return new Set<string>();
+    },
+  );
+
 // Makes what scoring compares for the user's confirmed profile, embedding only what's new: a summary role_summaries
 // doesn't have, a title title_embeddings doesn't, and the profile's text when its embedding is of other text. A role
 // whose summary or title couldn't be embedded is saved without a summary, and the next confirm tries again. changed: a
@@ -50,23 +63,11 @@ export async function prepareScoring(
   const hash = profileHash(text);
 
   const titles = profile.wanted_roles.map((role) => cleanTitle(normaliseTitle(role)));
-  // What role_summaries or title_embeddings has after embedding: every error said, none of them on a failure.
-  const storedAfter = (what: string, embedding: Promise<{ errors: string[]; stored: Set<string> }>) =>
-    embedding.then(
-      (result) => {
-        errors.push(...result.errors.map((error) => `embedding their ${what} failed: ${error}`));
-        return result.stored;
-      },
-      (err) => {
-        errors.push(`embedding their ${what} failed: ${errorMessage(err)}`);
-        return new Set<string>();
-      },
-    );
   const [stored, storedTitles, embeddedProfile] = await Promise.all([
     // A summary is embedded only when it's new: the first user with it confirming their profile embeds it, once, as job
     // summaries are, so the two compare.
-    storedAfter("role summaries", embedNew(summaries, "role_summaries", "summary", "role summaries", null, onDemand)),
-    storedAfter("role titles", embedTitles(titles, null, onDemand)),
+    storedAfter(errors, "role summaries", embedNew(summaries, "role_summaries", "summary", "role summaries", null, onDemand)),
+    storedAfter(errors, "role titles", embedTitles(titles, null, onDemand)),
     hash === saved?.profile_hash
       ? false
       : // The query job contents are compared with.

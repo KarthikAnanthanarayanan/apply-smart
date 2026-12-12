@@ -35,39 +35,6 @@ function serve(stateFacets: string[], filtered: { locationsText: string }[]): Re
   return applied;
 }
 
-// The sharedId fetchJobs gives a posting at each path.
-async function sharedIds(host: string, paths: string[]): Promise<(string | null | undefined)[]> {
-  globalThis.fetch = (async (_: string, init?: RequestInit) => {
-    if (init?.method !== "POST") return new Response("", { status: 404 }); // the site page, for its name
-    return json({ total: paths.length, facets: [], jobPostings: paths.map((externalPath) => ({ title: "Nurse", externalPath })) });
-  }) as typeof fetch;
-  const res = await fetchJobs(`${host}.wd3/careers`);
-  assert.ok(res.ok);
-  return res.jobs.map((job) => job.sharedId);
-}
-
-describe("workday requisition ids", () => {
-  it("reads a long, hostile path quickly", async () => {
-    const started = performance.now();
-    const ids = await sharedIds("h", [`/job/x_${"1-".repeat(50_000)}!`, `/job/x_${"a1".repeat(50_000)}-!`]);
-    assert.deepEqual(ids, [null, null]);
-    assert.ok(performance.now() - started < 1_000, `took ${performance.now() - started}ms`);
-    assert.deepEqual(await sharedIds("h", [`/job/${"Sydney-".repeat(5_000)}/Nurse_JR-123`]), ["workday:h:JR-123"]);
-  });
-
-  it("gives copies of one requisition the same id, keeps one that is only a prefix and a number, and gives none without one", async () => {
-    assert.deepEqual(
-      await sharedIds("kiongroup", ["/job/Belrose/Trade-Assistant_JR-0099033", "/job/Belrose/Trade-Assistant_JR-0099033-1"]),
-      ["workday:kiongroup:JR-0099033", "workday:kiongroup:JR-0099033"],
-    );
-    assert.deepEqual(await sharedIds("acme", ["/job/Minto/Carer_JR8747", "/job/Sydney/Engineer_R-12", "/job/Sydney/Engineer"]), [
-      "workday:acme:JR8747",
-      "workday:acme:R-12",
-      null,
-    ]);
-  });
-});
-
 describe("workday Australian facet", () => {
   it("ignores a lone state name: Victoria may be Victoria, Texas", async () => {
     const applied = serve(["Victoria", "Texas"], []);
@@ -117,12 +84,11 @@ describe("workday Australian facet", () => {
     assert.deepEqual(res.jobs, []);
   });
 
-  it("uses state names when the site lists several Australian states", async () => {
-    // Torrens University: only state names and campus names ("Campus Brisbane").
+  it("filters by the location values that name Australia", async () => {
     const applied = serve(["South Australia", "New South Wales", "Victoria"], [{ locationsText: "Campus Brisbane" }]);
     const res = await fetchJobs("strayer.wd1/ANZ_TUA_External1");
     assert.ok(res.ok);
-    assert.deepEqual(applied[1], { locationRegionStateProvince: ["s0", "s1", "s2"] });
+    assert.deepEqual(applied[1], { locationRegionStateProvince: ["s0", "s1"] });
     assert.equal(res.jobs[0]!.country, "Australia");
   });
 });
@@ -217,114 +183,5 @@ describe("workday paging", () => {
     const res = await fetchJobs("acme.wd3/careers");
     assert.ok(res.ok);
     assert.equal(requests, 100);
-  });
-});
-
-describe("workday jobs outside Australia under a look-alike location facet", () => {
-  function serveSite(
-    locations: string[],
-    postings: { locationsText: string; externalPath: string }[],
-    countries: Record<string, string>,
-  ): string[] {
-    const details: string[] = [];
-    globalThis.fetch = (async (url: string, init?: RequestInit) => {
-      if (init?.method !== "POST") {
-        const path = new URL(url).pathname.replace(/^\/wday\/cxs\/[^/]+\/[^/]+/, "");
-        if (!(path in countries)) return new Response("", { status: 404 });
-        details.push(path);
-        return json({ jobPostingInfo: { jobDescription: `<p>${path}</p>`, country: { descriptor: countries[path] } } });
-      }
-      const filtered = Object.keys(JSON.parse(String(init.body)).appliedFacets).length > 0;
-      return json({
-        total: filtered ? postings.length : 1,
-        facets: [{ facetParameter: "locations", values: locations.map((descriptor, i) => ({ descriptor, id: `l${i}` })) }],
-        jobPostings: (filtered ? postings : postings.slice(0, 1)).map((p) => ({ title: "Banker", postedOn: "Posted Today", ...p })),
-      });
-    }) as typeof fetch;
-    return details;
-  }
-
-  it("drops a job its detail places in another country (Bank of America's Melbourne, Florida)", async () => {
-    const details = serveSite(
-      ["Charlotte", "New York, NY", "Dallas, TX", "Melbourne", "Montville"],
-      [{ locationsText: "Melbourne", externalPath: "/job/Melbourne/Relationship-Banker_1" }],
-      { "/job/Melbourne/Relationship-Banker_1": "United States of America" },
-    );
-    const res = await fetchJobs("ghr.wd1/us-emplsv");
-    assert.ok(res.ok);
-    assert.deepEqual(details, ["/job/Melbourne/Relationship-Banker_1"]);
-    assert.deepEqual(res.jobs, []);
-  });
-
-  it("keeps a job its detail places in Australia, with the detail's description", async () => {
-    serveSite(["Vancouver", "Toronto", "Dublin", "Sydney"], [{ locationsText: "Sydney", externalPath: "/job/Sydney/Engineer_1" }], {
-      "/job/Sydney/Engineer_1": "Australia",
-    });
-    const res = await fetchJobs("clio.wd3/ClioCareerSite");
-    assert.ok(res.ok);
-    assert.equal(res.jobs[0]!.country, "Australia");
-    assert.equal(res.jobs[0]!.raw.description, "<p>/job/Sydney/Engineer_1</p>");
-  });
-
-  it("checks no detail for a job the sync already stored", async () => {
-    const details = serveSite(
-      ["Charlotte", "New York, NY", "Dallas, TX", "Melbourne", "Montville"],
-      [{ locationsText: "Melbourne", externalPath: "/job/Melbourne/Relationship-Banker_1" }],
-      { "/job/Melbourne/Relationship-Banker_1": "Australia" },
-    );
-    const known = new Set(["/job/Melbourne/Relationship-Banker_1"]);
-    const res = await fetchJobs("ghr.wd1/us-emplsv", known);
-    assert.ok(res.ok);
-    assert.deepEqual(details, []);
-    assert.equal(res.jobs.length, 1);
-  });
-
-  it("checks no detail for a job that names Australia, or on a mostly Australian site", async () => {
-    let details = serveSite(
-      ["Charlotte", "New York, NY", "Sydney, Australia"],
-      [{ locationsText: "Sydney, Australia", externalPath: "/job/Sydney-Australia/Engineer_1" }],
-      {},
-    );
-    let res = await fetchJobs("acme.wd1/External");
-    assert.ok(res.ok);
-    assert.equal(res.jobs[0]!.country, "Australia");
-    assert.deepEqual(details, []);
-
-    details = serveSite(
-      ["Angle Vale", "Albany Creek", "Artarmon", "Charlotte"],
-      [{ locationsText: "Angle Vale", externalPath: "/job/Angle-Vale/Groomer_1" }],
-      {},
-    );
-    res = await fetchJobs("petstock.wd105/Petstock");
-    assert.ok(res.ok);
-    assert.equal(res.jobs[0]!.city, "Angle Vale");
-    assert.deepEqual(details, []);
-  });
-});
-
-describe("workday jobs listed in more places than any one country has", () => {
-  it("are placed by their primary location only, not by the Australian facet", async () => {
-    globalThis.fetch = (async (_: string, init?: RequestInit) => {
-      if (init?.method !== "POST") return new Response("", { status: 404 });
-      return json({
-        total: 2,
-        facets: [{ facetParameter: "locationCountry", values: [{ descriptor: "Australia", id: "au" }] }],
-        jobPostings: [
-          {
-            title: "Quality Leader",
-            externalPath: "/job/Wemding/Quality-Leader_REQ1",
-            locationsText: "216 Locations",
-            postedOn: "Posted Today",
-          },
-          { title: "Groomer", externalPath: "/job/Angle-Vale/Groomer_JR2", locationsText: "60 Locations", postedOn: "Posted Today" },
-        ],
-      });
-    }) as typeof fetch;
-    const res = await fetchJobs("valeo.wd3/valeo_jobs");
-    assert.ok(res.ok);
-    assert.deepEqual(
-      res.jobs.map((job) => job.country),
-      [null, "Australia"],
-    );
   });
 });

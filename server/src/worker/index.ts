@@ -141,8 +141,7 @@ const parseOptions = {
   notifyPollingIntervalSeconds: NOTIFY_POLLING_SECONDS,
 } as const;
 await boss.work<ParseResumeData, void, { includeMetadata: true }>(PARSE_RESUME, parseOptions, async ([job]) => {
-  const queue = (data: ParseResumeData) => queueForUser(boss, PARSE_RESUME, data);
-  await logFailure(job!.name, () => parseResume(queue, job!.data, isLastAttempt(job!)));
+  await logFailure(job!.name, () => parseResume((data) => queueForUser(boss, PARSE_RESUME, data), job!.data, isLastAttempt(job!)));
 });
 
 await boss.work(DISCOVER_COMPANIES, () => logFailure(DISCOVER_COMPANIES, discoverCompanies));

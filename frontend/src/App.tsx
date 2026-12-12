@@ -6,7 +6,7 @@ import type { Job, Stats } from "./api/jobs";
 import { isMatch, type Match, type MatchCounts } from "./api/matches";
 import type { SavedProfile } from "./api/profile";
 import { fetchLatestResume, type ResumeStatus } from "./api/resume";
-import { parseEvents, SCORING_FAILED, type ScoringEvent, type ScoringProgress } from "./api/scoringStream";
+import { parseEvents, SCORING_FAILED, type ScoringProgress } from "./api/scoringStream";
 import { HERO_ART } from "./components/heroArt";
 import { CreateProfileIcon, LogInIcon, LogoIcon, ProfileIcon, SignOutIcon, StarIcon } from "./components/Icons";
 import { callbackProblem, FAILED } from "./features/auth/signIn";
@@ -48,25 +48,21 @@ const signInStart: SignInState = { kind: "signin", busy: null, error: "" };
 // Swaps the page with the View Transitions API: the new page dissolves in over the old one and settles (the timings
 // are in app.css). Without the API, the new page fades in and rises 8px instead.
 function swap(update: () => void) {
-  const run = () => {
-    flushSync(update);
-    window.scrollTo(0, 0);
-  };
   if (stillMotion()) {
-    run();
+    showSwapped(update);
     return;
   }
   const doc = document as Document & {
     startViewTransition?: (cb: () => void) => { finished: Promise<void>; ready: Promise<void> };
   };
   if (doc.startViewTransition) {
-    const transition = doc.startViewTransition(run);
+    const transition = doc.startViewTransition(() => showSwapped(update));
     // A page swap started while another animates skips the first, whose promises then reject: not an error.
     transition.ready.catch(() => {});
     transition.finished.catch(() => {});
     return;
   }
-  run();
+  showSwapped(update);
   document.getElementById("view")?.animate?.(
     [
       { opacity: 0, transform: "translateY(8px)" },
@@ -81,32 +77,132 @@ function swap(update: () => void) {
   );
 }
 
+function showSwapped(update: () => void) {
+  flushSync(update);
+  window.scrollTo(0, 0);
+}
+
+const CLIMB_FROM = 0.04;
+
 function placeClimber(root: HTMLElement, target: number, animate: boolean, raf: { current: number }) {
   const path = root.querySelector<SVGPathElement>("#ptrail");
   const climber = root.querySelector<SVGGElement>("#pclimber");
   if (!path || !climber || typeof path.getTotalLength !== "function") return;
   const length = path.getTotalLength();
-  const at = (k: number) => {
-    const p = path.getPointAtLength(length * k);
-    const q = path.getPointAtLength(Math.min(length, length * k + 3));
-    const facing = q.x >= p.x ? 1 : -1;
-    climber.setAttribute("transform", `translate(${p.x.toFixed(1)} ${p.y.toFixed(1)}) scale(${1.7 * facing} 1.7)`);
-  };
   cancelAnimationFrame(raf.current);
   if (!animate || stillMotion()) {
-    at(target);
+    standClimber(path, climber, length, target);
     return;
   }
   const start = performance.now();
-  const from = 0.04;
-  const step = (now: number) => {
-    const k = Math.min(1, (now - start) / 1500);
-    const eased = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
-    at(from + (target - from) * eased);
-    if (k < 1) raf.current = requestAnimationFrame(step);
-  };
-  at(from);
-  raf.current = requestAnimationFrame(step);
+  standClimber(path, climber, length, CLIMB_FROM);
+  raf.current = requestAnimationFrame((now) => climbStep(path, climber, length, target, start, raf, now));
+}
+
+function standClimber(path: SVGPathElement, climber: SVGGElement, length: number, k: number) {
+  const p = path.getPointAtLength(length * k);
+  const q = path.getPointAtLength(Math.min(length, length * k + 3));
+  const facing = q.x >= p.x ? 1 : -1;
+  climber.setAttribute("transform", `translate(${p.x.toFixed(1)} ${p.y.toFixed(1)}) scale(${1.7 * facing} 1.7)`);
+}
+
+function climbStep(
+  path: SVGPathElement,
+  climber: SVGGElement,
+  length: number,
+  target: number,
+  start: number,
+  raf: { current: number },
+  now: number,
+) {
+  const k = Math.min(1, (now - start) / 1500);
+  const eased = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+  standClimber(path, climber, length, CLIMB_FROM + (target - CLIMB_FROM) * eased);
+  if (k < 1) raf.current = requestAnimationFrame((next) => climbStep(path, climber, length, target, start, raf, next));
+}
+
+function menuEntries(menu: HTMLDivElement | null) {
+  return [...(menu?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
+}
+
+function focusEntry(event: KeyboardEvent, all: HTMLElement[], to: number) {
+  event.preventDefault();
+  all[(to + all.length) % all.length]?.focus();
+}
+
+function playHero(
+  el: HTMLElement,
+  view: View,
+  climb: number,
+  raf: { current: number },
+  viewNow: { current: View },
+  listening: AbortController,
+) {
+  if (view === "profile") {
+    placeClimber(el, climb, true, raf);
+    // the climber's walk and the rocket's launch
+    return cineStart("profile") ? setTimeout(() => cineEnd("profile", () => viewNow.current), 1700) : undefined;
+  }
+  if (stillMotion()) return undefined;
+  el.classList.remove("play");
+  void el.offsetWidth;
+  el.classList.add("play");
+  if (view === "how") {
+    cineStart("how");
+    return undefined;
+  }
+  if (!cineStart("jobs")) return undefined;
+  const badge = el.querySelector(".art-main .hbadge");
+  const ended = setTimeout(() => endJobsIntro(ended, listening, viewNow), 3200); // in case the badge's pop never ends
+  badge?.addEventListener(
+    "animationend",
+    (event) => {
+      if ((event as AnimationEvent).animationName === "pop") endJobsIntro(ended, listening, viewNow);
+    },
+    { signal: listening.signal },
+  );
+  return ended;
+}
+
+function endJobsIntro(ended: ReturnType<typeof setTimeout>, listening: AbortController, viewNow: { current: View }) {
+  clearTimeout(ended);
+  listening.abort();
+  cineEnd("jobs", () => viewNow.current);
+}
+
+async function followSession(
+  auth: { started: boolean; stopped: boolean; subscription: { unsubscribe: () => void } | null },
+  setSession: (session: Session | null) => void,
+  setAuthReady: (ready: boolean) => void,
+) {
+  if (auth.started) return;
+  auth.started = true;
+  const supabase = await loadSupabase();
+  if (auth.stopped) return;
+  auth.subscription = supabase.auth.onAuthStateChange((_event, next) => setSession(next)).data.subscription;
+  // Back from Google or Microsoft, this waits for the client to exchange the code for a session.
+  const { data: stored } = await supabase.auth.getSession();
+  if (auth.stopped) return;
+  setSession(stored.session);
+  setAuthReady(true);
+}
+
+function preloadPages() {
+  Object.values(pages).forEach((load) => void load());
+}
+
+function countField(t: Tab): keyof MatchCounts {
+  return t === "clicked" ? "applied" : t;
+}
+
+function nextVersion(versions: Map<string, number>, jobId: string) {
+  const version = (versions.get(jobId) ?? 0) + 1;
+  versions.set(jobId, version);
+  return version;
+}
+
+function isLatest(versions: Map<string, number>, jobId: string, version: number) {
+  return versions.get(jobId) === version;
 }
 
 interface List {
@@ -156,14 +252,18 @@ export default function App() {
 
   useEffect(() => {
     window.history.replaceState({ view: viewTo.current }, "", `#${viewTo.current}`);
-    const onPop = () => {
-      const next = viewFromHash(window.location.hash);
-      if (next === viewTo.current) return;
-      viewTo.current = next;
-      swap(() => setView(next));
-    };
-    window.addEventListener("popstate", onPop);
-    return () => window.removeEventListener("popstate", onPop);
+    const listening = new AbortController();
+    window.addEventListener(
+      "popstate",
+      () => {
+        const next = viewFromHash(window.location.hash);
+        if (next === viewTo.current) return;
+        viewTo.current = next;
+        swap(() => setView(next));
+      },
+      { signal: listening.signal },
+    );
+    return () => listening.abort();
   }, []);
 
   // Goes to a page; before runs inside the same update, so the new page renders with its state already set.
@@ -227,34 +327,33 @@ export default function App() {
 
   useEffect(() => {
     if (!menuOpen) return;
-    const entries = () => [...(menu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
-    entries()[0]?.focus();
-    const onKeyDown = (event: KeyboardEvent) => {
-      const all = entries();
-      const at = all.indexOf(document.activeElement as HTMLElement);
-      const move = (to: number) => {
-        event.preventDefault();
-        all[(to + all.length) % all.length]?.focus();
-      };
-      if (event.key === "Escape") {
-        event.preventDefault();
-        setMenuOpen(false);
-        menuTrigger.current?.focus();
-      } else if (event.key === "ArrowDown") move(at + 1);
-      else if (event.key === "ArrowUp") move(at - 1);
-      else if (event.key === "Home") move(0);
-      else if (event.key === "End") move(all.length - 1);
-      else if (event.key === "Tab") setMenuOpen(false);
-    };
-    const onClick = (event: globalThis.MouseEvent) => {
-      if (!(event.target as Element).closest?.("#pmenu, #cta, #avatar")) setMenuOpen(false);
-    };
-    document.addEventListener("keydown", onKeyDown);
-    document.addEventListener("click", onClick, true);
-    return () => {
-      document.removeEventListener("keydown", onKeyDown);
-      document.removeEventListener("click", onClick, true);
-    };
+    menuEntries(menu.current)[0]?.focus();
+    const listening = new AbortController();
+    document.addEventListener(
+      "keydown",
+      (event) => {
+        const all = menuEntries(menu.current);
+        const at = all.indexOf(document.activeElement as HTMLElement);
+        if (event.key === "Escape") {
+          event.preventDefault();
+          setMenuOpen(false);
+          menuTrigger.current?.focus();
+        } else if (event.key === "ArrowDown") focusEntry(event, all, at + 1);
+        else if (event.key === "ArrowUp") focusEntry(event, all, at - 1);
+        else if (event.key === "Home") focusEntry(event, all, 0);
+        else if (event.key === "End") focusEntry(event, all, all.length - 1);
+        else if (event.key === "Tab") setMenuOpen(false);
+      },
+      { signal: listening.signal },
+    );
+    document.addEventListener(
+      "click",
+      (event) => {
+        if (!(event.target as Element).closest?.("#pmenu, #cta, #avatar")) setMenuOpen(false);
+      },
+      { capture: true, signal: listening.signal },
+    );
+    return () => listening.abort();
   }, [menuOpen]);
 
   // Signing in or out swaps the button the menu hangs from.
@@ -276,59 +375,33 @@ export default function App() {
   useEffect(() => {
     const el = hero.current;
     if (!el || view === "privacy") return;
-    const current = () => viewNow.current;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let ended: ReturnType<typeof setTimeout> | undefined;
-    let stopListening = () => {};
-    const playJobs = () => {
-      if (!cineStart("jobs")) return;
-      const badge = el.querySelector(".art-main .hbadge");
-      const end = () => {
-        clearTimeout(ended);
-        stopListening();
-        cineEnd("jobs", current);
-      };
-      const onPop = (event: Event) => {
-        if ((event as AnimationEvent).animationName === "pop") end();
-      };
-      badge?.addEventListener("animationend", onPop);
-      stopListening = () => badge?.removeEventListener("animationend", onPop);
-      ended = setTimeout(end, 3200); // in case the badge's pop never ends
-    };
-    const play = () => {
-      if (view === "profile") {
-        placeClimber(el, climbNow.current, true, heroRaf);
-        if (cineStart("profile")) ended = setTimeout(() => cineEnd("profile", current), 1700); // the climber's walk and the rocket's launch
-        return;
-      }
-      if (stillMotion()) return;
-      el.classList.remove("play");
-      void el.offsetWidth;
-      el.classList.add("play");
-      if (view === "how") cineStart("how");
-      else playJobs();
-    };
-    const start = () => {
-      timer = setTimeout(play, 120);
-    };
+    const badgePop = new AbortController();
+    const tabShown = new AbortController();
     if (view === "profile") placeClimber(el, climbNow.current, false, heroRaf);
-    const onVisible = () => {
-      if (document.visibilityState !== "visible") return;
-      document.removeEventListener("visibilitychange", onVisible);
-      start();
-    };
-    if (document.visibilityState === "visible") start();
-    else document.addEventListener("visibilitychange", onVisible);
+    if (document.visibilityState === "visible")
+      timer = setTimeout(() => (ended = playHero(el, view, climbNow.current, heroRaf, viewNow, badgePop)), 120);
+    else
+      document.addEventListener(
+        "visibilitychange",
+        () => {
+          if (document.visibilityState !== "visible") return;
+          tabShown.abort();
+          timer = setTimeout(() => (ended = playHero(el, view, climbNow.current, heroRaf, viewNow, badgePop)), 120);
+        },
+        { signal: tabShown.signal },
+      );
     return () => {
       clearTimeout(timer);
       clearTimeout(ended);
-      stopListening();
+      badgePop.abort();
       // The page changed while its intro played: the art goes back to its size, and the intro can play on the next visit.
       if (cine.active === view) {
         cine.active = null;
         el.classList.remove("cine");
       }
-      document.removeEventListener("visibilitychange", onVisible);
+      tabShown.abort();
     };
   }, [view]);
 
@@ -351,31 +424,20 @@ export default function App() {
   // The signed-in session, if any. A visitor with nothing stored is known to be signed out at once, without loading the
   // Supabase client; it loads when a session may exist, or when one appears from signing in on another tab.
   useEffect(() => {
-    let stopped = false;
-    let started = false;
-    let unsubscribe = () => {};
-    const start = async () => {
-      if (started) return;
-      started = true;
-      const supabase = await loadSupabase();
-      if (stopped) return;
-      const { data } = supabase.auth.onAuthStateChange((_event, next) => setSession(next));
-      unsubscribe = () => data.subscription.unsubscribe();
-      // Back from Google or Microsoft, this waits for the client to exchange the code for a session.
-      const { data: stored } = await supabase.auth.getSession();
-      if (stopped) return;
-      setSession(stored.session);
-      setAuthReady(true);
-    };
-    if (mayBeSignedIn()) void start();
-    const onStorage = (event: StorageEvent) => {
-      if (event.key && AUTH_KEY.test(event.key) && event.newValue) void start();
-    };
-    window.addEventListener("storage", onStorage);
+    const auth = { started: false, stopped: false, subscription: null as { unsubscribe: () => void } | null };
+    if (mayBeSignedIn()) void followSession(auth, setSession, setAuthReady);
+    const listening = new AbortController();
+    window.addEventListener(
+      "storage",
+      (event) => {
+        if (event.key && AUTH_KEY.test(event.key) && event.newValue) void followSession(auth, setSession, setAuthReady);
+      },
+      { signal: listening.signal },
+    );
     return () => {
-      stopped = true;
-      unsubscribe();
-      window.removeEventListener("storage", onStorage);
+      auth.stopped = true;
+      auth.subscription?.unsubscribe();
+      listening.abort();
     };
   }, []);
 
@@ -405,9 +467,8 @@ export default function App() {
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      const run = () => Object.values(pages).forEach((load) => void load());
-      if ("requestIdleCallback" in window) requestIdleCallback(run);
-      else run();
+      if ("requestIdleCallback" in window) requestIdleCallback(preloadPages);
+      else preloadPages();
     }, 4000);
     return () => clearTimeout(timer);
   }, []);
@@ -661,13 +722,15 @@ export default function App() {
       if (from === "clicked") setVisitorApplied((n) => Math.max(0, n - 1));
       return;
     }
-    const field = (t: Tab): keyof MatchCounts => (t === "clicked" ? "applied" : t);
     setMatchCounts((all) =>
       Object.fromEntries(
         Object.entries(all).map(([key, { counts: c, filters: on }]) => [
           key,
           passesFilters(job, on)
-            ? { counts: { ...c, [field(from)]: Math.max(0, c[field(from)] - 1), [field(to)]: c[field(to)] + 1 }, filters: on }
+            ? {
+                counts: { ...c, [countField(from)]: Math.max(0, c[countField(from)] - 1), [countField(to)]: c[countField(to)] + 1 },
+                filters: on,
+              }
             : { counts: c, filters: on },
         ]),
       ),
@@ -676,14 +739,14 @@ export default function App() {
 
   const [settling, setSettling] = useState(false); // a run has ended: its rows stay up until Yours has loaded again
   // A run has ended: every tab loads again, its rows staying up meanwhile.
-  const settle = () => {
+  const settle = useCallback(() => {
     setSettling(true);
     setSaved((s) => s && { ...s, scoring: false });
     void refresh().then(() => {
       setGone(new Set());
       setSettling(false);
     });
-  };
+  }, [refresh]);
 
   // --- live scoring
 
@@ -733,16 +796,6 @@ export default function App() {
     const controller = new AbortController();
     const { signal } = controller;
     let heard = 0;
-    const onEvent = (event: ScoringEvent) => {
-      heard++;
-      if (event.type === "progress") setProgress({ scored: event.scored, total: event.total, found: event.found });
-      else if (event.type === "matches") {
-        const fresh = event.matches.filter((m) => !scoringKnown.current.has(m.jobId));
-        for (const m of fresh) scoringKnown.current.add(m.jobId);
-        scoringQueue.current = [...scoringQueue.current, ...fresh].sort((a, b) => (b.matchScore ?? 0) - (a.matchScore ?? 0));
-      } else if (event.type === "done") scoringDone.current = event.counts;
-      else failScoring(event.error);
-    };
     void (async () => {
       try {
         await scoringGate.current;
@@ -753,7 +806,7 @@ export default function App() {
       while (!signal.aborted) {
         const before = heard;
         // One connection, read to the end with fetch and a stream reader, so the request can carry the Authorization
-        // header. Every event goes to onEvent as it arrives; done or failed ends the run. A refused request (4xx) ends it
+        // header. Every event is handled as it arrives; done or failed ends the run. A refused request (4xx) ends it
         // with its sentence; a lost connection (or a 5xx) is opened again.
         const res = await fetch(`${config.apiBase}/matches/stream`, {
           headers: { authorization: `Bearer ${token}`, accept: "text/event-stream" },
@@ -767,8 +820,8 @@ export default function App() {
         }
         if (res?.ok && res.body) {
           const reader = res.body.getReader();
-          const cancel = () => void reader.cancel().catch(() => undefined);
-          signal.addEventListener("abort", cancel);
+          const reading = new AbortController();
+          signal.addEventListener("abort", () => void reader.cancel().catch(() => undefined), { signal: reading.signal });
           const decoder = new TextDecoder();
           let buffer = "";
           try {
@@ -779,9 +832,16 @@ export default function App() {
               const parsed = parseEvents(buffer);
               buffer = parsed.rest;
               for (const event of parsed.events) {
-                onEvent(event);
+                heard++;
+                if (event.type === "progress") setProgress({ scored: event.scored, total: event.total, found: event.found });
+                else if (event.type === "matches") {
+                  const fresh = event.matches.filter((m) => !scoringKnown.current.has(m.jobId));
+                  for (const m of fresh) scoringKnown.current.add(m.jobId);
+                  scoringQueue.current = [...scoringQueue.current, ...fresh].sort((a, b) => (b.matchScore ?? 0) - (a.matchScore ?? 0));
+                } else if (event.type === "done") scoringDone.current = event.counts;
+                else failScoring(event.error);
                 if (event.type === "done" || event.type === "failed") {
-                  cancel();
+                  void reader.cancel().catch(() => undefined);
                   return;
                 }
               }
@@ -789,7 +849,7 @@ export default function App() {
           } catch {
             // dropped: opened again below
           } finally {
-            signal.removeEventListener("abort", cancel);
+            reading.abort();
           }
         }
         if (signal.aborted) return;
@@ -807,24 +867,26 @@ export default function App() {
   // Releases the next card each tick; once the run is done and every card is out, scoring's over.
   useEffect(() => {
     if (!scoringRunning) return;
-    const tick = () => {
-      if (scoringQueue.current.length) {
-        const room = 30 - releasedCount.current; // the cards a page shows first: once they're out, the rest (below them) go at once
-        // A long queue goes out a few cards a tick, so the first screen fills within a few ticks
-        const count =
-          stillMotion() || room <= 0 ? scoringQueue.current.length : Math.min(room, Math.ceil(scoringQueue.current.length / 30));
-        const next = scoringQueue.current.splice(0, count);
-        releasedCount.current += next.length;
-        setReleased((r) => [...r, ...next]);
-        return;
-      }
-      const counts = scoringDone.current;
-      if (!counts) return;
-      scoringDone.current = null;
-      setScoringRunning(false);
-      scoringEnds.current.done(counts);
-    };
-    const timer = setInterval(tick, stillMotion() ? 16 : 90); // a tick every 90ms, so the cards arrive a few at a time
+    const timer = setInterval(
+      () => {
+        if (scoringQueue.current.length) {
+          const room = 30 - releasedCount.current; // the cards a page shows first: once they're out, the rest (below them) go at once
+          // A long queue goes out a few cards a tick, so the first screen fills within a few ticks
+          const count =
+            stillMotion() || room <= 0 ? scoringQueue.current.length : Math.min(room, Math.ceil(scoringQueue.current.length / 30));
+          const next = scoringQueue.current.splice(0, count);
+          releasedCount.current += next.length;
+          setReleased((r) => [...r, ...next]);
+          return;
+        }
+        const counts = scoringDone.current;
+        if (!counts) return;
+        scoringDone.current = null;
+        setScoringRunning(false);
+        scoringEnds.current.done(counts);
+      },
+      stillMotion() ? 16 : 90,
+    ); // a tick every 90ms, so the cards arrive a few at a time
     return () => clearInterval(timer);
   }, [scoringRunning]);
 
@@ -873,13 +935,6 @@ export default function App() {
   const versions = useRef(new Map<string, number>()); // each job's latest move
   const queues = useRef(new Map<string, Promise<Saved>>()); // each job's requests, in order
 
-  const nextVersion = (jobId: string) => {
-    const version = (versions.current.get(jobId) ?? 0) + 1;
-    versions.current.set(jobId, version);
-    return version;
-  };
-  const isLatest = (jobId: string, version: number) => versions.current.get(jobId) === version;
-
   const saveApplied = useCallback(
     (job: Job | Match, applied: boolean): Promise<Saved> => {
       if (!readyToken) {
@@ -924,14 +979,14 @@ export default function App() {
   // has been moved again since. A card on screen flies to its old tab; a card coming back glides in from where it went.
   const rollBack = useCallback(
     async (job: Job | Match, version: number, error: string, went: Tab, back: Tab, appliedAt?: string) => {
-      if (!isLatest(job.jobId, version)) return;
+      if (!isLatest(versions.current, job.jobId, version)) return;
       showToast(error);
       const shown = cardOf(job.jobId);
       if (shown) {
         moving.current.add(job.jobId);
         await flyToTab(shown, back);
         moving.current.delete(job.jobId);
-        if (!isLatest(job.jobId, version)) {
+        if (!isLatest(versions.current, job.jobId, version)) {
           shown.style.visibility = "";
           return;
         }
@@ -946,7 +1001,7 @@ export default function App() {
   // Undo, from Apply's toast: the job returns to the tab it left, gliding back in.
   const undo = useCallback(
     async (job: Job | Match, from: Tab, appliedAt: string) => {
-      const version = nextVersion(job.jobId);
+      const version = nextVersion(versions.current, job.jobId);
       const saving = saveApplied(job, false);
       closeUp(() => moveJob(job, "clicked", from));
       const card = cardOf(job.jobId);
@@ -960,7 +1015,7 @@ export default function App() {
   const toApplied = useCallback(
     async (job: Job | Match, card: HTMLElement | null) => {
       const from: Tab = isMatch(job) ? "yours" : "more";
-      const version = nextVersion(job.jobId);
+      const version = nextVersion(versions.current, job.jobId);
       const appliedAt = isoNow();
       moving.current.add(job.jobId);
       const saving = saveApplied(job, true);
@@ -972,12 +1027,16 @@ export default function App() {
             resolve();
             return;
           }
-          const onVisible = () => {
-            if (document.visibilityState === "hidden") return;
-            document.removeEventListener("visibilitychange", onVisible);
-            setTimeout(resolve, 350); // a beat after the user comes back, so the motion isn't missed
-          };
-          document.addEventListener("visibilitychange", onVisible);
+          const listening = new AbortController();
+          document.addEventListener(
+            "visibilitychange",
+            () => {
+              if (document.visibilityState === "hidden") return;
+              listening.abort();
+              setTimeout(resolve, 350); // a beat after the user comes back, so the motion isn't missed
+            },
+            { signal: listening.signal },
+          );
         }, 150); // long enough for the browser to have moved to a tab Apply opened
       });
       if (card) await flyToTab(card, "clicked");
@@ -1016,7 +1075,7 @@ export default function App() {
     async (job: Job | Match, appliedAt: string | null) => {
       if (tab !== "clicked" || leaving.has(job.jobId) || moving.current.has(job.jobId)) return;
       const to: Tab = isMatch(job) ? "yours" : "more";
-      const version = nextVersion(job.jobId);
+      const version = nextVersion(versions.current, job.jobId);
       const saving = saveApplied(job, false);
       setLeaving((s) => new Set(s).add(job.jobId));
       if (!stillMotion()) await wait(200);
@@ -1083,154 +1142,159 @@ export default function App() {
 
   // --- dialogs
 
-  const openDialog = (next: Dialog) => {
+  const openDialog = useCallback((next: Dialog) => {
     setDialogClosing(false);
     setDialog((current) => {
       if (!current) opener.current = document.activeElement;
       return next;
     });
-  };
+  }, []);
 
-  const closeDialog = (after?: () => void) => {
+  const closeDialog = useCallback(async (after?: () => void) => {
     uploadRun.current++;
-    const finish = () => {
-      setDialog(null);
-      setDialogClosing(false);
-      if (after) {
-        after();
-        return;
-      }
-      pending.current = null;
-      (opener.current as HTMLElement | null)?.focus?.({ preventScroll: true });
-    };
-    if (stillMotion()) {
-      finish();
+    if (!stillMotion()) {
+      setDialogClosing(true);
+      await wait(180);
+    }
+    setDialog(null);
+    setDialogClosing(false);
+    if (after) {
+      after();
       return;
     }
-    setDialogClosing(true);
-    setTimeout(finish, 180);
-  };
+    pending.current = null;
+    (opener.current as HTMLElement | null)?.focus?.({ preventScroll: true });
+  }, []);
 
   // --- resume upload
 
-  const startUpload = async (file: File, accessToken: string) => {
-    const run = ++uploadRun.current;
-    openDialog({ kind: "parsing", file: file.name, step: 0 });
-    const ticker = setInterval(
-      () => setDialog((d) => (d?.kind === "parsing" && d.step < PARSING_STEPS.length - 1 ? { ...d, step: d.step + 1 } : d)),
-      stillMotion() ? 150 : 650,
-    );
-    try {
-      const form = new FormData();
-      form.append("file", file);
-      await request("/resume", { method: "POST", body: form, token: accessToken });
-      let status: ResumeStatus | null = null;
-      for (let poll = 0; poll < 120; poll++) {
-        await wait(1500);
+  const startUpload = useCallback(
+    async (file: File, accessToken: string) => {
+      const run = ++uploadRun.current;
+      openDialog({ kind: "parsing", file: file.name, step: 0 });
+      const ticker = setInterval(
+        () => setDialog((d) => (d?.kind === "parsing" && d.step < PARSING_STEPS.length - 1 ? { ...d, step: d.step + 1 } : d)),
+        stillMotion() ? 150 : 650,
+      );
+      try {
+        const form = new FormData();
+        form.append("file", file);
+        await request("/resume", { method: "POST", body: form, token: accessToken });
+        let status: ResumeStatus | null = null;
+        for (let poll = 0; poll < 120; poll++) {
+          await wait(1500);
+          if (run !== uploadRun.current) return;
+          status = await fetchLatestResume(accessToken);
+          if (status && status.status !== "parsing") break;
+        }
         if (run !== uploadRun.current) return;
-        status = await fetchLatestResume(accessToken);
-        if (status && status.status !== "parsing") break;
+        if (!status || status.status === "parsing")
+          throw new ApiError("Reading your resume is taking longer than it should. Please try again.", 0);
+        if (status.status === "failed" || !status.profile) {
+          void closeDialog(() => showToast("We couldn’t read that resume. Try another file."));
+          return;
+        }
+        const parsed = status.profile;
+        void closeDialog(() =>
+          go("profile", () => {
+            setResume(status);
+            setDraftState(draftFromResume(parsed));
+            setReviewing(true);
+          }),
+        );
+      } catch (err) {
+        if (run === uploadRun.current) void closeDialog(() => showToast(errorMessage(err)));
+      } finally {
+        clearInterval(ticker);
       }
-      if (run !== uploadRun.current) return;
-      if (!status || status.status === "parsing")
-        throw new ApiError("Reading your resume is taking longer than it should. Please try again.", 0);
-      if (status.status === "failed" || !status.profile) {
-        closeDialog(() => showToast("We couldn’t read that resume. Try another file."));
+    },
+    [openDialog, closeDialog, showToast, go],
+  );
+
+  const onFile = useCallback(
+    (event: ChangeEvent<HTMLInputElement>) => {
+      const file = event.target.files?.[0];
+      event.target.value = "";
+      if (!file || dialog?.kind === "parsing") return;
+      const problem = !/\.(pdf|doc|docx)$/i.test(file.name)
+        ? "That file isn’t a PDF or Word document."
+        : file.size > 10 * 1024 * 1024
+          ? "That file is over 10 MB. Try a smaller PDF."
+          : null;
+      if (problem) {
+        showToast(problem);
         return;
       }
-      const parsed = status.profile;
-      closeDialog(() =>
-        go("profile", () => {
-          setResume(status);
-          setDraftState(draftFromResume(parsed));
-          setReviewing(true);
-        }),
-      );
-    } catch (err) {
-      if (run === uploadRun.current) closeDialog(() => showToast(errorMessage(err)));
-    } finally {
-      clearInterval(ticker);
-    }
-  };
-
-  const onFile = (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file || dialog?.kind === "parsing") return;
-    const problem = !/\.(pdf|doc|docx)$/i.test(file.name)
-      ? "That file isn’t a PDF or Word document."
-      : file.size > 10 * 1024 * 1024
-        ? "That file is over 10 MB. Try a smaller PDF."
-        : null;
-    if (problem) {
-      showToast(problem);
-      return;
-    }
-    if (!session) {
-      pending.current = { kind: "file", file };
-      openDialog(signInStart);
-      return;
-    }
-    void startUpload(file, session.access_token);
-  };
+      if (!session) {
+        pending.current = { kind: "file", file };
+        openDialog(signInStart);
+        return;
+      }
+      void startUpload(file, session.access_token);
+    },
+    [dialog?.kind, session, showToast, openDialog, startUpload],
+  );
 
   // --- confirming and saving the profile
 
   // Saving shows its result at once: the profile is saved as far as the page is concerned, and Jobs opens on Yours with
   // the run, which follows the stream once the save is in; the save bar becomes the scoring banner (app.css). If the save
   // fails, everything goes back as it was, the profile page returns with the draft to save again, and the toast says why.
-  const submitProfile = async (kind: "create" | "confirm" | "save", accessToken: string | null = token, toSave: Draft = draft) => {
-    if (toSave.roles.length === 0) {
-      const problem = "Add at least one role first";
-      if (kind === "create") {
-        setFormError(problem);
-        document.getElementById("b-role")?.focus();
-      } else showToast(problem);
-      return;
-    }
-    if (!accessToken) {
-      pending.current = { kind: "basics" };
-      openDialog(signInStart);
-      return;
-    }
-    const body = profileFromDraft(toSave);
-    const confirmed = draftFromProfile(body);
-    const run = ++profileSaves.current;
-    const before = { saved, original, reviewing };
-    const saving = request("/profile/confirm", { method: "POST", token: accessToken, ...jsonBody(body) });
-    // Inside the page swap, so the bar the save was made from is still in the old page's picture.
-    go("jobs", () => {
-      setSaved((s) => ({ profile: body, matches: s?.matches ?? 0, scoring: true }));
-      setOriginal(confirmed);
-      setDraftState(confirmed);
-      setReviewing(false);
-      setGone(new Set());
-      setFinished(null);
-      shownCards.clear();
-      beginScoring(kind === "save" ? "resume" : "fresh", saving);
-      setTab("yours");
-      setQueryText("");
-      setQ("");
-    });
-    try {
-      await saving;
-      // A changed profile: every list loads again from nothing.
-      if (kind === "save" && run === profileSaves.current) {
-        loadRuns.current = {};
-        setLists({});
+  const submitProfile = useCallback(
+    async (kind: "create" | "confirm" | "save", accessToken: string | null = token, toSave: Draft = draft) => {
+      if (toSave.roles.length === 0) {
+        const problem = "Add at least one role first";
+        if (kind === "create") {
+          setFormError(problem);
+          document.getElementById("b-role")?.focus();
+        } else showToast(problem);
+        return;
       }
-    } catch (err) {
-      if (run !== profileSaves.current) return; // a newer save is on its way
-      stopScoring();
-      setSaved(before.saved);
-      setOriginal(before.original);
-      setReviewing(before.reviewing);
-      // The draft it sent, to save again, unless it has been edited since the save set it to confirmed: those edits stay.
-      setDraftState((shown) => (draftChanged(shown, confirmed) ? shown : toSave));
-      go("profile");
-      showToast(errorMessage(err));
-    }
-  };
+      if (!accessToken) {
+        pending.current = { kind: "basics" };
+        openDialog(signInStart);
+        return;
+      }
+      const body = profileFromDraft(toSave);
+      const confirmed = draftFromProfile(body);
+      const run = ++profileSaves.current;
+      const before = { saved, original, reviewing };
+      const saving = request("/profile/confirm", { method: "POST", token: accessToken, ...jsonBody(body) });
+      // Inside the page swap, so the bar the save was made from is still in the old page's picture.
+      go("jobs", () => {
+        setSaved((s) => ({ profile: body, matches: s?.matches ?? 0, scoring: true }));
+        setOriginal(confirmed);
+        setDraftState(confirmed);
+        setReviewing(false);
+        setGone(new Set());
+        setFinished(null);
+        shownCards.clear();
+        beginScoring(kind === "save" ? "resume" : "fresh", saving);
+        setTab("yours");
+        setQueryText("");
+        setQ("");
+      });
+      try {
+        await saving;
+        // A changed profile: every list loads again from nothing.
+        if (kind === "save" && run === profileSaves.current) {
+          loadRuns.current = {};
+          setLists({});
+        }
+      } catch (err) {
+        if (run !== profileSaves.current) return; // a newer save is on its way
+        stopScoring();
+        setSaved(before.saved);
+        setOriginal(before.original);
+        setReviewing(before.reviewing);
+        // The draft it sent, to save again, unless it has been edited since the save set it to confirmed: those edits stay.
+        setDraftState((shown) => (draftChanged(shown, confirmed) ? shown : toSave));
+        go("profile");
+        showToast(errorMessage(err));
+      }
+    },
+    [token, draft, saved, original, reviewing, openDialog, go, beginScoring, stopScoring, showToast],
+  );
 
   // --- signing in with Google or Microsoft, then carrying on with what the visitor was doing
 
@@ -1244,7 +1308,7 @@ export default function App() {
       void startUpload(work.file, session.access_token);
       return;
     }
-    closeDialog(() => {
+    void closeDialog(() => {
       if (work?.kind === "basics") {
         void submitProfile("create", session.access_token);
         return;
@@ -1255,7 +1319,7 @@ export default function App() {
     // It reads the pending work at the moment the session arrives.
   }, [session, dialog]);
 
-  const updateSignIn = (patch: Partial<SignInState>) => setDialog((d) => (d?.kind === "signin" ? { ...d, ...patch } : d));
+  const updateSignIn = useCallback((patch: Partial<SignInState>) => setDialog((d) => (d?.kind === "signin" ? { ...d, ...patch } : d)), []);
 
   // Back from Google or Microsoft, or from their page with the browser's Back button: the visitor is put back where
   // they were, with their draft. Signed in, the upload or the profile they were saving carries on; if not, sign-in
@@ -1276,47 +1340,48 @@ export default function App() {
       if (problem) showToast(problem);
       return;
     }
-    const restore = () => {
-      setDraftState(back.draft);
-      setRestores((n) => n + 1);
-    };
     void (async () => {
       const file = back.pending === "file" ? await takeStashedResume() : null;
       const work: Pending = file ? { kind: "file", file } : back.pending === "basics" ? { kind: "basics" } : null;
+      const settled = !!session && !work;
+      if (session && !work) {
+        if (back.pending === "file") showToast("Signed in. Choose your resume again to upload it.");
+        else showToast(`Signed in as ${session.user.email}.`);
+      }
+      go(
+        settled && !saved?.profile ? "profile" : back.view,
+        settled && saved?.profile
+          ? undefined
+          : () => {
+              setDraftState(back.draft);
+              setRestores((n) => n + 1);
+            },
+      );
       if (!session) {
-        go(back.view, restore);
         pending.current = work;
         openDialog({ ...signInStart, error: problem ?? "", returning: back.returning });
         return;
       }
-      if (work?.kind === "file") {
-        go(back.view, restore);
-        void startUpload(work.file, session.access_token);
-        return;
-      }
-      if (work?.kind === "basics") {
-        go(back.view, restore);
-        void submitProfile("create", session.access_token, back.draft);
-        return;
-      }
-      if (back.pending === "file") showToast("Signed in. Choose your resume again to upload it.");
-      else showToast(`Signed in as ${session.user.email}.`);
-      if (saved?.profile) go(back.view);
-      else go("profile", restore);
+      if (work?.kind === "file") void startUpload(work.file, session.access_token);
+      else if (work?.kind === "basics") void submitProfile("create", session.access_token, back.draft);
     })();
     // Runs once, when the first load is done; it reads the page's state at that moment.
   }, [loaded]);
 
   // Back from the provider's page out of the browser's page cache: the buttons work again, and nothing waits for a return.
   useEffect(() => {
-    const onShow = (event: PageTransitionEvent) => {
-      if (!event.persisted) return;
-      forgetSignInReturn();
-      updateSignIn({ busy: null });
-    };
-    window.addEventListener("pageshow", onShow);
-    return () => window.removeEventListener("pageshow", onShow);
-  }, []);
+    const listening = new AbortController();
+    window.addEventListener(
+      "pageshow",
+      (event) => {
+        if (!event.persisted) return;
+        forgetSignInReturn();
+        updateSignIn({ busy: null });
+      },
+      { signal: listening.signal },
+    );
+    return () => listening.abort();
+  }, [updateSignIn]);
 
   // --- the list shown
 
@@ -1380,15 +1445,18 @@ export default function App() {
     if (!readyToken) return;
     const send = flushSeen.current;
     const timer = setInterval(send, 15_000);
-    const onHidden = () => {
-      if (document.visibilityState === "hidden") send();
-    };
-    document.addEventListener("visibilitychange", onHidden);
-    window.addEventListener("pagehide", send);
+    const listening = new AbortController();
+    document.addEventListener(
+      "visibilitychange",
+      () => {
+        if (document.visibilityState === "hidden") send();
+      },
+      { signal: listening.signal },
+    );
+    window.addEventListener("pagehide", send, { signal: listening.signal });
     return () => {
       clearInterval(timer);
-      document.removeEventListener("visibilitychange", onHidden);
-      window.removeEventListener("pagehide", send);
+      listening.abort();
       send();
     };
   }, [readyToken]);
@@ -1448,10 +1516,10 @@ export default function App() {
 
   // --- the profile bars
 
-  const setDraft = (patch: Partial<Draft>) => {
+  const setDraft = useCallback((patch: Partial<Draft>) => {
     setDraftState((d) => ({ ...d, ...patch }));
     setFormError("");
-  };
+  }, []);
   const reviewBar = view === "profile" && reviewing && !!session && !dialog;
   const saveBar = view === "profile" && ready && draftChanged(draft, original) && !dialog;
 
@@ -1626,12 +1694,16 @@ export default function App() {
                       button.scrollIntoView({ behavior: stillMotion() ? "auto" : "smooth", block: "center" });
                     button.querySelector("input")?.focus({ preventScroll: true });
                     document.documentElement.classList.add("nudge-upload");
-                    const stop = (event: Event) => {
-                      if (!(event.target as Element).closest?.(".upl")) return;
-                      document.documentElement.classList.remove("nudge-upload");
-                      document.removeEventListener("change", stop, true);
-                    };
-                    document.addEventListener("change", stop, true);
+                    const listening = new AbortController();
+                    document.addEventListener(
+                      "change",
+                      (event) => {
+                        if (!(event.target as Element).closest?.(".upl")) return;
+                        document.documentElement.classList.remove("nudge-upload");
+                        listening.abort();
+                      },
+                      { capture: true, signal: listening.signal },
+                    );
                   }, 700);
                 }}
                 goHow={() => go("how")}
@@ -1733,7 +1805,7 @@ export default function App() {
         <div
           className={`modal${dialogClosing ? " closing" : ""}`}
           onClick={(e) => {
-            if (e.target === e.currentTarget && dialog.kind !== "parsing") closeDialog();
+            if (e.target === e.currentTarget && dialog.kind !== "parsing") void closeDialog();
           }}
         >
           <div
@@ -1746,7 +1818,7 @@ export default function App() {
             onKeyDown={(event) => {
               if (event.key === "Escape" && dialog.kind !== "parsing") {
                 event.stopPropagation();
-                closeDialog();
+                void closeDialog();
                 return;
               }
               if (event.key !== "Tab") return;
@@ -1796,7 +1868,7 @@ export default function App() {
                     forgetSignInReturn();
                     updateSignIn({ busy: null, error: FAILED });
                   }}
-                  onClose={() => closeDialog()}
+                  onClose={() => void closeDialog()}
                 />
               )}
             </div>

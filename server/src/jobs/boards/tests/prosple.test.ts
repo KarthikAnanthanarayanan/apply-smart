@@ -96,9 +96,13 @@ describe("prosple fetchJobs", () => {
   });
 });
 
-describe("prosple toJob", () => {
-  const [graduate, internship] = JSON.parse(fixture("page1")).data.opportunitiesSearch.opportunities;
+const [graduate, internship] = JSON.parse(fixture("page1")).data.opportunitiesSearch.opportunities;
 
+function salaried(salary: object, more: object = {}) {
+  return toJob({ ...graduate, minSalary: 69761, maxSalary: 94270, salary, ...more }, ORIGIN, NOW)!.raw.description;
+}
+
+describe("prosple toJob", () => {
   it("maps a role: employer, place, job type, work mode, dates, description and its Prosple page", () => {
     const job = toJob(graduate, ORIGIN, NOW)!;
     assert.equal(job.title, "2027 Technology Graduate Program");
@@ -116,8 +120,6 @@ describe("prosple toJob", () => {
   });
 
   it("adds its Australian salary to the ad as a line the pay reader understands, and says when it's unpaid", () => {
-    const salaried = (salary: object, more: object = {}) =>
-      toJob({ ...graduate, minSalary: 69761, maxSalary: 94270, salary, ...more }, ORIGIN, NOW)!.raw.description;
     const ad = "<p>Rotate through three technology teams over two years.</p>";
     const aud = { label: "AUD" };
     assert.equal(salaried({ type: "range", rate: "annually", currency: aud }), `${ad}\n<p>Salary: $69,761 - $94,270 AUD per year</p>`);

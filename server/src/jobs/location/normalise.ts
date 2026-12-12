@@ -12,7 +12,7 @@ interface LocationCandidate {
   text?: string | null; // free text
 }
 
-export const MAX_LISTED_PLACES = 50;
+const MAX_LISTED_PLACES = 50;
 
 export function placeJob(
   { locations: listed, offices = [] }: { locations: LocationCandidate[]; offices?: LocationCandidate[] },

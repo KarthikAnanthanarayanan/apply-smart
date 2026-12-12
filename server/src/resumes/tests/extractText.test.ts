@@ -23,6 +23,13 @@ describe("detectFormat", () => {
   });
 });
 
+// A zip record's header: its signature, then zeros to its size.
+function header(signature: number, size: number) {
+  const h = Buffer.alloc(size);
+  h.writeUInt32LE(signature, 0);
+  return h;
+}
+
 // A zip of the given parts, each deflated. declaredSize overrides the size the zip claims for a part.
 function zip(parts: { name: string; content: Buffer; declaredSize?: number }[]): Uint8Array {
   const locals: Buffer[] = [];
@@ -31,11 +38,6 @@ function zip(parts: { name: string; content: Buffer; declaredSize?: number }[]):
   for (const { name, content, declaredSize } of parts) {
     const data = deflateRawSync(content);
     const nameBytes = Buffer.from(name);
-    const header = (signature: number, size: number) => {
-      const h = Buffer.alloc(size);
-      h.writeUInt32LE(signature, 0);
-      return h;
-    };
     const local = header(0x04034b50, 30);
     local.writeUInt16LE(8, 8);
     local.writeUInt32LE(data.length, 18);
@@ -122,10 +124,12 @@ describe("readers", () => {
   });
 
   it("keeps its readers: a file read after the first doesn't wait for a thread to start", async () => {
-    const pdf = () => pdfWith(deflateSync(Buffer.from("BT /F1 12 Tf 10 700 Td (Registered nurse) Tj ET")));
-    await readers.read(pdf(), PDF);
+    await readers.read(pdfWith(deflateSync(Buffer.from("BT /F1 12 Tf 10 700 Td (Registered nurse) Tj ET"))), PDF);
     const started = performance.now();
-    assert.match(await readers.read(pdf(), PDF), /Registered nurse/);
+    assert.match(
+      await readers.read(pdfWith(deflateSync(Buffer.from("BT /F1 12 Tf 10 700 Td (Registered nurse) Tj ET"))), PDF),
+      /Registered nurse/,
+    );
     assert.ok(performance.now() - started < 200, "a warm reader answers in well under the time a thread takes to start");
   });
 

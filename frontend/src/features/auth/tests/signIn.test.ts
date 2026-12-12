@@ -33,9 +33,9 @@ describe("signInCallback", () => {
   });
 });
 
-describe("callbackProblem", () => {
-  const error = (code: string, description = "") => ({ kind: "error" as const, error: code, description });
+const error = (code: string, description = "") => ({ kind: "error" as const, error: code, description });
 
+describe("callbackProblem", () => {
   it("says nothing when the page wasn't a return, or the sign-in worked", () => {
     expect(callbackProblem({ kind: "none" }, false)).toBeNull();
     expect(callbackProblem({ kind: "code" }, true)).toBeNull();

@@ -22,6 +22,10 @@ export interface ScoringQueue {
   lastRunFailed: (userId: string) => Promise<boolean>; // their newest run failed its last attempt
 }
 
+const rolesKey = (profile: MatchedFields) =>
+  JSON.stringify([...new Set((profile.wanted_roles ?? []).map(normaliseTitle).filter(Boolean))].sort());
+const detailsKey = (profile: MatchedFields) => JSON.stringify(normalisedContent([profile.education, profile.experience, profile.projects]));
+
 // Saves what the user confirmed, with what scoring compares (userRoles.ts: their roles' summaries and their profile's
 // embedding, each embedded only when new), then queues a scoring run when anything that decides their matches changed.
 // The run is SQL alone, so it starts at once. errors: what couldn't be embedded (the run scores without it, and the
@@ -43,16 +47,13 @@ export async function confirmProfile(scoring: ScoringQueue, userId: string, inpu
   // Whether the roles (normalised, in any order, without blanks or repeats), level or details changed (spacing alone
   // isn't a change). A profile stored before it had details (null) only changes when the roles or level do. A profile
   // never confirmed (no level or roles) has changed: a confirmed one always has both.
-  const roles = (profile: MatchedFields) =>
-    JSON.stringify([...new Set((profile.wanted_roles ?? []).map(normaliseTitle).filter(Boolean))].sort());
-  const details = (profile: MatchedFields) => JSON.stringify(normalisedContent([profile.education, profile.experience, profile.projects]));
   const hadDetails = previous?.education != null && previous.experience != null && previous.projects != null;
   const changed =
     !previous ||
     (previous.wanted_roles ?? []).length === 0 ||
-    roles(previous) !== roles(confirmed) ||
+    rolesKey(previous) !== rolesKey(confirmed) ||
     previous.level !== confirmed.level ||
-    (hadDetails && details(previous) !== details(confirmed));
+    (hadDetails && detailsKey(previous) !== detailsKey(confirmed));
   await saveProfile(userId, confirmed);
   const prepared = await prepareScoring(userId, confirmed, previous, true);
 

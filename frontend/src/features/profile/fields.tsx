@@ -5,6 +5,14 @@ import { LEVEL_CHOICES, MAX_ROLES, type Draft } from "./draft";
 
 type SetDraft = (patch: Partial<Draft>) => void;
 
+function addRole(text: string, draft: Draft, setDraft: SetDraft, setText: (text: string) => void) {
+  const role = text.trim();
+  if (!role) return;
+  const kept = draft.roles.length >= MAX_ROLES || draft.roles.some((r) => r.toLowerCase() === role.toLowerCase());
+  setDraft({ roles: kept ? draft.roles : [...draft.roles, role] });
+  setText("");
+}
+
 // The roles someone wants, as removable chips. Enter adds what's typed, as does leaving the field; Backspace in an
 // empty field removes the last chip. On the profile the input opens from "+ Add" and closes on Escape or when left empty.
 export function RolesField({
@@ -26,14 +34,6 @@ export function RolesField({
   const input = useRef<HTMLInputElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   const showInput = !onProfile || adding || draft.roles.length === 0;
-
-  const add = () => {
-    const role = text.trim();
-    if (!role) return;
-    const kept = draft.roles.length >= MAX_ROLES || draft.roles.some((r) => r.toLowerCase() === role.toLowerCase());
-    setDraft({ roles: kept ? draft.roles : [...draft.roles, role] });
-    setText("");
-  };
 
   return (
     <div className="field" ref={root}>
@@ -68,13 +68,13 @@ export function RolesField({
             autoComplete="off"
             onChange={(e) => setText(e.target.value)}
             onBlur={() => {
-              add();
+              addRole(text, draft, setDraft, setText);
               if (onProfile) setTimeout(() => document.activeElement !== input.current && setAdding(false), 120);
             }}
             onKeyDown={(e) => {
               if (e.key === "Enter") {
                 e.preventDefault();
-                add();
+                addRole(text, draft, setDraft, setText);
               } else if (e.key === "Escape" && onProfile && adding) {
                 e.preventDefault();
                 setText("");
